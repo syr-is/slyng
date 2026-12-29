@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
 	import { Button } from '@slyng/ui/button';
 	import * as Dialog from '@slyng/ui/dialog';
 	import {
@@ -69,7 +70,9 @@
 			exportOpen = false;
 			toast.success(usePassword ? 'Signed export downloaded.' : 'Unsigned data-only export downloaded.');
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : 'Export failed');
+			if (!(e instanceof SecondFactorCancelled)) {
+				toast.error(e instanceof Error ? e.message : 'Export failed');
+			}
 		}
 		exporting = false;
 	}

@@ -41,7 +41,10 @@ export type IdpAuditAction =
 	| 'identity_rotate'
 	| 'password_change'
 	| 'recovery_code_create'
-	| 'account_recover';
+	| 'account_recover'
+	| 'second_factor_add'
+	| 'second_factor_remove'
+	| 'backup_codes_create';
 
 export type IdpAuditTargetKind =
 	| 'profile'

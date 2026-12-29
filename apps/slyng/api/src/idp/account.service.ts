@@ -11,12 +11,14 @@ import type {
 	AegisBundle,
 	InviteCodeValue,
 	LocalRegisterRequest,
-	RegistrationMode
+	RegistrationMode,
+	SecondFactorProof
 } from '@slyng/types';
 import { AuthService } from '../auth/auth.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { IdpJwtService } from './idp-jwt.service';
 import { KvService } from './kv.service';
+import { SecondFactorService } from './second-factor.service';
 import { PlatformService } from './platform.service';
 import {
 	DelegatedKeyRepository,
@@ -66,7 +68,8 @@ export class AccountService {
 		private readonly identities: IdentityRepository,
 		private readonly profiles: IdpProfileRepository,
 		private readonly delegatedKeys: DelegatedKeyRepository,
-		private readonly authService: AuthService
+		private readonly authService: AuthService,
+		private readonly secondFactor: SecondFactorService
 	) {}
 
 	getPublicUrl(): string {
@@ -228,7 +231,8 @@ export class AccountService {
 	/** Login with username/password against a local account. */
 	async login(
 		username: string,
-		password: string
+		password: string,
+		proof?: SecondFactorProof
 	): Promise<{ did: string; sessionId: string; bridge: string }> {
 		const account = await this.accounts.findByUsername(username);
 		if (!account) {
@@ -241,25 +245,34 @@ export class AccountService {
 		if (!valid) throw new HttpException('Invalid credentials', 401);
 
 		if (!account.did) throw new HttpException('Invalid credentials', 401);
-		const identity = await this.identities.findByDid(account.did);
+		await this.secondFactor.require(account.did, proof);
+		return this.startSession(account.did, password);
+	}
+
+	/** Sign someone in whose password and second factor were already checked. */
+	async startSession(
+		did: string,
+		password: string
+	): Promise<{ did: string; sessionId: string; bridge: string }> {
+		const identity = await this.identities.findByDid(did);
 		if (!identity) throw new HttpException('Invalid credentials', 401);
 
 		// Ensure an active self-delegation; re-provision if revoked/missing
 		// (we hold the password, so the root key is available).
 		const delegation = await this.platform.createPlatformDelegation({
-			did: account.did,
+			did,
 			platformOrigin: this.getPublicUrl(),
 			platformName: 'Slyng',
 			rootSignFn: this.platform.createAegisRootSignFn(identity, password)
 		});
 
 		const sessionId = await this.createLocalSession(
-			account.did,
+			did,
 			delegation.delegatePublicKey,
 			delegation.delegatedKeyId
 		);
 		const bridge = this.authService.issueBridgeToken(sessionId);
-		return { did: account.did, sessionId, bridge };
+		return { did, sessionId, bridge };
 	}
 
 	/**

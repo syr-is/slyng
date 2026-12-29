@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { ModeWatcher } from 'mode-watcher';
 	import { Toaster } from '@slyng/ui/sonner';
+	import SecondFactorDialog from '@slyng/ui/fragments/second-factor-dialog.svelte';
 	import * as Tooltip from '@slyng/ui/tooltip';
 
 	let { children } = $props();
@@ -63,4 +64,5 @@
 			{@render children()}
 		</div>
 	</div>
+	<SecondFactorDialog />
 </Tooltip.Provider>

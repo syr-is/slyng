@@ -84,7 +84,11 @@ export class IdentityMigrationController {
 	) {
 		const did = req.user?.did;
 		if (!did) throw new HttpException('Not authenticated', 401);
-		const { zip, filename } = await this.exportService.exportIdentity(did, body.password);
+		const { zip, filename } = await this.exportService.exportIdentity(
+			did,
+			body.password,
+			body.second_factor
+		);
 		res.setHeader('Content-Type', 'application/zip');
 		res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 		res.setHeader('Content-Length', String(zip.length));

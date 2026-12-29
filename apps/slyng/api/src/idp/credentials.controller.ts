@@ -33,7 +33,11 @@ export class CredentialsController {
 	@Throttle({ default: { limit: 5, ttl: 60_000 } })
 	@ApiOperation({ summary: 'Make a new recovery code, replacing the old one' })
 	createRecoveryCode(@Req() req: AuthedRequest, @Body() body: PasswordConfirmDto) {
-		return this.credentials.createRecoveryCode(this.user(req).did, body.password);
+		return this.credentials.createRecoveryCode(
+			this.user(req).did,
+			body.password,
+			body.second_factor
+		);
 	}
 
 	private user(req: AuthedRequest): AuthedUser {

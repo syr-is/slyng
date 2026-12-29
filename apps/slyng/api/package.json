@@ -31,6 +31,7 @@
 		"@nestjs/websockets": "^11.0.1",
 		"@node-rs/argon2": "^2.0.2",
 		"@scalar/nestjs-api-reference": "^1.0.24",
+		"@simplewebauthn/server": "^14.2.1",
 		"@slyng/idp-crypto": "workspace:*",
 		"@slyng/types": "workspace:*",
 		"cookie-parser": "^1.4.7",

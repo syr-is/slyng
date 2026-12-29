@@ -97,6 +97,9 @@ import {
 	UserIdInputSchema,
 	VoiceTokenInputSchema,
 	AccountRecoverSchema,
+	PasskeyAddSchema,
+	SecondFactorField,
+	TotpConfirmSchema,
 	PasswordChangeSchema,
 	PasswordConfirmSchema,
 	PollCreateSchema,
@@ -115,10 +118,12 @@ function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
 export class LoginDto extends dto(LoginRequestSchema) {}
 export class ExchangeDto extends dto(ExchangeRequestSchema) {}
 export class LocalRegisterDto extends dto(LocalRegisterRequestSchema) {}
-export class AccountRecoverDto extends dto(AccountRecoverSchema) {}
-export class PasswordChangeDto extends dto(PasswordChangeSchema) {}
-export class PasswordConfirmDto extends dto(PasswordConfirmSchema) {}
-export class LocalLoginDto extends dto(LocalLoginRequestSchema) {}
+export class AccountRecoverDto extends dto(AccountRecoverSchema.extend(SecondFactorField)) {}
+export class PasskeyAddDto extends dto(PasskeyAddSchema) {}
+export class TotpConfirmDto extends dto(TotpConfirmSchema) {}
+export class PasswordChangeDto extends dto(PasswordChangeSchema.extend(SecondFactorField)) {}
+export class PasswordConfirmDto extends dto(PasswordConfirmSchema.extend(SecondFactorField)) {}
+export class LocalLoginDto extends dto(LocalLoginRequestSchema.extend(SecondFactorField)) {}
 export class LocalProfilePatchDto extends dto(LocalProfilePatchSchema) {}
 
 // ── Local profile hosting + stories (IdP) ───────────────────────────

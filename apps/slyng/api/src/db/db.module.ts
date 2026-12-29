@@ -55,6 +55,7 @@ import {
 	IdentityRegistryRepository,
 	OutboxRepository
 } from '../idp/idp-registry.repository';
+import { SecondFactorRepository } from '../idp/second-factor.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
 import { ReportRepository } from '../report/report.repository';
 import { IdpAuditRepository } from '../idp/idp-audit.repository';
@@ -101,6 +102,7 @@ const repositories = [
 	IdentityRegistryRepository,
 	OutboxRepository,
 	IdentityRotationRepository,
+	SecondFactorRepository,
 	IdpAuditRepository
 ];
 

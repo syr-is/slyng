@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import TwoFactorPanel from './two-factor-panel.svelte';
+	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
 	import * as Dialog from '@slyng/ui/dialog';
 	import * as Form from '@slyng/ui/form';
 	import { Button } from '@slyng/ui/button';
@@ -46,6 +48,7 @@
 			} catch (err) {
 				// Cancel, so what they typed isn't cleared.
 				cancel();
+				if (err instanceof SecondFactorCancelled) return;
 				toast.error(err instanceof Error ? err.message : 'Failed to change your password');
 			}
 		}
@@ -64,6 +67,7 @@
 				await load();
 			} catch (err) {
 				cancel();
+				if (err instanceof SecondFactorCancelled) return;
 				toast.error(err instanceof Error ? err.message : 'Failed to make a recovery code');
 			}
 		}
@@ -102,6 +106,8 @@
 			{security.recovery_code_created_at ? 'Make a new code' : 'Make a recovery code'}
 		</Button>
 	</section>
+
+	<TwoFactorPanel status={security} onChange={load} />
 
 	<form method="POST" use:enhance class="mt-6 space-y-4 rounded-md border border-border p-4">
 		<h2 class="text-sm font-medium">Change password</h2>

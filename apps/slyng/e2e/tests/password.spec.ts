@@ -7,7 +7,7 @@ const signIn = (username: string, password: string) =>
 	request('POST', '/auth/local/login', { username, password });
 
 async function readCode(page: Page): Promise<string> {
-	const code = (await page.getByTestId('recovery-code').innerText()).trim();
+	const code = (await page.getByTestId('codes').innerText()).trim();
 	expect(code).toMatch(/^(\w{4}-){6}\w{4}$/);
 	const go = page.getByRole('button', { name: 'Continue' });
 	await expect(go).toBeDisabled();

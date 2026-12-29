@@ -54,16 +54,32 @@ export async function idpFetch(path: string, init?: RequestInit): Promise<Respon
 	});
 }
 
+/** A refused request. `body` is whatever the server sent with the refusal. */
+export class RequestError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly body: unknown
+	) {
+		super(message);
+		this.name = 'RequestError';
+	}
+}
+
+export async function requestError(res: Response): Promise<RequestError> {
+	const body = (await res.json().catch(() => null)) as {
+		message?: string;
+		error_description?: string;
+	} | null;
+	const message = body?.message ?? body?.error_description ?? `Request failed (${res.status})`;
+	return new RequestError(message, res.status, body);
+}
+
 /** `idpFetch` + JSON parse + uniform error surface. */
 export async function idpJson<T>(path: string, init?: RequestInit): Promise<T> {
 	const res = await idpFetch(path, init);
-	const body = (await res.json().catch(() => null)) as
-		| (T & { message?: string; error_description?: string })
-		| null;
-	if (!res.ok) {
-		const msg = body?.message ?? body?.error_description ?? `Request failed (${res.status})`;
-		throw new Error(msg);
-	}
+	if (!res.ok) throw await requestError(res);
+	const body = (await res.json().catch(() => null)) as T | null;
 	if (body === null) throw new Error('Malformed response');
 	return body;
 }

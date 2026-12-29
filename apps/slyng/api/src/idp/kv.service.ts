@@ -257,6 +257,27 @@ export class KvService {
 		}
 	}
 
+	/** Count one more event and return the total. Forgotten `ttlSeconds` after the last one. */
+	async countUp(type: string, index: string, ttlSeconds: number): Promise<number> {
+		const now = new Date();
+		const result = await this.db.query<[KvEntry[]]>(
+			`UPSERT $recordId SET
+				value = { n: (IF expires_at > $now { value.n ?? 0 } ELSE { 0 }) + 1 },
+				kv_type = $type,
+				expires_at = $expiresAt,
+				created_at = created_at ?? $now,
+				updated_at = $now
+			 RETURN AFTER`,
+			{
+				recordId: createKvRecordId(type, index),
+				type,
+				now,
+				expiresAt: new Date(now.getTime() + ttlSeconds * 1000)
+			}
+		);
+		return (result[0][0].value as { n: number }).n;
+	}
+
 	/** Periodic TTL sweep (syr runs the same job from hooks.server.ts). */
 	@Interval(120_000)
 	async cleanupExpired(): Promise<void> {
