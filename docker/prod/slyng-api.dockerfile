@@ -49,6 +49,8 @@ COPY apps/slyng/api ./apps/slyng/api
 COPY packages/ts/types ./packages/ts/types
 COPY packages/ts/idp-crypto ./packages/ts/idp-crypto
 COPY packages/rust ./packages/rust
+COPY scripts/install-wasm-bindgen.sh ./scripts/
+RUN ./scripts/install-wasm-bindgen.sh
 
 # Build types + idp-crypto (wasm-pack + tsup), then API
 RUN pnpm --filter @slyng/types build

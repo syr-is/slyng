@@ -10,11 +10,9 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
 
 # wasm-pack builds the vendored syr crypto crates for @slyng/idp-crypto.
-# libc6-compat provides the glibc ELF loader so wasm-pack's downloaded
-# wasm-bindgen (glibc-linked) runs on Alpine's musl libc.
 RUN echo "http://dl-cdn.alpinelinux.org/alpine/edge/community" >> /etc/apk/repositories \
     && apk update \
-    && apk add --no-cache wasm-pack libc6-compat
+    && apk add --no-cache wasm-pack
 
 # Workspace manifests first (cacheable install layer). Every package.json
 # referenced by the workspace graph must be present for pnpm to resolve,
@@ -36,6 +34,8 @@ COPY apps/slyng/api ./apps/slyng/api
 COPY packages/ts/types ./packages/ts/types
 COPY packages/ts/idp-crypto ./packages/ts/idp-crypto
 COPY packages/rust ./packages/rust
+COPY scripts/install-wasm-bindgen.sh ./scripts/
+RUN ./scripts/install-wasm-bindgen.sh
 
 RUN pnpm --filter @slyng/types build \
     && pnpm --filter @slyng/idp-crypto build \
