@@ -125,7 +125,7 @@ well-known consumers may need the default handling.
 | Published release `v1.2.3` | `1.2.3`, `1.2`, `latest` |
 | Published prerelease `v1.2.3-rc.1` | `1.2.3-rc.1` |
 
-Release tags must be semver, or the release build has no tag to push. The images are `linux/amd64` only.
+Release tags must be semver, or the release build has no tag to push. Every tag covers `linux/amd64` and `linux/arm64`.
 
 Neither image is tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
 
