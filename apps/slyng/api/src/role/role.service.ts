@@ -20,6 +20,7 @@ import { ChatGateway } from '../gateway/chat.gateway';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import {
 	constantPermissionFold,
+	isTimedOut,
 	resolvePermissionFold,
 	type PermissionFold
 } from '../common/permission-fold';
@@ -657,6 +658,7 @@ export class RoleService {
 			userId,
 			roles: await this.roles.findMany({ server_id: ref }),
 			assignedRoleIds: new Set(roleIds.map((rid) => stringToRecordId.encode(rid))),
+			timedOut: isTimedOut(member),
 			loadOverrides: () => this.permOverrides.findMany({ server_id: ref })
 		});
 	}

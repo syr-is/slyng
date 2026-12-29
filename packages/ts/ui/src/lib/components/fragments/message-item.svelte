@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
-	import { Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
+	import { Flag, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
 	import EmojiPicker from './emoji-picker.svelte';
 	import ImageLightbox from './image-lightbox.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
@@ -31,7 +31,8 @@
 		onDelete,
 		onReact,
 		onClearEmbeds,
-		onTogglePin
+		onTogglePin,
+		onReport
 	}: {
 		message: {
 			id: string;
@@ -62,6 +63,7 @@
 		onReact?: (messageId: string, emoji: string) => void;
 		onClearEmbeds?: (id: string) => void;
 		onTogglePin?: (id: string, nextPinned: boolean) => void;
+		onReport?: (id: string) => void;
 	} = $props();
 
 	const senderIsOwner = $derived(!!serverOwnerId && message.sender_id === serverOwnerId);
@@ -615,6 +617,11 @@
 					{:else}
 						<Pin class="h-4 w-4" />
 					{/if}
+				</button>
+			{/if}
+			{#if !isOwn && onReport}
+				<button onclick={() => onReport(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Report to moderators">
+					<Flag class="h-4 w-4" />
 				</button>
 			{/if}
 			{#if canDelete && onDelete}

@@ -1,7 +1,7 @@
 import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, stringToRecordId } from '@slyng/types';
-import { ServerRepository, ServerMemberRepository, ServerRoleRepository, ServerBanRepository } from '../server/server.repository';
+import { ServerRepository, ServerMemberRepository, ServerRoleRepository, ServerBanRepository, ServerTimeoutRepository } from '../server/server.repository';
 import { ChannelRepository, ChannelReadStateRepository } from '../channel/channel.repository';
 import { MessageRepository } from '../message/message.repository';
 import { UserRepository } from '../auth/user.repository';
@@ -39,6 +39,7 @@ export class MemberService {
 		private readonly roles: ServerRoleRepository,
 		private readonly servers: ServerRepository,
 		private readonly bans: ServerBanRepository,
+		private readonly timeouts: ServerTimeoutRepository,
 		private readonly channels: ChannelRepository,
 		private readonly messages: MessageRepository,
 		private readonly roleService: RoleService,
@@ -203,6 +204,84 @@ export class MemberService {
 			metadata: { delete_seconds: opts.deleteMessageSeconds ?? 0 }
 		});
 		this.logger.log(`Member banned: ${targetUserId} from ${serverId} by ${actorUserId}`);
+	}
+
+	/**
+	 * Stop a member from posting, reacting or joining calls until `seconds`
+	 * have passed. The permission fold does the enforcing; this stores the
+	 * moment it ends and takes them out of any call they are in.
+	 */
+	async timeout(
+		serverId: string,
+		targetUserId: string,
+		actorUserId: string,
+		opts: { seconds: number; reason?: string }
+	) {
+		if (targetUserId === actorUserId) throw new Error('You cannot time yourself out');
+		if (!(await this.roleService.canActorManageMember(actorUserId, serverId, targetUserId))) {
+			throw new Error('You cannot time out a member at or above your highest role');
+		}
+		if (await this.roleService.hasPermission(targetUserId, serverId, Permissions.ADMINISTRATOR)) {
+			throw new Error('Administrators cannot be timed out');
+		}
+		const until = new Date(Date.now() + opts.seconds * 1000);
+		await this.setTimeoutUntil(serverId, targetUserId, until);
+		const channels = await this.channels.findMany({
+			server_id: stringToRecordId.decode(serverId)
+		});
+		await this.gateway?.evictFromCall(
+			targetUserId,
+			serverId,
+			channels.map((c) => stringToRecordId.encode(c.id))
+		);
+		await this.audit.record({
+			serverId,
+			actorId: actorUserId,
+			action: 'member_timeout',
+			targetKind: 'member',
+			targetId: targetUserId,
+			targetUserId,
+			reason: opts.reason,
+			metadata: { seconds: opts.seconds, until: until.toISOString() }
+		});
+		return { timeout_until: until.toISOString() };
+	}
+
+	async endTimeout(serverId: string, targetUserId: string, actorUserId: string) {
+		if (!(await this.roleService.canActorManageMember(actorUserId, serverId, targetUserId))) {
+			throw new Error('You cannot manage a member at or above your highest role');
+		}
+		await this.setTimeoutUntil(serverId, targetUserId, null);
+		await this.audit.record({
+			serverId,
+			actorId: actorUserId,
+			action: 'member_timeout_end',
+			targetKind: 'member',
+			targetId: targetUserId,
+			targetUserId
+		});
+	}
+
+	private async setTimeoutUntil(serverId: string, userId: string, until: Date | null) {
+		const ref = stringToRecordId.decode(serverId);
+		const member = await this.members.findOne({ server_id: ref, user_id: userId });
+		if (!member) throw new Error('Member not found');
+		const now = new Date();
+
+		const key = { server_id: ref, user_id: userId };
+		await this.timeouts.deleteWhere(key);
+		if (until) {
+			await this.timeouts.create({ ...key, until, created_at: now, updated_at: now });
+		}
+		await this.members.merge(member.id, { timeout_until: until, updated_at: now });
+		this.gateway?.emitToServer(serverId, {
+			op: WsOp.MEMBER_UPDATE,
+			d: {
+				server_id: serverId,
+				user_id: userId,
+				timeout_until: until?.toISOString() ?? null
+			}
+		});
 	}
 
 	/**

@@ -39,7 +39,7 @@
 			.sort((a, b) => a.position - b.position);
 	}
 
-	let editChannel = $state<{ id: string; name: string; topic: string } | null>(null);
+	let editChannel = $state<{ id: string; name: string; topic: string; slowMode: number } | null>(null);
 	let showCreateChannel = $state(false);
 	let createChannelCategoryId = $state<string | undefined>(undefined);
 	let showCreateCategory = $state(false);
@@ -275,7 +275,7 @@
 	}
 </script>
 
-{#snippet channelItem(channel: { id: string; name?: string; type: string; topic?: string })}
+{#snippet channelItem(channel: { id: string; name?: string; type: string; topic?: string; slow_mode_seconds?: number })}
 	{@const isDragged = dragType === 'channel' && draggedId === channel.id}
 	{@const isDropTarget = dropTargetKind === 'channel' && dropTargetId === channel.id}
 	<div
@@ -317,7 +317,7 @@
 						</button>
 					{/if}
 					<button
-						onclick={() => (editChannel = { id: channel.id, name: channel.name ?? '', topic: channel.topic ?? '' })}
+						onclick={() => (editChannel = { id: channel.id, name: channel.name ?? '', topic: channel.topic ?? '', slowMode: channel.slow_mode_seconds ?? 0 })}
 						class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
 						title="Edit"
 					>
@@ -491,6 +491,7 @@
 		channelId={editChannel.id}
 		channelName={editChannel.name}
 		channelTopic={editChannel.topic}
+		slowMode={editChannel.slowMode}
 		onClose={() => (editChannel = null)}
 		onUpdated={refreshChannels}
 	/>

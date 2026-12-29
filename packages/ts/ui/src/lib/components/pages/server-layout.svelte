@@ -19,7 +19,9 @@
 		setServerCategories,
 		upsertServer
 	} from '@slyng/app-core/stores/servers.svelte';
-	import { setServerPerms, clearServerPerms } from '@slyng/app-core/stores/perms.svelte';
+	import { setServerPerms, clearServerPerms, scheduleRefetch } from '@slyng/app-core/stores/perms.svelte';
+	import { getReports, refreshWaitingReports } from '@slyng/app-core/stores/reports.svelte';
+	import ReportDialog from '@slyng/ui/fragments/report-dialog.svelte';
 	import { setRoles, clearRoles } from '@slyng/app-core/stores/roles.svelte';
 	import { setMembers, clearMembers, getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { clearMessages } from '@slyng/app-core/stores/messages.svelte';
@@ -130,6 +132,7 @@
 				});
 			}
 			setRoles(id, roles);
+			void refreshWaitingReports(id);
 			setMembers(id, members);
 
 			const channelIds = channels.map((c) => String(c.id));
@@ -247,28 +250,12 @@
 		// channels may become visible or hidden, and per-channel
 		// my_permissions bitmasks shift.
 		wsUnsubs.push(
-			onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, async () => {
-				const id = serverId;
-				if (!id) return;
-				try {
-					const channels = await api.servers.channels(id);
-					// Bail if the user switched servers while the fetch
-					// was in flight — otherwise we'd overwrite the new
-					// server's channel list with this one's, and leak
-					// the old server's topics into `subscribedTopics`.
-					if (id !== serverId) return;
-					setServerChannels(channels);
-					// Subscribe to any newly visible channels
-					const known = new Set(subscribedTopics);
-					const missing = channels
-						.map((c) => String(c.id))
-						.filter((cid) => !known.has(cid));
-					if (missing.length) {
-						subscribeChannels(missing);
-						subscribedTopics = [...subscribedTopics, ...missing];
-					}
-				} catch { /* best-effort */ }
+			// Our own roles or a timeout changed: same consequence for channels.
+			onWsEvent(WsOp.MEMBER_UPDATE, (data) => {
+				const { user_id, server_id } = data as { user_id?: string; server_id?: string };
+				if (user_id === auth.identity?.did && server_id === serverId) void refreshChannels();
 			}),
+			onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, () => void refreshChannels()),
 			onWsEvent(WsOp.SERVER_DELETE, (data) => {
 				const { id } = data as { id?: string };
 				if (id && String(id) === serverId) {
@@ -288,6 +275,46 @@
 				goto('/channels/@me');
 			})
 		);
+	});
+
+	/** Channels, and what we may do in each, after our access changed. */
+	async function refreshChannels() {
+		const id = serverId;
+		if (!id) return;
+		try {
+			const channels = await api.servers.channels(id);
+			// Bail if the user switched servers while the fetch was in flight:
+			// otherwise we'd overwrite the new server's channel list with this
+			// one's, and leak the old server's topics into `subscribedTopics`.
+			if (id !== serverId) return;
+			setServerChannels(channels);
+			const known = new Set(subscribedTopics);
+			const missing = channels.map((c) => String(c.id)).filter((cid) => !known.has(cid));
+			if (missing.length) {
+				subscribeChannels(missing);
+				subscribedTopics = [...subscribedTopics, ...missing];
+			}
+		} catch {
+			/* best-effort */
+		}
+	}
+
+	// A timeout ends by the clock, with no event to announce it.
+	const reports = getReports();
+	const timeoutEnds = $derived.by(() => {
+		const until = memberStore.list.find((m) => m.user_id === auth.identity?.did)?.timeout_until;
+		return until ? new Date(until).getTime() : 0;
+	});
+	$effect(() => {
+		const left = timeoutEnds - Date.now();
+		// Browsers can't wait longer than this in one timer, and nobody keeps a
+		// tab open for 24 days: a reload settles it either way.
+		if (left <= 0 || left > 2 ** 31 - 1) return;
+		const timer = setTimeout(() => {
+			scheduleRefetch();
+			void refreshChannels();
+		}, left + 250);
+		return () => clearTimeout(timer);
 	});
 
 	async function handleSignOut() {
@@ -329,4 +356,8 @@
 		instanceUrl={target.instance_url}
 		onClose={closeModeration}
 	/>
+{/if}
+
+{#if reports.target}
+	<ReportDialog target={reports.target} />
 {/if}

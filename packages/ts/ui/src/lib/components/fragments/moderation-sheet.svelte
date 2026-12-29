@@ -6,6 +6,7 @@
 	import { Separator } from '@slyng/ui/separator';
 	import {
 		Crown,
+		Clock,
 		UserMinus,
 		Ban,
 		Trash2,
@@ -36,6 +37,9 @@
 	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import PaginatedTable from './paginated-table.svelte';
+	import { createCountdown } from '@slyng/app-core/stores/countdown.svelte';
+	import { idpJson } from '@slyng/app-core/idp-fetch';
+	import TimeoutDialog from './timeout-dialog.svelte';
 	import MemberActionDialog from './server-settings/member-action-dialog.svelte';
 	import PurgeMessagesDialog from './server-settings/purge-messages-dialog.svelte';
 	import RoleToggleList from './role-toggle-list.svelte';
@@ -211,7 +215,8 @@
 		{ key: 'CREATE_INVITES', label: 'Create Invites', flag: Permissions.CREATE_INVITES },
 		{ key: 'MANAGE_CHANNELS', label: 'Manage Channels', flag: Permissions.MANAGE_CHANNELS },
 		{ key: 'KICK_MEMBERS', label: 'Kick Members', flag: Permissions.KICK_MEMBERS },
-		{ key: 'BAN_MEMBERS', label: 'Ban Members', flag: Permissions.BAN_MEMBERS }
+		{ key: 'BAN_MEMBERS', label: 'Ban Members', flag: Permissions.BAN_MEMBERS },
+		{ key: 'TIMEOUT_MEMBERS', label: 'Time Out Members', flag: Permissions.TIMEOUT_MEMBERS }
 	];
 
 	let showUserPerms = $state(false);
@@ -334,6 +339,23 @@
 	// Action dialogs
 	let actionKind = $state<'kick' | 'ban' | null>(null);
 	let showPurge = $state(false);
+	let showTimeout = $state(false);
+
+	const timeoutLeft = createCountdown(() =>
+		member?.timeout_until ? new Date(member.timeout_until).getTime() : 0
+	);
+
+	async function endTimeout() {
+		try {
+			await idpJson(
+				`/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}/timeout`,
+				{ method: 'DELETE' }
+			);
+			toast.success('Timeout ended');
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to end the timeout');
+		}
+	}
 
 	async function unbanNow() {
 		try {
@@ -557,6 +579,11 @@
 						{/if}
 					</span>
 				</div>
+				{#if timeoutLeft.seconds > 0 && member?.timeout_until}
+					<div class="mt-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-600 dark:text-amber-400">
+						Timed out until {new Date(member.timeout_until).toLocaleString()}
+					</div>
+				{/if}
 				{#if activeBan}
 					<div class="mt-1 rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
 						Currently banned · by {displayName(resolveProfile(activeBan.banned_by, undefined), activeBan.banned_by)} · {formatRel(activeBan.banned_at)}
@@ -575,6 +602,17 @@
 						<Button size="sm" variant="outline" onclick={() => (actionKind = 'kick')}>
 							<UserMinus class="mr-1.5 h-4 w-4" /> Kick…
 						</Button>
+					{/if}
+					{#if perms.canTimeout && !isOwner && !isSelf && canManageThisMember && !isFormerMember}
+						{#if timeoutLeft.seconds > 0}
+							<Button size="sm" variant="outline" onclick={endTimeout}>
+								<RotateCcw class="mr-1.5 h-4 w-4" /> End timeout
+							</Button>
+						{:else}
+							<Button size="sm" variant="outline" onclick={() => (showTimeout = true)}>
+								<Clock class="mr-1.5 h-4 w-4" /> Time out…
+							</Button>
+						{/if}
 					{/if}
 					{#if perms.canBan && !isOwner && !isSelf}
 						{#if activeBan}
@@ -950,4 +988,8 @@
 		onClose={() => (showPurge = false)}
 		onDone={() => { loadStats(); messagesRefresh++; }}
 	/>
+{/if}
+
+{#if showTimeout}
+	<TimeoutDialog {serverId} {userId} {name} onClose={() => (showTimeout = false)} />
 {/if}

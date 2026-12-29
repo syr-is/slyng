@@ -26,6 +26,7 @@ import { CategoryModule } from './category/category.module';
 import { IdpModule } from './idp/idp.module';
 import { ServerMediaModule } from './server-media/server-media.module';
 import { ClipsModule } from './clips/clips.module';
+import { ReportModule } from './report/report.module';
 import { join } from 'node:path';
 
 @Module({
@@ -58,7 +59,8 @@ import { join } from 'node:path';
 		CategoryModule,
 		IdpModule,
 		ServerMediaModule,
-		ClipsModule
+		ClipsModule,
+		ReportModule
 	],
 	providers: [
 		{ provide: APP_PIPE, useClass: ZodValidationPipe },

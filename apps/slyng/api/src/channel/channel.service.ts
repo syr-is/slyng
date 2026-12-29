@@ -1,3 +1,4 @@
+import { MAX_SLOW_MODE_SECONDS } from '@slyng/types';
 import { Injectable, Optional, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, hasPermission, stringToRecordId } from '@slyng/types';
@@ -105,11 +106,14 @@ export class ChannelService {
 		return enriched;
 	}
 
-	async update(channelId: string, userId: string, data: { name?: string; topic?: string; category_id?: string | null }) {
+	async update(channelId: string, userId: string, data: { name?: string; topic?: string; category_id?: string | null; slow_mode_seconds?: number }) {
 		const serverId = await this.getServerIdForChannel(channelId);
 		const merge: Record<string, unknown> = { updated_at: new Date() };
 		if (data.name !== undefined) merge.name = data.name;
 		if (data.topic !== undefined) merge.topic = data.topic;
+		if (data.slow_mode_seconds !== undefined) {
+			merge.slow_mode_seconds = Math.min(data.slow_mode_seconds, MAX_SLOW_MODE_SECONDS);
+		}
 		if (data.category_id !== undefined) {
 			merge.category_id = data.category_id
 				? stringToRecordId.decode(data.category_id)

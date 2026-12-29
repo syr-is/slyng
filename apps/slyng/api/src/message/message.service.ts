@@ -1,12 +1,13 @@
-import { Injectable, Optional, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, stringToRecordId, type ReactionSummary } from '@slyng/types';
+import { Permissions, WsOp, hasPermission, stringToRecordId, type ReactionSummary } from '@slyng/types';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import {
 	ChannelRepository,
 	ChannelParticipantRepository,
-	ChannelReadStateRepository
+	ChannelReadStateRepository,
+	type ChannelRow
 } from '../channel/channel.repository';
 import { ServerMemberRepository } from '../server/server.repository';
 import { UserRepository } from '../auth/user.repository';
@@ -20,10 +21,12 @@ import {
 	type MessageReactionRow,
 	type MessageRow
 } from './message.repository';
+import { SlowMode } from './slow-mode';
 import { reactionId, summariseReactions } from './reactions';
 
 @Injectable()
 export class MessageService {
+	private readonly slowMode = new SlowMode();
 	private readonly logger = new Logger(MessageService.name);
 
 	constructor(
@@ -590,6 +593,8 @@ export class MessageService {
 			}
 		}
 
+		await this.enforceSlowMode(channel, channelId, senderId);
+
 		// Dedupe, cap at 5, decode each into a RecordId reference
 		const seen = new Set<string>();
 		const replyRefs: RecordId[] = [];
@@ -658,6 +663,33 @@ export class MessageService {
 		}
 
 		return enriched;
+	}
+
+	/** Moderators are exempt, so they can still talk people down. */
+	private async enforceSlowMode(channel: ChannelRow | null, channelId: string, senderId: string) {
+		const seconds = channel?.slow_mode_seconds;
+		if (!channel?.server_id || !seconds) return;
+		const serverId = stringToRecordId.encode(channel.server_id);
+		const perms = await this.roleService.computePermissions(senderId, serverId, channelId);
+		if (
+			hasPermission(perms, Permissions.MANAGE_MESSAGES) ||
+			hasPermission(perms, Permissions.MANAGE_CHANNELS)
+		) {
+			return;
+		}
+		const wait = await this.slowMode.claim(channelId, senderId, seconds, async () => {
+			const [last] = await this.messages.findMany(
+				{ channel_id: channel.id, sender_id: senderId },
+				{ sort: { field: 'created_at', order: 'desc' }, limit: 1 }
+			);
+			return last ? new Date(last.created_at) : null;
+		});
+		if (wait > 0) {
+			throw new HttpException(
+				{ message: `Slow mode is on. Try again in ${wait}s.`, retry_after: wait },
+				429
+			);
+		}
 	}
 
 	async update(messageId: string, senderId: string, content: string) {

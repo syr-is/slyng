@@ -5,7 +5,8 @@ import {
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerInviteRepository,
-	ServerBanRepository
+	ServerBanRepository,
+	ServerTimeoutRepository
 } from '../server/server.repository';
 import {
 	ChannelRepository,
@@ -54,6 +55,7 @@ import {
 	OutboxRepository
 } from '../idp/idp-registry.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
+import { ReportRepository } from '../report/report.repository';
 import { IdpAuditRepository } from '../idp/idp-audit.repository';
 
 const repositories = [
@@ -62,6 +64,8 @@ const repositories = [
 	ServerRoleRepository,
 	ServerInviteRepository,
 	ServerBanRepository,
+	ServerTimeoutRepository,
+	ReportRepository,
 	ChannelRepository,
 	ChannelParticipantRepository,
 	ChannelCategoryRepository,

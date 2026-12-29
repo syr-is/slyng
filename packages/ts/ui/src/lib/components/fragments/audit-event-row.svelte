@@ -2,6 +2,8 @@
 	import * as Avatar from '@slyng/ui/avatar';
 	import {
 		Ban,
+		Clock,
+		Flag,
 		UserMinus,
 		UserPlus,
 		Shield,
@@ -93,6 +95,9 @@
 		member_kick: { label: 'Kicked member', icon: UserMinus, tone: 'text-amber-500' },
 		member_ban: { label: 'Banned member', icon: Ban, tone: 'text-destructive' },
 		member_unban: { label: 'Unbanned member', icon: UserPlus, tone: 'text-green-500' },
+		member_timeout: { label: 'Timed out member', icon: Clock, tone: 'text-amber-500' },
+		member_timeout_end: { label: 'Ended a timeout', icon: Clock, tone: 'text-green-500' },
+		report_close: { label: 'Closed a report', icon: Flag, tone: 'text-muted-foreground' },
 		member_role_add: { label: 'Added role', icon: Shield, tone: 'text-primary' },
 		member_role_remove: { label: 'Removed role', icon: ShieldX, tone: 'text-muted-foreground' },
 		role_create: { label: 'Created role', icon: Plus, tone: 'text-primary' },
@@ -142,6 +147,9 @@
 		'member_kick',
 		'member_ban',
 		'member_unban',
+		'member_timeout',
+		'member_timeout_end',
+		'report_close',
 		'member_role_add',
 		'member_role_remove'
 	]);
@@ -217,6 +225,14 @@
 			</span>
 		{:else if row.action === 'channel_create' || row.action === 'channel_delete' || row.action === 'channel_update'}
 			<span class="font-mono text-muted-foreground">#{(meta as any).name ?? row.target_id}</span>
+		{:else if row.action === 'member_timeout'}
+			<span class="text-muted-foreground">
+				Until {new Date(String(meta.until)).toLocaleString()}
+			</span>
+		{:else if row.action === 'report_close'}
+			<span class="text-muted-foreground">
+				{meta.status === 'resolved' ? 'Resolved' : 'Dismissed'} · {meta.reason}
+			</span>
 		{:else if row.action === 'invite_create'}
 			<span class="font-mono text-muted-foreground">
 				{row.target_id} · {(meta as any).target_kind ?? 'open'}

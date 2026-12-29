@@ -18,7 +18,8 @@
 		onSend,
 		onRemoveReply,
 		disabled = false,
-		disabledReason
+		disabledReason,
+		waitSeconds = 0
 	}: {
 		channelId: string;
 		channelName?: string;
@@ -27,6 +28,8 @@
 		onRemoveReply?: (id: string) => void;
 		disabled?: boolean;
 		disabledReason?: string;
+		/** Slow mode: seconds until this person may post again. */
+		waitSeconds?: number;
 	} = $props();
 
 	interface PendingUpload {
@@ -72,7 +75,7 @@
 	}
 
 	function submit() {
-		if (!canSend) return;
+		if (!canSend || waitSeconds > 0) return;
 		const text = editorRef?.getMarkdown() ?? '';
 		const finishedUploads = pending.filter((p) => !!p.attachment).map((p) => p.attachment!);
 		const attachments = [...finishedUploads, ...readyAttachments];
@@ -392,14 +395,21 @@
 
 		{#if canSend}
 			<button
+				disabled={waitSeconds > 0}
 				onclick={submit}
-				class="flex shrink-0 items-center justify-center pb-0.5 text-primary hover:text-primary/80"
+				class="flex shrink-0 items-center justify-center pb-0.5 text-primary hover:text-primary/80 disabled:opacity-40"
 				title="Send"
 			>
 				<Send class="h-5 w-5" />
 			</button>
 		{/if}
 	</div>
+
+	{#if waitSeconds > 0}
+		<p class="pt-1.5 text-xs text-muted-foreground">
+			Slow mode is on. You can post again in <span class="tabular-nums">{waitSeconds}s</span>.
+		</p>
+	{/if}
 
 	{#if showEmojiPicker}
 		<div class="absolute bottom-full right-4 z-50 mb-2">

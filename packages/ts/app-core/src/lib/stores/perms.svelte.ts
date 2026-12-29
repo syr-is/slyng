@@ -173,6 +173,9 @@ export function getPerms() {
 		get canBan() {
 			return effectiveCan(Permissions.BAN_MEMBERS);
 		},
+		get canTimeout() {
+			return effectiveCan(Permissions.TIMEOUT_MEMBERS);
+		},
 		get canViewAuditLog() {
 			return effectiveCan(Permissions.VIEW_AUDIT_LOG);
 		},
@@ -224,7 +227,8 @@ export function clearServerPerms() {
 // so a burst of role changes only fires one HTTP request.
 
 let refetchTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleRefetch() {
+/** Also called when a timeout runs out, which no event announces. */
+export function scheduleRefetch() {
 	if (!activeServerId) return;
 	const sid = activeServerId;
 	if (refetchTimer) clearTimeout(refetchTimer);

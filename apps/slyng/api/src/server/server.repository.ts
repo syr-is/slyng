@@ -43,6 +43,7 @@ export interface ServerMemberRow extends Record<string, unknown> {
 	user_id: string;
 	role_ids: RecordId[];
 	nickname?: string | null;
+	timeout_until?: Date | null;
 	joined_at: Date;
 	created_at: Date;
 	updated_at: Date;
@@ -96,6 +97,25 @@ export interface ServerBanRow extends Record<string, unknown> {
 	unbanned_by?: string | null;
 	created_at: Date;
 	updated_at: Date;
+}
+
+/**
+ * A running timeout, kept apart from the membership row so that leaving and
+ * coming back with a new invite doesn't clear it.
+ */
+export interface ServerTimeoutRow extends Record<string, unknown> {
+	id: RecordId;
+	server_id: RecordId;
+	user_id: string;
+	until: Date;
+	created_at: Date;
+	updated_at: Date;
+}
+
+@Injectable()
+export class ServerTimeoutRepository extends BaseRepository<ServerTimeoutRow> {
+	protected tableName = 'server_timeout';
+	constructor(db: DbService) { super(db); }
 }
 
 @Injectable()

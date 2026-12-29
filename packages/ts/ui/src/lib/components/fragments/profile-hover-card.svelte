@@ -16,6 +16,7 @@
 		Ban,
 		RotateCcw,
 		MoreVertical,
+		Flag,
 		X,
 		Check
 	} from '@lucide/svelte';
@@ -38,6 +39,7 @@
 	import { getPresenceData, type PresenceStatus } from '@slyng/app-core/stores/presence.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
 	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
+	import { openReport } from '@slyng/app-core/stores/reports.svelte';
 	import { openModeration } from '@slyng/app-core/stores/moderation-target.svelte';
 
 	const STATUS_COLORS: Record<PresenceStatus, string> = {
@@ -203,6 +205,14 @@
 
 	function triggerModeration() {
 		openModeration(did, instanceUrl);
+	}
+
+	function report() {
+		const serverId = serverState.activeServerId;
+		if (!serverId) return;
+		menuOpen = false;
+		closeCard();
+		openReport({ kind: 'member', serverId, userId: did });
 	}
 
 	async function sendRequest() {
@@ -519,6 +529,12 @@
 								</DropdownMenu.Item>
 							{/if}
 							<DropdownMenu.Separator />
+							{#if serverState.activeServerId && member}
+								<DropdownMenu.Item onclick={report}>
+									<Flag class="mr-2 h-4 w-4" />
+									Report to moderators
+								</DropdownMenu.Item>
+							{/if}
 							{#if relationState === 'blocked'}
 								<DropdownMenu.Item onclick={unblockUser}>
 									<RotateCcw class="mr-2 h-4 w-4" />

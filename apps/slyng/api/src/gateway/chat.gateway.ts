@@ -27,6 +27,7 @@ import {
 } from '@slyng/types';
 import { parseFrame, parseListField, type ListField } from './ws-payloads';
 import { VoiceService } from '../voice/voice.service';
+import { LiveKitService } from '../voice/livekit.service';
 import { AuthService } from '../auth/auth.service';
 import { UserRepository } from '../auth/user.repository';
 import { MemberAccessService } from '../auth/member-access.service';
@@ -80,7 +81,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		@Optional() @Inject(AuthService) private readonly authService?: AuthService,
 		@Optional() @Inject(MemberAccessService) private readonly memberAccess?: MemberAccessService,
 		@Optional() @Inject(forwardRef(() => ProfileWatcherService))
-		private readonly profileWatcher?: ProfileWatcherService
+		private readonly profileWatcher?: ProfileWatcherService,
+		@Optional() @Inject(LiveKitService) private readonly livekit?: LiveKitService
 	) {}
 
 	/**
@@ -526,18 +528,23 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			}
 		}
 
-		// Voice eviction: if they're in a voice channel of this server, yank
-		// them out and broadcast the leave to remaining participants.
-		if (this.voiceService) {
-			const current = this.voiceService.getUserState(userId);
-			if (current && topicSet.has(current.channel_id)) {
-				await this.voiceService.leave(userId);
-				this.broadcastToChannel(current.server_id || serverId, {
-					op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
-					d: { user_id: userId, channel_id: null, action: 'leave' }
-				});
-			}
-		}
+		await this.evictFromCall(userId, serverId, channelIds);
+	}
+
+	/**
+	 * Take someone out of any call they are in on this server. Both halves
+	 * matter: clearing the voice state updates the member lists, and removing
+	 * them from the LiveKit room is what actually stops the audio.
+	 */
+	async evictFromCall(userId: string, serverId: string, channelIds: string[]): Promise<void> {
+		const current = this.voiceService?.getUserState(userId);
+		if (!current || !channelIds.includes(current.channel_id)) return;
+		await this.voiceService?.leave(userId);
+		await this.livekit?.removeParticipant(current.channel_id, userId);
+		this.broadcastToChannel(current.server_id || serverId, {
+			op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
+			d: { user_id: userId, channel_id: null, action: 'leave' }
+		});
 	}
 
 	/**
