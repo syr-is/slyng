@@ -1,29 +1,47 @@
-/* Slyng's colours come from climbing slings: dyed webbing, contrast stitching. */
+/*
+ * The app's shadcn theme (slate), copied from packages/ts/ui/src/app.css so
+ * this page can build without the UI package. Keep the two in step.
+ */
 :root {
-	--webbing: oklch(0.87 0.168 92);
-	--webbing-deep: oklch(0.8 0.165 86);
-	--strap: oklch(0.63 0.21 31);
-	--strap-deep: oklch(0.55 0.195 31);
-	--ink: oklch(0.255 0.045 165);
-	--ink-soft: oklch(0.4 0.04 165);
-	--forest: oklch(0.29 0.055 165);
-	--forest-line: oklch(0.42 0.06 165);
-	--mint: oklch(0.86 0.08 168);
-	--paper: oklch(0.978 0.012 95);
-	--paper-line: oklch(0.88 0.022 95);
+	color-scheme: light dark;
 
-	--display: 'Anybody Variable', 'Arial Black', sans-serif;
-	--body: 'Radio Canada Big Variable', system-ui, sans-serif;
-	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	--radius: 0.625rem;
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.129 0.042 264.695);
+	--card: oklch(1 0 0);
+	--primary: oklch(0.208 0.042 265.755);
+	--primary-foreground: oklch(0.984 0.003 247.858);
+	--muted: oklch(0.968 0.007 247.896);
+	--muted-foreground: oklch(0.51 0.046 257.417);
+	--border: oklch(0.929 0.013 255.508);
+	--ring: oklch(0.704 0.04 256.788);
 
-	--gutter: clamp(1.25rem, 5vw, 5rem);
+	--sans: 'Geist Variable', system-ui, sans-serif;
+	--mono: 'Geist Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+	--gutter: clamp(1.25rem, 5vw, 3rem);
+	--page: 72rem;
 	--ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--background: oklch(0.129 0.042 264.695);
+		--foreground: oklch(0.984 0.003 247.858);
+		--card: oklch(0.208 0.042 265.755);
+		--primary: oklch(0.929 0.013 255.508);
+		--primary-foreground: oklch(0.208 0.042 265.755);
+		--muted: oklch(0.279 0.041 260.031);
+		--muted-foreground: oklch(0.704 0.04 256.788);
+		--border: oklch(1 0 0 / 10%);
+		--ring: oklch(0.551 0.027 264.364);
+	}
 }
 
 *,
 *::before,
 *::after {
 	box-sizing: border-box;
+	border-color: var(--border);
 }
 
 html {
@@ -33,11 +51,12 @@ html {
 
 body {
 	margin: 0;
-	background: var(--paper);
-	color: var(--ink);
-	font-family: var(--body);
-	font-size: clamp(1.0625rem, 0.98rem + 0.3vw, 1.1875rem);
-	line-height: 1.55;
+	background: var(--background);
+	color: var(--foreground);
+	font-family: var(--sans);
+	font-size: 1rem;
+	line-height: 1.6;
+	-webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -60,16 +79,14 @@ ol {
 
 h1,
 h2 {
-	font-family: var(--display);
-	font-stretch: 118%;
-	font-weight: 800;
-	line-height: 0.98;
-	letter-spacing: -0.025em;
+	font-weight: 600;
+	letter-spacing: -0.035em;
+	line-height: 1.08;
 	text-wrap: balance;
 }
 
 h2 {
-	font-size: clamp(2.1rem, 1.2rem + 3.6vw, 4.25rem);
+	font-size: clamp(1.875rem, 1.3rem + 1.9vw, 2.75rem);
 }
 
 p {
@@ -78,22 +95,17 @@ p {
 
 a {
 	color: inherit;
-	text-underline-offset: 0.2em;
-	text-decoration-thickness: 0.08em;
-}
-
-a:hover {
-	text-decoration-thickness: 0.16em;
+	text-underline-offset: 0.25em;
 }
 
 :focus-visible {
-	outline: 3px solid var(--strap);
-	outline-offset: 3px;
-	border-radius: 4px;
+	outline: 3px solid var(--ring);
+	outline-offset: 2px;
+	border-radius: calc(var(--radius) - 4px);
 }
 
 section[id] {
-	scroll-margin-top: 1.5rem;
+	scroll-margin-top: 4.5rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

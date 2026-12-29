@@ -199,10 +199,10 @@ importers:
 
   apps/slyng/landing:
     devDependencies:
-      '@fontsource-variable/anybody':
+      '@fontsource-variable/geist':
         specifier: ^6.0.1
         version: 6.0.1
-      '@fontsource-variable/radio-canada-big':
+      '@fontsource-variable/geist-mono':
         specifier: ^6.0.1
         version: 6.0.1
       '@sveltejs/adapter-static':
@@ -1187,11 +1187,11 @@ packages:
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
 
-  '@fontsource-variable/anybody@6.0.1':
-    resolution: {integrity: sha512-scdRls8XY/6aOLPvilX/T//qBEEU3ZE/jdxefJkBSgpzLv2TuZCRKiy2q+iGlTyxRmr5IzpcGTqCkT/eQX/BrQ==}
+  '@fontsource-variable/geist-mono@6.0.1':
+    resolution: {integrity: sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA==}
 
-  '@fontsource-variable/radio-canada-big@6.0.1':
-    resolution: {integrity: sha512-GmQp9aJJbw3p5mnf+Rj6AmTxPm5FPHt4zJ4SQd3UltvPxoCefIG4b1cyNnVq4ldlI3mxLubD5SNJN3TUwlEl2A==}
+  '@fontsource-variable/geist@6.0.1':
+    resolution: {integrity: sha512-4/ativG71vj54y7bqfHT6PvSzTmKAIQSg8h9ESi0PeSIdCzwrlrcGW/H9P3yE9UkJ3V1ef6U5XSqrZyKzYzgYw==}
 
   '@hapi/hoek@9.3.0':
     resolution: {integrity: sha512-/c6rf4UJlmHlC9b5BaNvzAcFv7HZ2QHaV0D4/HNlBdvFnvQq8RI4kYdhyPCl7Xj+oWvTWQ8ujhqS53LIgAe6KQ==}
@@ -6111,9 +6111,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.11': {}
 
-  '@fontsource-variable/anybody@6.0.1': {}
+  '@fontsource-variable/geist-mono@6.0.1': {}
 
-  '@fontsource-variable/radio-canada-big@6.0.1': {}
+  '@fontsource-variable/geist@6.0.1': {}
 
   '@hapi/hoek@9.3.0':
     optional: true

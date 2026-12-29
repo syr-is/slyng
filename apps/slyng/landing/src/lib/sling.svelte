@@ -119,38 +119,38 @@
 	}
 
 	.shadow {
-		stroke: var(--webbing-deep);
-		stroke-width: 30;
+		stroke: var(--muted);
+		stroke-width: 22;
 		transform: translate(5px, 9px);
 	}
 
 	.strap {
-		stroke: var(--strap);
-		stroke-width: 30;
+		stroke: var(--foreground);
+		stroke-width: 22;
 	}
 
 	.stitch {
-		stroke: var(--paper);
+		stroke: var(--background);
 		stroke-width: 2.6;
 		stroke-dasharray: 9 6;
 	}
 
 	.bolt {
-		fill: var(--ink-soft);
+		fill: var(--border);
 		transition: fill 0.4s var(--ease);
 	}
 
 	.bolt.on {
-		fill: var(--ink);
+		fill: var(--foreground);
 	}
 
 	.hole {
-		fill: var(--webbing);
+		fill: var(--background);
 	}
 
 	.ring {
 		fill: none;
-		stroke: var(--ink);
+		stroke: var(--muted-foreground);
 		stroke-width: 8;
 	}
 
@@ -172,7 +172,7 @@
 	.host.on {
 		opacity: 1;
 		text-decoration: underline;
-		text-decoration-color: var(--strap);
+		text-decoration-color: var(--foreground);
 		text-decoration-thickness: 0.18em;
 		text-underline-offset: 0.3em;
 	}
@@ -182,15 +182,14 @@
 		width: min(19rem, 58cqw);
 		padding: clamp(0.8rem, 3cqw, 1.25rem);
 		transform: translateX(-50%);
-		border-radius: 14px;
-		background: var(--ink);
-		color: var(--paper);
+		border: 1px solid var(--border);
+		border-radius: calc(var(--radius) + 4px);
+		background: var(--card);
 	}
 
 	.name {
-		font-family: var(--display);
 		font-size: clamp(1.05rem, 4.2cqw, 1.5rem);
-		font-weight: 750;
+		font-weight: 600;
 		line-height: 1.1;
 	}
 
@@ -201,7 +200,7 @@
 	}
 
 	dt {
-		color: var(--mint);
+		color: var(--muted-foreground);
 		font-size: 0.78rem;
 		line-height: 1.3;
 	}
@@ -214,7 +213,7 @@
 	}
 
 	.moving {
-		color: var(--webbing);
+		color: var(--muted-foreground);
 	}
 
 	figcaption {
@@ -223,25 +222,25 @@
 		align-items: center;
 		gap: 0.6rem 1.1rem;
 		margin-top: clamp(1rem, 14cqw - 1.5rem, 2.25rem);
-		font-weight: 550;
+		color: var(--muted-foreground);
+		font-size: 0.9375rem;
 	}
 
 	button {
-		padding: 0.7rem 1.1rem;
-		border: 2px solid var(--ink);
-		border-radius: 10px;
-		background: transparent;
-		color: var(--ink);
+		height: 2.25rem;
+		padding-inline: 0.875rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--background);
+		color: var(--foreground);
 		font: inherit;
-		font-weight: 650;
+		font-size: 0.875rem;
+		font-weight: 500;
 		cursor: pointer;
-		transition:
-			background 0.2s var(--ease),
-			color 0.2s var(--ease);
+		transition: background 0.15s var(--ease);
 	}
 
 	button:hover {
-		background: var(--ink);
-		color: var(--webbing);
+		background: var(--muted);
 	}
 </style>

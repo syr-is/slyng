@@ -1,6 +1,6 @@
 <script lang="ts">
-	import '@fontsource-variable/anybody/standard.css';
-	import '@fontsource-variable/radio-canada-big/wght.css';
+	import '@fontsource-variable/geist';
+	import '@fontsource-variable/geist-mono';
 	import '../app.css';
 
 	let { children } = $props();

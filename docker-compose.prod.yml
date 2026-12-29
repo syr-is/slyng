@@ -158,6 +158,14 @@ services:
     pull_policy: always
     restart: unless-stopped
 
+  # The public site at slyng.gg. Off unless COMPOSE_PROFILES includes
+  # "landing", since most self-hosted servers only need the app.
+  slyng-landing:
+    profiles: [landing]
+    image: ghcr.io/syr-is/slyng-landing:${SLYNG_VERSION:-latest}
+    pull_policy: always
+    restart: unless-stopped
+
 volumes:
   surrealdb-prod-data:
     driver: local
