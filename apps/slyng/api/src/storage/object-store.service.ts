@@ -7,7 +7,7 @@ import {
 	PutBucketCorsCommand
 } from '@aws-sdk/client-s3';
 
-type Provider = 'minio' | 'seaweedfs';
+type Provider = 'minio' | 'seaweedfs' | 'r2';
 
 /**
  * Single owner of the S3 object store — mirrors syr's `object-store.ts`
@@ -15,7 +15,7 @@ type Provider = 'minio' | 'seaweedfs';
  * `UploadService` and the IdP `IdpStorageService` delegate their S3 clients
  * and boot-time setup here so the provider-specific quirks live in one place.
  *
- * Provider is chosen by `S3_PROVIDER` (`minio` | `seaweedfs`), default `minio`.
+ * Provider is chosen by `S3_PROVIDER` (`minio` | `seaweedfs` | `r2`), default `minio`.
  *
  * MinIO specifics carried over from syr:
  *  - The AWS SDK v3 default checksum (`x-amz-checksum-crc32` …) is disabled via
@@ -27,6 +27,14 @@ type Provider = 'minio' | 'seaweedfs';
  *    `s3_config.json` anonymous identity.
  *  - CORS is handled natively by MinIO's `MINIO_API_CORS_ALLOW_ORIGIN` env,
  *    so no `PutBucketCors` is issued for MinIO (SeaweedFS still gets it here).
+ *
+ * Cloudflare R2 differs in two ways:
+ *  - A custom domain serves public reads only and rejects presigned requests,
+ *    so uploads are signed against `S3_ENDPOINT`, not `S3_PUBLIC_URL`.
+ *  - The bucket and its CORS rules are set up in Cloudflare, so nothing runs at
+ *    boot and the token needs object access only. R2 has no per-path read
+ *    policy: the domain needs a WAF rule blocking paths without `/public/`, or
+ *    private library files are readable by URL. See DEPLOYMENT.md.
  */
 @Injectable()
 export class ObjectStoreService implements OnModuleInit {
@@ -68,8 +76,11 @@ export class ObjectStoreService implements OnModuleInit {
 			requestTimeout: 10_000,
 			connectionTimeout: 5_000
 		});
-		// Presigned URLs must point at the browser-reachable origin.
-		this.publicClient = this.makeClient(new URL(publicUrl).origin);
+		// Presigned URLs must point at an origin the browser can reach and the
+		// store accepts signatures on.
+		this.publicClient = this.makeClient(
+			this.provider === 'r2' ? this.endpoint : new URL(publicUrl).origin
+		);
 	}
 
 	onModuleInit() {
@@ -92,9 +103,10 @@ export class ObjectStoreService implements OnModuleInit {
 			region: this.region,
 			credentials: { accessKeyId: this.accessKeyId, secretAccessKey: this.secretAccessKey },
 			forcePathStyle: true,
-			// MinIO rejects the SDK's automatic checksum headers — only compute
-			// a checksum when the caller explicitly asks for one.
-			...(this.provider === 'minio'
+			// MinIO rejects the SDK's automatic checksum headers, and on R2 a
+			// presigned PUT would carry the checksum of an empty body — only
+			// compute one when the caller explicitly asks for it.
+			...(this.provider !== 'seaweedfs'
 				? {
 						requestChecksumCalculation: 'WHEN_REQUIRED' as const,
 						responseChecksumValidation: 'WHEN_REQUIRED' as const
@@ -120,7 +132,7 @@ export class ObjectStoreService implements OnModuleInit {
 	private async doInitialize(): Promise<void> {
 		if (this.provider === 'minio') {
 			await this.initMinio();
-		} else {
+		} else if (this.provider === 'seaweedfs') {
 			await this.ensureBucketAws();
 			await this.applyCorsAws();
 		}
