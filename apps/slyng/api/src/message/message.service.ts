@@ -882,6 +882,11 @@ export class MessageService {
 		const channelRef = stringToRecordId.decode(channelId);
 		const msgRef = stringToRecordId.decode(messageId);
 
+		const message = await this.messages.findById(msgRef);
+		if (!message || stringToRecordId.encode(message.channel_id) !== channelId) {
+			throw new NotFoundException('Message not found');
+		}
+
 		await this.pins.create({
 			channel_id: channelRef,
 			message_id: msgRef,

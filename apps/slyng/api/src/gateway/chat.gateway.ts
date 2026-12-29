@@ -559,6 +559,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	private handleTypingStart(client: WebSocket, data: WsTypingStartPayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId) return;
+		// Subscribing is where access is checked, so typing rides on it.
+		if (!state.subscribedChannels.has(data.channel_id)) return;
 
 		this.broadcastToChannel(data.channel_id, {
 			op: WsOp.TYPING_START_BROADCAST,
@@ -669,6 +671,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 					action: 'state_update'
 				}
 			}, state.userId);
+			return;
+		}
+
+		// Joining subscribes this socket to the channel and its server, so it
+		// has to pass the same check as asking for a call token.
+		if (!(await this.memberAccess?.canJoinCall(state.userId, data.channel_id))) {
+			this.logger.warn(`Voice join denied did=${state.userId.slice(0, 24)}`);
 			return;
 		}
 

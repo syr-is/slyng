@@ -3,12 +3,14 @@ import {
 	ExecutionContext,
 	ForbiddenException,
 	Injectable,
-	Logger
+	Logger,
+	NotFoundException
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { stringToRecordId } from '@slyng/types';
 import { MemberAccessService } from './member-access.service';
 import { ChannelRepository } from '../channel/channel.repository';
+import { MessageRepository } from '../message/message.repository';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { SKIP_SERVER_ACCESS_KEY } from './server-access.decorator';
 
@@ -19,7 +21,9 @@ import { SKIP_SERVER_ACCESS_KEY } from './server-access.decorator';
  *
  * Scope resolution:
  *  - route param `:serverId`              → direct
- *  - route param `:channelId`             → resolve via channel's server_id
+ *  - route param `:channelId`             → resolve via channel's server_id, or
+ *    require participation when it is a direct or group message
+ *  - route param `:messageId` next to it   → must be a message in that channel
  *  - anything else                        → pass through (not server-scoped)
  *
  * Skip via `@Public()` or `@SkipServerAccess()` on public / pre-membership
@@ -32,7 +36,8 @@ export class ServerAccessGuard implements CanActivate {
 	constructor(
 		private readonly reflector: Reflector,
 		private readonly access: MemberAccessService,
-		private readonly channels: ChannelRepository
+		private readonly channels: ChannelRepository,
+		private readonly messages: MessageRepository
 	) {}
 
 	async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -59,6 +64,18 @@ export class ServerAccessGuard implements CanActivate {
 			if (!channel) throw new ForbiddenException('Channel not found');
 			const sid = channel.server_id;
 			if (sid) serverId = stringToRecordId.encode(sid);
+			else if (!(await this.access.isParticipant(userId, params.channelId))) {
+				throw new ForbiddenException('You are not part of this conversation');
+			}
+			// Permissions are resolved from the channel in the path, so the
+			// message has to live there: otherwise owning any server would grant
+			// moderator rights over messages everywhere.
+			if (params.messageId) {
+				const message = await this.messages.findById(params.messageId);
+				if (!message || stringToRecordId.encode(message.channel_id) !== params.channelId) {
+					throw new NotFoundException('Message not found');
+				}
+			}
 		}
 		if (!serverId) return true; // route not server-scoped
 

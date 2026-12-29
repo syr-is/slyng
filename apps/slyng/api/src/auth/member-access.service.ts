@@ -182,6 +182,32 @@ export class MemberAccessService {
 	 * also the channel-scope key the cascade matches overrides on.
 	 */
 	async canReadChannels(userId: string, channelIds: string[]): Promise<Set<string>> {
+		return this.channelsGranting(userId, channelIds, Permissions.READ_MESSAGES);
+	}
+
+	/**
+	 * May this user join the call in this channel? Server channels need both
+	 * READ_MESSAGES and CONNECT; a direct message needs participation.
+	 */
+	async canJoinCall(userId: string, channelId: string): Promise<boolean> {
+		const flags = Permissions.READ_MESSAGES | Permissions.CONNECT;
+		return (await this.channelsGranting(userId, [channelId], flags)).has(channelId);
+	}
+
+	/** Direct and group messages have no server, so being in them is the whole check. */
+	async isParticipant(userId: string, channelId: string): Promise<boolean> {
+		const row = await this.participants.findOne({
+			channel_id: stringToRecordId.decode(channelId),
+			user_id: userId
+		});
+		return !!row;
+	}
+
+	private async channelsGranting(
+		userId: string,
+		channelIds: string[],
+		flags: bigint
+	): Promise<Set<string>> {
 		const allowed = new Set<string>();
 		if (!channelIds.length) return allowed;
 
@@ -245,7 +271,7 @@ export class MemberAccessService {
 			if (!fold) continue;
 
 			for (const { id, categoryId } of channels) {
-				if (hasPermission(fold.forChannel(id, categoryId), Permissions.READ_MESSAGES)) {
+				if (hasPermission(fold.forChannel(id, categoryId), flags)) {
 					allowed.add(id);
 				}
 			}
