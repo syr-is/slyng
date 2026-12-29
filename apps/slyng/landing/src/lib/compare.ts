@@ -34,17 +34,17 @@ export const rows: { label: string; answers: [Answer, Answer, Answer, Answer] }[
 	},
 	{
 		label: 'End-to-end encrypted calls',
-		answers: [no('Not yet'), yes('Yes, except stages'), unknown, soon('Planned')]
+		answers: [soon('Planned'), yes('Yes, except stages'), unknown, soon('Planned')]
 	},
 	{
 		label: 'End-to-end encrypted messages',
-		answers: [no('Not yet'), no(), unknown, soon('DMs planned for 2027')]
+		answers: [soon('Planned'), no(), unknown, soon('DMs planned for 2027')]
 	},
-	{ label: 'Bots and webhooks', answers: [no('Not yet'), yes(), yes('Bots'), yes()] },
+	{ label: 'Bots and webhooks', answers: [soon('Planned'), yes(), yes('Bots'), yes()] },
 	{ label: 'Threads', answers: [no('Not yet'), yes(), unknown, yes()] },
 	{
 		label: 'Phone apps',
-		answers: [no('Mobile web for now'), yes(), yes(), yes()]
+		answers: [soon('Built, release pending'), yes(), yes(), yes()]
 	}
 ];
 
