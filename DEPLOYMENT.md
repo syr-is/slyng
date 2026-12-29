@@ -233,7 +233,7 @@ For MinIO the S3 credentials double as `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`
 
 - Served by `sirv-cli` (not nginx, not adapter-node).
 - **Healthcheck must use `0.0.0.0`** not `localhost`. Alpine resolves `localhost` to IPv6 `::1`, but sirv only binds IPv4.
-- Build args `PUBLIC_URL` and `SLYNG_API_URL` are baked into the static build at image time.
+- The static build contains no instance URL. The Dockerfile accepts `PUBLIC_URL` and `SLYNG_API_URL` as build args, but the web source reads neither. Set `PUBLIC_URL` on `slyng-api`, which reads it at runtime.
 
 ### pnpm Workspace in Docker
 
