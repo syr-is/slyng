@@ -115,6 +115,24 @@ well-known consumers may need the default handling.
 
 ---
 
+## Prebuilt images
+
+`.github/workflows/docker.yml` builds both production images on GitHub and pushes them to GHCR, so the server does not have to:
+
+| Trigger | Tags on `ghcr.io/syr-is/slyng` and `ghcr.io/syr-is/slyng-api` |
+|---|---|
+| Pull request to `main` | `pr-<number>` (pull requests from forks build but do not push) |
+| Published release `v1.2.3` | `1.2.3`, `1.2`, `latest` |
+| Published prerelease `v1.2.3-rc.1` | `1.2.3-rc.1` |
+
+Release tags must be semver, or the release build has no tag to push. The images are `linux/amd64` only.
+
+Neither image is tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
+
+`docker-compose.prod.yml` still builds from source. To deploy the prebuilt images, replace each `build:` block with the matching `image:`, pinned to a version, and make both packages public or give the server a GHCR login.
+
+---
+
 ## Environment Variables
 
 > **Required in production.** The API refuses to start or fails at request
