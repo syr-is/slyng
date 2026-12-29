@@ -1,0 +1,10 @@
+{
+	"identities": [
+		{ "name": "anonymous", "actions": ["Read:slyng"] },
+		{
+			"name": "slyng-e2e",
+			"credentials": [{ "accessKey": "slyng-e2e-key", "secretKey": "slyng-e2e-secret" }],
+			"actions": ["Admin", "Read", "Write", "List", "Tagging"]
+		}
+	]
+}

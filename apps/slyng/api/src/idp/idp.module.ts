@@ -58,7 +58,13 @@ import { WellKnownController } from './well-known.controller';
 		AuthModule,
 		// Scoped rate limits for the local-auth endpoints (per-route
 		// @Throttle overrides); not registered as a global guard.
-		ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 30 }])
+		ThrottlerModule.forRoot({
+			throttlers: [{ name: 'default', ttl: 60_000, limit: 30 }],
+			// The end-to-end tests sign up dozens of people from one address.
+			// Ignored in production, whatever the variable says.
+			skipIf: () =>
+				process.env.NODE_ENV !== 'production' && process.env.SLYNG_RATE_LIMIT === 'off'
+		})
 	],
 	controllers: [
 		LocalAuthController,
