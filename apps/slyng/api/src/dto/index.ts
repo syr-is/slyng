@@ -96,6 +96,8 @@ import {
 	UpsertOverrideInputSchema,
 	UserIdInputSchema,
 	VoiceTokenInputSchema,
+	PollCreateSchema,
+	PollVoteSchema,
 	ReportCloseSchema,
 	ReportCreateSchema,
 	TimeoutMemberSchema
@@ -231,6 +233,8 @@ export class SendMessageDto extends dto(SendMessageSchema) {}
 export class EditMessageDto extends dto(EditMessageInputSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
+export class PollCreateDto extends dto(PollCreateSchema) {}
+export class PollVoteDto extends dto(PollVoteSchema) {}
 export class PinMessageDto extends dto(PinMessageInputSchema) {}
 
 // ── Permission overrides ────────────────────────────────────────────

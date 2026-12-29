@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import type { Attachment, Embed } from '@slyng/types';
+import type { Attachment, Embed, PollOption } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
@@ -28,11 +28,30 @@ export interface MessageRow extends Record<string, unknown> {
 	pinned_at?: Date;
 	pinned_by?: string;
 	reply_to?: RecordId[];
+	poll?: PollRow;
 	/** Soft delete — the row is retained and masked for unprivileged readers. */
 	deleted?: boolean;
 	deleted_at?: Date | null;
 	deleted_by?: string | null;
 	edited_at?: Date | null;
+	created_at: Date;
+	updated_at: Date;
+}
+
+export interface PollRow {
+	question: string;
+	options: PollOption[];
+	multiple: boolean;
+	anonymous: boolean;
+	ends_at: Date;
+}
+
+/** One person's choice in one poll. */
+export interface PollVoteRow extends Record<string, unknown> {
+	id: RecordId;
+	message_id: RecordId;
+	user_id: string;
+	options: string[];
 	created_at: Date;
 	updated_at: Date;
 }
@@ -319,6 +338,45 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 			{ channels: channelRefs, self: did, everyone: 'everyone' }
 		);
 		return result[0] ?? [];
+	}
+}
+
+@Injectable()
+export class PollVoteRepository extends BaseRepository<PollVoteRow> {
+	protected tableName = 'poll_vote';
+	constructor(db: DbService) { super(db); }
+
+	async findForMessages(messageRefs: RecordId[]): Promise<PollVoteRow[]> {
+		if (!messageRefs.length) return [];
+		const result = await this.db.query<[PollVoteRow[]]>(
+			`SELECT * FROM ${this.tableName} WHERE message_id IN $refs`,
+			{ refs: messageRefs }
+		);
+		return result[0] ?? [];
+	}
+
+	/**
+	 * Replace someone's vote in one statement. The id comes from the poll and
+	 * the person, so voting twice at once can't count twice.
+	 */
+	async put(id: RecordId, row: Omit<PollVoteRow, 'id'>): Promise<void> {
+		await this.db.query(`UPSERT $id CONTENT $row`, { id, row });
+	}
+
+	async findVoters(
+		messageRef: RecordId,
+		option: string,
+		limit: number,
+		offset: number
+	): Promise<{ items: PollVoteRow[]; total: number }> {
+		const [items, count] = await this.db.query<[PollVoteRow[], { total: number }[]]>(
+			`SELECT * FROM ${this.tableName} WHERE message_id = $ref AND options CONTAINS $option
+				ORDER BY created_at ASC LIMIT $limit START $offset;
+			SELECT count() AS total FROM ${this.tableName}
+				WHERE message_id = $ref AND options CONTAINS $option GROUP ALL;`,
+			{ ref: messageRef, option, limit, offset }
+		);
+		return { items: items ?? [], total: count?.[0]?.total ?? 0 };
 	}
 }
 

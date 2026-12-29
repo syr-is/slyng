@@ -1,4 +1,4 @@
-import { WsOp } from '@slyng/types';
+import { WsOp, type Poll, type PollResults } from '@slyng/types';
 import type { Message } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
@@ -51,6 +51,10 @@ export interface MessageData {
 	attachments?: Attachment[];
 	embeds?: Embed[];
 	reactions?: Reaction[];
+	poll?: Poll;
+	poll_results?: PollResults;
+	/** Options the current user picked. */
+	poll_mine?: string[];
 	signature?: string;
 	signer_did?: string;
 	[key: string]: unknown;
@@ -238,18 +242,15 @@ export function applyReaction(
 	);
 }
 
-function patchReactions(
+function patchMessage(
 	channelId: string,
 	messageId: string,
-	change: (list: Reaction[]) => Reaction[]
+	change: (message: MessageData) => Partial<MessageData>
 ) {
 	const channelMsgs = channelMessages.get(channelId);
 	const idx = channelMsgs?.findIndex((m) => m.id === messageId) ?? -1;
 	if (!channelMsgs || idx < 0) return;
-	channelMsgs[idx] = {
-		...channelMsgs[idx],
-		reactions: change(channelMsgs[idx].reactions ?? [])
-	};
+	channelMsgs[idx] = { ...channelMsgs[idx], ...change(channelMsgs[idx]) };
 	if (channelId === currentChannelId) messages = [...channelMsgs];
 }
 
@@ -259,16 +260,37 @@ export function applyOwnReaction(
 	reaction: Pick<Reaction, 'value' | 'kind' | 'image_url'>,
 	added: boolean
 ) {
-	patchReactions(channelId, messageId, (list) => applyReaction(list, reaction, true, added));
+	patchMessage(channelId, messageId, (m) => ({
+		reactions: applyReaction(m.reactions ?? [], reaction, true, added)
+	}));
 }
 
 function onReaction(data: unknown, added: boolean) {
 	const event = data as ReactionEvent;
 	const mine = event.user_id === getAuth().identity?.did;
-	patchReactions(event.channel_id, event.message_id, (list) =>
-		applyReaction(list, event, mine, added)
-	);
+	patchMessage(event.channel_id, event.message_id, (m) => ({
+		reactions: applyReaction(m.reactions ?? [], event, mine, added)
+	}));
 }
 
 onWsEvent(WsOp.REACTION_ADD, (data) => onReaction(data, true));
 onWsEvent(WsOp.REACTION_REMOVE, (data) => onReaction(data, false));
+
+interface PollEvent {
+	channel_id: string;
+	message_id: string;
+	poll_results?: PollResults;
+	poll_mine?: string[];
+	/** Set when the poll was ended early. */
+	ends_at?: string;
+}
+
+export function applyPoll(event: PollEvent) {
+	patchMessage(event.channel_id, event.message_id, (m) => ({
+		...(event.poll_results ? { poll_results: event.poll_results } : {}),
+		...(event.poll_mine ? { poll_mine: event.poll_mine } : {}),
+		...(event.ends_at && m.poll ? { poll: { ...m.poll, ends_at: event.ends_at } } : {})
+	}));
+}
+
+onWsEvent(WsOp.POLL_UPDATE, (data) => applyPoll(data as PollEvent));

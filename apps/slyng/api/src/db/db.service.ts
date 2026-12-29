@@ -63,6 +63,9 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS message_reaction SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_reaction_message ON TABLE message_reaction COLUMNS message_id;
 
+			DEFINE TABLE IF NOT EXISTS poll_vote SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_poll_vote_message ON TABLE poll_vote COLUMNS message_id;
+
 			DEFINE TABLE IF NOT EXISTS pinned_message SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_pinned_channel ON TABLE pinned_message COLUMNS channel_id;
 

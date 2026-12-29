@@ -1,6 +1,6 @@
 import { Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, hasPermission, stringToRecordId, type ReactionSummary } from '@slyng/types';
+import { Permissions, WsOp, hasPermission, stringToRecordId, type PollResults, type ReactionSummary } from '@slyng/types';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import {
@@ -18,9 +18,13 @@ import {
 	MessageRepository,
 	MessageReactionRepository,
 	PinnedMessageRepository,
+	PollVoteRepository,
+	type PollRow,
+	type PollVoteRow,
 	type MessageReactionRow,
 	type MessageRow
 } from './message.repository';
+import { countVotes } from './poll-results';
 import { SlowMode } from './slow-mode';
 import { reactionId, summariseReactions } from './reactions';
 
@@ -32,6 +36,7 @@ export class MessageService {
 	constructor(
 		private readonly messages: MessageRepository,
 		private readonly reactions: MessageReactionRepository,
+		private readonly votes: PollVoteRepository,
 		private readonly pins: PinnedMessageRepository,
 		private readonly channels: ChannelRepository,
 		private readonly participants: ChannelParticipantRepository,
@@ -59,7 +64,9 @@ export class MessageService {
 			content: '',
 			attachments: [],
 			embeds: [],
-			reactions: []
+			reactions: [],
+			poll: undefined,
+			poll_results: undefined
 		} as T;
 	}
 
@@ -85,7 +92,9 @@ export class MessageService {
 	 * sender's profile directly from their syr instance. No profile data is
 	 * stored or returned by slyng itself.
 	 */
-	private async enrich<T extends { sender_id?: string }>(msgs: T[]): Promise<(T & { sender_instance_url?: string })[]> {
+	private async enrich<T extends { id?: unknown; sender_id?: string; poll?: unknown }>(
+		msgs: T[]
+	): Promise<(T & { sender_instance_url?: string; poll_results?: PollResults })[]> {
 		if (!msgs.length) return msgs as any;
 		const dids = [...new Set(msgs.map((m) => m.sender_id).filter(Boolean) as string[])];
 		const users = await this.users.findMany();
@@ -94,10 +103,31 @@ export class MessageService {
 				.filter((u) => dids.includes(u.did as string))
 				.map((u) => [u.did as string, u.syr_instance_url as string])
 		);
+		const votes = await this.votesFor(msgs);
 		return msgs.map((m) => ({
 			...m,
-			sender_instance_url: m.sender_id ? instanceByDid.get(m.sender_id) : undefined
+			sender_instance_url: m.sender_id ? instanceByDid.get(m.sender_id) : undefined,
+			...(m.poll
+				? {
+						poll_results: countVotes(
+							m.poll as PollRow,
+							votes.get(stringToRecordId.encode(m.id as RecordId)) ?? []
+						)
+					}
+				: {})
 		}));
+	}
+
+	private async votesFor(
+		msgs: { id?: unknown; poll?: unknown }[]
+	): Promise<Map<string, PollVoteRow[]>> {
+		const refs = msgs.filter((m) => m.poll).map((m) => m.id as RecordId);
+		const out = new Map<string, PollVoteRow[]>();
+		for (const vote of await this.votes.findForMessages(refs)) {
+			const id = stringToRecordId.encode(vote.message_id);
+			out.set(id, [...(out.get(id) ?? []), vote]);
+		}
+		return out;
 	}
 
 	/**
@@ -544,7 +574,7 @@ export class MessageService {
 		const postDeletedFilter = includeDeleted
 			? all
 			: all.filter((m) => !m.deleted);
-		const enriched = await this.withReactions(
+		const enriched = await this.forViewer(
 			await this.enrich(postDeletedFilter),
 			actorUserId
 		);
@@ -566,7 +596,8 @@ export class MessageService {
 			size: number;
 			width?: number;
 			height?: number;
-		}> = []
+		}> = [],
+		extra: { poll?: PollRow } = {}
 	) {
 		const now = new Date();
 		const channelRef = stringToRecordId.decode(channelId);
@@ -622,6 +653,7 @@ export class MessageService {
 			type: 'text',
 			content,
 			attachments,
+			...extra,
 			embeds: [],
 			mentions,
 			pinned: false,
@@ -696,6 +728,8 @@ export class MessageService {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
 		if (existing.sender_id !== senderId) throw new Error("Cannot edit others' messages");
+		// Votes were cast on the question as it stood.
+		if (existing.poll) throw new Error('Polls cannot be edited');
 
 		const updated = await this.messages.merge(messageId, {
 			content,
@@ -854,6 +888,7 @@ export class MessageService {
 		const msgRef = stringToRecordId.decode(messageId);
 		await Promise.all([
 			this.reactions.deleteWhere({ message_id: msgRef }),
+			this.votes.deleteWhere({ message_id: msgRef }),
 			this.pins.deleteWhere({ message_id: msgRef })
 		]);
 		await this.messages.delete(messageId);
@@ -880,14 +915,14 @@ export class MessageService {
 	}
 
 	/**
-	 * Fill in who reacted with what, as `viewerId` sees it. Kept out of
+	 * Fill in reactions and the reader's own vote, as `viewerId` sees them. Kept out of
 	 * `enrich` because `me` depends on the reader, so it must never go into a
 	 * broadcast that many people receive.
 	 */
-	private async withReactions<T extends { id?: unknown }>(
+	private async forViewer<T extends { id?: unknown; poll?: unknown }>(
 		msgs: T[],
 		viewerId: string | undefined
-	): Promise<(T & { reactions: ReactionSummary[] })[]> {
+	): Promise<(T & { reactions: ReactionSummary[]; poll_mine?: string[] })[]> {
 		const rows = await this.reactions.findForMessages(msgs.map((m) => m.id as RecordId));
 		const byMessage = new Map<string, MessageReactionRow[]>();
 		for (const row of rows) {
@@ -896,8 +931,17 @@ export class MessageService {
 			if (list) list.push(row);
 			else byMessage.set(id, [row]);
 		}
+		const votes = await this.votesFor(msgs);
 		return msgs.map((m) => ({
 			...m,
+			...(m.poll
+				? {
+						poll_mine:
+							votes
+								.get(stringToRecordId.encode(m.id as RecordId))
+								?.find((v) => v.user_id === viewerId)?.options ?? []
+					}
+				: {}),
 			reactions: summariseReactions(
 				byMessage.get(stringToRecordId.encode(m.id as RecordId)) ?? [],
 				viewerId
@@ -1021,7 +1065,7 @@ export class MessageService {
 		const filtered = includeDeleted
 			? messages
 			: messages.filter((m) => !m.deleted);
-		const withReactions = await this.withReactions(filtered, actorUserId);
-		return withReactions.map((m) => this.maskIfDeleted(m as any, reveal));
+		const seen = await this.forViewer(await this.enrich(filtered), actorUserId);
+		return seen.map((m) => this.maskIfDeleted(m as any, reveal));
 	}
 }

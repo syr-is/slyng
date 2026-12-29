@@ -56,6 +56,7 @@
 		{ key: 'EMBED_LINKS', label: 'Embed Links', group: 'Text' },
 		{ key: 'ATTACH_FILES', label: 'Attach Files', group: 'Text' },
 		{ key: 'ADD_REACTIONS', label: 'Add Reactions', group: 'Text' },
+		{ key: 'CREATE_POLLS', label: 'Create Polls', group: 'Text' },
 		{ key: 'MENTION_EVERYONE', label: 'Mention @everyone', group: 'Text' },
 		{ key: 'CONNECT', label: 'Connect to Voice', group: 'Voice' },
 		{ key: 'SPEAK', label: 'Speak', group: 'Voice' },

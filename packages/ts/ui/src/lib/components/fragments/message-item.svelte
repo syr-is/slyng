@@ -1,6 +1,8 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
 	import { Flag, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
+	import PollCard from './poll-card.svelte';
+	import type { Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
 	import ImageLightbox from './image-lightbox.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
@@ -36,6 +38,10 @@
 	}: {
 		message: {
 			id: string;
+			channel_id?: string;
+			poll?: Poll;
+			poll_results?: PollResults;
+			poll_mine?: string[];
 			sender_id: string;
 			sender_instance_url?: string;
 			content: string;
@@ -411,6 +417,15 @@
 					<button onclick={saveEdit} class="text-primary hover:underline">save</button>
 				</div>
 			</div>
+		{:else if message.poll && message.channel_id}
+			<PollCard
+				channelId={message.channel_id}
+				messageId={message.id}
+				poll={message.poll}
+				results={message.poll_results}
+				mine={message.poll_mine}
+				canEnd={(isOwn || canModerate) && !message.deleted}
+			/>
 		{:else if renderedContent.length > 0}
 			<p
 				class="whitespace-pre-wrap {stickerOnly
@@ -601,7 +616,7 @@
 			<button onclick={() => onReply(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Reply">
 				<Reply class="h-4 w-4" />
 			</button>
-			{#if isOwn && onEdit}
+			{#if isOwn && onEdit && !message.poll}
 				<button onclick={startEdit} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit">
 					<Pencil class="h-4 w-4" />
 				</button>

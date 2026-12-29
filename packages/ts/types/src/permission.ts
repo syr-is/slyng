@@ -18,6 +18,7 @@ export const Permissions = {
 	MENTION_EVERYONE: 1n << 6n,
 	/** Add / remove a server's custom emoji, sticker, and GIF sets. */
 	MANAGE_EMOJIS: 1n << 7n,
+	CREATE_POLLS: 1n << 8n,
 
 	CONNECT: 1n << 10n,
 	SPEAK: 1n << 11n,
@@ -48,6 +49,7 @@ export const DEFAULT_PERMISSIONS =
 	Permissions.EMBED_LINKS |
 	Permissions.ATTACH_FILES |
 	Permissions.ADD_REACTIONS |
+	Permissions.CREATE_POLLS |
 	Permissions.CONNECT |
 	Permissions.SPEAK |
 	Permissions.CREATE_INVITES;

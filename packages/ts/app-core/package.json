@@ -47,6 +47,12 @@
 			"import": "./dist/idp-fetch.js",
 			"default": "./dist/idp-fetch.js"
 		},
+		"./polls": {
+			"types": "./dist/polls.d.ts",
+			"svelte": "./dist/polls.js",
+			"import": "./dist/polls.js",
+			"default": "./dist/polls.js"
+		},
 		"./reactions": {
 			"types": "./dist/reactions.d.ts",
 			"svelte": "./dist/reactions.js",
