@@ -26,7 +26,7 @@ export const rows: { label: string; answers: [Answer, Answer, Answer, Answer] }[
 	{
 		label: 'Source code',
 		answers: [
-			soon('Public, licence pending'),
+			yes('Open, AGPL-3.0'),
 			no('Closed'),
 			yes('Open, AGPL-3.0'),
 			yes('Open, AGPL-3.0')
