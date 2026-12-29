@@ -96,6 +96,7 @@ import {
 	UpsertOverrideInputSchema,
 	UserIdInputSchema,
 	VoiceTokenInputSchema,
+	AccountDeletionSchema,
 	AccountRecoverSchema,
 	PasskeyAddSchema,
 	SecondFactorField,
@@ -119,6 +120,7 @@ export class LoginDto extends dto(LoginRequestSchema) {}
 export class ExchangeDto extends dto(ExchangeRequestSchema) {}
 export class LocalRegisterDto extends dto(LocalRegisterRequestSchema) {}
 export class AccountRecoverDto extends dto(AccountRecoverSchema.extend(SecondFactorField)) {}
+export class AccountDeletionDto extends dto(AccountDeletionSchema.extend(SecondFactorField)) {}
 export class PasskeyAddDto extends dto(PasskeyAddSchema) {}
 export class TotpConfirmDto extends dto(TotpConfirmSchema) {}
 export class PasswordChangeDto extends dto(PasswordChangeSchema.extend(SecondFactorField)) {}

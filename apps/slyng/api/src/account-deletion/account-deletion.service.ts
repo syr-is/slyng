@@ -1,0 +1,241 @@
+import { ConflictException, HttpException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { RecordId } from 'surrealdb';
+import { stringToRecordId, WsOp, type AccountDeletionCheck, type Attachment } from '@slyng/types';
+import { DbService } from '../db/db.service';
+import type { AccountDeletionDto } from '../dto';
+import { ChatGateway } from '../gateway/chat.gateway';
+import { CredentialsService } from '../idp/credentials.service';
+import { IdpAuditService } from '../idp/idp-audit.service';
+import { IdpStorageService } from '../idp/idp-storage.service';
+import { MemberService } from '../member/member.service';
+import { RelationService } from '../relation/relation.service';
+import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
+
+interface HomeSession {
+	id: RecordId;
+	syr_instance_url: string;
+}
+
+/**
+ * Deletes a local account and what it hosts here.
+ *
+ * An identity can move: the same DID may by now live on another server, and may
+ * even be signed in here from there. So nothing is announced to other servers or
+ * registries, which would hide the new home too, and someone signed in from
+ * their new home keeps their servers, friends and messages.
+ */
+@Injectable()
+export class AccountDeletionService {
+	private readonly logger = new Logger(AccountDeletionService.name);
+
+	constructor(
+		private readonly db: DbService,
+		private readonly config: ConfigService,
+		private readonly credentials: CredentialsService,
+		private readonly storage: IdpStorageService,
+		private readonly servers: ServerRepository,
+		private readonly memberships: ServerMemberRepository,
+		private readonly members: MemberService,
+		private readonly relations: RelationService,
+		private readonly audit: IdpAuditService,
+		private readonly gateway: ChatGateway
+	) {}
+
+	async check(did: string): Promise<AccountDeletionCheck> {
+		if ((await this.sessionsFromNewHome(did)).length) return { owned_servers: [] };
+		const owned = await this.servers.findMany({ owner_id: did });
+		return {
+			owned_servers: owned.map((s) => ({ id: stringToRecordId.encode(s.id), name: s.name }))
+		};
+	}
+
+	async delete(did: string, input: AccountDeletionDto): Promise<void> {
+		const { account } = await this.credentials.verify(did, input.password, input.second_factor);
+		if (this.configuredAdmins().includes(account.username)) {
+			// Whoever took the name next would become an admin.
+			throw new ConflictException(
+				'This username is listed in SLYNG_ADMIN_USERNAMES. Remove it there first.'
+			);
+		}
+		if ((await this.check(did)).owned_servers.length) {
+			throw new ConflictException('Hand over or delete the servers you own first');
+		}
+
+		const elsewhere = await this.sessionsFromNewHome(did);
+		await this.deleteFiles(did, elsewhere.length > 0);
+		if (!elsewhere.length) {
+			await this.leaveServersAndFriends(did);
+			await this.clearMessages(did, input.delete_messages);
+		}
+		await this.deleteRows(did, account.id, elsewhere);
+
+		const kept = elsewhere.map((s) => String(s.id.id));
+		this.gateway.endSessions(did, 'Your account was deleted.', ...kept);
+		this.gateway.broadcastProfileUpdate(did);
+		void this.audit.record({
+			actorDid: did,
+			action: 'account_delete',
+			targetKind: 'identity',
+			targetId: did
+		});
+		this.logger.log(`Account deleted: ${did.slice(0, 24)}…`);
+	}
+
+	/** Sessions of the same identity, signed in through a different server. */
+	private async sessionsFromNewHome(did: string): Promise<HomeSession[]> {
+		const here = new URL(this.config.get('PUBLIC_URL', 'http://localhost:5174')).origin;
+		const [sessions] = await this.db.getDb().query<[HomeSession[]]>(
+			`SELECT id, syr_instance_url, created_at FROM platform_session
+			 WHERE did = $did ORDER BY created_at DESC`,
+			{ did }
+		);
+		return sessions.filter((s) => new URL(s.syr_instance_url).origin !== here);
+	}
+
+	/** Pictures that servers use stay: they belong to the server now. */
+	private async deleteFiles(did: string, keepChatFiles: boolean): Promise<void> {
+		const prefix = `uploads/${did}/`;
+		const [rows] = await this.db.getDb().query<[Record<string, string | null>[]]>(
+			`SELECT icon_url, banner_url, invite_background_url FROM server
+			 WHERE string::contains(icon_url ?? '', $prefix)
+			    OR string::contains(banner_url ?? '', $prefix)
+			    OR string::contains(invite_background_url ?? '', $prefix)`,
+			{ prefix }
+		);
+		const used = rows.flatMap((r) => Object.values(r)).filter((url) => !!url);
+		const chat = [`${prefix}channels/`, `${prefix}loose/`];
+		try {
+			await this.storage.deletePrefix(
+				prefix,
+				(key) =>
+					used.some((url) => url?.split('?')[0].endsWith(key)) ||
+					(keepChatFiles && chat.some((p) => key.startsWith(p)))
+			);
+		} catch (err) {
+			this.logger.error(`Files not deleted for ${did.slice(0, 24)}…: ${(err as Error).message}`);
+			throw new HttpException(
+				"Some of your files couldn't be deleted, so your account is still here. Try again.",
+				503
+			);
+		}
+	}
+
+	private async leaveServersAndFriends(did: string): Promise<void> {
+		for (const { server_id } of await this.memberships.findMany({ user_id: did })) {
+			await this.members.leave(stringToRecordId.encode(server_id), did);
+		}
+		const [friendships] = await this.db
+			.getDb()
+			.query<
+				[{ user_a_id: string; user_b_id: string }[]]
+			>(`SELECT user_a_id, user_b_id FROM friendship WHERE user_a_id = $did OR user_b_id = $did`, { did });
+		for (const { user_a_id, user_b_id } of friendships) {
+			await this.relations.removeFriend(did, user_a_id === did ? user_b_id : user_a_id);
+		}
+	}
+
+	/**
+	 * What they wrote stays unless they ask otherwise, as it's part of other
+	 * people's conversations. Their files are gone either way, so attachments
+	 * come off, and a message that was only a file goes with it.
+	 */
+	private async clearMessages(did: string, all: boolean): Promise<void> {
+		type Row = { id: RecordId; channel_id: RecordId; attachments: Attachment[] };
+		const [, erased, , stripped] = await this.db.getDb().query<[unknown, Row[], unknown, Row[]]>(
+			`BEGIN TRANSACTION;
+			 UPDATE message SET attachments = attachments[WHERE !string::contains(url, $files)],
+				files_removed = true
+			 WHERE sender_id = $did
+			   AND array::len((attachments ?? [])[WHERE string::contains(url, $files)]) > 0
+			 RETURN NONE;
+			 UPDATE message SET content = '', attachments = [], embeds = [], mentions = [], poll = NONE,
+				files_removed = NONE, deleted = true, deleted_at = deleted_at ?? $now,
+				deleted_by = deleted_by ?? $did, updated_at = $now
+			 WHERE sender_id = $did
+			   AND ($all OR (files_removed = true AND content = '' AND array::len(attachments) = 0))
+			 RETURN id, channel_id;
+			 DELETE pinned_message WHERE message_id.sender_id = $did AND message_id.deleted = true;
+			 UPDATE message SET files_removed = NONE WHERE sender_id = $did AND files_removed = true
+			 RETURN id, channel_id, attachments;
+			 COMMIT TRANSACTION;`,
+			{ did, files: `uploads/${did}/`, all, now: new Date() }
+		);
+		for (const row of erased) {
+			const channel_id = stringToRecordId.encode(row.channel_id);
+			this.gateway.emitToChannel(channel_id, {
+				op: WsOp.MESSAGE_DELETE,
+				d: { id: stringToRecordId.encode(row.id), channel_id }
+			});
+		}
+		for (const row of stripped) {
+			this.gateway.emitToChannel(stringToRecordId.encode(row.channel_id), {
+				op: WsOp.MESSAGE_UPDATE,
+				d: row
+			});
+		}
+		if (all) {
+			await this.db
+				.getDb()
+				.query(
+					`DELETE message_reaction WHERE user_id = $did; DELETE poll_vote WHERE user_id = $did;`,
+					{
+						did
+					}
+				);
+		}
+	}
+
+	/**
+	 * All at once, so a failure can't leave half an account. The `user` row
+	 * stays, holding only the DID and this address: with it, other people's apps
+	 * can find out that the author of an old message is gone.
+	 */
+	private async deleteRows(
+		did: string,
+		accountId: RecordId,
+		elsewhere: HomeSession[]
+	): Promise<void> {
+		const owned = ['library_upload', 'post', 'emoji', 'gif', 'comment', 'reaction', 'user_follow'];
+		const byDid = [
+			'identity',
+			'delegated_key',
+			'identity_rotation',
+			'second_factor',
+			'local_account'
+		];
+		const chat = `
+			DELETE upload WHERE uploader_id = $did;
+			DELETE channel_read_state WHERE user_id = $did;
+			DELETE voice_state WHERE user_id = $did;
+			DELETE user_block WHERE blocker_id = $did;
+			DELETE user_ignore WHERE user_id = $did;
+			DELETE permission_override WHERE target_type = 'user' AND target_id = $did;
+			UPDATE user CONTENT {
+				did: did, syr_instance_url: syr_instance_url,
+				created_at: created_at, updated_at: time::now()
+			} WHERE did = $did;`;
+		await this.db.getDb().query(
+			`BEGIN TRANSACTION;
+			 ${owned.map((t) => `DELETE ${t} WHERE id.created_by = $did;`).join('\n')}
+			 ${byDid.map((t) => `DELETE ${t} WHERE did = $did;`).join('\n')}
+			 DELETE profile WHERE account_id = $account;
+			 DELETE folder WHERE owner_id = $did;
+			 DELETE identity_registry WHERE identity_did = $did;
+			 DELETE outbox WHERE actor_did = $did;
+			 DELETE platform_session WHERE did = $did AND id NOT IN $kept;
+			 ${elsewhere.length ? 'UPDATE user SET syr_instance_url = $home WHERE did = $did;' : chat}
+			 COMMIT TRANSACTION;`,
+			{
+				did,
+				account: accountId,
+				kept: elsewhere.map((s) => s.id),
+				...(elsewhere.length ? { home: elsewhere[0].syr_instance_url } : {})
+			}
+		);
+	}
+
+	private configuredAdmins(): string[] {
+		return (this.config.get<string>('SLYNG_ADMIN_USERNAMES') ?? '').split(',').map((s) => s.trim());
+	}
+}

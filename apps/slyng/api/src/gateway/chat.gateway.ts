@@ -763,9 +763,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * A socket is only checked when it identifies, so without this an ended
 	 * session would keep receiving messages until it next reconnected.
 	 */
-	endSessions(userId: string, reason: string, keep?: string): void {
+	endSessions(userId: string, reason: string, ...keep: (string | undefined)[]): void {
 		const ending = [...this.clients].filter(
-			([, state]) => state.userId === userId && (!keep || state.sessionId !== keep)
+			([, state]) => state.userId === userId && !keep.includes(state.sessionId ?? '')
 		);
 		for (const [ws] of ending) {
 			this.send(ws, { op: WsOp.SESSION_ENDED, d: { reason } });

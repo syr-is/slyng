@@ -23,6 +23,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { RelationModule } from './relation/relation.module';
 import { OverrideModule } from './permission-override/override.module';
 import { CategoryModule } from './category/category.module';
+import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { IdpModule } from './idp/idp.module';
 import { ServerMediaModule } from './server-media/server-media.module';
 import { ClipsModule } from './clips/clips.module';
@@ -58,6 +59,7 @@ import { join } from 'node:path';
 		OverrideModule,
 		CategoryModule,
 		IdpModule,
+		AccountDeletionModule,
 		ServerMediaModule,
 		ClipsModule,
 		ReportModule
