@@ -256,7 +256,6 @@ export interface SlyngClient {
 		editMessage(channelId: string, messageId: string, content: string): Promise<Message>;
 		deleteMessage(channelId: string, messageId: string): Promise<SuccessResponse>;
 		clearEmbeds(channelId: string, messageId: string): Promise<Message>;
-		addReaction(channelId: string, messageId: string, kind: string, value: string): Promise<Message>;
 		pins(id: string, opts?: { include_deleted?: boolean }): Promise<Message[]>;
 		pin(channelId: string, messageId: string): Promise<SuccessResponse>;
 		unpin(channelId: string, messageId: string): Promise<SuccessResponse>;
@@ -561,7 +560,6 @@ function wrap(c: WasmClient): SlyngClient {
 			editMessage: (cid, mid, content) => c.channel_edit_message(cid, mid, content),
 			deleteMessage: (cid, mid) => c.channel_delete_message(cid, mid),
 			clearEmbeds: (cid, mid) => c.channel_clear_embeds(cid, mid),
-			addReaction: (cid, mid, kind, value) => c.channel_add_reaction(cid, mid, kind, value),
 			pins: (id, opts) => c.channel_pins(id, opts?.include_deleted),
 			pin: (cid, mid) => c.channel_pin(cid, mid),
 			unpin: (cid, mid) => c.channel_unpin(cid, mid),

@@ -231,11 +231,6 @@ export function createNativeApi(apiHost: string): SlyngClient {
 					'channel_clear_embeds',
 					c('channel_clear_embeds', { channelId, messageId })
 				),
-			addReaction: (channelId, messageId, kind, value) =>
-				invoke<Message>(
-					'channel_add_reaction',
-					c('channel_add_reaction', { channelId, messageId, kind, value })
-				),
 			pins: (id, opts) =>
 				invoke<Message[]>(
 					'channel_pins',

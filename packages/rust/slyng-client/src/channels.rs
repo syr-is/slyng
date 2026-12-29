@@ -138,25 +138,6 @@ impl Client {
 			.await
 	}
 
-	pub async fn channel_add_reaction(
-		&self,
-		channel_id: &str,
-		message_id: &str,
-		kind: &str,
-		value: &str,
-	) -> Result<Message> {
-		self.transport
-			.post(
-				&format!(
-					"/channels/{}/messages/{}/reactions",
-					enc(channel_id),
-					enc(message_id)
-				),
-				&json!({ "kind": kind, "value": value }),
-			)
-			.await
-	}
-
 	pub async fn channel_clear_embeds(
 		&self,
 		channel_id: &str,

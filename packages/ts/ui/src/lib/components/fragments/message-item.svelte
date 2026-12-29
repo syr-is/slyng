@@ -565,9 +565,13 @@
 		<!-- Reactions -->
 		{#if message.reactions?.length}
 			<div class="mt-1 flex flex-wrap gap-1">
-				{#each message.reactions as reaction}
+				{#each message.reactions as reaction (reaction.value)}
 					<button
 						onclick={() => onReact?.(message.id, reaction.value)}
+						aria-pressed={reaction.me}
+						aria-label="{reaction.value}, {reaction.count} {reaction.count === 1
+							? 'reaction'
+							: 'reactions'}"
 						class="flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors
 							{reaction.me
 							? 'border-primary/50 bg-primary/10 text-primary'

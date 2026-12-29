@@ -1,6 +1,7 @@
 import { WsOp } from '@slyng/types';
 import type { Message } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
+import { getAuth } from './auth.svelte';
 import { getPerms } from './perms.svelte';
 import { normalizeMessage } from './normalize';
 
@@ -199,3 +200,75 @@ onWsEvent(WsOp.PIN_REMOVE, (data) => {
 	const { message_id, channel_id } = data as { message_id: string; channel_id: string };
 	patchPinned(channel_id, message_id, false);
 });
+
+interface ReactionEvent {
+	channel_id: string;
+	message_id: string;
+	user_id: string;
+	value: string;
+	kind?: string;
+	image_url?: string;
+}
+
+/**
+ * Apply one person's reaction to a message's summary. `me` guards against
+ * counting yourself twice when the event overlaps a fresh page load.
+ */
+export function applyReaction(
+	list: Reaction[],
+	event: Omit<ReactionEvent, 'channel_id' | 'message_id' | 'user_id'>,
+	mine: boolean,
+	added: boolean
+): Reaction[] {
+	const current = list.find((r) => r.value === event.value);
+	if (added) {
+		if (!current) {
+			const { value, kind, image_url } = event;
+			return [...list, { value, kind, image_url, count: 1, me: mine }];
+		}
+		if (mine && current.me) return list;
+		return list.map((r) =>
+			r === current ? { ...r, count: r.count + 1, me: r.me || mine } : r
+		);
+	}
+	if (!current || (mine && !current.me)) return list;
+	if (current.count <= 1) return list.filter((r) => r !== current);
+	return list.map((r) =>
+		r === current ? { ...r, count: r.count - 1, me: mine ? false : r.me } : r
+	);
+}
+
+function patchReactions(
+	channelId: string,
+	messageId: string,
+	change: (list: Reaction[]) => Reaction[]
+) {
+	const channelMsgs = channelMessages.get(channelId);
+	const idx = channelMsgs?.findIndex((m) => m.id === messageId) ?? -1;
+	if (!channelMsgs || idx < 0) return;
+	channelMsgs[idx] = {
+		...channelMsgs[idx],
+		reactions: change(channelMsgs[idx].reactions ?? [])
+	};
+	if (channelId === currentChannelId) messages = [...channelMsgs];
+}
+
+export function applyOwnReaction(
+	channelId: string,
+	messageId: string,
+	reaction: Pick<Reaction, 'value' | 'kind' | 'image_url'>,
+	added: boolean
+) {
+	patchReactions(channelId, messageId, (list) => applyReaction(list, reaction, true, added));
+}
+
+function onReaction(data: unknown, added: boolean) {
+	const event = data as ReactionEvent;
+	const mine = event.user_id === getAuth().identity?.did;
+	patchReactions(event.channel_id, event.message_id, (list) =>
+		applyReaction(list, event, mine, added)
+	);
+}
+
+onWsEvent(WsOp.REACTION_ADD, (data) => onReaction(data, true));
+onWsEvent(WsOp.REACTION_REMOVE, (data) => onReaction(data, false));
