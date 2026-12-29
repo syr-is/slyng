@@ -1,0 +1,103 @@
+/* Slyng's colours come from climbing slings: dyed webbing, contrast stitching. */
+:root {
+	--webbing: oklch(0.87 0.168 92);
+	--webbing-deep: oklch(0.8 0.165 86);
+	--strap: oklch(0.63 0.21 31);
+	--strap-deep: oklch(0.55 0.195 31);
+	--ink: oklch(0.255 0.045 165);
+	--ink-soft: oklch(0.4 0.04 165);
+	--forest: oklch(0.29 0.055 165);
+	--forest-line: oklch(0.42 0.06 165);
+	--mint: oklch(0.86 0.08 168);
+	--paper: oklch(0.978 0.012 95);
+	--paper-line: oklch(0.88 0.022 95);
+
+	--display: 'Anybody Variable', 'Arial Black', sans-serif;
+	--body: 'Radio Canada Big Variable', system-ui, sans-serif;
+	--mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+	--gutter: clamp(1.25rem, 5vw, 5rem);
+	--ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	scroll-behavior: smooth;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--body);
+	font-size: clamp(1.0625rem, 0.98rem + 0.3vw, 1.1875rem);
+	line-height: 1.55;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+	margin: 0;
+	padding: 0;
+}
+
+ul,
+ol {
+	list-style: none;
+}
+
+h1,
+h2 {
+	font-family: var(--display);
+	font-stretch: 118%;
+	font-weight: 800;
+	line-height: 0.98;
+	letter-spacing: -0.025em;
+	text-wrap: balance;
+}
+
+h2 {
+	font-size: clamp(2.1rem, 1.2rem + 3.6vw, 4.25rem);
+}
+
+p {
+	text-wrap: pretty;
+}
+
+a {
+	color: inherit;
+	text-underline-offset: 0.2em;
+	text-decoration-thickness: 0.08em;
+}
+
+a:hover {
+	text-decoration-thickness: 0.16em;
+}
+
+:focus-visible {
+	outline: 3px solid var(--strap);
+	outline-offset: 3px;
+	border-radius: 4px;
+}
+
+section[id] {
+	scroll-margin-top: 1.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
