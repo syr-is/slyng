@@ -27,6 +27,8 @@
 	import { apiUrl } from '@slyng/app-core/host';
 	import { normalizeHost, isValidHost } from '@slyng/app-core/normalize-host';
 	import { registerWithImport } from '@slyng/app-core/upload/identity-migration';
+	import RecoverAccount from '@slyng/ui/fragments/recover-account.svelte';
+	import RecoveryCode from '@slyng/ui/fragments/recovery-code.svelte';
 	import SynerQr from '@slyng/ui/fragments/syner-qr.svelte';
 	import { Loader2 } from '@lucide/svelte';
 
@@ -54,7 +56,7 @@
 	// Once the user picks a tab themselves, the async backfill must not
 	// override their choice.
 	let tabTouched = false;
-	let localMode = $state<'login' | 'register' | 'import' | 'syner'>('login');
+	let localMode = $state<'login' | 'register' | 'recover' | 'import' | 'syner'>('login');
 
 	// Registration policy drives the local tab (invite field / closed notice)
 	let regInfo = $state<RegistrationInfo | null>(null);
@@ -71,12 +73,32 @@
 	 * session via the Tauri `login_complete` command (persists in the Tauri
 	 * Store, same as the OAuth deep-link path), then enter the app.
 	 */
-	async function completeLocalAuth(bridge: string) {
+	async function completeLocalAuth({
+		bridge,
+		recovery_code
+	}: {
+		bridge: string;
+		recovery_code?: string;
+	}) {
 		void rememberAuth('local');
-		await api.auth.exchange(bridge);
+		localSignIn = true;
+		try {
+			await api.auth.exchange(bridge);
+		} catch (err) {
+			localSignIn = false;
+			throw err;
+		}
+		// Also stops the focus listener from moving on past the recovery code.
 		redirected = true;
-		await goto('/channels/@me', { replaceState: true });
+		if (recovery_code) newRecoveryCode = recovery_code;
+		else await enterApp();
 	}
+
+	const enterApp = () => goto('/channels/@me', { replaceState: true });
+
+	let localSignIn = false;
+	/** Set right after sign-up, import or recovery, and shown once before the app opens. */
+	let newRecoveryCode = $state<string | null>(null);
 
 	const urlError = page.url.searchParams.get('error');
 	if (urlError) {
@@ -289,12 +311,16 @@
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify(f.data)
 				});
-				const data = (await res.json()) as { bridge?: string; message?: string };
+				const data = (await res.json()) as {
+					bridge?: string;
+					recovery_code?: string;
+					message?: string;
+				};
 				if (!res.ok || !data.bridge) {
 					errorMsg = data.message || 'Sign-in failed';
 					return;
 				}
-				await completeLocalAuth(data.bridge);
+				await completeLocalAuth({ ...data, bridge: data.bridge });
 			} catch (err) {
 				errorMsg = err instanceof Error ? err.message : 'Connection failed';
 			}
@@ -344,12 +370,16 @@
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify(body)
 				});
-				const data = (await res.json()) as { bridge?: string; message?: string };
+				const data = (await res.json()) as {
+					bridge?: string;
+					recovery_code?: string;
+					message?: string;
+				};
 				if (!res.ok || !data.bridge) {
 					errorMsg = data.message || 'Registration failed';
 					return;
 				}
-				await completeLocalAuth(data.bridge);
+				await completeLocalAuth({ ...data, bridge: data.bridge });
 			} catch (err) {
 				errorMsg = err instanceof Error ? err.message : 'Connection failed';
 			}
@@ -411,13 +441,13 @@
 		errorMsg = null;
 		importing = true;
 		try {
-			const { bridge } = await registerWithImport({
+			const session = await registerWithImport({
 				file: importFile,
 				username: importUsername.trim(),
 				password: importPassword,
 				inviteCode: importInvite.trim() || undefined
 			});
-			await completeLocalAuth(bridge);
+			await completeLocalAuth(session);
 		} catch (err) {
 			errorMsg = err instanceof Error ? err.message : 'Import failed';
 		}
@@ -483,7 +513,7 @@
 				const data = (await res.json()) as { verified: boolean; bridge: string | null };
 				if (data.verified && data.bridge) {
 					synerPollStopped = true;
-					await completeLocalAuth(data.bridge);
+					await completeLocalAuth({ bridge: data.bridge });
 					return;
 				}
 			} catch {
@@ -521,7 +551,9 @@
 		void (async () => {
 			unlisten = await listen<unknown>('auth-changed', async (event) => {
 				if (import.meta.env.DEV) console.log('[login] auth-changed authed=', !!event.payload);
-				if (!event.payload) return;
+				// A local sign-in finishes in completeLocalAuth, which may have a
+				// recovery code to show before the app opens.
+				if (!event.payload || localSignIn) return;
 				// The Tauri-side login_complete already persisted the
 				// session in the Tauri Store; the api singleton reads
 				// from there directly via the `me` command. No mirror.
@@ -562,7 +594,11 @@
 </script>
 
 <div class="flex min-h-0 flex-1 items-center justify-center bg-background p-6">
-	{#if signingIn}
+	{#if newRecoveryCode}
+		<div class="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-sm">
+			<RecoveryCode code={newRecoveryCode} onDone={enterApp} />
+		</div>
+	{:else if signingIn}
 		<!-- Persistent "completing sign-in" UI. Stays visible while the
 		     user is in the system browser AND while we're waiting for
 		     either the auth-changed deep-link callback or the polling
@@ -749,11 +785,26 @@
 							<button
 								type="button"
 								class="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+								onclick={() => {
+									errorMsg = null;
+									localMode = 'recover';
+								}}
+							>
+								Forgot your password?
+							</button>
+							<button
+								type="button"
+								class="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 								onclick={() => (localMode = 'syner')}
 							>
 								Hold your own key? Sign in with your device
 							</button>
 						</form>
+					{:else if localMode === 'recover'}
+						<RecoverAccount
+							onRecovered={completeLocalAuth}
+							onBack={() => (localMode = 'login')}
+						/>
 					{:else if localMode === 'syner'}
 						<form onsubmit={startSynerLogin} class="flex flex-1 flex-col space-y-4">
 							<div class="rounded-md border border-border bg-muted/50 p-3">

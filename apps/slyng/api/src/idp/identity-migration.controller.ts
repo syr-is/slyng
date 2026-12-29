@@ -105,14 +105,14 @@ export class IdentityMigrationController {
 		@Res({ passthrough: true }) res: Response
 	) {
 		if (!file?.buffer?.length) throw new HttpException('An identity bundle file is required', 400);
-		const { did, sessionId, bridge, imported } = await this.importService.registerWithImport(
+		const { did, sessionId, bridge, recovery_code, imported } = await this.importService.registerWithImport(
 			new Uint8Array(file.buffer),
 			body.username,
 			body.password,
 			body.invite_code
 		);
 		this.setSessionCookie(res, sessionId);
-		return { bridge, did, imported };
+		return { bridge, did, recovery_code, imported };
 	}
 
 	@SkipServerAccess()

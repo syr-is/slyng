@@ -46,6 +46,7 @@ const WATCH_PROFILE_ENTRY = WsWatchProfilesPayloadSchema.shape.profiles.element;
 
 interface ClientState {
 	userId: string | null;
+	sessionId?: string;
 	subscribedChannels: Set<string>;
 	lastHeartbeat: number;
 }
@@ -361,6 +362,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			}
 
 			state.userId = session.did;
+			state.sessionId = data.token;
 			this.logger.log(`handleIdentify OK did=${session.did.slice(0, 24)}...`);
 
 			// Load the user's last explicit presence preference from the DB so
@@ -753,6 +755,21 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		for (const [ws, state] of this.clients) {
 			if (!state.userId) continue;
 			this.send(ws, event);
+		}
+	}
+
+	/**
+	 * Tell someone's other devices they are signed out, and hang up on them.
+	 * A socket is only checked when it identifies, so without this an ended
+	 * session would keep receiving messages until it next reconnected.
+	 */
+	endSessions(userId: string, reason: string, keep?: string): void {
+		const ending = [...this.clients].filter(
+			([, state]) => state.userId === userId && (!keep || state.sessionId !== keep)
+		);
+		for (const [ws] of ending) {
+			this.send(ws, { op: WsOp.SESSION_ENDED, d: { reason } });
+			ws.close(4001, 'session ended');
 		}
 	}
 

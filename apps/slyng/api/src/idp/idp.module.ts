@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from '../auth/auth.module';
 import { AccountService } from './account.service';
+import { CredentialsController } from './credentials.controller';
+import { CredentialsService } from './credentials.service';
 import { DelegationStoreService } from './delegation-store.service';
 import { IdpAuditService } from './idp-audit.service';
 import { IdpCryptoService } from './idp-crypto.service';
@@ -68,6 +70,7 @@ import { WellKnownController } from './well-known.controller';
 	],
 	controllers: [
 		LocalAuthController,
+		CredentialsController,
 		WellKnownController,
 		IdpPublicController,
 		PlatformController,
@@ -91,6 +94,7 @@ import { WellKnownController } from './well-known.controller';
 		KvService,
 		PlatformService,
 		AccountService,
+		CredentialsService,
 		IdpPublicService,
 		IdpStorageService,
 		IdpAuditService,

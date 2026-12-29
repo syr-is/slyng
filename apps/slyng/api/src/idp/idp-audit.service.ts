@@ -38,7 +38,10 @@ export type IdpAuditAction =
 	| 'registry_add'
 	| 'registry_remove'
 	| 'registry_sync'
-	| 'identity_rotate';
+	| 'identity_rotate'
+	| 'password_change'
+	| 'recovery_code_create'
+	| 'account_recover';
 
 export type IdpAuditTargetKind =
 	| 'profile'

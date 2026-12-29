@@ -40,4 +40,12 @@ export class UserRepository extends BaseRepository<UserRow> {
 export class PlatformSessionRepository extends BaseRepository<PlatformSessionRow> {
 	protected tableName = 'platform_session';
 	constructor(db: DbService) { super(db); }
+
+	/** Delete someone's sessions, all of them or all but one. */
+	async deleteFor(did: string, keep?: RecordId): Promise<void> {
+		await this.db.query(
+			`DELETE ${this.tableName} WHERE did = $did ${keep ? 'AND id != $keep' : ''}`,
+			{ did, ...(keep ? { keep } : {}) }
+		);
+	}
 }

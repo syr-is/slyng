@@ -8,6 +8,7 @@ import {
 } from '@slyng/idp-crypto';
 import type { AegisBundle } from '@slyng/types';
 import type { IdentityRow } from './idp.repository';
+import { generateRecoveryCode, normaliseRecoveryCode } from './recovery-code';
 
 /**
  * Argon2id configuration for password hashes (PHC strings on
@@ -83,6 +84,16 @@ export class IdpCryptoService implements OnModuleInit {
 		} finally {
 			seed.fill(0);
 		}
+	}
+
+	/**
+	 * Lock a second copy of the seed with a fresh recovery code. Only the
+	 * locked copy is stored: the code goes to its owner and is then forgotten,
+	 * so the server can't open the copy by itself.
+	 */
+	async createRecovery(seed: Uint8Array): Promise<{ code: string; bundle: AegisBundle }> {
+		const code = generateRecoveryCode();
+		return { code, bundle: await createAegisBundle(seed, normaliseRecoveryCode(code)) };
 	}
 
 	/** Reassemble the AegisBundle stored column-wise on an identity row. */

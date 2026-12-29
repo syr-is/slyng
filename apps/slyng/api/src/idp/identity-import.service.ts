@@ -19,7 +19,7 @@ import type {
 	RotationStatement
 } from '@slyng/types';
 import { IdentityExportManifestSchema, IdentityExportManifestV1Schema } from '@slyng/types';
-import { AccountService } from './account.service';
+import { AccountService, type NewLocalSession } from './account.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { IdpStorageService } from './idp-storage.service';
 import { IdentityRepository, IdpProfileRepository, LocalAccountRepository } from './idp.repository';
@@ -97,7 +97,7 @@ export class IdentityImportService {
 		username: string,
 		password: string,
 		inviteCode?: string
-	): Promise<{ did: string; sessionId: string; bridge: string; imported: IdentityImportResult }> {
+	): Promise<NewLocalSession & { imported: IdentityImportResult }> {
 		const bundle = await this.parseAndVerify(zip);
 		const { did, files, rootKey, rotationChain, verification } = bundle;
 

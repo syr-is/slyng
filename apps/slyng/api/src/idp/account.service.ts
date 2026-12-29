@@ -36,6 +36,14 @@ const INVITE_CODE_TYPE = 'invite_code';
  */
 const LOCAL_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 
+export interface NewLocalSession {
+	did: string;
+	sessionId: string;
+	bridge: string;
+	/** Shown to the person once, never stored or logged. */
+	recovery_code: string;
+}
+
 /**
  * Local account registration + login — slyng acting as a syr instance.
  * Flow ported from syr's auth.controller.ts register()/login() +
@@ -80,7 +88,7 @@ export class AccountService {
 	 */
 	async register(
 		data: LocalRegisterRequest
-	): Promise<{ did: string; sessionId: string; bridge: string }> {
+	): Promise<NewLocalSession> {
 		const { username, password, display_name, invite_code } = data;
 
 		const mode = await this.getRegistrationMode();
@@ -169,11 +177,13 @@ export class AccountService {
 			// lifetime of the in-memory seed.
 			const bundle = await createAegisBundle(rootKeypair.privateKey, password);
 			const did = deriveDid(rootKeypair.publicKey);
+			const recovery = await this.crypto.createRecovery(rootKeypair.privateKey);
 
 			await this.identities.createIdentityAegis({
 				did,
 				publicKey: bundle.pub,
 				aegisBundle: bundle,
+				recovery: recovery.bundle,
 				accountId: account.id,
 				now
 			});
@@ -204,7 +214,7 @@ export class AccountService {
 			);
 			const bridge = this.authService.issueBridgeToken(sessionId);
 			this.logger.log(`Local account registered: ${username} (${did.slice(0, 24)}…)`);
-			return { did, sessionId, bridge };
+			return { did, sessionId, bridge, recovery_code: recovery.code };
 		} catch (err) {
 			await runRollback();
 			this.logger.error(`Registration failed for ${username}: ${err}`);
@@ -388,7 +398,7 @@ export class AccountService {
 		aegisBundle: AegisBundle;
 		displayName?: string;
 		inviteCode?: string;
-	}): Promise<{ did: string; sessionId: string; bridge: string }> {
+	}): Promise<NewLocalSession> {
 		const { username, password, did, publicKey, aegisBundle } = params;
 
 		const mode = await this.getRegistrationMode();
@@ -414,10 +424,16 @@ export class AccountService {
 		});
 
 		try {
+			const recovery = await this.crypto.withSeed({
+				bundle: aegisBundle,
+				password,
+				action: (seed) => this.crypto.createRecovery(seed)
+			});
 			await this.identities.createIdentityAegis({
 				did,
 				publicKey,
 				aegisBundle,
+				recovery: recovery.bundle,
 				accountId: account.id,
 				now
 			});
@@ -447,7 +463,7 @@ export class AccountService {
 			);
 			const bridge = this.authService.issueBridgeToken(sessionId);
 			this.logger.log(`Imported account provisioned: ${username} (${did.slice(0, 24)}…)`);
-			return { did, sessionId, bridge };
+			return { did, sessionId, bridge, recovery_code: recovery.code };
 		} catch (err) {
 			await this.identities.deleteByDid(did).catch(() => {});
 			await this.delegatedKeys.deleteByDid(did).catch(() => {});

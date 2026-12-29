@@ -80,5 +80,8 @@ export const WsOp = {
 	REPORT_UPDATE: 62,
 
 	/** Votes changed, or a poll was ended early. Never says who voted. */
-	POLL_UPDATE: 63
+	POLL_UPDATE: 63,
+
+	/** This sign-in was ended from elsewhere, for example by a password change. */
+	SESSION_ENDED: 64
 } as const;

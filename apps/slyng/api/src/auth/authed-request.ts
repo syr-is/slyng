@@ -12,6 +12,8 @@ export interface AuthedUser {
 	/** DID; `id` and `did` are the same value, both kept for existing callers. */
 	id: string;
 	did: string;
+	/** The session behind this request. A credential: never send it back. */
+	session_id?: string;
 	delegate_public_key?: string;
 	platform_token?: string;
 	syr_instance_url?: string;

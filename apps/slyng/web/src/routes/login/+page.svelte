@@ -16,6 +16,8 @@
 	import { api, apiReady } from '@slyng/app-core/api';
 	import { apiUrl } from '@slyng/app-core/host';
 	import { registerWithImport } from '@slyng/app-core/upload/identity-migration';
+	import RecoverAccount from '@slyng/ui/fragments/recover-account.svelte';
+	import RecoveryCode from '@slyng/ui/fragments/recovery-code.svelte';
 	import SynerQr from '@slyng/ui/fragments/syner-qr.svelte';
 	import { Loader2 } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
@@ -54,7 +56,7 @@
 	}
 
 	let activeTab = $state<'syr' | 'local'>(readLastAuthMethod());
-	let localMode = $state<'login' | 'register' | 'import' | 'syner'>('login');
+	let localMode = $state<'login' | 'register' | 'recover' | 'import' | 'syner'>('login');
 	let errorMsg = $state<string | null>(null);
 
 	// Check for error from callback redirect
@@ -76,10 +78,24 @@
 	 * a session (same handoff the OAuth callback uses — the WASM client
 	 * persists it), then enter the app.
 	 */
-	async function completeLocalAuth(bridge: string) {
+	async function completeLocalAuth({
+		bridge,
+		recovery_code
+	}: {
+		bridge: string;
+		recovery_code?: string;
+	}) {
 		rememberAuth('local');
 		await apiReady;
 		await api.auth.exchange(bridge);
+		if (recovery_code) newRecoveryCode = recovery_code;
+		else await enterApp();
+	}
+
+	/** Set right after sign-up, import or recovery, and shown once before the app opens. */
+	let newRecoveryCode = $state<string | null>(null);
+
+	async function enterApp() {
 		const r = page.url.searchParams.get('redirect');
 		await goto(r && r.startsWith('/') ? r : '/channels/@me', { replaceState: true });
 	}
@@ -161,12 +177,16 @@
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify(f.data)
 				});
-				const data = (await res.json()) as { bridge?: string; message?: string };
+				const data = (await res.json()) as {
+					bridge?: string;
+					recovery_code?: string;
+					message?: string;
+				};
 				if (!res.ok || !data.bridge) {
 					errorMsg = data.message || 'Sign-in failed';
 					return;
 				}
-				await completeLocalAuth(data.bridge);
+				await completeLocalAuth({ ...data, bridge: data.bridge });
 			} catch (err) {
 				errorMsg = err instanceof Error ? err.message : 'Connection failed';
 			}
@@ -216,12 +236,16 @@
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify(body)
 				});
-				const data = (await res.json()) as { bridge?: string; message?: string };
+				const data = (await res.json()) as {
+					bridge?: string;
+					recovery_code?: string;
+					message?: string;
+				};
 				if (!res.ok || !data.bridge) {
 					errorMsg = data.message || 'Registration failed';
 					return;
 				}
-				await completeLocalAuth(data.bridge);
+				await completeLocalAuth({ ...data, bridge: data.bridge });
 			} catch (err) {
 				errorMsg = err instanceof Error ? err.message : 'Connection failed';
 			}
@@ -276,13 +300,13 @@
 		errorMsg = null;
 		importing = true;
 		try {
-			const { bridge } = await registerWithImport({
+			const session = await registerWithImport({
 				file: importFile,
 				username: importUsername.trim(),
 				password: importPassword,
 				inviteCode: importInvite.trim() || undefined
 			});
-			await completeLocalAuth(bridge);
+			await completeLocalAuth(session);
 		} catch (err) {
 			errorMsg = err instanceof Error ? err.message : 'Import failed';
 		}
@@ -351,7 +375,7 @@
 				const data = (await res.json()) as { verified: boolean; bridge: string | null };
 				if (data.verified && data.bridge) {
 					synerPollStopped = true;
-					await completeLocalAuth(data.bridge);
+					await completeLocalAuth({ bridge: data.bridge });
 					return;
 				}
 			} catch {
@@ -381,7 +405,13 @@
 		</div>
 	</div>
 {:then redirected}
-	{#if !redirected}
+	{#if newRecoveryCode}
+		<div class="flex min-h-screen items-center justify-center bg-background p-4">
+			<div class="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-sm">
+				<RecoveryCode code={newRecoveryCode} onDone={enterApp} />
+			</div>
+		</div>
+	{:else if !redirected}
 		<div class="flex min-h-screen flex-col items-center justify-center bg-background p-4">
 			<div class="mx-auto w-full max-w-md space-y-6">
 				<div class="space-y-2 text-center">
@@ -525,11 +555,26 @@
 								<button
 									type="button"
 									class="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+									onclick={() => {
+										errorMsg = null;
+										localMode = 'recover';
+									}}
+								>
+									Forgot your password?
+								</button>
+								<button
+									type="button"
+									class="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
 									onclick={() => (localMode = 'syner')}
 								>
 									Hold your own key? Sign in with your device
 								</button>
 							</form>
+						{:else if localMode === 'recover'}
+							<RecoverAccount
+								onRecovered={completeLocalAuth}
+								onBack={() => (localMode = 'login')}
+							/>
 						{:else if localMode === 'syner'}
 							<form onsubmit={startSynerLogin} class="flex flex-1 flex-col space-y-4">
 								<div class="rounded-md border border-border bg-muted/50 p-3">

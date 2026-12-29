@@ -45,6 +45,7 @@ export class AuthGuard implements CanActivate {
 			request.user = {
 				id: session.did,
 				did: session.did,
+				session_id: sessionId,
 				delegate_public_key: session.delegate_public_key,
 				platform_token: session.platform_token,
 				syr_instance_url: session.syr_instance_url
