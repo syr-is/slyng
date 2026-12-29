@@ -1,6 +1,6 @@
 # Slyng Production Deployment
 
-Deploying Slyng on Dokploy (Hetzner) behind Cloudflare.
+Deploying Slyng on Dokploy behind Cloudflare, with uploads in Cloudflare R2.
 
 ---
 
@@ -15,7 +15,6 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 | slyng (SPA, sirv) | 5174 | app.slyng.gg |
 | slyng-api (NestJS) | 5175 | app.slyng.gg/api, app.slyng.gg/ws |
 | surrealdb | 8000 | internal only |
-| minio | 9000 (S3) / 9001 (console) | s3.slyng.gg (S3 only) |
 | livekit | 7880 | lk.slyng.gg |
 
 ---
@@ -27,11 +26,11 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 | Type | Name | Content | Proxy |
 |------|------|---------|-------|
 | A | `app` | `<server-ip>` | Proxied |
-| A | `s3` | `<server-ip>` | Proxied |
+| R2 | `s3` | created by R2 when you connect the domain | Proxied |
 | A | `lk` | `<server-ip>` | DNS only (grey cloud) |
 | A | `*` | `<server-ip>` | Proxied |
 
-The wildcard record is required so `cf_clearance` cookies from `app.slyng.gg` cover `s3.slyng.gg` (same root domain). Without it, S3 presigned uploads get 403'd by Bot Fight Mode.
+`s3` must not exist as an ordinary record before R2 connects it.
 
 ### SSL/TLS
 
@@ -53,7 +52,31 @@ The wildcard record is required so `cf_clearance` cookies from `app.slyng.gg` co
 
 ---
 
-## Hetzner Firewall
+### R2
+
+1. Create the bucket (`slyng`) and connect `s3.slyng.gg` to it as a custom domain. Keep the `r2.dev` URL off.
+2. **Add this WAF custom rule before the first upload.** A custom domain makes every object in the bucket readable, including private library files. Slyng only means paths containing `/public/` to be public:
+   - Expression: `(http.host eq "s3.slyng.gg" and not http.request.uri.path contains "/public/")`
+   - Action: Block
+3. Set the bucket's CORS policy, so browsers can upload:
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://app.slyng.gg"],
+       "AllowedMethods": ["GET", "PUT", "HEAD"],
+       "AllowedHeaders": ["*"],
+       "ExposeHeaders": ["ETag"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+4. Create an API token with **Object Read & Write** on this bucket only. Slyng needs no admin access.
+
+Uploads go straight to `<account-id>.r2.cloudflarestorage.com`; `s3.slyng.gg` only serves files.
+
+---
+
+## Server Firewall
 
 Open these ports for LiveKit:
 
@@ -71,26 +94,7 @@ Open these ports for LiveKit:
 
 - Point at the Slyng repo
 - Compose file: `docker-compose.prod.yml`
-- Watch paths:
-  ```
-  apps/slyng/web/**
-  apps/slyng/api/**
-  packages/ts/types/**
-  packages/ts/ui/**
-  packages/ts/app-core/**
-  packages/ts/client/**
-  packages/ts/idp-crypto/**
-  packages/rust/**
-  docker-compose.prod.yml
-  docker/prod/**
-  scripts/**
-  ```
-
-  Both prod Dockerfiles build `app-core`, `idp-crypto` and `packages/rust`
-  (wasm-pack) — not just `types` + `ui` — so those must be watched or a push
-  touching only a store or a Rust type silently fails to trigger a deploy.
-  `s3/s3_config.json` is deliberately absent: it was SeaweedFS IAM config, and
-  `ObjectStoreService` now does bucket + policy setup at runtime.
+- Turn autodeploy off, or watch only `docker-compose.prod.yml` and `docker/prod/livekit.yaml`. The server uses prebuilt images, so a push to the source has nothing to deploy. To ship a release, set `SLYNG_VERSION` and press Deploy.
 
 ### Domain Routing
 
@@ -101,7 +105,6 @@ Open these ports for LiveKit:
 | slyng-api | app.slyng.gg | /ws | 5175 | Yes |
 | slyng-api | app.slyng.gg | /.well-known/syr | 5175 | Yes |
 | slyng-api | app.slyng.gg | /.well-known/did | 5175 | Yes |
-| minio | s3.slyng.gg | / | 9000 | Yes |
 | livekit | lk.slyng.gg | / | 7880 | Yes |
 
 **Important**: Path must be `/api` not `/api/*`. Traefik uses `PathPrefix`, not globs.
@@ -129,7 +132,7 @@ Release tags must be semver, or the release build has no tag to push. Every tag 
 
 Neither image is tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
 
-`docker-compose.prod.yml` still builds from source. To deploy the prebuilt images, replace each `build:` block with the matching `image:`, pinned to a version, and make both packages public or give the server a GHCR login.
+`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.0.0`, and change it to upgrade or roll back. Both packages must be public, or the server needs a GHCR login.
 
 ---
 
@@ -198,14 +201,13 @@ SURREALDB_PASS=<openssl rand -base64 32>
 SLYNG_API_PORT=5175
 SLYNG_API_URL=https://app.slyng.gg
 
-S3_PROVIDER=minio
-S3_ENDPOINT=http://minio:9000
+S3_PROVIDER=r2
+S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
 S3_BUCKET=slyng
-S3_REGION=us-east-1
-S3_ACCESS_KEY_ID=slyng-access-key
-S3_SECRET_ACCESS_KEY=slyng-secret-key
-S3_PUBLIC_URL=https://s3.slyng.gg/slyng
-S3_CORS_ORIGINS=https://app.slyng.gg
+S3_REGION=auto
+S3_ACCESS_KEY_ID=<R2 token access key id>
+S3_SECRET_ACCESS_KEY=<R2 token secret access key>
+S3_PUBLIC_URL=https://s3.slyng.gg
 
 LIVEKIT_API_KEY=<openssl rand -hex 12>
 LIVEKIT_API_SECRET=<openssl rand -base64 32>
@@ -214,7 +216,9 @@ LIVEKIT_PUBLIC_URL=wss://lk.slyng.gg
 LIVEKIT_NODE_IP=<server-public-ip>
 ```
 
-For MinIO the S3 credentials double as `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` (set on the compose service; the password must be ≥8 chars). They're internal between the API and MinIO — only `s3.slyng.gg` (the S3 API on 9000) is exposed externally. Keep the MinIO console (9001) private.
+### Running without R2
+
+Set `COMPOSE_PROFILES=minio`, `S3_PROVIDER=minio`, `S3_ENDPOINT=http://minio:9000`, `S3_REGION=us-east-1`, `S3_PUBLIC_URL=https://s3.slyng.gg/slyng`, and route `s3.slyng.gg` to `minio` on port 9000. For MinIO the S3 credentials double as `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` (set on the compose service; the password must be ≥8 chars). They're internal between the API and MinIO — only `s3.slyng.gg` (the S3 API on 9000) is exposed externally. Keep the MinIO console (9001) private.
 
 ---
 
@@ -244,7 +248,7 @@ For MinIO the S3 credentials double as `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`
 ### Presigned S3 URLs
 
 - **Do NOT include `ContentLength` in `PutObjectCommand`** when generating presigned URLs. Cloudflare modifies Content-Length headers, breaking the signature. Only `host` should be in `SignedHeaders`.
-- Presigned URLs are generated by the `publicClient` (endpoint: `https://s3.slyng.gg`), not the internal client (`http://minio:9000`). Server-side verification (HeadObject, finalize) uses the internal client.
+- Presigned URLs are signed by the `publicClient`. On R2 that is `S3_ENDPOINT` (custom domains reject signed requests); on MinIO it is the origin of `S3_PUBLIC_URL`, because the browser cannot reach `http://minio:9000`. Server-side verification (HeadObject) always uses the internal client.
 
 ### LiveKit
 
@@ -260,6 +264,8 @@ For MinIO the S3 credentials double as `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`
 - Syr must accept `Authorization: Bearer` header (not just session cookie) for platform delegation tokens from ecosystem apps.
 
 ### Builder memory — the SPA build needs ~3.5 GB, and swap
+
+GitHub Actions builds the images now, so this only matters if you build on the server.
 
 The `@slyng/web` Vite build is the single heaviest thing in a deploy. Measured
 peaks by heap cap: **4096 → 3.97 GB**, **3072 → 3.50 GB**, **2048 → fails**

@@ -16,11 +16,13 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # MinIO - S3-compatible object storage. Root creds = the app's S3 creds;
-  # the API (ObjectStoreService) creates the bucket + anonymous public-read
-  # policy at startup. Expose ONLY the S3 API (9000) at s3.slyng.gg — keep the
-  # console (9001) private. To fall back to SeaweedFS, set S3_PROVIDER=seaweedfs.
+  # Only for running without R2: set COMPOSE_PROFILES=minio, S3_PROVIDER=minio and
+  # S3_ENDPOINT=http://minio:9000. Root creds = the app's S3 creds; the API
+  # (ObjectStoreService) creates the bucket + anonymous public-read policy at
+  # startup. Expose ONLY the S3 API (9000) at s3.slyng.gg — keep the console
+  # (9001) private.
   minio:
+    profiles: [minio]
     image: minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
@@ -58,10 +60,10 @@ services:
       - ./docker/prod/livekit.yaml:/etc/livekit.yaml
     restart: unless-stopped
 
+  # Built by .github/workflows/docker.yml, never on the server.
   slyng-api:
-    build:
-      context: .
-      dockerfile: docker/prod/slyng-api.dockerfile
+    image: ghcr.io/syr-is/slyng-api:${SLYNG_VERSION:-latest}
+    pull_policy: always
     environment:
       - NODE_ENV=production
       - SLYNG_API_PORT=${SLYNG_API_PORT:-5175}
@@ -70,13 +72,13 @@ services:
       - SURREALDB_DATABASE=${SURREALDB_DATABASE:-slyng}
       - SURREALDB_USER=${SURREALDB_USER:-root}
       - SURREALDB_PASS=${SURREALDB_PASS}
-      - S3_PROVIDER=${S3_PROVIDER:-minio}
-      - S3_ENDPOINT=http://minio:9000
+      - S3_PROVIDER=${S3_PROVIDER:-r2}
+      - S3_ENDPOINT=${S3_ENDPOINT:?required — https://<account-id>.r2.cloudflarestorage.com}
       - S3_BUCKET=${S3_BUCKET:-slyng}
-      - S3_REGION=${S3_REGION:-us-east-1}
-      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:-slyng-access-key}
-      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-slyng-secret-key}
-      - S3_PUBLIC_URL=${S3_PUBLIC_URL:-https://s3.slyng.gg/slyng}
+      - S3_REGION=${S3_REGION:-auto}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:?required}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:?required}
+      - S3_PUBLIC_URL=${S3_PUBLIC_URL:-https://s3.slyng.gg}
       - S3_CORS_ORIGINS=${S3_CORS_ORIGINS:-https://app.slyng.gg}
       - PUBLIC_URL=${PUBLIC_URL:-https://app.slyng.gg}
       - LIVEKIT_URL=ws://livekit:7880
@@ -148,15 +150,12 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+        required: false
     restart: unless-stopped
 
   slyng:
-    build:
-      context: .
-      dockerfile: docker/prod/slyng.dockerfile
-      args:
-        - PUBLIC_URL=${PUBLIC_URL:-https://app.slyng.gg}
-        - SLYNG_API_URL=${SLYNG_API_URL:-https://app.slyng.gg}
+    image: ghcr.io/syr-is/slyng:${SLYNG_VERSION:-latest}
+    pull_policy: always
     restart: unless-stopped
 
 volumes:

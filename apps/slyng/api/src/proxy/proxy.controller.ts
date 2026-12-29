@@ -71,7 +71,9 @@ export class ProxyController {
 		const s3Public = this.config.get<string>('S3_PUBLIC_URL');
 		let s3Internal = s3Public;
 		const s3Endpoint = this.config.get<string>('S3_ENDPOINT');
-		if (s3Endpoint && s3Public) {
+		// R2 is the exception: its endpoint only answers signed requests, so the
+		// public origin has to be fetched as-is.
+		if (s3Endpoint && s3Public && this.config.get<string>('S3_PROVIDER') !== 'r2') {
 			try {
 				s3Internal = new URL(s3Endpoint).origin;
 			} catch {
