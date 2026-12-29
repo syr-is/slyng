@@ -19,7 +19,7 @@
 	},
 	"keywords": [],
 	"author": "",
-	"license": "ISC",
+	"license": "AGPL-3.0-only",
 	"packageManager": "pnpm@10.29.3",
 	"dependencies": {
 		"@slyng/app-core": "workspace:*",

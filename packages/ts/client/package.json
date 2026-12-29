@@ -1,6 +1,7 @@
 {
 	"name": "@slyng/client",
 	"version": "0.0.1",
+	"license": "AGPL-3.0-only",
 	"description": "TypeScript adapter for the slyng-client WASM API client.",
 	"type": "module",
 	"main": "./dist/index.js",
