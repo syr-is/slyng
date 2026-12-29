@@ -13,12 +13,10 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
 
 # wasm-pack (prebuilt from Alpine edge/community) builds the @slyng/client
-# crate — same approach as docker/prod/slyng.dockerfile. libc6-compat
-# provides the glibc ELF loader so wasm-pack's downloaded (glibc-linked)
-# wasm-bindgen binary runs on Alpine's musl libc.
+# crate — same approach as docker/prod/slyng.dockerfile.
 RUN echo "http://dl-cdn.alpinelinux.org/alpine/edge/community" >> /etc/apk/repositories \
     && apk update \
-    && apk add --no-cache wasm-pack libc6-compat
+    && apk add --no-cache wasm-pack
 
 # Workspace manifests first — keeps the pnpm install layer cacheable.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json .npmrc ./
@@ -33,6 +31,8 @@ RUN pnpm install --frozen-lockfile
 # Source for the workspace packages + web app.
 COPY apps/slyng ./apps/slyng
 COPY packages ./packages
+COPY scripts/install-wasm-bindgen.sh ./scripts/
+RUN ./scripts/install-wasm-bindgen.sh
 
 # Build the workspace packages in dependency order (client runs wasm-pack).
 RUN pnpm --filter @slyng/types build \

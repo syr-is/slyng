@@ -44,6 +44,8 @@ ENV SLYNG_API_URL=${SLYNG_API_URL}
 
 COPY apps/slyng ./apps/slyng
 COPY packages ./packages
+COPY scripts/install-wasm-bindgen.sh ./scripts/
+RUN ./scripts/install-wasm-bindgen.sh
 
 # Build workspace packages in dependency order. `pnpm --filter` runs
 # each package's own `build` script, which for @slyng/client invokes
