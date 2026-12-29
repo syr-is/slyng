@@ -45,6 +45,14 @@ export const LocalRegisterRequestSchema = z.object({
 });
 export type LocalRegisterRequest = z.infer<typeof LocalRegisterRequestSchema>;
 
+/** The sign-up form: the request plus a retyped password, which never leaves the client. */
+export const LocalRegisterFormSchema = LocalRegisterRequestSchema.extend({
+	confirm_password: z.string()
+}).refine((data) => data.password === data.confirm_password, {
+	path: ['confirm_password'],
+	message: "Passwords don't match"
+});
+
 export const LocalLoginRequestSchema = z.object({
 	username: z.string().min(1),
 	password: z.string().min(1)
