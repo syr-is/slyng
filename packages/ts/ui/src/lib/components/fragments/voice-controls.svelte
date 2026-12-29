@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { Mic, MicOff, Headphones, HeadphoneOff, PhoneOff, Monitor, MonitorOff, Video, VideoOff } from '@lucide/svelte';
+	import PushToTalkButton from './push-to-talk-button.svelte';
+	import { getMediaSettings } from '@slyng/app-core/stores/media-settings.svelte';
+	import { isTalking } from '@slyng/app-core/voice/push-to-talk.svelte';
+	import { keyName } from '@slyng/app-core/voice/talk-key';
 	import { toast } from 'svelte-sonner';
 	import { getVoiceState, setSelfMute, setSelfDeaf } from '@slyng/app-core/voice/voice-state.svelte';
 	import {
@@ -18,6 +22,8 @@
 	} from '@slyng/app-core/voice/livekit-engine';
 
 	const voice = getVoiceState();
+	const settings = getMediaSettings();
+	const talking = $derived(isTalking() && !voice.selfMute);
 
 	let sharing = $state(false);
 	let cameraOn = $state(false);
@@ -88,7 +94,19 @@
 		<div class="mb-2 flex items-center gap-2 px-1">
 			<div class="h-2 w-2 rounded-full bg-green-500"></div>
 			<span class="text-xs font-medium text-green-500">Voice Connected</span>
+			{#if settings.pushToTalk}
+				<span class="ml-auto truncate text-xs text-muted-foreground" role="status">
+					{#if voice.selfMute}
+						Muted
+					{:else if talking}
+						<span class="font-medium text-green-500">Transmitting</span>
+					{:else}
+						<span class="tap:hidden">Hold {keyName(settings.pushToTalkKey)} to talk</span>
+					{/if}
+				</span>
+			{/if}
 		</div>
+		<PushToTalkButton class="mb-2" />
 
 		<div class="flex items-center justify-center gap-1">
 			<button
