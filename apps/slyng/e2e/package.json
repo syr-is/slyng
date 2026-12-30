@@ -19,6 +19,7 @@
 		"@slyng/types": "workspace:*",
 		"@types/node": "^22.10.7",
 		"http_ece": "1.2.1",
+		"livekit-client": "^2.18.3",
 		"prettier": "catalog:",
 		"typescript": "^5.9.2"
 	}

@@ -28,10 +28,12 @@ import { listenForTalkKey, isTalking } from './push-to-talk.svelte';
 import { audioConstraints, getMediaSettings, videoConstraints } from '../stores/media-settings.svelte';
 import { getAuth } from '../stores/auth.svelte';
 import { api } from '../api';
+import { CallEncryption } from './call-encryption.svelte';
 
 // ── State ──
 
 let room: Room | null = null;
+let encryption: CallEncryption | null = null;
 let currentChannelId: string | null = null;
 let muted = false;
 let deafened = false;
@@ -67,12 +69,25 @@ export class CameraPermissionError extends Error {
 export async function joinVoiceChannel(channelId: string): Promise<void> {
 	if (currentChannelId) await leaveVoiceChannel();
 
-	const { token, url } = await api.voice.token(channelId);
+	const securing = await CallEncryption.create(channelId, selfDid());
+	let access: Awaited<ReturnType<typeof api.voice.token>>;
+	try {
+		access = await api.voice.token(channelId, securing.publicKey);
+	} catch (err) {
+		securing.stop();
+		throw err;
+	}
+	const { token, url } = access;
 
 	room = new Room({
 		adaptiveStream: true,
-		dynacast: true
+		dynacast: true,
+		// `encryption` would encrypt data messages too, and those are how the
+		// keys arrive. They are sealed already.
+		e2ee: { keyProvider: securing.keyProvider, worker: securing.worker }
 	});
+	encryption = securing;
+	await encryption.attach(room);
 
 	wireRoomEvents(room);
 
@@ -80,6 +95,7 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 		await room.connect(url, token);
 	} catch (err) {
 		room = null;
+		stopEncryption();
 		throw new MicPermissionError('unknown', (err as Error).message || 'Failed to connect');
 	}
 
@@ -92,6 +108,7 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	} catch (err) {
 		void room.disconnect();
 		room = null;
+		stopEncryption();
 		const e = err as DOMException;
 		if (e.name === 'NotAllowedError')
 			throw new MicPermissionError('denied', 'Microphone access denied');
@@ -116,6 +133,11 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	send({ op: WsOp.VOICE_STATE_UPDATE, d: { channel_id: channelId, self_mute: false, self_deaf: false, has_camera: false, has_screen: false } });
 }
 
+function stopEncryption() {
+	encryption?.stop();
+	encryption = null;
+}
+
 export async function leaveVoiceChannel(): Promise<void> {
 	// Forget the room first: disconnecting fires `Disconnected`, which calls
 	// back into here when the server ended the call for us.
@@ -124,6 +146,7 @@ export async function leaveVoiceChannel(): Promise<void> {
 	const leaving = room;
 	room = null;
 	void leaving?.disconnect();
+	stopEncryption();
 
 	// Clear all remote streams + audio elements + speaking state
 	for (const [, el] of audioElements) { el.pause(); el.remove(); }

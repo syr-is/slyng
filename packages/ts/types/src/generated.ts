@@ -1150,7 +1150,8 @@ export const VoiceStateSchema = z.object({
 export type VoiceState = z.infer<typeof VoiceStateSchema>;
 
 export const VoiceTokenInputSchema = z.object({
-  channel_id: z.string()
+  channel_id: z.string(),
+  public_key: z.string()
 });
 export type VoiceTokenInput = z.infer<typeof VoiceTokenInputSchema>;
 

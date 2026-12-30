@@ -7,6 +7,9 @@ import { VoiceTokenDto } from '../dto';
 import { MemberAccessService } from '../auth/member-access.service';
 import type { AuthedRequest } from '../auth/authed-request';
 
+/** An uncompressed P-256 point in base64url. */
+const CALL_KEY = /^B[A-Za-z0-9_-]{86}$/;
+
 @ApiTags('voice')
 @Controller()
 export class VoiceController {
@@ -43,8 +46,12 @@ export class VoiceController {
 			throw new HttpException('You cannot join this call', 403);
 		}
 
+		// Anyone still on a version without encryption gets this, not a call
+		// where nobody can hear them.
+		if (!CALL_KEY.test(body.public_key)) throw new HttpException('Invalid call key', 400);
+
 		const roomName = this.livekit.roomNameForChannel(body.channel_id);
-		const metadata = JSON.stringify({ did: userId });
+		const metadata = JSON.stringify({ did: userId, public_key: body.public_key });
 		const token = await this.livekit.generateToken(userId, roomName, metadata);
 
 		return {

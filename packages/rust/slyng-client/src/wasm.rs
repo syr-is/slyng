@@ -917,8 +917,9 @@ impl Client {
 	pub async fn voice_token(
 		&self,
 		channel_id: String,
+		public_key: String,
 	) -> std::result::Result<VoiceTokenResponse, JsValue> {
-		self.inner.voice_token(&channel_id).await.map_err(err)
+		self.inner.voice_token(&channel_id, &public_key).await.map_err(err)
 	}
 
 	// ── Uploads ──

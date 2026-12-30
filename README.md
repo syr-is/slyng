@@ -58,6 +58,8 @@ delegation.
 
 Voice and video use a self-hosted [LiveKit](https://livekit.io) SFU running in Docker. The `docker compose up -d` command starts it alongside SurrealDB and MinIO.
 
+Calls are end-to-end encrypted. Browsers make their own keys and pass them to each other sealed, so LiveKit and the API only carry sound and video they can't open. They still see who is in a call, when, and who is speaking. A server that swapped the keys while passing them on would leave people with different codes under "Call encryption", which is why the code is there to compare. Browsers without support for encrypted calls can't join them.
+
 For **cross-device testing**, set `LIVEKIT_NODE_IP` in `.env` to your machine's LAN IP so ICE candidates are routable:
 
 ```
