@@ -78,7 +78,7 @@ jobs:
       matrix:
         include:
           - system: macos
-            runner: macos-15
+            runner: macos-26
             target: universal-apple-darwin
             bundles: app,dmg
           - system: windows
