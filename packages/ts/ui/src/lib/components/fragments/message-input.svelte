@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plus, Smile, Send, X, FileIcon, ImageIcon, Loader2, Cloud, Reply } from '@lucide/svelte';
+	import { ChartBarBig, Plus, Smile, Send, X, FileIcon, ImageIcon, Loader2, Cloud, Reply } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { sendTyping } from '@slyng/app-core/stores/ws.svelte';
 	import EmojiPicker from './emoji-picker.svelte';
@@ -19,7 +19,8 @@
 		onRemoveReply,
 		disabled = false,
 		disabledReason,
-		waitSeconds = 0
+		waitSeconds = 0,
+		onCreatePoll
 	}: {
 		channelId: string;
 		channelName?: string;
@@ -30,6 +31,8 @@
 		disabledReason?: string;
 		/** Slow mode: seconds until this person may post again. */
 		waitSeconds?: number;
+		/** Leave out where polls can't be posted. */
+		onCreatePoll?: () => void;
 	} = $props();
 
 	interface PendingUpload {
@@ -358,6 +361,16 @@
 		>
 			<Cloud class="h-5 w-5" />
 		</button>
+
+		{#if onCreatePoll}
+			<button
+				class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground"
+				title="Create a poll"
+				onclick={onCreatePoll}
+			>
+				<ChartBarBig class="h-5 w-5" />
+			</button>
+		{/if}
 
 		<div class="min-h-[24px] flex-1 self-center py-0.5">
 			<MessageEditor

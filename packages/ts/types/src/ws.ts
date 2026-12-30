@@ -77,5 +77,8 @@ export const WsOp = {
 	 * A server's report queue changed. Carries only `{ server_id }`: every
 	 * member receives it, and who reported whom is for moderators alone.
 	 */
-	REPORT_UPDATE: 62
+	REPORT_UPDATE: 62,
+
+	/** Votes changed, or a poll was ended early. Never says who voted. */
+	POLL_UPDATE: 63
 } as const;

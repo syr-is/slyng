@@ -393,6 +393,24 @@ export const MessageSchema = z.object({
   kind: z.string().optional(),
   image_url: z.string().optional()
 })),
+  poll: z.object({
+  question: z.string(),
+  options: z.array(z.object({
+  id: z.string(),
+  text: z.string()
+})),
+  multiple: z.boolean(),
+  anonymous: z.boolean(),
+  ends_at: z.string()
+}).optional(),
+  poll_results: z.object({
+  counts: z.array(z.object({
+  option: z.string(),
+  count: z.number()
+})),
+  voters: z.number()
+}).optional(),
+  poll_mine: z.array(z.string()).optional(),
   pinned: z.boolean(),
   signature: z.string().optional(),
   signer_did: z.string().optional(),
@@ -680,6 +698,39 @@ export const PinMessageInputSchema = z.object({
   message_id: z.string()
 });
 export type PinMessageInput = z.infer<typeof PinMessageInputSchema>;
+
+export const PollSchema = z.object({
+  question: z.string(),
+  options: z.array(z.object({
+  id: z.string(),
+  text: z.string()
+})),
+  multiple: z.boolean(),
+  anonymous: z.boolean(),
+  ends_at: z.string()
+});
+export type Poll = z.infer<typeof PollSchema>;
+
+export const PollCountSchema = z.object({
+  option: z.string(),
+  count: z.number()
+});
+export type PollCount = z.infer<typeof PollCountSchema>;
+
+export const PollOptionSchema = z.object({
+  id: z.string(),
+  text: z.string()
+});
+export type PollOption = z.infer<typeof PollOptionSchema>;
+
+export const PollResultsSchema = z.object({
+  counts: z.array(z.object({
+  option: z.string(),
+  count: z.number()
+})),
+  voters: z.number()
+});
+export type PollResults = z.infer<typeof PollResultsSchema>;
 
 export const PresenceSchema = z.object({
   user_id: z.string(),

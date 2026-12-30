@@ -76,6 +76,44 @@ pub struct ReactionSummary {
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
 #[cfg_attr(target_arch = "wasm32", derive(Tsify))]
 #[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct PollOption {
+	pub id: String,
+	pub text: String,
+}
+
+/// The question a message asks. Never changes once posted, except that
+/// `ends_at` moves up when the poll is ended early.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct Poll {
+	pub question: String,
+	pub options: Vec<PollOption>,
+	pub multiple: bool,
+	pub anonymous: bool,
+	pub ends_at: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct PollCount {
+	pub option: String,
+	pub count: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct PollResults {
+	pub counts: Vec<PollCount>,
+	/// People, not votes: with several choices these differ.
+	pub voters: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Message {
 	pub id: String,
 	pub channel_id: String,
@@ -94,6 +132,13 @@ pub struct Message {
 	pub embeds: Vec<Embed>,
 	#[serde(default)]
 	pub reactions: Vec<ReactionSummary>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub poll: Option<Poll>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub poll_results: Option<PollResults>,
+	/// The options the reader picked. Only in responses to that reader.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub poll_mine: Option<Vec<String>>,
 	#[serde(default)]
 	pub pinned: bool,
 	#[serde(skip_serializing_if = "Option::is_none", default)]

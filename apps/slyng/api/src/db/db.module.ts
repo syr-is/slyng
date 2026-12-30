@@ -17,7 +17,8 @@ import {
 import {
 	MessageRepository,
 	MessageReactionRepository,
-	PinnedMessageRepository
+	PinnedMessageRepository,
+	PollVoteRepository
 } from '../message/message.repository';
 import { VoiceStateRepository } from '../voice/voice.repository';
 import { UserRepository, PlatformSessionRepository } from '../auth/user.repository';
@@ -73,6 +74,7 @@ const repositories = [
 	MessageRepository,
 	MessageReactionRepository,
 	PinnedMessageRepository,
+	PollVoteRepository,
 	VoiceStateRepository,
 	UserRepository,
 	PlatformSessionRepository,

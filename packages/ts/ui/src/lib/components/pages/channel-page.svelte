@@ -6,6 +6,7 @@
 	import { toast } from 'svelte-sonner';
 	import * as Tooltip from '@slyng/ui/tooltip';
 	import MessageItem from '@slyng/ui/fragments/message-item.svelte';
+	import PollDialog from '@slyng/ui/fragments/poll-dialog.svelte';
 	import MessageInput from '@slyng/ui/fragments/message-input.svelte';
 	import MemberList from '@slyng/ui/fragments/member-list.svelte';
 	import PinsPanel from '@slyng/ui/fragments/pins-panel.svelte';
@@ -46,6 +47,7 @@
 	let showMembers = $state(true);
 	let showPins = $state(false);
 	let showSearch = $state(false);
+	let showPoll = $state(false);
 	/**
 	 * Channel-scoped "show removed messages" toggle. Ephemeral — resets on
 	 * channel switch. Only meaningful for users with VIEW_REMOVED_MESSAGES;
@@ -661,6 +663,9 @@
 				? `A moderator timed you out until ${new Date(timeoutUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. You can still read.`
 				: undefined}
 			waitSeconds={slowMode.seconds}
+			onCreatePoll={perms.canInChannel(channelId, Permissions.CREATE_POLLS)
+				? () => (showPoll = true)
+				: undefined}
 		/>
 	</div>
 	{/if}
@@ -685,6 +690,10 @@
 	onClose={() => (showPins = false)}
 	onJump={ensureAndJump}
 />
+
+{#if showPoll}
+	<PollDialog {channelId} onClose={() => (showPoll = false)} />
+{/if}
 
 <SearchDialog
 	open={showSearch}
