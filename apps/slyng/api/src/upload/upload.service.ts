@@ -97,7 +97,12 @@ export class UploadService implements OnModuleInit {
 					ChecksumSHA256: Buffer.from(data.sha256, 'hex').toString('base64')
 				})
 			}),
-			{ expiresIn: 3600 }
+			{
+				expiresIn: 3600,
+				// The browser sends the checksum as a header, and storage refuses
+				// x-amz- headers that the signature doesn't cover.
+				unhoistableHeaders: new Set(['x-amz-checksum-sha256'])
+			}
 		);
 
 		return {
