@@ -63,12 +63,15 @@ export class IdentityRotationRepository extends BaseRepository<IdentityRotationR
 		now: Date;
 		/** When present (custodial rotation), re-wrap the identity's Aegis seed. */
 		rewrapAegis?: AegisBundle;
+		/** Goes with `rewrapAegis`: the old recovery copy holds the retired seed. */
+		recovery?: AegisBundle;
 	}): Promise<void> {
-		const { did, seq, prevRoot, newRoot, rotatedAt, signature, now, rewrapAegis } = params;
+		const { did, seq, prevRoot, newRoot, rotatedAt, signature, now, rewrapAegis, recovery } = params;
 		const rewrapClause = rewrapAegis
 			? `UPDATE identity SET
 					aegis_salt = $salt, aegis_nonce = $nonce, aegis_ct = $ct, aegis_tag = $tag,
-					aegis_kdf_mem = $mem, aegis_kdf_it = $it, aegis_kdf_par = $par
+					aegis_kdf_mem = $mem, aegis_kdf_it = $it, aegis_kdf_par = $par,
+					recovery = $recovery, recovery_created_at = $now
 				 WHERE did = $did;`
 			: '';
 		await this.db.query(
@@ -89,6 +92,7 @@ export class IdentityRotationRepository extends BaseRepository<IdentityRotationR
 				now,
 				...(rewrapAegis
 					? {
+							recovery,
 							salt: rewrapAegis.salt,
 							nonce: rewrapAegis.nonce,
 							ct: rewrapAegis.ct,

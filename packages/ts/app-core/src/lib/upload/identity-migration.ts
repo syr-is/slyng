@@ -6,7 +6,7 @@
 
 import { idpFetch, idpJson } from '../idp-fetch.js';
 import { apiUrl } from '../host.js';
-import type { IdentityExportInfo, IdentityImportResult } from '@slyng/types';
+import type { IdentityExportInfo, IdentityImportResult, LocalAuthResponse } from '@slyng/types';
 
 async function errorFrom(res: Response, fallback: string): Promise<string> {
 	const body = (await res.json().catch(() => null)) as
@@ -69,7 +69,7 @@ export async function registerWithImport(params: {
 	username: string;
 	password: string;
 	inviteCode?: string;
-}): Promise<{ bridge: string; did: string; imported: IdentityImportResult }> {
+}): Promise<LocalAuthResponse & { imported: IdentityImportResult }> {
 	const fd = new FormData();
 	fd.append('file', params.file);
 	fd.append('username', params.username);
@@ -82,5 +82,5 @@ export async function registerWithImport(params: {
 		body: fd
 	});
 	if (!res.ok) throw new Error(await errorFrom(res, 'Import registration failed'));
-	return (await res.json()) as { bridge: string; did: string; imported: IdentityImportResult };
+	return (await res.json()) as LocalAuthResponse & { imported: IdentityImportResult };
 }

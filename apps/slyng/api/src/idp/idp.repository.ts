@@ -34,6 +34,9 @@ export interface IdentityRow extends Record<string, unknown> {
 	aegis_kdf_mem?: number;
 	aegis_kdf_it?: number;
 	aegis_kdf_par?: number;
+	/** The same seed, locked with the recovery code instead of the password. */
+	recovery?: AegisBundle;
+	recovery_created_at?: Date;
 	created_at: Date;
 }
 
@@ -115,10 +118,11 @@ export class IdentityRepository extends BaseRepository<IdentityRow> {
 		did: string;
 		publicKey: string;
 		aegisBundle: AegisBundle;
+		recovery: AegisBundle;
 		accountId: RecordId;
 		now: Date;
 	}): Promise<IdentityRow> {
-		const { did, publicKey, aegisBundle, accountId, now } = params;
+		const { did, publicKey, aegisBundle, recovery, accountId, now } = params;
 		return this.create({
 			did,
 			public_key: publicKey,
@@ -129,9 +133,65 @@ export class IdentityRepository extends BaseRepository<IdentityRow> {
 			aegis_kdf_mem: aegisBundle.kdf.mem,
 			aegis_kdf_it: aegisBundle.kdf.it,
 			aegis_kdf_par: aegisBundle.kdf.par,
+			recovery,
+			recovery_created_at: now,
 			account_id: accountId,
 			created_at: now
 		});
+	}
+
+	/**
+	 * Store a new password with the seed locked by it, together or not at all:
+	 * one without the other would leave an account nobody can open. `was` is
+	 * the locked seed this was worked out from, so a key rotation or another
+	 * change that got in between makes this fail rather than be overwritten.
+	 */
+	async replaceCredentials(params: {
+		did: string;
+		was: string;
+		accountId: RecordId;
+		passwordHash: string;
+		bundle: AegisBundle;
+		/** Left out when the recovery code stays the same. */
+		recovery?: AegisBundle;
+	}): Promise<void> {
+		const { bundle, recovery } = params;
+		await this.db.query(
+			`BEGIN TRANSACTION;
+			 LET $changed = (UPDATE identity SET
+					aegis_salt = $salt, aegis_nonce = $nonce, aegis_ct = $ct, aegis_tag = $tag,
+					aegis_kdf_mem = $mem, aegis_kdf_it = $it, aegis_kdf_par = $par
+					${recovery ? ', recovery = $recovery, recovery_created_at = $now' : ''}
+				 WHERE did = $did AND aegis_ct = $was RETURN AFTER);
+			 IF array::len($changed) != 1 { THROW 'credentials changed meanwhile' };
+			 UPDATE $accountId SET password_hash = $passwordHash, updated_at = $now;
+			 COMMIT TRANSACTION;`,
+			{
+				did: params.did,
+				was: params.was,
+				accountId: params.accountId,
+				passwordHash: params.passwordHash,
+				now: new Date(),
+				salt: bundle.salt,
+				nonce: bundle.nonce,
+				ct: bundle.ct,
+				tag: bundle.tag,
+				mem: bundle.kdf.mem,
+				it: bundle.kdf.it,
+				par: bundle.kdf.par,
+				...(recovery ? { recovery } : {})
+			}
+		);
+	}
+
+	/** Replace the recovery copy, unless the seed changed since `was` was read. */
+	async setRecovery(did: string, was: string, recovery: AegisBundle, now: Date): Promise<boolean> {
+		const result = await this.db.query<[IdentityRow[]]>(
+			`UPDATE identity SET recovery = $recovery, recovery_created_at = $now
+			 WHERE did = $did AND aegis_ct = $was RETURN AFTER`,
+			{ did, was, recovery, now }
+		);
+		return (result[0] ?? []).length === 1;
 	}
 
 	/**

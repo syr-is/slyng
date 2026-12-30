@@ -5,7 +5,8 @@ import type { Response } from 'express';
 import { Public } from '../auth/public.decorator';
 import { AuthService } from '../auth/auth.service';
 import { AccountService } from './account.service';
-import { LocalLoginDto, LocalRegisterDto } from '../dto';
+import { CredentialsService } from './credentials.service';
+import { AccountRecoverDto, LocalLoginDto, LocalRegisterDto } from '../dto';
 
 const SESSION_COOKIE = 'slyng_session';
 
@@ -22,6 +23,7 @@ const SESSION_COOKIE = 'slyng_session';
 export class LocalAuthController {
 	constructor(
 		private readonly accountService: AccountService,
+		private readonly credentials: CredentialsService,
 		private readonly authService: AuthService
 	) {}
 
@@ -53,9 +55,9 @@ export class LocalAuthController {
 	@Post('register')
 	@ApiOperation({ summary: 'Register a local account (slyng as syr instance)' })
 	async register(@Body() body: LocalRegisterDto, @Res({ passthrough: true }) res: Response) {
-		const { did, sessionId, bridge } = await this.accountService.register(body);
+		const { did, sessionId, bridge, recovery_code } = await this.accountService.register(body);
 		this.setSessionCookie(res, sessionId);
-		return { bridge, did };
+		return { bridge, did, recovery_code };
 	}
 
 	@Public()
@@ -69,6 +71,16 @@ export class LocalAuthController {
 		);
 		this.setSessionCookie(res, sessionId);
 		return { bridge, did };
+	}
+
+	@Public()
+	@Throttle({ default: { limit: 5, ttl: 60_000 } })
+	@Post('local/recover')
+	@ApiOperation({ summary: 'Set a new password with a recovery code, and sign in' })
+	async recover(@Body() body: AccountRecoverDto, @Res({ passthrough: true }) res: Response) {
+		const { did, sessionId, bridge, recovery_code } = await this.credentials.recover(body);
+		this.setSessionCookie(res, sessionId);
+		return { bridge, did, recovery_code };
 	}
 
 	@Public()

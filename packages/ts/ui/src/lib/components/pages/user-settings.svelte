@@ -19,6 +19,7 @@
 		Film,
 		SlidersHorizontal,
 		Radar,
+		LockKeyhole,
 		Fingerprint
 	} from '@lucide/svelte';
 	import * as Avatar from '@slyng/ui/avatar';
@@ -79,6 +80,7 @@
 	import InstanceManager from '@slyng/ui/fragments/settings/instance-manager.svelte';
 	import InstanceUsers from '@slyng/ui/fragments/settings/instance-users.svelte';
 	import DiscoveryPanel from '@slyng/ui/fragments/settings/discovery-panel.svelte';
+	import SecurityPanel from '@slyng/ui/fragments/settings/security-panel.svelte';
 	import IdentityPanel from '@slyng/ui/fragments/settings/identity-panel.svelte';
 	import DiscardChangesDialog from '../fragments/discard-changes-dialog.svelte';
 	import { loadAdminStatus } from '@slyng/app-core/stores/instance.svelte';
@@ -96,6 +98,7 @@
 		| 'connections'
 		| 'discovery'
 		| 'identity'
+		| 'security'
 		| 'instance';
 
 	const auth = getAuth();
@@ -360,7 +363,8 @@
 		...(isLocalAccount
 			? [
 					{ id: 'discovery' as Tab, label: 'Discovery', icon: Radar },
-					{ id: 'identity' as Tab, label: 'Identity', icon: Fingerprint }
+					{ id: 'identity' as Tab, label: 'Identity', icon: Fingerprint },
+					{ id: 'security' as Tab, label: 'Security', icon: LockKeyhole }
 				]
 			: []),
 		{ id: 'relations', label: 'Relations', icon: Handshake },
@@ -672,6 +676,10 @@
 
 			{#if activeTab === 'identity'}
 				<IdentityPanel />
+			{/if}
+
+			{#if activeTab === 'security'}
+				<SecurityPanel />
 			{/if}
 
 			{#if activeTab === 'trusted'}

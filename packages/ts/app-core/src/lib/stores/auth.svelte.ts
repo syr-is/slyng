@@ -3,7 +3,9 @@
  * client-side from the user's instance via `profiles.svelte.ts`.
  */
 
+import { WsOp } from '@slyng/types';
 import { api, apiReady } from '../api';
+import { onWsEvent } from './ws.svelte';
 
 export interface AuthIdentity {
 	did: string;
@@ -68,3 +70,12 @@ export function clearAuth() {
 	identity = null;
 	checked = false;
 }
+
+// Signed out from another device. Going through the client's own logout drops
+// the stored session, or the login page would try it again.
+onWsEvent(WsOp.SESSION_ENDED, async (data) => {
+	const { reason } = data as { reason: string };
+	clearAuth();
+	await api.auth.logout().catch(() => {});
+	window.location.href = `/login?error=${encodeURIComponent(reason)}`;
+});

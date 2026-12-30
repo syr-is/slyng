@@ -65,7 +65,9 @@ export type LocalLoginRequest = z.infer<typeof LocalLoginRequestSchema>;
  * local and federated logins. */
 export const LocalAuthResponseSchema = z.object({
 	bridge: z.string(),
-	did: z.string()
+	did: z.string(),
+	/** Present when the account was just made, imported or recovered. Shown once. */
+	recovery_code: z.string().optional()
 });
 export type LocalAuthResponse = z.infer<typeof LocalAuthResponseSchema>;
 
@@ -1261,7 +1263,9 @@ export const RotationResultSchema = z.object({
 	did: z.string(),
 	rotation_seq: z.number().int().positive(),
 	current_root: z.string(),
-	new_root: z.string()
+	new_root: z.string(),
+	/** Replaces the old recovery code, which opened the retired key. Shown once. */
+	recovery_code: z.string().optional()
 });
 export type RotationResult = z.infer<typeof RotationResultSchema>;
 

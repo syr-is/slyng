@@ -288,6 +288,10 @@ export class AuthService {
 		this.logger.log(`Session deleted: ${sessionId.slice(0, 8)}...`);
 	}
 
+	async deleteSessionsFor(did: string, keep?: string): Promise<void> {
+		await this.sessions.deleteFor(did, keep ? new RecordId('platform_session', keep) : undefined);
+	}
+
 	async getSession(sessionId: string) {
 		return this.sessions.findById(new RecordId('platform_session', sessionId)) as Promise<{
 			user_id: string;

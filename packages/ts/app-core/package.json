@@ -47,6 +47,12 @@
 			"import": "./dist/idp-fetch.js",
 			"default": "./dist/idp-fetch.js"
 		},
+		"./account-security": {
+			"types": "./dist/account-security.d.ts",
+			"svelte": "./dist/account-security.js",
+			"import": "./dist/account-security.js",
+			"default": "./dist/account-security.js"
+		},
 		"./polls": {
 			"types": "./dist/polls.d.ts",
 			"svelte": "./dist/polls.js",

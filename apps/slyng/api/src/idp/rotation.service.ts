@@ -123,6 +123,7 @@ export class RotationService {
 						oldSeed
 					);
 					const newBundle = await createAegisBundle(newKeypair.privateKey, password);
+					const recovery = await this.crypto.createRecovery(newKeypair.privateKey);
 					const delegationSigs: Array<{ id: (typeof activeDelegations)[number]['id']; signature: string }> = [];
 					for (const d of activeDelegations) {
 						delegationSigs.push({
@@ -130,7 +131,7 @@ export class RotationService {
 							signature: encodeMultibase(await sign(d.canonical_delegation, newKeypair.privateKey))
 						});
 					}
-					return { statement, newBundle, delegationSigs };
+					return { statement, newBundle, recovery, delegationSigs };
 				} finally {
 					newKeypair.privateKey.fill(0);
 				}
@@ -157,7 +158,8 @@ export class RotationService {
 			rotatedAt: prepared.statement.rotatedAt,
 			signature: prepared.statement.signature,
 			now: new Date(),
-			rewrapAegis: prepared.newBundle as AegisBundle
+			rewrapAegis: prepared.newBundle as AegisBundle,
+			recovery: prepared.recovery.bundle
 		});
 
 		// Re-sign active delegations under the new root (idempotent; a retired-root
@@ -177,7 +179,10 @@ export class RotationService {
 			});
 
 		await this.finishRotation(did, nextSeq, prepared.statement, 'aegis', newRootSign);
-		return this.result(did, nextSeq, prepared.statement.newRoot);
+		return {
+			...this.result(did, nextSeq, prepared.statement.newRoot),
+			recovery_code: prepared.recovery.code
+		};
 	}
 
 	// ── self-custody (device-held root) ───────────────────────────────────
