@@ -20,10 +20,13 @@
 
 	const {
 		channelId,
-		channelName
+		channelName,
+		embedded = false
 	}: {
 		channelId: string;
 		channelName: string;
+		/** Above a conversation, which has its own header. */
+		embedded?: boolean;
 	} = $props();
 
 	const voice = getVoiceState();
@@ -126,6 +129,7 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+	{#if !embedded}
 	<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
 		<Volume2 class="h-5 w-5 text-muted-foreground" />
 		<span class="font-semibold text-foreground">{channelName || 'voice'}</span>
@@ -133,6 +137,7 @@
 			<span class="ml-2 text-xs text-green-500">Connected</span>
 		{/if}
 	</div>
+	{/if}
 
 	<div class="flex-1 overflow-hidden p-4">
 		{#if !joined}

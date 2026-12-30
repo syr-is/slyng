@@ -2,6 +2,7 @@ import { MAX_SLOW_MODE_SECONDS } from '@slyng/types';
 import { Injectable, Optional, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, hasPermission, stringToRecordId } from '@slyng/types';
+import { dmRefusal } from '../relation/dm-policy.service';
 import { RelationService } from '../relation/relation.service';
 import {
 	ChannelRepository,
@@ -329,7 +330,7 @@ export class ChannelService {
 		const channelIds = myParticipations.map((p) => p.channel_id as RecordId);
 		const all = await this.channels.findByIds(channelIds);
 		const dms = all
-			.filter((c) => c.type === 'direct' || c.type === 'group')
+			.filter((c) => (c.type === 'direct' || c.type === 'group') && !c.deleted)
 			.sort((a, b) => {
 				const aTime = new Date(a.last_message_at ?? 0).getTime();
 				const bTime = new Date(b.last_message_at ?? 0).getTime();
@@ -360,29 +361,27 @@ export class ChannelService {
 					...(c as any),
 					other_user_id,
 					is_blocked: other_user_id ? blocked.has(other_user_id) : false,
-					is_ignored: other_user_id ? ignored.has(other_user_id) : false
+					is_ignored: other_user_id ? ignored.has(other_user_id) : false,
+					participants:
+						c.type === 'group'
+							? parts.map((p) => ({ user_id: p.user_id, is_owner: p.role === 'owner' }))
+							: []
 				};
 			})
 		);
 
-		const otherDids = [
-			...new Set(
-				enriched
-					.map((c) => c.other_user_id as string | null)
-					.filter((d): d is string => !!d)
-			)
-		];
-		if (!otherDids.length) return enriched;
-
-		const allUsers = await this.users.findMany();
 		const instanceByDid = new Map<string, string>(
-			allUsers
-				.filter((u) => otherDids.includes(u.did as string))
-				.map((u) => [u.did as string, u.syr_instance_url as string])
+			(await this.users.findMany()).map((u) => [u.did as string, u.syr_instance_url as string])
 		);
 		return enriched.map((c) => ({
 			...c,
-			other_user_instance_url: c.other_user_id ? instanceByDid.get(c.other_user_id) ?? null : null
+			other_user_instance_url: c.other_user_id
+				? (instanceByDid.get(c.other_user_id) ?? null)
+				: null,
+			participants: c.participants.map((p: { user_id: string; is_owner: boolean }) => ({
+				...p,
+				instance_url: instanceByDid.get(p.user_id)
+			}))
 		}));
 	}
 
@@ -399,15 +398,7 @@ export class ChannelService {
 
 		// DM policy + block gate — reject before even looking up / creating the channel.
 		const check = await this.relations.canDM(userId, otherUserId);
-		if (!check.allowed) {
-			const msg =
-				check.reason === 'dm_closed'
-					? 'This user is not accepting direct messages'
-					: check.reason === 'dm_friends_only'
-						? 'This user is only accepting messages from friends'
-						: 'You cannot message this user';
-			throw new ForbiddenException(msg);
-		}
+		if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
 
 		const now = new Date();
 

@@ -86,5 +86,8 @@ export const WsOp = {
 	SESSION_ENDED: 64,
 
 	/** Your own notification settings changed on another device. */
-	NOTIFICATION_SETTINGS: 65
+	NOTIFICATION_SETTINGS: 65,
+
+	/** A group changed, or (`removed`) you are no longer in it. */
+	GROUP_UPDATE: 66
 } as const;

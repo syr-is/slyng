@@ -13,6 +13,7 @@ import {
 	ChannelCategoryRepository,
 	ChannelParticipantRepository
 } from '../channel/channel.repository';
+import { DmPolicyService } from '../relation/dm-policy.service';
 import { groupChannelTopicsByServer, isChannelTopic } from '../common/channel-topics';
 import {
 	constantPermissionFold,
@@ -42,7 +43,8 @@ export class MemberAccessService {
 		private readonly channels: ChannelRepository,
 		private readonly categories: ChannelCategoryRepository,
 		private readonly permOverrides: PermissionOverrideRepository,
-		private readonly participants: ChannelParticipantRepository
+		private readonly participants: ChannelParticipantRepository,
+		private readonly dmPolicy: DmPolicyService
 	) {}
 
 	/**
@@ -189,11 +191,30 @@ export class MemberAccessService {
 
 	/**
 	 * May this user join the call in this channel? Server channels need both
-	 * READ_MESSAGES and CONNECT; a direct message needs participation.
+	 * READ_MESSAGES and CONNECT; a group needs participation, and a direct
+	 * message also needs the other person to accept messages from this one.
 	 */
 	async canJoinCall(userId: string, channelId: string): Promise<boolean> {
 		const flags = Permissions.READ_MESSAGES | Permissions.CONNECT;
-		return (await this.channelsGranting(userId, [channelId], flags)).has(channelId);
+		if (!(await this.channelsGranting(userId, [channelId], flags)).has(channelId)) return false;
+		const channel = await this.channels.findById(channelId);
+		if (channel?.type !== 'direct') return true;
+		const other = (await this.participantsOf(channelId)).find((did) => did !== userId);
+		return !other || (await this.dmPolicy.canDM(userId, other)).allowed;
+	}
+
+	/** The direct and group messages this person is in. */
+	async conversationsOf(userId: string): Promise<string[]> {
+		const rows = await this.participants.findMany({ user_id: userId });
+		return rows.map((p) => stringToRecordId.encode(p.channel_id));
+	}
+
+	/** Everyone in a direct or group message. */
+	async participantsOf(channelId: string): Promise<string[]> {
+		const rows = await this.participants.findMany({
+			channel_id: stringToRecordId.decode(channelId)
+		});
+		return rows.map((p) => p.user_id);
 	}
 
 	/** Direct and group messages have no server, so being in them is the whole check. */

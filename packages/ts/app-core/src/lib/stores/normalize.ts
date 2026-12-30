@@ -85,6 +85,10 @@ export interface DmChannelView {
 	other_user_instance_url?: string | null;
 	is_blocked: boolean;
 	is_ignored: boolean;
+	name?: string;
+	icon_url?: string;
+	/** Everyone in a group; empty for a direct message. */
+	participants: { user_id: string; instance_url?: string; is_owner: boolean }[];
 }
 
 export function normalizeDmChannel(c: DmChannelSummary): DmChannelView {
@@ -92,7 +96,8 @@ export function normalizeDmChannel(c: DmChannelSummary): DmChannelView {
 		...c,
 		other_user_id: c.other_user_id ?? null,
 		is_blocked: c.is_blocked ?? false,
-		is_ignored: c.is_ignored ?? false
+		is_ignored: c.is_ignored ?? false,
+		participants: (c.participants ?? []).map((p) => ({ ...p, is_owner: p.is_owner ?? false }))
 	};
 }
 

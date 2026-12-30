@@ -376,7 +376,7 @@
 			<MessageEditor
 				bind:this={editorRef}
 				bind:empty={editorEmpty}
-				placeholder="Message #{channelName || 'channel'}"
+				placeholder="Message {channelName || 'channel'}"
 				onEnter={submit}
 				oninput={handleInput}
 			/>

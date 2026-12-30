@@ -225,7 +225,8 @@ describe('normalizeDmChannel', () => {
 		other_user_id: 'did:syr:other',
 		other_user_instance_url: 'https://home.example',
 		is_blocked: true,
-		is_ignored: false
+		is_ignored: false,
+		participants: []
 	};
 
 	it('retains a complete DM channel unchanged', () => {

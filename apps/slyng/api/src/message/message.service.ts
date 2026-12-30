@@ -13,6 +13,7 @@ import {
 import { ServerMemberRepository } from '../server/server.repository';
 import { UserRepository } from '../auth/user.repository';
 import { RoleService } from '../role/role.service';
+import { dmRefusal } from '../relation/dm-policy.service';
 import { RelationService } from '../relation/relation.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import {
@@ -614,15 +615,7 @@ export class MessageService {
 			const other = parts.find((p) => p.user_id !== senderId);
 			if (other?.user_id) {
 				const check = await this.relations.canDM(senderId, other.user_id);
-				if (!check.allowed) {
-					const msg =
-						check.reason === 'dm_closed'
-							? 'This user is not accepting direct messages'
-							: check.reason === 'dm_friends_only'
-								? 'This user is only accepting messages from friends'
-								: 'You cannot message this user';
-					throw new ForbiddenException(msg);
-				}
+				if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
 			}
 		}
 

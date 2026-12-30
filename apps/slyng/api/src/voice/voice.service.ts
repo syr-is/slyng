@@ -131,6 +131,12 @@ export class VoiceService {
 		return out;
 	}
 
+	/** The same for direct and group calls. */
+	getByChannels(channelIds: string[]): Record<string, VoiceState[]> {
+		const calls = channelIds.map((id) => [id, this.getChannelUsers(id)] as const);
+		return Object.fromEntries(calls.filter(([, users]) => users.length));
+	}
+
 	getUserState(userId: string): VoiceState | null {
 		return this.states.get(userId) || null;
 	}

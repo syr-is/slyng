@@ -147,10 +147,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 					try {
 						const prev = await this.voiceService.leave(state.userId);
 						if (prev) {
-							this.broadcastToChannel(prev.server_id, {
-								op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
-								d: { user_id: state.userId, channel_id: null, action: 'leave' }
-							});
+							await this.announceCall(prev, { user_id: state.userId, channel_id: null, action: 'leave' });
 						}
 					} catch (err) {
 						this.logger.warn(`Voice cleanup failed on disconnect: ${(err as Error).message}`);
@@ -533,6 +530,29 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		await this.evictFromCall(userId, serverId, channelIds);
 	}
 
+	/** The same for one group they were taken out of. */
+	async evictUserFromGroup(userId: string, channelId: string): Promise<void> {
+		await this.evictUserFromServer(userId, '', [channelId]);
+	}
+
+	/**
+	 * Who is in a call. A server's members all follow its topic; a direct or
+	 * group call has no server, so each participant is told.
+	 */
+	private async announceCall(
+		call: { server_id: string; channel_id: string },
+		d: Record<string, unknown>,
+		excludeUserId?: string
+	): Promise<void> {
+		const event = { op: WsOp.VOICE_STATE_UPDATE_BROADCAST, d };
+		if (call.server_id) return this.broadcastToChannel(call.server_id, event, excludeUserId);
+		for (const did of (await this.memberAccess?.participantsOf(call.channel_id)) ?? []) {
+			if (did !== excludeUserId) {
+				this.emitToUser(did, { ...event, d: { ...d, direct: true } });
+			}
+		}
+	}
+
 	/**
 	 * Take someone out of any call they are in on this server. Both halves
 	 * matter: clearing the voice state updates the member lists, and removing
@@ -543,10 +563,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		if (!current || !channelIds.includes(current.channel_id)) return;
 		await this.voiceService?.leave(userId);
 		await this.livekit?.removeParticipant(current.channel_id, userId);
-		this.broadcastToChannel(current.server_id || serverId, {
-			op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
-			d: { user_id: userId, channel_id: null, action: 'leave' }
-		});
+		await this.announceCall(current, { user_id: userId, channel_id: null, action: 'leave' });
 	}
 
 	/**
@@ -645,10 +662,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			const prev = await this.voiceService.leave(state.userId);
 			if (prev) {
 				// Broadcast to server topic so all server members see it (not just voice participants)
-				this.broadcastToChannel(prev.server_id, {
-					op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
-					d: { user_id: state.userId, channel_id: null, action: 'leave' }
-				});
+				await this.announceCall(prev, { user_id: state.userId, channel_id: null, action: 'leave' });
 			}
 			return;
 		}
@@ -668,9 +682,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				this.voiceService.updateVideoState(state.userId, data.has_camera ?? existingState.has_camera, data.has_screen ?? existingState.has_screen);
 			}
 			const updated = this.voiceService.getUserState(state.userId)!;
-			this.broadcastToChannel(updated.server_id, {
-				op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
-				d: {
+			await this.announceCall(
+				updated,
+				{
 					user_id: state.userId,
 					channel_id: data.channel_id,
 					self_mute: updated.self_mute,
@@ -678,8 +692,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 					has_camera: updated.has_camera,
 					has_screen: updated.has_screen,
 					action: 'state_update'
-				}
-			}, state.userId);
+				},
+				state.userId
+			);
 			return;
 		}
 
@@ -697,19 +712,21 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		state.subscribedChannels.add(data.channel_id);
 		if (voiceState.server_id) state.subscribedChannels.add(voiceState.server_id);
 
-		// Broadcast join to server topic so all server members see it
-		this.broadcastToChannel(voiceState.server_id, {
-			op: WsOp.VOICE_STATE_UPDATE_BROADCAST,
-			d: {
+		await this.announceCall(
+			voiceState,
+			{
 				user_id: state.userId,
 				channel_id: data.channel_id,
 				self_mute: voiceState.self_mute,
 				self_deaf: voiceState.self_deaf,
 				has_camera: voiceState.has_camera,
 				has_screen: voiceState.has_screen,
-				action: 'join'
-			}
-		}, state.userId);
+				action: 'join',
+				/** First one in: this is where a direct call rings. */
+				started: this.voiceService.getChannelUsers(data.channel_id).length === 1
+			},
+			state.userId
+		);
 
 		// Send list of current channel users to the joiner
 		const channelUsers = this.voiceService.getChannelUsers(data.channel_id);

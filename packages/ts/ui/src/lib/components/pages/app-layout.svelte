@@ -6,7 +6,7 @@
 	import SwipeLayout from '@slyng/ui/fragments/swipe-layout';
 	import { setServers } from '@slyng/app-core/stores/servers.svelte';
 	import { checkAuth, getAuth } from '@slyng/app-core/stores/auth.svelte';
-	import { connectWs, disconnectWs } from '@slyng/app-core/stores/ws.svelte';
+	import { connectWs, disconnectWs, onWsEvent } from '@slyng/app-core/stores/ws.svelte';
 	import { getPresenceData } from '@slyng/app-core/stores/presence.svelte';
 	import { startIdleWatcher, stopIdleWatcher, syncStatus } from '@slyng/app-core/stores/idle.svelte';
 	import { api, apiReady } from '@slyng/app-core/api';
@@ -27,8 +27,11 @@
 	import '@slyng/app-core/stores/typing.svelte';
 	import '@slyng/app-core/stores/posts.svelte';
 	import { loadTrustedDomains } from '@slyng/app-core/stores/trusted-domains.svelte';
-	import { loadRelations, clearRelations } from '@slyng/app-core/stores/relations.svelte';
+	import { loadRelations, clearRelations, getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { WsOp } from '@slyng/types';
+	import { displayName, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
 	import { getPageSidebar, getPageMembers } from '@slyng/ui/fragments/swipe-layout';
 
@@ -69,6 +72,7 @@
 	const bootPercent = $derived(BOOT_PERCENT[boot.stage] ?? 5);
 
 	const auth = getAuth();
+	const relations = getRelations();
 	// Per-page sidebar (DM list, channel sidebar, etc.). Child layouts
 	// register their sidebar via setPageSidebar() so it lands in the
 	// SwipeLayout drawer instead of being painted inline next to the
@@ -130,6 +134,23 @@
 	// boot path — screen-share itself is invisible until a peer actually
 	// starts sharing, so users don't notice the deferred mount.
 	let ScreenShareView = $state<Component | null>(null);
+	onMount(() =>
+		onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data) => {
+			const call = data as {
+				direct?: boolean;
+				started?: boolean;
+				user_id: string;
+				channel_id: string;
+			};
+			if (!call.direct || !call.started || relations.isIgnored(call.user_id)) return;
+			const path = `/channels/@me/${call.channel_id}`;
+			if (decodeURIComponent(page.url.pathname) === path) return;
+			toast(`${displayName(getProfile(call.user_id), call.user_id)} started a call`, {
+				duration: 30_000,
+				action: { label: 'Open', onClick: () => void goto(path) }
+			});
+		})
+	);
 	onMount(() => onNotificationClick((path) => void goto(path)));
 	onMount(() => {
 		import('@slyng/ui/fragments/screen-share-view.svelte')

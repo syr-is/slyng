@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RecordId } from 'surrealdb';
 import { Permissions, stringToRecordId } from '@slyng/types';
+import type { DmPolicyService } from '../relation/dm-policy.service';
 import { MemberAccessService } from './member-access.service';
 import type {
 	ChannelRepository,
@@ -181,7 +182,8 @@ function makeService(opts: StubOptions = {}) {
 		channels,
 		{} as unknown as ChannelCategoryRepository,
 		overrides,
-		participants
+		participants,
+		{} as unknown as DmPolicyService
 	);
 	const warn = vi.fn();
 	const debug = vi.fn();

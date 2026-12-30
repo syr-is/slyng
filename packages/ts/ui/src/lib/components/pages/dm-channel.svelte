@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Bell, BellOff, MessageSquare, Ban, EyeOff } from '@lucide/svelte';
+	import { Bell, BellOff, Phone, PhoneOff, MessageSquare, Ban, EyeOff } from '@lucide/svelte';
 	import { Button } from '@slyng/ui/button';
 	import { getNotifications, setLevel } from '@slyng/app-core/stores/notifications.svelte';
 	import { toast } from 'svelte-sonner';
@@ -10,7 +10,15 @@
 	import { onDestroy } from 'svelte';
 	import { api } from '@slyng/app-core/api';
 	import { toggleReaction } from '@slyng/app-core/reactions';
-	import { subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
+	import { goto } from '$app/navigation';
+	import { WsOp } from '@slyng/types';
+	import { conversationName, getConversations } from '@slyng/app-core/stores/conversations.svelte';
+	import { getChannelUsersFor, getVoiceState } from '@slyng/app-core/voice/voice-state.svelte';
+	import { joinVoiceChannel, leaveVoiceChannel } from '@slyng/app-core/voice/livekit-engine';
+	import GroupAvatar from '../fragments/group-avatar.svelte';
+	import GroupDialog from '../fragments/group-dialog.svelte';
+	import VoiceRoomView from '../fragments/voice-room-view.svelte';
+	import { onWsEvent, subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
 	import { setCurrentChannel, getMessages, addMessage } from '@slyng/app-core/stores/messages.svelte';
 	import { setTypingChannel, getTyping } from '@slyng/app-core/stores/typing.svelte';
 	import { resolveProfile, displayName, federatedHandle, getProfile } from '@slyng/app-core/stores/profiles.svelte';
@@ -25,11 +33,15 @@
 	const relations = getRelations();
 	const channelId = $derived(page.params.channelId ?? '');
 
-	// DM metadata — the other participant's DID + instance URL. Populated
-	// from `api.users.dmChannels()` on load so the header resolves their
-	// federated profile.
-	let otherDid = $state<string | null>(null);
-	let otherInstance = $state<string | null>(null);
+	const conversations = getConversations();
+	const conversation = $derived(conversations.find(channelId));
+	const group = $derived(conversation?.type === 'group' ? conversation : undefined);
+	const otherDid = $derived(conversation?.other_user_id ?? null);
+	const otherInstance = $derived(
+		conversation?.other_user_instance_url ??
+			(otherDid ? (relations.instanceFor(otherDid) ?? null) : null)
+	);
+	let groupOpen = $state(false);
 
 	const MAX_REPLIES = 5;
 	let replyTo = $state<{ id: string; content: string }[]>([]);
@@ -57,29 +69,12 @@
 		hasMoreMessages = true;
 		replyTo = [];
 		stickToBottom = true;
-		otherDid = null;
-		otherInstance = null;
 		if (subscribedChannelId && subscribedChannelId !== chId) {
 			unsubscribeChannels([subscribedChannelId]);
 			subscribedChannelId = null;
 		}
 
 		try {
-			// Resolve the other participant from the DM list so the header has
-			// a name/avatar before messages render. Cheap — the list is short.
-			const dms = (await api.users.dmChannels()) as Array<{
-				id: string;
-				other_user_id: string | null;
-				other_user_instance_url?: string | null;
-			}>;
-			const dm = dms.find((c) => c.id === chId);
-			if (dm) {
-				otherDid = dm.other_user_id ?? null;
-				otherInstance =
-					dm.other_user_instance_url ??
-					(otherDid ? relations.instanceFor(otherDid) ?? null : null);
-			}
-
 			const msgs = await api.channels.messages(chId, { limit: 50 });
 			if (loadedChannelId !== chId) return;
 			setCurrentChannel(chId, msgs);
@@ -283,13 +278,34 @@
 		}
 	}
 
+	// Taken out of the group, or left it in another tab.
+	onDestroy(
+		onWsEvent(WsOp.GROUP_UPDATE, (data) => {
+			const { channel_id, removed } = data as { channel_id: string; removed?: boolean };
+			if (!removed || channel_id !== channelId) return;
+			toast.info('You are no longer in this group');
+			void goto('/channels/@me');
+		})
+	);
+
+	const voice = getVoiceState();
+	const inCall = $derived(voice.channelId === channelId);
+	const callers = $derived(getChannelUsersFor(channelId));
+	async function toggleCall() {
+		try {
+			await (inCall ? leaveVoiceChannel() : joinVoiceChannel(channelId));
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Couldn't join the call");
+		}
+	}
+
 	// Profile of the other participant for the header. Falls back to the
 	// local relations cache when the DM list didn't carry an instance URL
 	// (shouldn't happen — backend always attaches it — but defensive).
 	const otherProfile = $derived(
 		otherDid ? resolveProfile(otherDid, otherInstance ?? undefined) : null
 	);
-	const otherName = $derived(otherDid && otherProfile ? displayName(otherProfile, otherDid) : 'Direct Message');
+	const otherName = $derived(conversation ? conversationName(conversation) : 'Direct Message');
 	const otherHandle = $derived(otherDid && otherProfile ? federatedHandle(otherProfile, otherDid) : '');
 
 	// Warning banners for the DM peer's relation state. Block + ignore are
@@ -330,14 +346,36 @@
 					{/if}
 				</div>
 			</ProfileHoverCard>
+		{:else if group}
+			<button
+				type="button"
+				class="flex min-w-0 items-center gap-2 rounded-md text-left hover:opacity-80"
+				onclick={() => (groupOpen = true)}
+			>
+				<GroupAvatar iconUrl={group.icon_url} class="h-7 w-7" />
+				<span class="truncate font-semibold text-foreground">{otherName}</span>
+				<span class="shrink-0 text-xs text-muted-foreground">
+					{group.participants.length}
+					{group.participants.length === 1 ? 'person' : 'people'}
+				</span>
+			</button>
 		{:else}
 			<MessageSquare class="h-5 w-5 text-muted-foreground" />
 			<span class="font-semibold text-foreground">Direct Message</span>
 		{/if}
 		<Button
-			variant="ghost"
+			variant={inCall ? 'destructive' : 'ghost'}
 			size="icon"
 			class="ml-auto shrink-0"
+			aria-label={inCall ? 'Leave call' : callers.length ? 'Join call' : 'Start call'}
+			onclick={toggleCall}
+		>
+			{#if inCall}<PhoneOff class="h-4 w-4" />{:else}<Phone class="h-4 w-4" />{/if}
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon"
+			class="shrink-0"
 			aria-pressed={muted}
 			aria-label={muted ? 'Turn notifications on' : 'Mute this conversation'}
 			onclick={toggleMute}
@@ -345,6 +383,20 @@
 			{#if muted}<BellOff class="h-4 w-4" />{:else}<Bell class="h-4 w-4" />{/if}
 		</Button>
 	</div>
+
+	{#if inCall}
+		<div class="flex h-2/5 min-h-56 shrink-0 border-b border-border">
+			<VoiceRoomView {channelId} channelName={otherName} embedded />
+		</div>
+	{:else if callers.length}
+		<div class="flex items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-sm">
+			<Phone class="h-4 w-4 shrink-0 text-green-500" />
+			<span class="min-w-0 flex-1 truncate">
+				In a call: {callers.map((c) => displayName(getProfile(c.user_id), c.user_id)).join(', ')}
+			</span>
+			<Button size="sm" onclick={toggleCall}>Join</Button>
+		</div>
+	{/if}
 
 	{#if isBlocked}
 		<div class="flex items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
@@ -371,7 +423,7 @@
 			<div class="flex h-full flex-col items-center justify-center gap-2">
 				<MessageSquare class="h-10 w-10 text-muted-foreground/30" />
 				<p class="text-sm font-medium text-foreground">
-					{otherDid ? `Say hi to ${otherName}` : 'This is the start of your conversation'}
+					{conversation ? `Say hi to ${otherName}` : 'This is the start of your conversation'}
 				</p>
 				<p class="text-xs text-muted-foreground">No messages yet.</p>
 			</div>
@@ -418,3 +470,7 @@
 		onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}
 	/>
 </div>
+
+{#if group && groupOpen}
+	{#key group.id}<GroupDialog {group} onClose={() => (groupOpen = false)} />{/key}
+{/if}

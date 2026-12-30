@@ -13,6 +13,18 @@ export class FriendshipRepository extends BaseRepository<Friendship> {
 export class UserBlockRepository extends BaseRepository<UserBlock> {
 	protected tableName = 'user_block';
 	constructor(db: DbService) { super(db); }
+
+	/** Whether `did` and any of the others blocked one another. */
+	async anyBetween(did: string, others: string[]): Promise<boolean> {
+		if (!others.length) return false;
+		const [rows] = await this.db.query<[unknown[]]>(
+			`SELECT id FROM user_block
+			 WHERE (blocker_id = $did AND blocked_id IN $others)
+			    OR (blocked_id = $did AND blocker_id IN $others) LIMIT 1`,
+			{ did, others }
+		);
+		return rows.length > 0;
+	}
 }
 
 @Injectable()

@@ -23,6 +23,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { RelationModule } from './relation/relation.module';
 import { OverrideModule } from './permission-override/override.module';
 import { CategoryModule } from './category/category.module';
+import { GroupModule } from './group/group.module';
 import { NotificationModule } from './notification/notification.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { IdpModule } from './idp/idp.module';
@@ -64,7 +65,8 @@ import { join } from 'node:path';
 		ServerMediaModule,
 		ClipsModule,
 		ReportModule,
-		NotificationModule
+		NotificationModule,
+		GroupModule
 	],
 	providers: [
 		{ provide: APP_PIPE, useClass: ZodValidationPipe },
