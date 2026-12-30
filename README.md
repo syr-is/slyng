@@ -127,6 +127,27 @@ Point the Vite `server.https` config at the generated `.pem` pair. The API needs
 
 See `CLAUDE.md` for conventions.
 
+## Encrypted direct messages
+
+A direct message between two people can be end-to-end encrypted. Open the conversation, press "Not encrypted" at the top and turn it on. It can't be turned off again, and what was said before stays as it was. Groups, server channels and bots are not encrypted.
+
+How it works:
+
+- Every browser or app makes its own keys and keeps them in IndexedDB, where nothing can read them out. The server gets the public halves.
+- Your first device is trusted by itself. Each later one has to be approved on a device you already use, by comparing a short code. Every change to your devices is signed by a trusted device, and the people you write with check those signatures themselves.
+- A conversation has a random key, sealed for each device of both people. Whenever a device is added or removed, the next message uses a new key. A newly approved device is given the older keys by the one that approved it.
+- Messages, replies, file names and files are encrypted with that key and signed by the device that sent them. Search runs on your device. Notifications only say there is a new message.
+- Each conversation has a 30-digit code that is the same for both people. If it matches, nobody sits in between. If someone starts over without their old devices, the other person is warned and has to accept the new code before writing again.
+
+What it doesn't do:
+
+- The server still sees who writes to whom and when, roughly how long messages are, how big files are, and reactions. It can hold messages back or show an older version of an edit.
+- There is no forward secrecy between key changes: someone who gets into a device can read everything that device can.
+- The web app comes from the server. Whoever runs it could ship altered code that gives your messages away.
+- A removed device keeps what it already received. Keys stay in a browser after you sign out, so remove devices you no longer have under Settings, Security.
+- Lose all your devices and the encrypted history is gone. Clearing the browser's data counts as losing that device.
+- Link previews, GIF search and sharing from your syr uploads are not offered, because they would tell others what you share. Encrypted files can be up to 100 MB.
+
 ## Bots and webhooks
 
 **A webhook** is an address that posts to one channel. Create it under Server settings → Webhooks, then:

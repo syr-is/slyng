@@ -1,4 +1,7 @@
+import { MAX_ENCRYPTED_FILE } from '@slyng/types';
 import { api } from '../api';
+import { sealFile } from '../encryption/message-keys';
+import { formatBytes } from '../utils/proxy';
 
 export interface Attachment {
 	url: string;
@@ -7,6 +10,8 @@ export interface Attachment {
 	size: number;
 	width?: number;
 	height?: number;
+	/** Opens an encrypted file. */
+	key?: string;
 }
 
 export interface UploadHandle {
@@ -64,16 +69,26 @@ async function probeVideo(file: File): Promise<{ width?: number; height?: number
 /**
  * Upload a file via the slyng presign → direct-PUT → finalize flow.
  * Progress is reported in [0, 1]. `cancel()` aborts the PUT and the finalize call.
+ * With `encrypt`, storage gets a sealed file with no name or type.
  */
 export function uploadFile(
-	file: File,
-	opts: { channelId?: string; onProgress?: (p: number) => void } = {}
+	original: File,
+	opts: { channelId?: string; encrypt?: boolean; onProgress?: (p: number) => void } = {}
 ): UploadHandle {
 	const abort = new AbortController();
 
 	const promise = (async (): Promise<Attachment> => {
-		// Compute sha256 before presign so it can be included in the signature
-		const sha256 = await sha256Hex(file);
+		if (opts.encrypt && original.size > MAX_ENCRYPTED_FILE) {
+			throw new Error(`Encrypted files can be up to ${formatBytes(MAX_ENCRYPTED_FILE)}`);
+		}
+		const sealed = opts.encrypt ? await sealFile(original) : null;
+		const file = sealed
+			? new File([sealed.blob], 'encrypted', { type: 'application/octet-stream' })
+			: original;
+
+		// Compute sha256 before presign so it can be included in the signature.
+		// A sealed file tells by itself whether it is intact.
+		const sha256 = sealed ? undefined : await sha256Hex(file);
 
 		const presign = await api.uploads.presign({
 			filename: file.name,
@@ -84,15 +99,17 @@ export function uploadFile(
 		});
 
 		// Probe dimensions in parallel with the S3 PUT
-		const probe: Promise<{ width?: number; height?: number }> = file.type.startsWith('image/')
-			? probeImage(file)
-			: file.type.startsWith('video/')
-				? probeVideo(file)
+		const probe: Promise<{ width?: number; height?: number }> = original.type.startsWith('image/')
+			? probeImage(original)
+			: original.type.startsWith('video/')
+				? probeVideo(original)
 				: Promise.resolve({});
 
 		await putWithProgress(presign.signed_url, file, abort.signal, opts.onProgress, sha256);
 
-		const { width, height } = await probe;
+		const size = await probe;
+		// Dimensions would say what kind of file it is.
+		const { width, height }: typeof size = sealed ? {} : size;
 
 		let attachment = await api.uploads.finalize(presign.upload_id, {
 			sha256,
@@ -121,7 +138,15 @@ export function uploadFile(
 			}
 		}
 
-		return attachment as Attachment;
+		if (!sealed) return attachment as Attachment;
+		return {
+			url: (attachment as Attachment).url,
+			key: sealed.key,
+			filename: original.name,
+			mime_type: original.type || 'application/octet-stream',
+			size: original.size,
+			...size
+		};
 	})();
 
 	return {

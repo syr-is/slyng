@@ -89,6 +89,12 @@
 			"import": "./dist/voice/*.js",
 			"default": "./dist/voice/*.js"
 		},
+		"./encryption/*": {
+			"types": "./dist/encryption/*.d.ts",
+			"svelte": "./dist/encryption/*.js",
+			"import": "./dist/encryption/*.js",
+			"default": "./dist/encryption/*.js"
+		},
 		"./upload/*": {
 			"types": "./dist/upload/*.d.ts",
 			"svelte": "./dist/upload/*.js",

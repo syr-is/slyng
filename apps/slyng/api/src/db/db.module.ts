@@ -61,6 +61,12 @@ import {
 	NotificationLevelRepository,
 	PushSubscriptionRepository
 } from '../notification/notification.repository';
+import {
+	ConversationEpochRepository,
+	ConversationKeyRepository,
+	DeviceLogRepository,
+	DeviceRequestRepository
+} from '../encryption/encryption.repository';
 import { SecondFactorRepository } from '../idp/second-factor.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
 import { ReportRepository } from '../report/report.repository';
@@ -114,7 +120,11 @@ const repositories = [
 	SecondFactorRepository,
 	NotificationLevelRepository,
 	PushSubscriptionRepository,
-	IdpAuditRepository
+	IdpAuditRepository,
+	DeviceLogRepository,
+	DeviceRequestRepository,
+	ConversationEpochRepository,
+	ConversationKeyRepository
 ];
 
 @Global()

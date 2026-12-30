@@ -75,6 +75,17 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_message_channel ON TABLE message COLUMNS channel_id;
 			DEFINE INDEX IF NOT EXISTS idx_message_sender ON TABLE message COLUMNS sender_id;
 
+			-- Encrypted direct messages: public keys and sealed keys only.
+			DEFINE TABLE IF NOT EXISTS device_log SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_device_log ON TABLE device_log COLUMNS did, generation, seq UNIQUE;
+			DEFINE TABLE IF NOT EXISTS device_request SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_device_request ON TABLE device_request COLUMNS did;
+			DEFINE TABLE IF NOT EXISTS conversation_epoch SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_conversation_epoch ON TABLE conversation_epoch COLUMNS channel_id, epoch UNIQUE;
+			DEFINE TABLE IF NOT EXISTS conversation_key SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_conversation_key ON TABLE conversation_key COLUMNS channel_id, epoch, device UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_conversation_key_did ON TABLE conversation_key COLUMNS did;
+
 			DEFINE TABLE IF NOT EXISTS message_reaction SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_reaction_message ON TABLE message_reaction COLUMNS message_id;
 

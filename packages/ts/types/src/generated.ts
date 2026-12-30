@@ -181,6 +181,7 @@ export const DmChannelSummarySchema = z.object({
   other_user_instance_url: z.string().optional(),
   is_blocked: z.boolean(),
   is_ignored: z.boolean(),
+  encrypted: z.boolean(),
   name: z.string().optional(),
   icon_url: z.string().optional(),
   participants: z.array(z.object({
@@ -213,6 +214,16 @@ export const EmbedSchema = z.object({
   embed_url: z.string().optional()
 });
 export type Embed = z.infer<typeof EmbedSchema>;
+
+export const EncryptedContentSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  epoch: z.number(),
+  device: z.string(),
+  data: z.string(),
+  signature: z.string()
+});
+export type EncryptedContent = z.infer<typeof EncryptedContentSchema>;
 
 export const ExchangeRequestSchema = z.object({
   code: z.string()
@@ -381,6 +392,14 @@ export const MessageSchema = z.object({
   sender_id: z.string(),
   type: z.enum(['text', 'system', 'reply']),
   content: z.string(),
+  encrypted: z.object({
+  id: z.string(),
+  kind: z.string(),
+  epoch: z.number(),
+  device: z.string(),
+  data: z.string(),
+  signature: z.string()
+}).optional(),
   edited_at: z.string().optional(),
   reply_to: z.array(z.string()),
   attachments: z.array(z.object({

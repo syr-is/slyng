@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { WsAdapter } from '@nestjs/platform-ws';
 import cookieParser from 'cookie-parser';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
@@ -42,6 +43,8 @@ function assertSecrets(config: ConfigService, logger: Logger) {
 
 async function bootstrap() {
 	const app = await NestFactory.create(AppModule);
+	// Approving a device sends it the keys of every encrypted conversation.
+	(app as NestExpressApplication).useBodyParser('json', { limit: '2mb' });
 	const logger = new Logger('Bootstrap');
 	const config = app.get(ConfigService);
 	assertSecrets(config, logger);

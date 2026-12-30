@@ -33,10 +33,19 @@
 	import { WsOp } from '@slyng/types';
 	import { displayName, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
+	import { getDevices, startDevices } from '@slyng/app-core/encryption/devices.svelte';
+	import DeviceApproval from '@slyng/ui/fragments/device-approval.svelte';
 	import { getPageSidebar, getPageMembers } from '@slyng/ui/fragments/swipe-layout';
 
 	let { children } = $props();
 	let showCreateServer = $state(false);
+
+	// One question at a time. Closed ones stay in Settings, under Security.
+	const devices = getDevices();
+	let putOff = $state<string[]>([]);
+	const newDevice = $derived(
+		devices.status === 'ready' ? devices.waiting.find((d) => !putOff.includes(d.id)) : undefined
+	);
 
 	// Surfaces the current cold-boot phase set by the host (web: WASM init
 	// stages from `+layout.ts`; native: gates already resolved). Read inside
@@ -115,6 +124,7 @@
 		startIdleWatcher();
 		loadTrustedDomains();
 		loadRelations();
+		startDevices(user.did).catch((err) => console.warn('[encryption]', err));
 		loadNotifications(user.did).catch((err) => console.warn('[notifications]', err));
 
 		setBootStage('Loading servers');
@@ -227,6 +237,12 @@
 			onClose={() => (showCreateServer = false)}
 			onCreate={handleCreateServer}
 		/>
+
+		{#if newDevice}
+			{#key newDevice.id}
+				<DeviceApproval device={newDevice} onClose={() => (putOff = [...putOff, newDevice.id])} />
+			{/key}
+		{/if}
 
 		{#if ScreenShareView}
 			<ScreenShareView />

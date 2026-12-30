@@ -81,8 +81,6 @@
 	}
 </script>
 
-<h1 class="mb-4 text-xl font-semibold">Security</h1>
-
 {#if security && !security.has_password}
 	<p class="text-sm text-muted-foreground">
 		You sign in with a key kept on your own device, so there is no password here to change or

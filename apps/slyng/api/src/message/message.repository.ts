@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { stringToRecordId } from '@slyng/types';
 import { RecordId } from 'surrealdb';
-import type { Attachment, Embed, PollOption } from '@slyng/types';
+import type { Attachment, Embed, Encrypted, PollOption } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
@@ -16,7 +16,9 @@ export interface MessageRow extends Record<string, unknown> {
 	/** Author DID. */
 	sender_id: string;
 	sender_instance_url?: string;
+	/** Empty when `encrypted` is set. */
 	content: string;
+	encrypted?: Encrypted;
 	attachments?: Attachment[];
 	embeds?: Embed[];
 	/**
@@ -154,7 +156,7 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 	): Promise<MessageRow[]> {
 		if (!channelRefs.length) return [];
 		const bindings: Record<string, unknown> = { channels: channelRefs };
-		const where = ['channel_id IN $channels', '(deleted = NONE OR deleted = false)'];
+		const where = ['channel_id IN $channels', '(deleted = NONE OR deleted = false)', 'encrypted = NONE'];
 		if (filters.q?.trim()) {
 			bindings.q = filters.q.trim().toLowerCase();
 			where.push('string::lowercase(content) CONTAINS $q');
