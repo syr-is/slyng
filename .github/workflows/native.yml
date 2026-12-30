@@ -1,6 +1,6 @@
 name: Native apps
 
-# Builds the desktop apps and the Android app.
+# Builds the desktop, iPhone and Android apps.
 #   Release    → adds them to that release, a while after it is published
 #   Pull request or by hand → keeps them with the run, for trying out
 # Every file is there twice, as Slyng-<version>-macos.dmg and as Slyng-macos.dmg,
@@ -300,8 +300,49 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Without a signature: SideStore or AltStore adds the person's own.
+  ios:
+    needs: pages
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: rustup target add aarch64-apple-ios
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @slyng/native
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: pages
+          path: apps/slyng/native/build
+
+      - name: Build
+        working-directory: apps/slyng/native
+        run: pnpm tauri ios build --ci --no-sign --config '{"build":{"beforeBuildCommand":null}}'
+
+      - name: Collect the files
+        working-directory: apps/slyng/native
+        run: |
+          node scripts/release.mjs collect src-tauri/gen/apple/build "$RUNNER_TEMP/files" ios
+          echo "- **ios**: not signed, for SideStore and AltStore" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-ios
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
-    needs: [desktop, android]
+    needs: [desktop, ios, android]
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -320,6 +361,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           node apps/slyng/native/scripts/release.mjs manifest files \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
@@ -328,4 +370,8 @@ jobs:
           # Last, as this is what tells the installed apps to fetch the rest.
           if [ -f files/latest.json ]; then
             gh release upload "$TAG" files/latest.json --clobber
+          fi
+          # Links to the latest release only move on now that the files are there.
+          if [ "$PRERELEASE" != true ]; then
+            gh release edit "$TAG" --latest
           fi

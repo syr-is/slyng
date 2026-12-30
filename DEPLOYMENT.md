@@ -14,6 +14,7 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 |-----------|------|--------|
 | slyng (SPA, sirv) | 5174 | app.slyng.gg |
 | slyng-api (NestJS) | 5175 | app.slyng.gg/api, app.slyng.gg/ws |
+| slyng-worker (exports and imports) | none | calls slyng-api on 5178, internal only |
 | slyng-landing (public site, optional) | 5176 | slyng.gg |
 | surrealdb | 8000 | internal only |
 | livekit | 7880 | lk.slyng.gg |
@@ -132,7 +133,7 @@ well-known consumers may need the default handling.
 
 `.github/workflows/docker.yml` builds the production images on GitHub and pushes them to GHCR, so the server does not have to:
 
-| Trigger | Tags on `slyng`, `slyng-api` and `slyng-landing` under `ghcr.io/syr-is/` |
+| Trigger | Tags on `slyng`, `slyng-api`, `slyng-worker` and `slyng-landing` under `ghcr.io/syr-is/` |
 |---|---|
 | Pull request to `main` | `pr-<number>` (pull requests from forks build but do not push) |
 | Published release `v1.2.3` | `1.2.3`, `1.2`, `latest` |
@@ -142,7 +143,29 @@ Release tags must be semver, or the release build has no tag to push. Every tag 
 
 The app images are not tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
 
-`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.1.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login.
+`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.2.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login. Versions from before `slyng-worker` existed have no image for it, so to go back to one of them, use the Compose file of that version too.
+
+---
+
+## Account exports and imports
+
+When somebody exports their account or brings one in, the API puts a job in the database and `slyng-worker` does it. The person sees how far it is and how long it will take. Chat stays fast meanwhile, because the work happens in another container with its own limits.
+
+One worker runs by default, and nothing has to be configured. These change how much it does at once:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `WORKER_JOBS` | `2` | People each worker serves at the same time, each on a thread of its own |
+| `WORKER_REPLICAS` | `1` | How many workers run |
+| `WORKER_CPUS`, `WORKER_MEMORY` | `1`, `512M` | The most each worker may use |
+| `ACCOUNT_FILE_MAX_BYTES` | `2147483648` (2 GB) | The biggest file people can import |
+
+If people wait in the queue, raise `WORKER_JOBS` first, together with `WORKER_CPUS` and `WORKER_MEMORY`. Add replicas to have a spare when one stops, or once a single worker is using all it may. Workers share the queue in the database, so they need no setup to work together. If one stops halfway, its jobs start again on another.
+
+- **Port 5178 is internal.** Workers call the API on it, over the Compose network. Don't publish it or give it a domain. It has no encryption of its own, and the password for it is derived from `SURREALDB_PASS`.
+- **Disk space.** Files are put together in the worker's `/tmp`. Leave room for the biggest one times the number of jobs running at once.
+- **Storage.** Finished exports sit in the bucket under `transfers/` for a day and are then removed. They hold people's accounts, so that path must not be public. The WAF rule above and the MinIO policy already keep it private.
+- **Updating.** A worker that is told to stop gives its jobs back, and the next one picks them up.
 
 ---
 

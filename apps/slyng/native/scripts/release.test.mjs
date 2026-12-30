@@ -67,6 +67,12 @@ test('a Mac release without updates is just the disk image', () => {
 	assert.deepEqual(readdirSync(join(dir, 'out')), ['Slyng-1.2.0-macos.dmg', 'Slyng-macos.dmg']);
 });
 
+test('the iPhone app', () => {
+	built('arm64/Slyng.ipa');
+	collect(join(dir, 'in'), join(dir, 'out'), 'ios', '1.2.0');
+	assert.deepEqual(readdirSync(join(dir, 'out')), ['Slyng-1.2.0-ios.ipa', 'Slyng-ios.ipa']);
+});
+
 test('a missing file stops the release', () => {
 	built('dmg/Slyng_1.2.0_universal.dmg');
 	assert.throws(() => collect(join(dir, 'in'), join(dir, 'out'), 'windows', '1.2.0'), /found 0/);

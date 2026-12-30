@@ -4,12 +4,15 @@ import { setHost } from '@slyng/app-core/host';
 import { setApi } from '@slyng/app-core/api';
 import { setRealtime } from '@slyng/app-core/realtime';
 import { setSessionTokenProvider } from '@slyng/app-core/idp-fetch';
+import { setDownloadOpener } from '@slyng/app-core/upload/identity-migration';
 import { getStoredHost, getStoredHostSync } from '$lib/host-store';
 import { createNativeApi } from '$lib/native-api';
 import { createNativeRealtime } from '$lib/native-realtime';
 
 export const ssr = false;
 export const prerender = false;
+
+setDownloadOpener((url) => invoke('plugin:opener|open_url', { url }));
 
 let wiredHost: string | null = null;
 
