@@ -2,7 +2,7 @@ name: Native apps
 
 # Builds the desktop apps and the Android app.
 #   Release    → adds them to that release, a while after it is published
-#   Run by hand → keeps them with the run, for trying out
+#   Pull request or by hand → keeps them with the run, for trying out
 # Every file is there twice, as Slyng-<version>-macos.dmg and as Slyng-macos.dmg,
 # so releases/latest/download/Slyng-macos.dmg always works.
 #
@@ -12,13 +12,19 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/native.yml
+      - apps/slyng/native/**
+      - packages/rust/**
 
 permissions:
   contents: read
 
 concurrency:
   group: native-${{ github.ref }}
-  cancel-in-progress: false
+  # A release that stops halfway leaves files missing; a pull request doesn't mind.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
