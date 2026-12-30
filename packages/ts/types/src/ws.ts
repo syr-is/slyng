@@ -71,5 +71,11 @@ export const WsOp = {
 	 * `GET /servers/:id/invites`. Recipients re-fetch through the
 	 * permission-gated route instead, exactly like `SERVER_EMOJI_UPDATE`.
 	 */
-	INVITE_UPDATE: 61
+	INVITE_UPDATE: 61,
+
+	/**
+	 * A server's report queue changed. Carries only `{ server_id }`: every
+	 * member receives it, and who reported whom is for moderators alone.
+	 */
+	REPORT_UPDATE: 62
 } as const;

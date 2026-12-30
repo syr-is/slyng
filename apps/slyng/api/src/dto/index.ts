@@ -95,7 +95,10 @@ import {
 	UploadPresignInputSchema,
 	UpsertOverrideInputSchema,
 	UserIdInputSchema,
-	VoiceTokenInputSchema
+	VoiceTokenInputSchema,
+	ReportCloseSchema,
+	ReportCreateSchema,
+	TimeoutMemberSchema
 } from '@slyng/types';
 
 function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
@@ -195,6 +198,9 @@ export class CategoryReorderDto extends dto(CategoryReorderInputSchema) {}
 
 export class BanMemberDto extends dto(BanMemberInputSchema) {}
 export class PurgeMessagesDto extends dto(PurgeMessagesInputSchema) {}
+export class TimeoutMemberDto extends dto(TimeoutMemberSchema) {}
+export class ReportCreateDto extends dto(ReportCreateSchema) {}
+export class ReportCloseDto extends dto(ReportCloseSchema) {}
 export class MarkChannelReadDto extends dto(MarkChannelReadInputSchema) {}
 
 // ── Message ─────────────────────────────────────────────────────────

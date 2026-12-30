@@ -14,6 +14,8 @@ export interface MemberData {
 	server_id?: string;
 	syr_instance_url?: string;
 	role_ids?: string[];
+	/** Can read but not post or speak while this is in the future. */
+	timeout_until?: string | null;
 	roles?: { id: string; name: string; color: string | null; position: number }[];
 	[key: string]: unknown;
 }

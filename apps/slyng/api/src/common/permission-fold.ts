@@ -70,6 +70,8 @@ export interface PermissionFoldInput {
 	roles: PermissionFoldRole[];
 	/** Encoded ids of the roles the member holds. `@everyone` need not be listed. */
 	assignedRoleIds: ReadonlySet<string>;
+	/** The member is timed out: they keep reading and lose everything else. */
+	timedOut?: boolean;
 	/**
 	 * Loads every `permission_override` row for the server. Called at most once,
 	 * and never when the role layer alone already granted ADMINISTRATOR — that
@@ -120,7 +122,33 @@ export function constantPermissionFold(permissions: bigint): PermissionFold {
 	};
 }
 
+/**
+ * True while a member's timeout is running. It needs no job to end it: the
+ * moment passes and the next check answers differently.
+ */
+export function isTimedOut(member: { timeout_until?: Date | string | null }): boolean {
+	return !!member.timeout_until && new Date(member.timeout_until).getTime() > Date.now();
+}
+
+/** What a timeout leaves behind. Applied last, so no role or override beats it. */
+function muted(fold: PermissionFold): PermissionFold {
+	const keep = Permissions.READ_MESSAGES;
+	return {
+		serverPermissions: fold.serverPermissions & keep,
+		hasChannelScopedOverrides: fold.hasChannelScopedOverrides,
+		forChannel: (channelId, categoryId) => fold.forChannel(channelId, categoryId) & keep,
+		forCategory: (categoryId) => fold.forCategory(categoryId) & keep
+	};
+}
+
 export async function resolvePermissionFold(input: PermissionFoldInput): Promise<PermissionFold> {
+	const fold = await foldLayers(input);
+	// Administrators are exempt, as they are from every other limit.
+	const exempt = hasPermission(fold.serverPermissions, Permissions.ADMINISTRATOR);
+	return input.timedOut && !exempt ? muted(fold) : fold;
+}
+
+async function foldLayers(input: PermissionFoldInput): Promise<PermissionFold> {
 	const { userId, assignedRoleIds } = input;
 
 	const allRoles = input.roles

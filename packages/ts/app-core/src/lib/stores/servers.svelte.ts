@@ -35,6 +35,7 @@ export interface ChannelData {
 	category_id?: string;
 	position: number;
 	topic?: string;
+	slow_mode_seconds?: number;
 	my_permissions?: string;
 }
 

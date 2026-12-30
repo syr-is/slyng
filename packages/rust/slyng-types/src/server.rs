@@ -44,6 +44,9 @@ pub struct ServerMember {
 	// Optional federated metadata that some endpoints attach.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub syr_instance_url: Option<String>,
+	/// While this is in the future the member can read but not post or speak.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub timeout_until: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]

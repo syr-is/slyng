@@ -6,8 +6,10 @@ import {
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerInviteRepository,
-	ServerBanRepository
+	ServerBanRepository,
+	ServerTimeoutRepository
 } from './server.repository';
+import { ReportRepository } from '../report/report.repository';
 import { ChannelRepository } from '../channel/channel.repository';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -25,6 +27,8 @@ export class ServerService {
 		private readonly roles: ServerRoleRepository,
 		private readonly invites: ServerInviteRepository,
 		private readonly bans: ServerBanRepository,
+		private readonly timeouts: ServerTimeoutRepository,
+		private readonly reports: ReportRepository,
 		private readonly channels: ChannelRepository,
 		private readonly roleService: RoleService,
 		private readonly userRepository: UserRepository,
@@ -303,7 +307,9 @@ export class ServerService {
 			this.members.deleteWhere({ server_id: id }),
 			this.roles.deleteWhere({ server_id: id }),
 			this.invites.deleteWhere({ server_id: id }),
-			this.bans.deleteWhere({ server_id: id })
+			this.bans.deleteWhere({ server_id: id }),
+			this.timeouts.deleteWhere({ server_id: id }),
+			this.reports.deleteWhere({ server_id: id })
 		]);
 		await this.servers.delete(serverId);
 
@@ -678,11 +684,14 @@ export class ServerService {
 		if (existing) return { server_id: inv.server_id, already_member: true };
 
 		const now = new Date();
+		const timeout = await this.timeouts.findOne({ server_id: inv.server_id, user_id: userId });
+		const timeout_until = timeout?.until ?? null;
 		await this.members.create({
 			server_id: inv.server_id,
 			user_id: userId,
 			nickname: null,
 			role_ids: [],
+			timeout_until,
 			joined_at: now,
 			created_at: now,
 			updated_at: now
@@ -698,6 +707,7 @@ export class ServerService {
 				server_id: stringToRecordId.encode(inv.server_id as RecordId),
 				user_id: userId,
 				role_ids: [],
+				timeout_until,
 				joined_at: now.toISOString()
 			}
 		});

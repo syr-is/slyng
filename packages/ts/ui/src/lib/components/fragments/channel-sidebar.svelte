@@ -1,6 +1,8 @@
 <script lang="ts">
 	import AuditLogSheet from './audit-log-sheet.svelte';
-	import { Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
+	import ReportsSheet from './reports-sheet.svelte';
+	import { getReports } from '@slyng/app-core/stores/reports.svelte';
+	import { Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { Separator } from '@slyng/ui/separator';
 	import { Button } from '@slyng/ui/button';
@@ -49,6 +51,8 @@
 	const perms = getPerms();
 	const voice = getVoiceState();
 	const auth = getAuth();
+	const reports = getReports();
+	let showReports = $state(false);
 	let showLeaveConfirm = $state(false);
 	let leaving = $state(false);
 
@@ -159,6 +163,14 @@
 				<div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-sidebar/80 via-sidebar/40 to-transparent"></div>
 			{/if}
 			<span class="relative truncate text-sm font-semibold text-sidebar-foreground drop-shadow-sm">{serverName}</span>
+			{#if reports.waiting}
+				<span
+					class="relative ml-auto mr-1 rounded-full bg-destructive px-1.5 text-[11px] font-semibold tabular-nums text-white"
+					aria-label="{reports.waiting} open {reports.waiting === 1 ? 'report' : 'reports'}"
+				>
+					{reports.waiting}
+				</span>
+			{/if}
 			<ChevronDown class="relative h-4 w-4 shrink-0 text-sidebar-foreground/60" />
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-56">
@@ -175,6 +187,15 @@
 				<DropdownMenu.Item onclick={onSettings}>
 					<Settings class="mr-2 h-4 w-4" />
 					Server Settings
+				</DropdownMenu.Item>
+			{/if}
+			{#if perms.canManageMessages}
+				<DropdownMenu.Item onclick={() => (showReports = true)}>
+					<Flag class="mr-2 h-4 w-4" />
+					Reports
+					{#if reports.waiting}
+						<span class="ml-auto text-xs tabular-nums text-muted-foreground">{reports.waiting}</span>
+					{/if}
 				</DropdownMenu.Item>
 			{/if}
 			{#if perms.canViewAuditLog}
@@ -268,6 +289,10 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+{#if showReports}
+	<ReportsSheet serverId={serverState.activeServerId ?? ''} onClose={() => (showReports = false)} />
+{/if}
 
 {#if auditSheet}
 	<AuditLogSheet

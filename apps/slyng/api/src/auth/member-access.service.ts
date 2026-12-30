@@ -16,6 +16,7 @@ import {
 import { groupChannelTopicsByServer, isChannelTopic } from '../common/channel-topics';
 import {
 	constantPermissionFold,
+	isTimedOut,
 	resolvePermissionFold,
 	type PermissionFold
 } from '../common/permission-fold';
@@ -159,6 +160,7 @@ export class MemberAccessService {
 			userId,
 			roles: await this.roles.findMany({ server_id: ref }),
 			assignedRoleIds: new Set(roleIds.map((rid) => stringToRecordId.encode(rid))),
+			timedOut: isTimedOut(member),
 			loadOverrides: () => this.permOverrides.findMany({ server_id: ref })
 		});
 	}

@@ -15,6 +15,9 @@
 	import { setPageMembers, setPane } from '@slyng/ui/fragments/swipe-layout';
 	import { IsMobile } from '@slyng/ui/sidebar';
 	import { api } from '@slyng/app-core/api';
+	import { createCountdown } from '@slyng/app-core/stores/countdown.svelte';
+	import { getMembers } from '@slyng/app-core/stores/members.svelte';
+	import { openReport } from '@slyng/app-core/stores/reports.svelte';
 	import { toggleReaction } from '@slyng/app-core/reactions';
 	import { subscribeChannels } from '@slyng/app-core/stores/ws.svelte';
 	import { setCurrentChannel, getMessages, addMessage } from '@slyng/app-core/stores/messages.svelte';
@@ -92,6 +95,27 @@
 			showMembers = !showMembers;
 		}
 	}
+
+	const members = getMembers();
+	const timeoutUntil = $derived(
+		members.list.find((m) => m.user_id === auth.identity?.did)?.timeout_until
+	);
+	const timeoutLeft = createCountdown(() => (timeoutUntil ? new Date(timeoutUntil).getTime() : 0));
+
+	// Counted from your last message here rather than from the click, so the
+	// wait is still right after a reload or a message sent from another device.
+	const slowMode = createCountdown(() => {
+		const seconds = channelInfo?.slow_mode_seconds ?? 0;
+		if (
+			!seconds ||
+			perms.canInChannel(channelId, Permissions.MANAGE_MESSAGES) ||
+			perms.canInChannel(channelId, Permissions.MANAGE_CHANNELS)
+		) {
+			return 0;
+		}
+		const last = messageStore.list.findLast((m) => m.sender_id === auth.identity?.did);
+		return last ? new Date(last.created_at).getTime() + seconds * 1000 : 0;
+	});
 
 	let loadedChannelId: string | null = null;
 
@@ -332,8 +356,10 @@
 			if (loadedChannelId !== reqChannelId) return;
 			addMessage(msg);
 			replyTo = [];
-		} catch {
-			if (loadedChannelId === reqChannelId) toast.error('Failed to send message');
+		} catch (err) {
+			if (loadedChannelId === reqChannelId) {
+				toast.error(err instanceof Error ? err.message : 'Failed to send message');
+			}
 		}
 	}
 
@@ -609,6 +635,7 @@
 							onReact={handleReaction}
 							onClearEmbeds={handleClearEmbeds}
 							onTogglePin={handleTogglePin}
+							onReport={(messageId) => openReport({ kind: 'message', channelId, messageId })}
 						/>
 					{/each}
 				</div>
@@ -630,6 +657,10 @@
 			onSend={handleSend}
 			onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}
 			disabled={!canSendHere}
+			disabledReason={timeoutUntil && timeoutLeft.seconds > 0
+				? `A moderator timed you out until ${new Date(timeoutUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. You can still read.`
+				: undefined}
+			waitSeconds={slowMode.seconds}
 		/>
 	</div>
 	{/if}

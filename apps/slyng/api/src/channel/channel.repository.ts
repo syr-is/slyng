@@ -28,6 +28,8 @@ export interface ChannelRow extends Record<string, unknown> {
 	type: ChannelRowType;
 	topic?: string | null;
 	position?: number;
+	/** Seconds each person waits between messages; absent or 0 is off. */
+	slow_mode_seconds?: number;
 	category_id?: RecordId | null;
 	/** Drives DM list ordering; absent until the first message lands. */
 	last_message_at?: Date | null;

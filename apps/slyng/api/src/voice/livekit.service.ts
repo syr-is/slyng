@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 
 @Injectable()
 export class LiveKitService {
@@ -30,7 +30,10 @@ export class LiveKitService {
 		const at = new AccessToken(this.apiKey, this.apiSecret, {
 			identity: userId,
 			metadata,
-			ttl: '6h'
+			// Only read when connecting: LiveKit renews it for people already
+			// in the room. Short, so removing someone can't be undone with a
+			// token they were given earlier.
+			ttl: '10m'
 		});
 		at.addGrant({
 			room: roomName,
@@ -40,6 +43,22 @@ export class LiveKitService {
 			canPublishData: true
 		});
 		return await at.toJwt();
+	}
+
+	/** Disconnect one person from a call. Not being in it any more is fine. */
+	async removeParticipant(channelId: string, userId: string): Promise<void> {
+		const client = new RoomServiceClient(
+			this.url.replace(/^ws/, 'http'),
+			this.apiKey,
+			this.apiSecret
+		);
+		try {
+			await client.removeParticipant(this.roomNameForChannel(channelId), userId);
+		} catch (err) {
+			this.logger.warn(
+				`Could not remove a participant from ${channelId}: ${err instanceof Error ? err.message : String(err)}`
+			);
+		}
 	}
 
 	roomNameForChannel(channelId: string): string {

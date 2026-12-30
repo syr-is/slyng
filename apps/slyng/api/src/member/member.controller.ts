@@ -1,10 +1,10 @@
-import { Controller, Get, Post, Delete, Param, Body, Query, Req, HttpException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, Query, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { MemberService } from './member.service';
 import { MessageService } from '../message/message.service';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
-import { BanMemberDto, MarkChannelReadDto, PurgeMessagesDto } from '../dto';
+import { BanMemberDto, MarkChannelReadDto, PurgeMessagesDto, TimeoutMemberDto } from '../dto';
 import type { AuthedRequest } from '../auth/authed-request';
 
 @ApiTags('members')
@@ -109,6 +109,42 @@ export class MemberController {
 		if (!actor) throw new HttpException('Unauthorized', 401);
 		try {
 			await this.memberService.unban(serverId, targetUserId, actor);
+			return { success: true };
+		} catch (err) {
+			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
+		}
+	}
+
+	@Put('servers/:serverId/members/:userId/timeout')
+	@RequirePermission('TIMEOUT_MEMBERS')
+	@ApiOperation({ summary: 'Time a member out, or change how long is left' })
+	async timeout(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Body() body: TimeoutMemberDto,
+		@Req() req: AuthedRequest
+	) {
+		const actor = req.user?.id;
+		if (!actor) throw new HttpException('Unauthorized', 401);
+		try {
+			return await this.memberService.timeout(serverId, targetUserId, actor, body);
+		} catch (err) {
+			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
+		}
+	}
+
+	@Delete('servers/:serverId/members/:userId/timeout')
+	@RequirePermission('TIMEOUT_MEMBERS')
+	@ApiOperation({ summary: 'End a timeout early' })
+	async endTimeout(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Req() req: AuthedRequest
+	) {
+		const actor = req.user?.id;
+		if (!actor) throw new HttpException('Unauthorized', 401);
+		try {
+			await this.memberService.endTimeout(serverId, targetUserId, actor);
 			return { success: true };
 		} catch (err) {
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);

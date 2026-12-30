@@ -48,6 +48,9 @@ pub struct Channel {
 	pub deleted_by: Option<String>,
 	pub created_at: String,
 	pub updated_at: String,
+	/// Seconds each person must wait between messages. Absent or 0 is off.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub slow_mode_seconds: Option<u32>,
 	/// API may attach the caller's effective per-channel permissions.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub my_permissions: Option<String>,
@@ -142,6 +145,8 @@ pub struct UpdateChannelInput {
 	pub topic: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub category_id: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub slow_mode_seconds: Option<u32>,
 }
 
 /// Body for `POST /api/users/@me/channels` (open a DM).

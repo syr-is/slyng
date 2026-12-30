@@ -22,6 +22,12 @@ pub enum AuditAction {
 	MemberBan,
 	#[serde(rename = "member_unban")]
 	MemberUnban,
+	#[serde(rename = "member_timeout")]
+	MemberTimeout,
+	#[serde(rename = "member_timeout_end")]
+	MemberTimeoutEnd,
+	#[serde(rename = "report_close")]
+	ReportClose,
 	#[serde(rename = "member_role_add")]
 	MemberRoleAdd,
 	#[serde(rename = "member_role_remove")]

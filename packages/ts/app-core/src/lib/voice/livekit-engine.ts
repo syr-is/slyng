@@ -106,10 +106,11 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 }
 
 export async function leaveVoiceChannel(): Promise<void> {
-	if (room) {
-		room.disconnect();
-		room = null;
-	}
+	// Forget the room first: disconnecting fires `Disconnected`, which calls
+	// back into here when the server ended the call for us.
+	const leaving = room;
+	room = null;
+	void leaving?.disconnect();
 
 	// Clear all remote streams + audio elements + speaking state
 	for (const [, el] of audioElements) { el.pause(); el.remove(); }
@@ -403,6 +404,12 @@ function wireRoomEvents(r: Room) {
 	});
 
 	r.on(RoomEvent.Disconnected, () => {
+		// Still our room, so we didn't hang up: removed by a moderator, or the
+		// connection was lost for good. Leave properly so the app shows it.
+		if (r === room) {
+			void leaveVoiceChannel();
+			return;
+		}
 		for (const key of [...activeRemoteVideos.keys()]) {
 			const [uid, src] = key.split(':') as [string, VideoSource];
 			dispatchRemoteVideo(uid, src, null);

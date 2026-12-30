@@ -23,6 +23,8 @@ export const Permissions = {
 	SPEAK: 1n << 11n,
 	MUTE_MEMBERS: 1n << 12n,
 	DEAFEN_MEMBERS: 1n << 13n,
+	/** Stop a member from posting, reacting or joining calls for a while. */
+	TIMEOUT_MEMBERS: 1n << 14n,
 
 	MANAGE_CHANNELS: 1n << 20n,
 	MANAGE_ROLES: 1n << 21n,

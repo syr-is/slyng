@@ -12,6 +12,7 @@
  */
 
 import type { SlyngClient } from '@slyng/client';
+import { withApiErrors } from './api-errors.js';
 
 let _client: SlyngClient | null = null;
 
@@ -50,7 +51,7 @@ function clearGate() {
  * their `load()` so children render with `api.*` already wired.
  */
 export function setApi(client: SlyngClient): void {
-	_client = client;
+	_client = withApiErrors(client);
 	if (_apiResolve) {
 		_apiResolve();
 		clearGate();
