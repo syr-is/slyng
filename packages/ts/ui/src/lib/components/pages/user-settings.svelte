@@ -37,6 +37,7 @@
 		federatedHandle
 	} from '@slyng/app-core/stores/profiles.svelte';
 	import { getVoiceState } from '@slyng/app-core/voice/voice-state.svelte';
+	import PushToTalkSettings from '@slyng/ui/fragments/push-to-talk-settings.svelte';
 	import { setMicDevice, setCameraDevice } from '@slyng/app-core/voice/livekit-engine';
 	import {
 		getMediaSettings,
@@ -540,6 +541,10 @@
 						</p>
 					{/if}
 				</section>
+
+				<Separator class="my-6" />
+
+				<PushToTalkSettings />
 
 				<Separator class="my-6" />
 

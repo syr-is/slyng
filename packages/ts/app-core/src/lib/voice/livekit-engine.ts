@@ -24,7 +24,8 @@ import { SvelteMap } from 'svelte/reactivity';
 import { WsOp } from '@slyng/types';
 import { send } from '../stores/ws.svelte';
 import { setVoiceChannel, setSelfMute, setSelfDeaf, addLocalUserToChannel, removeLocalUser } from './voice-state.svelte';
-import { audioConstraints, videoConstraints } from '../stores/media-settings.svelte';
+import { listenForTalkKey, isTalking } from './push-to-talk.svelte';
+import { audioConstraints, getMediaSettings, videoConstraints } from '../stores/media-settings.svelte';
 import { getAuth } from '../stores/auth.svelte';
 import { api } from '../api';
 
@@ -32,7 +33,9 @@ import { api } from '../api';
 
 let room: Room | null = null;
 let currentChannelId: string | null = null;
+let muted = false;
 let deafened = false;
+let stopTalkKey: (() => void) | null = null;
 const audioElements = new Map<string, HTMLMediaElement>();
 
 function selfDid(): string {
@@ -81,8 +84,14 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	}
 
 	try {
-		await room.localParticipant.setMicrophoneEnabled(true);
+		// Published already muted for push-to-talk: switching it off afterwards
+		// would let the first moment through.
+		const [mic] = await room.localParticipant.createTracks({ audio: true });
+		if (getMediaSettings().pushToTalk) await mic.mute();
+		await room.localParticipant.publishTrack(mic);
 	} catch (err) {
+		void room.disconnect();
+		room = null;
 		const e = err as DOMException;
 		if (e.name === 'NotAllowedError')
 			throw new MicPermissionError('denied', 'Microphone access denied');
@@ -95,7 +104,9 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	setVoiceChannel(channelId);
 	setSelfMute(false);
 	setSelfDeaf(false);
+	muted = false;
 	deafened = false;
+	stopTalkKey = listenForTalkKey(applyMic);
 
 	const did = selfDid();
 	if (did) addLocalUserToChannel(channelId, did);
@@ -108,6 +119,8 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 export async function leaveVoiceChannel(): Promise<void> {
 	// Forget the room first: disconnecting fires `Disconnected`, which calls
 	// back into here when the server ended the call for us.
+	stopTalkKey?.();
+	stopTalkKey = null;
 	const leaving = room;
 	room = null;
 	void leaving?.disconnect();
@@ -137,30 +150,38 @@ export async function leaveVoiceChannel(): Promise<void> {
 
 // ── Audio controls ──
 
-export function toggleMute(): boolean {
-	if (!room) return false;
-	const pub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
-	if (!pub) return false;
-	const next = !pub.isMuted;
-	void room.localParticipant.setMicrophoneEnabled(!next);
-	broadcastState(next, deafened);
-	return next;
+/**
+ * Open or close the microphone to match mute, deafen and push-to-talk. Not
+ * holding the key isn't being muted, so other people aren't told about it.
+ */
+export function applyMic() {
+	if (!room) return;
+	const waiting = getMediaSettings().pushToTalk && !isTalking();
+	void room.localParticipant.setMicrophoneEnabled(!muted && !deafened && !waiting);
 }
 
-export function setMicEnabled(enabled: boolean) {
-	if (!room) return;
-	void room.localParticipant.setMicrophoneEnabled(enabled);
-	broadcastState(!enabled, deafened);
+function setDeafened(next: boolean) {
+	deafened = next;
+	for (const [, el] of audioElements) el.muted = next;
+}
+
+export function toggleMute(): boolean {
+	if (!room) return false;
+	muted = !muted;
+	// Unmuting lifts deafen too
+	if (!muted && deafened) setDeafened(false);
+	applyMic();
+	broadcastState(muted, deafened);
+	return muted;
 }
 
 export function toggleDeafen(): boolean {
 	if (!room) return false;
-	deafened = !deafened;
-	for (const [, el] of audioElements) el.muted = deafened;
+	setDeafened(!deafened);
 	// Deafen implies mute
-	const micPub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
-	if (micPub) void room.localParticipant.setMicrophoneEnabled(!deafened);
-	broadcastState(deafened, deafened);
+	muted = deafened;
+	applyMic();
+	broadcastState(muted, deafened);
 	return deafened;
 }
 
@@ -170,9 +191,7 @@ function broadcastState(selfMute: boolean, selfDeaf: boolean) {
 }
 
 export function isMuted(): boolean {
-	if (!room) return true;
-	const pub = room.localParticipant.getTrackPublication(Track.Source.Microphone);
-	return !pub || pub.isMuted;
+	return !room || muted;
 }
 
 export function isDeafened(): boolean { return deafened; }

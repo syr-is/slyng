@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Volume2, MicOff, HeadphoneOff, Maximize2, Minimize2 } from '@lucide/svelte';
+	import PushToTalkButton from './push-to-talk-button.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import * as Avatar from '@slyng/ui/avatar';
@@ -225,6 +226,10 @@
 			{/if}
 		{/if}
 	</div>
+	{#if joined}
+		<!-- On wide screens the voice bar beside the channels has this button. -->
+		<PushToTalkButton class="mx-4 mb-4 w-auto py-4 md:hidden" />
+	{/if}
 </div>
 
 {#snippet tileCard(tile: Tile, compact: boolean)}

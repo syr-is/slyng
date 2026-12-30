@@ -11,6 +11,9 @@ const KEY_SPEAKER = 'slyng:speaker_device_id';
 const KEY_ECHO = 'slyng:echo_cancellation';
 const KEY_NOISE = 'slyng:noise_suppression';
 const KEY_AGC = 'slyng:auto_gain_control';
+const KEY_PTT = 'slyng:push_to_talk';
+const KEY_PTT_KEY = 'slyng:push_to_talk_key';
+const KEY_PTT_DELAY = 'slyng:push_to_talk_release_ms';
 const KEY_NOTIFY = 'slyng:desktop_notifications';
 
 function readString(key: string): string | undefined {
@@ -45,8 +48,16 @@ let noiseSuppression = $state<boolean>(readBool(KEY_NOISE, true));
 let autoGainControl = $state<boolean>(readBool(KEY_AGC, true));
 let desktopNotifications = $state<boolean>(readBool(KEY_NOTIFY, false));
 
+let pushToTalk = $state<boolean>(readBool(KEY_PTT, false));
+/** A `KeyboardEvent.code`, so it names a place on the keyboard, not a letter. */
+let pushToTalkKey = $state<string>(readString(KEY_PTT_KEY) ?? 'Backquote');
+let pushToTalkReleaseMs = $state<number>(Number(readString(KEY_PTT_DELAY) ?? 200) || 0);
+
 export function getMediaSettings() {
 	return {
+		get pushToTalk() { return pushToTalk; },
+		get pushToTalkKey() { return pushToTalkKey; },
+		get pushToTalkReleaseMs() { return pushToTalkReleaseMs; },
 		get micDeviceId() { return micDeviceId; },
 		get cameraDeviceId() { return cameraDeviceId; },
 		get speakerDeviceId() { return speakerDeviceId; },
@@ -85,6 +96,21 @@ export function setNoiseSuppression(v: boolean) {
 export function setAutoGainControl(v: boolean) {
 	autoGainControl = v;
 	writeBool(KEY_AGC, v);
+}
+
+export function setPushToTalk(v: boolean) {
+	pushToTalk = v;
+	writeBool(KEY_PTT, v);
+}
+
+export function setPushToTalkKey(code: string) {
+	pushToTalkKey = code;
+	writeString(KEY_PTT_KEY, code);
+}
+
+export function setPushToTalkReleaseMs(ms: number) {
+	pushToTalkReleaseMs = ms;
+	writeString(KEY_PTT_DELAY, String(ms));
 }
 
 export function setDesktopNotifications(v: boolean) {
