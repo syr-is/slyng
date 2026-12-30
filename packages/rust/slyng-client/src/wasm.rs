@@ -485,19 +485,6 @@ impl Client {
 			.map_err(err)
 	}
 
-	pub async fn channel_add_reaction(
-		&self,
-		channel_id: String,
-		message_id: String,
-		kind: String,
-		value: String,
-	) -> std::result::Result<Message, JsValue> {
-		self.inner
-			.channel_add_reaction(&channel_id, &message_id, &kind, &value)
-			.await
-			.map_err(err)
-	}
-
 	pub async fn channel_pins(
 		&self,
 		id: String,

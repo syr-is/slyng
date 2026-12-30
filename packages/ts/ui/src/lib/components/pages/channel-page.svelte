@@ -15,6 +15,7 @@
 	import { setPageMembers, setPane } from '@slyng/ui/fragments/swipe-layout';
 	import { IsMobile } from '@slyng/ui/sidebar';
 	import { api } from '@slyng/app-core/api';
+	import { toggleReaction } from '@slyng/app-core/reactions';
 	import { subscribeChannels } from '@slyng/app-core/stores/ws.svelte';
 	import { setCurrentChannel, getMessages, addMessage } from '@slyng/app-core/stores/messages.svelte';
 	import { setTypingChannel, getTyping } from '@slyng/app-core/stores/typing.svelte';
@@ -383,9 +384,11 @@
 	async function handleReaction(messageId: string, emoji: string) {
 		const reqChannelId = channelId;
 		try {
-			await api.channels.addReaction(reqChannelId, messageId, 'unicode', emoji);
-		} catch {
-			if (loadedChannelId === reqChannelId) toast.error('Failed to add reaction');
+			await toggleReaction(reqChannelId, messageId, emoji);
+		} catch (err) {
+			if (loadedChannelId === reqChannelId) {
+				toast.error(err instanceof Error ? err.message : 'Failed to react');
+			}
 		}
 	}
 

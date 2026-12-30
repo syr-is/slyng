@@ -123,7 +123,6 @@ pub fn run() {
 			commands::channel_edit_message,
 			commands::channel_delete_message,
 			commands::channel_clear_embeds,
-			commands::channel_add_reaction,
 			commands::channel_pins,
 			commands::channel_pin,
 			commands::channel_unpin,

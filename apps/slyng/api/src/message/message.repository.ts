@@ -40,6 +40,8 @@ export interface MessageRow extends Record<string, unknown> {
 export interface MessageReactionRow extends Record<string, unknown> {
 	id: RecordId;
 	message_id: RecordId;
+	/** Absent on rows written before v1.1. */
+	channel_id?: RecordId;
 	/** Reactor DID. */
 	user_id: string;
 	value: string;
@@ -324,6 +326,16 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 export class MessageReactionRepository extends BaseRepository<MessageReactionRow> {
 	protected tableName = 'message_reaction';
 	constructor(db: DbService) { super(db); }
+
+	/** Reactions on a page of messages, oldest first, so pills keep their order. */
+	async findForMessages(messageRefs: RecordId[]): Promise<MessageReactionRow[]> {
+		if (!messageRefs.length) return [];
+		const result = await this.db.query<[MessageReactionRow[]]>(
+			`SELECT * FROM ${this.tableName} WHERE message_id IN $refs ORDER BY created_at ASC`,
+			{ refs: messageRefs }
+		);
+		return result[0] ?? [];
+	}
 }
 
 @Injectable()

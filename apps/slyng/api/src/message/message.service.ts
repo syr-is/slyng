@@ -1,6 +1,6 @@
 import { Injectable, Optional, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, stringToRecordId } from '@slyng/types';
+import { Permissions, WsOp, stringToRecordId, type ReactionSummary } from '@slyng/types';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import {
@@ -17,8 +17,10 @@ import {
 	MessageRepository,
 	MessageReactionRepository,
 	PinnedMessageRepository,
+	type MessageReactionRow,
 	type MessageRow
 } from './message.repository';
+import { reactionId, summariseReactions } from './reactions';
 
 @Injectable()
 export class MessageService {
@@ -539,7 +541,10 @@ export class MessageService {
 		const postDeletedFilter = includeDeleted
 			? all
 			: all.filter((m) => !m.deleted);
-		const enriched = await this.enrich(postDeletedFilter);
+		const enriched = await this.withReactions(
+			await this.enrich(postDeletedFilter),
+			actorUserId
+		);
 		// Even when includeDeleted is true for a privileged caller, run through
 		// maskIfDeleted as a no-op safety (reveal=true means no mask). Cheap.
 		const masked = enriched.map((m) => this.maskIfDeleted(m as any, reveal));
@@ -842,36 +847,71 @@ export class MessageService {
 		}
 	}
 
+	/**
+	 * Fill in who reacted with what, as `viewerId` sees it. Kept out of
+	 * `enrich` because `me` depends on the reader, so it must never go into a
+	 * broadcast that many people receive.
+	 */
+	private async withReactions<T extends { id?: unknown }>(
+		msgs: T[],
+		viewerId: string | undefined
+	): Promise<(T & { reactions: ReactionSummary[] })[]> {
+		const rows = await this.reactions.findForMessages(msgs.map((m) => m.id as RecordId));
+		const byMessage = new Map<string, MessageReactionRow[]>();
+		for (const row of rows) {
+			const id = stringToRecordId.encode(row.message_id);
+			const list = byMessage.get(id);
+			if (list) list.push(row);
+			else byMessage.set(id, [row]);
+		}
+		return msgs.map((m) => ({
+			...m,
+			reactions: summariseReactions(
+				byMessage.get(stringToRecordId.encode(m.id as RecordId)) ?? [],
+				viewerId
+			)
+		}));
+	}
+
 	async addReaction(channelId: string, messageId: string, userId: string, kind: string, value: string, imageUrl?: string) {
 		const now = new Date();
 		const msgRef = stringToRecordId.decode(messageId);
+		const mine = { message_id: msgRef, user_id: userId, value };
+		if (await this.reactions.findOne(mine)) return;
 
-		await this.reactions.create({
-			message_id: msgRef,
-			user_id: userId,
-			kind,
-			value,
-			image_url: imageUrl ?? null,
-			created_at: now,
-			updated_at: now
-		});
+		try {
+			// The id is derived from (message, person, emoji), so two clicks
+			// racing past the check above still can't store two rows.
+			await this.reactions.createWithId(reactionId(messageId, userId, value), {
+				...mine,
+				channel_id: stringToRecordId.decode(channelId),
+				kind,
+				image_url: imageUrl ?? null,
+				created_at: now,
+				updated_at: now
+			});
+		} catch (err) {
+			if (await this.reactions.findOne(mine)) return;
+			throw err;
+		}
 
 		if (this.gateway) {
 			this.gateway.emitToChannel(channelId, {
 				op: WsOp.REACTION_ADD,
-				d: { message_id: messageId, user_id: userId, kind, value, image_url: imageUrl }
+				d: { channel_id: channelId, message_id: messageId, user_id: userId, kind, value, image_url: imageUrl }
 			});
 		}
 	}
 
 	async removeReaction(channelId: string, messageId: string, userId: string, value: string) {
-		const msgRef = stringToRecordId.decode(messageId);
-		await this.reactions.deleteWhere({ message_id: msgRef, user_id: userId, value });
+		const mine = { message_id: stringToRecordId.decode(messageId), user_id: userId, value };
+		if (!(await this.reactions.findOne(mine))) return;
+		await this.reactions.deleteWhere(mine);
 
 		if (this.gateway) {
 			this.gateway.emitToChannel(channelId, {
 				op: WsOp.REACTION_REMOVE,
-				d: { message_id: messageId, user_id: userId, value }
+				d: { channel_id: channelId, message_id: messageId, user_id: userId, value }
 			});
 		}
 	}
@@ -949,6 +989,7 @@ export class MessageService {
 		const filtered = includeDeleted
 			? messages
 			: messages.filter((m) => !m.deleted);
-		return filtered.map((m) => this.maskIfDeleted(m as any, reveal));
+		const withReactions = await this.withReactions(filtered, actorUserId);
+		return withReactions.map((m) => this.maskIfDeleted(m as any, reveal));
 	}
 }

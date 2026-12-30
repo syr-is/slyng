@@ -703,22 +703,6 @@ pub async fn channel_clear_embeds<R: Runtime>(
 }
 
 #[tauri::command]
-pub async fn channel_add_reaction<R: Runtime>(
-	app: AppHandle<R>,
-	state: State<'_, ClientHandle>,
-	api_host: String,
-	channel_id: String,
-	message_id: String,
-	kind: String,
-	value: String,
-) -> Result<Message, String> {
-	let c = client(&app, &state, &api_host).await?;
-	c.channel_add_reaction(&channel_id, &message_id, &kind, &value)
-		.await
-		.map_err(err)
-}
-
-#[tauri::command]
 pub async fn channel_pins<R: Runtime>(
 	app: AppHandle<R>,
 	state: State<'_, ClientHandle>,
