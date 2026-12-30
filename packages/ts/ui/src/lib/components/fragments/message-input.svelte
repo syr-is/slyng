@@ -20,6 +20,7 @@
 		disabled = false,
 		disabledReason,
 		waitSeconds = 0,
+		encrypt = false,
 		onCreatePoll
 	}: {
 		channelId: string;
@@ -31,6 +32,8 @@
 		disabledReason?: string;
 		/** Slow mode: seconds until this person may post again. */
 		waitSeconds?: number;
+		/** Encrypt files, and leave out what would tell somebody else about them. */
+		encrypt?: boolean;
 		/** Leave out where polls can't be posted. */
 		onCreatePoll?: () => void;
 	} = $props();
@@ -116,6 +119,7 @@
 			progress: 0,
 			handle: uploadFile(file, {
 				channelId,
+				encrypt,
 				onProgress: (p) => {
 					const idx = pending.findIndex((x) => x.id === id);
 					if (idx < 0) return;
@@ -281,7 +285,7 @@
 			{#each pending as p (p.id)}
 				<div class="group relative flex w-40 items-center gap-2 rounded-md border border-border bg-muted/40 p-2">
 					{#if p.file.type.startsWith('image/')}
-						{#if p.attachment?.url}
+						{#if p.attachment?.url && !p.attachment.key}
 							<img src={proxied(p.attachment.url)} alt="" class="h-10 w-10 rounded object-cover" />
 						{:else}
 							<ImageIcon class="h-10 w-10 shrink-0 text-muted-foreground" />
@@ -354,13 +358,15 @@
 			<Plus class="h-5 w-5" />
 		</button>
 
-		<button
-			class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground"
-			title="From my syr uploads"
-			onclick={() => (showSyrPicker = true)}
-		>
-			<Cloud class="h-5 w-5" />
-		</button>
+		{#if !encrypt}
+			<button
+				class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground"
+				title="From my syr uploads"
+				onclick={() => (showSyrPicker = true)}
+			>
+				<Cloud class="h-5 w-5" />
+			</button>
+		{/if}
 
 		{#if onCreatePoll}
 			<button
@@ -382,19 +388,21 @@
 			/>
 		</div>
 
-		<!-- Flex (not block) so the inline-flex trigger inside doesn't sit on a
-		     text baseline — that descender gap is what lifted this icon a few px
-		     above the bare-<button> icons either side of it. -->
-		<div class="flex shrink-0 items-center justify-center pb-0.5">
-			<MediaPicker
-				side="top"
-				align="end"
-				onpick={handleClipPicked}
-				onpicksaved={handleSavedPicked}
-				triggerClass="size-auto p-0 hover:bg-transparent hover:text-foreground"
-				iconClass="size-5"
-			/>
-		</div>
+		{#if !encrypt}
+			<!-- Flex (not block) so the inline-flex trigger inside doesn't sit on a
+			     text baseline — that descender gap is what lifted this icon a few px
+			     above the bare-<button> icons either side of it. -->
+			<div class="flex shrink-0 items-center justify-center pb-0.5">
+				<MediaPicker
+					side="top"
+					align="end"
+					onpick={handleClipPicked}
+					onpicksaved={handleSavedPicked}
+					triggerClass="size-auto p-0 hover:bg-transparent hover:text-foreground"
+					iconClass="size-5"
+				/>
+			</div>
+		{/if}
 
 		<button
 			onclick={() => {

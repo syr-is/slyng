@@ -46,6 +46,7 @@ export type {
 	CreateInviteResponse,
 	DmChannelSummary,
 	Embed,
+	EncryptedContent,
 	ExchangeRequest,
 	ExchangeResponse,
 	Friendship,

@@ -98,6 +98,7 @@ fn main() -> ExitCode {
 	g.add_schema::<ReactionSummary>("ReactionSummary");
 	g.add_schema::<PollOption>("PollOption");
 	g.add_schema::<Poll>("Poll");
+	g.add_schema::<EncryptedContent>("EncryptedContent");
 	g.add_schema::<PollCount>("PollCount");
 	g.add_schema::<PollResults>("PollResults");
 	g.add_schema::<SendMessageInput>("SendMessageInput");

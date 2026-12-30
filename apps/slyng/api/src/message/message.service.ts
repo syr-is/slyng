@@ -1,6 +1,7 @@
-import { Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, hasPermission, stringToRecordId, type PollResults, type ReactionSummary } from '@slyng/types';
+import { Permissions, WsOp, hasPermission, stringToRecordId, type Encrypted, type MessageEdit, type PollResults, type ReactionSummary } from '@slyng/types';
+import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
 import { NotificationService } from '../notification/notification.service';
 import { EmbedService } from '../embed/embed.service';
@@ -51,6 +52,7 @@ export class MessageService {
 		private readonly audit: AuditLogService,
 		private readonly notifications: NotificationService,
 		private readonly threads: ThreadService,
+		private readonly encryption: EncryptionService,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -67,6 +69,7 @@ export class MessageService {
 		return {
 			...row,
 			content: '',
+			encrypted: undefined,
 			attachments: [],
 			embeds: [],
 			reactions: [],
@@ -627,7 +630,7 @@ export class MessageService {
 			width?: number;
 			height?: number;
 		}> = [],
-		{ fromWebhook = false, ...extra }: { poll?: PollRow; fromWebhook?: boolean } = {}
+		{ fromWebhook = false, ...extra }: { poll?: PollRow; encrypted?: Encrypted; fromWebhook?: boolean } = {}
 	) {
 		const now = new Date();
 		const channelRef = stringToRecordId.decode(channelId);
@@ -644,6 +647,11 @@ export class MessageService {
 				const check = await this.relations.canDM(senderId, other.user_id);
 				if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
 			}
+		}
+
+		await this.encryption.checkMessage(channel, senderId, extra.encrypted);
+		if (extra.encrypted && extra.encrypted.kind !== 'message') {
+			throw new BadRequestException('This is an edit, not a message');
 		}
 
 		if (!fromWebhook) await this.enforceSlowMode(channel, channelId, senderId);
@@ -751,15 +759,29 @@ export class MessageService {
 		}
 	}
 
-	async update(messageId: string, senderId: string, content: string) {
+	async update(
+		messageId: string,
+		senderId: string,
+		{ content, encrypted }: MessageEdit
+	) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
 		if (existing.sender_id !== senderId) throw new Error("Cannot edit others' messages");
 		// Votes were cast on the question as it stood.
 		if (existing.poll) throw new Error('Polls cannot be edited');
 
+		const channel = await this.channels.findById(existing.channel_id);
+		await this.encryption.checkMessage(channel, senderId, encrypted);
+		const original = existing.encrypted?.id;
+		if (encrypted && (encrypted.kind !== 'edit' || (original && original !== encrypted.id))) {
+			throw new Error('This is not an edit of that message');
+		}
+
 		const updated = await this.messages.merge(messageId, {
-			content,
+			// Encrypting an older message takes all of it out of reach.
+			...(encrypted
+				? { content: '', encrypted, attachments: [], embeds: [], reply_to: [] }
+				: { content }),
 			edited_at: new Date(),
 			updated_at: new Date()
 		});

@@ -141,6 +141,9 @@ pub struct DmChannelSummary {
 	pub is_blocked: bool,
 	#[serde(default)]
 	pub is_ignored: bool,
+	/// Direct messages only. Never goes back to false.
+	#[serde(default)]
+	pub encrypted: bool,
 	/// Groups only, as are the two below.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub name: Option<String>,

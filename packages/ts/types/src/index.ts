@@ -25,3 +25,5 @@ export * from './group.js';
 export * from './thread.js';
 export * from './integrations.js';
 export * from './second-factor.js';
+export * from './device-log.js';
+export * from './encryption.js';

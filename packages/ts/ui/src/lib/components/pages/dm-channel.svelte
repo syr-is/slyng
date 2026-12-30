@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Bell, BellOff, Phone, PhoneOff, MessageSquare, Ban, EyeOff } from '@lucide/svelte';
+	import { Search, Bell, BellOff, Phone, PhoneOff, MessageSquare, Ban, EyeOff } from '@lucide/svelte';
 	import { Button } from '@slyng/ui/button';
 	import { getNotifications, setLevel } from '@slyng/app-core/stores/notifications.svelte';
 	import { toast } from 'svelte-sonner';
@@ -18,8 +18,22 @@
 	import GroupAvatar from '../fragments/group-avatar.svelte';
 	import GroupDialog from '../fragments/group-dialog.svelte';
 	import VoiceRoomView from '../fragments/voice-room-view.svelte';
+	import ConversationEncryption from '../fragments/conversation-encryption.svelte';
+	import EncryptedSearch from '../fragments/encrypted-search.svelte';
+	import EncryptionNotice from '../fragments/encryption-notice.svelte';
+	import type { Attachment } from '@slyng/app-core/upload/upload-client';
+	import { getDevices } from '@slyng/app-core/encryption/devices.svelte';
+	import {
+		editEncrypted,
+		getSecurity,
+		isMisdated,
+		loadSecurity,
+		openMessageRows,
+		recheckSecurity,
+		sendEncrypted
+	} from '@slyng/app-core/encryption/conversation-security.svelte';
 	import { onWsEvent, subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
-	import { setCurrentChannel, getMessages, addMessage } from '@slyng/app-core/stores/messages.svelte';
+	import { setCurrentChannel, getMessages, addMessage, updateMessage } from '@slyng/app-core/stores/messages.svelte';
 	import { setTypingChannel, getTyping } from '@slyng/app-core/stores/typing.svelte';
 	import { resolveProfile, displayName, federatedHandle, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { setActiveChannelForUnread } from '@slyng/app-core/stores/unread.svelte';
@@ -42,6 +56,39 @@
 			(otherDid ? (relations.instanceFor(otherDid) ?? null) : null)
 	);
 	let groupOpen = $state(false);
+
+	const devices = getDevices();
+	const security = $derived(group ? undefined : getSecurity(channelId));
+	const encrypted = $derived(!!security?.encrypted);
+	let securityError = $state<string | null>(null);
+	let searching = $state(false);
+	$effect(() => {
+		const id = channelId;
+		searching = false;
+		securityError = null;
+		if (!id || group) return;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		let left = false;
+		const load = () =>
+			loadSecurity(id).catch((err) => {
+				if (left) return;
+				securityError = err instanceof Error ? err.message : 'Unknown error';
+				retry = setTimeout(load, 5000);
+			});
+		load();
+		return () => {
+			left = true;
+			clearTimeout(retry);
+		};
+	});
+	/** Nothing may go out before it is clear whether it has to be encrypted. */
+	const cantSend = $derived.by(() => {
+		if (group) return null;
+		if (!security) return securityError ? `Couldn't check encryption: ${securityError}` : 'Loading…';
+		if (!security.encrypted) return null;
+		if (devices.status !== 'ready') return 'This device has to be approved before you can write here.';
+		return security.changed ? `Accept ${otherName}'s new security code to write to them.` : null;
+	});
 
 	const MAX_REPLIES = 5;
 	let replyTo = $state<{ id: string; content: string }[]>([]);
@@ -75,7 +122,7 @@
 		}
 
 		try {
-			const msgs = await api.channels.messages(chId, { limit: 50 });
+			const msgs = await openMessageRows(await api.channels.messages(chId, { limit: 50 }));
 			if (loadedChannelId !== chId) return;
 			setCurrentChannel(chId, msgs);
 			setTypingChannel(chId);
@@ -124,7 +171,7 @@
 			const withinWindow =
 				!!prev &&
 				new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < GROUP_WINDOW_MS;
-			out.push({ msg: m, grouped: sameSender && withinWindow && !hasReply });
+			out.push({ msg: m, grouped: sameSender && withinWindow && !hasReply && !prev?.encrypted === !m.encrypted && !isMisdated(m) });
 			prev = m;
 		}
 		return out;
@@ -158,66 +205,86 @@
 			messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight;
 		stickToBottom = distFromBottom <= STICK_SLOP_PX;
 
-		if (loadingOlder || !hasMoreMessages) return;
-		if (messagesContainer.scrollTop < 100) {
-			loadingOlder = true;
-			const oldestMsg = messageStore.list[0];
-			if (oldestMsg) {
-				// Snapshot the channel id so a fast DM-switch mid-fetch
-				// can't commit older messages onto the new channel.
-				const reqChannelId = channelId;
-				try {
-					const older = await api.channels.messages(reqChannelId, {
-						before: oldestMsg.created_at,
-						limit: 50
-					});
-					// Don't `return` here — the `loadingOlder = false` at the
-					// bottom needs to run so the next scroll attempt isn't
-					// silently blocked. Just skip the commit.
-					if (loadedChannelId === reqChannelId) {
-						if (older.length < 50) hasMoreMessages = false;
-						if (older.length > 0) {
-							const prevHeight = messagesContainer.scrollHeight;
-							const current = messageStore.list;
-							setCurrentChannel(reqChannelId, [...older, ...current]);
-							requestAnimationFrame(() => {
-								if (messagesContainer) {
-									messagesContainer.scrollTop = messagesContainer.scrollHeight - prevHeight;
-								}
-							});
+		if (messagesContainer.scrollTop < 100) await loadOlder();
+	}
+
+	async function loadOlder() {
+		const oldest = messageStore.list[0];
+		if (loadingOlder || !hasMoreMessages || !oldest) return;
+		loadingOlder = true;
+		// Snapshot the channel id so a fast DM-switch mid-fetch
+		// can't commit older messages onto the new channel.
+		const reqChannelId = channelId;
+		try {
+			const older = await openMessageRows(
+				await api.channels.messages(reqChannelId, { before: oldest.created_at, limit: 50 })
+			);
+			if (loadedChannelId === reqChannelId) {
+				if (older.length < 50) hasMoreMessages = false;
+				if (older.length > 0) {
+					const prevHeight = messagesContainer?.scrollHeight ?? 0;
+					setCurrentChannel(reqChannelId, [...older, ...messageStore.list]);
+					requestAnimationFrame(() => {
+						if (messagesContainer) {
+							messagesContainer.scrollTop = messagesContainer.scrollHeight - prevHeight;
 						}
-					}
-				} catch {
-					if (loadedChannelId === reqChannelId) toast.error('Failed to load older messages');
+					});
 				}
 			}
-			loadingOlder = false;
+		} catch {
+			if (loadedChannelId === reqChannelId) toast.error('Failed to load older messages');
 		}
+		loadingOlder = false;
+	}
+
+	async function jumpTo(id: string) {
+		searching = false;
+		stickToBottom = false;
+		const from = channelId;
+		let count = -1;
+		while (!messageStore.find(id) && count !== messageStore.list.length && from === channelId) {
+			count = messageStore.list.length;
+			await loadOlder();
+		}
+		// After the scroll that keeps the view still while older ones are added.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				const row = document.querySelector(`[data-message-id="${CSS.escape(id)}"]`);
+				row?.scrollIntoView({ block: 'center' });
+				row?.classList.add('bg-accent');
+				setTimeout(() => row?.classList.remove('bg-accent'), 1500);
+			})
+		);
+	}
+
+	/** The other person may have turned encryption on without us hearing of it. */
+	async function nowEncrypted(id: string) {
+		if (group) return false;
+		return (await recheckSecurity(id).catch(() => false)) && id === channelId;
 	}
 
 	async function handleSend(
 		content: string,
 		replyToIds?: string[],
-		attachments?: Array<{
-			url: string;
-			filename: string;
-			mime_type: string;
-			size: number;
-			width?: number;
-			height?: number;
-		}>
+		attachments?: Attachment[]
 	) {
 		const reqChannelId = channelId;
+		const plain = !encrypted;
 		try {
-			const msg = await api.channels.send(reqChannelId, {
-				content,
-				reply_to: replyToIds,
-				attachments
-			});
+			const msg = !plain
+				? await sendEncrypted(reqChannelId, {
+						text: content,
+						reply_to: replyToIds ?? [],
+						attachments: attachments ?? []
+					})
+				: await api.channels.send(reqChannelId, { content, reply_to: replyToIds, attachments });
 			if (loadedChannelId !== reqChannelId) return;
 			addMessage(msg);
 			replyTo = [];
 		} catch (err) {
+			if (plain && (await nowEncrypted(reqChannelId)) && !attachments?.length) {
+				return handleSend(content, replyToIds, attachments);
+			}
 			// Surface the real reason (DM policy / block / etc.) — the backend
 			// returns a user-facing message for canDM rejections.
 			if (loadedChannelId === reqChannelId) {
@@ -242,10 +309,16 @@
 	// request, not whatever channel the user has since switched into.
 	async function handleEdit(messageId: string, newContent: string) {
 		const reqChannelId = channelId;
+		const plain = !encrypted;
 		try {
-			await api.channels.editMessage(reqChannelId, messageId, newContent);
-		} catch {
-			if (loadedChannelId === reqChannelId) toast.error('Failed to edit message');
+			const message = messageStore.list.find((m) => m.id === messageId);
+			if (encrypted && message) updateMessage(await editEncrypted(message, newContent));
+			else await api.channels.editMessage(reqChannelId, messageId, newContent);
+		} catch (err) {
+			if (plain && (await nowEncrypted(reqChannelId))) return handleEdit(messageId, newContent);
+			if (loadedChannelId === reqChannelId) {
+				toast.error(err instanceof Error ? err.message : 'Failed to edit message');
+			}
 		}
 	}
 
@@ -342,7 +415,7 @@
 					</Avatar.Root>
 					<span class="font-semibold text-foreground">{otherName}</span>
 					{#if otherHandle}
-						<span class="truncate font-mono text-[11px] text-muted-foreground">{otherHandle}</span>
+						<span class="hidden truncate font-mono text-[11px] text-muted-foreground sm:inline">{otherHandle}</span>
 					{/if}
 				</div>
 			</ProfileHoverCard>
@@ -363,10 +436,25 @@
 			<MessageSquare class="h-5 w-5 text-muted-foreground" />
 			<span class="font-semibold text-foreground">Direct Message</span>
 		{/if}
+		<div class="ml-auto"></div>
+		{#if security && !group}
+			<ConversationEncryption {channelId} name={otherName} {security} />
+		{/if}
+		{#if encrypted}
+			<Button
+				variant="ghost"
+				size="icon"
+				class="shrink-0"
+				aria-label="Search this conversation"
+				onclick={() => (searching = true)}
+			>
+				<Search class="h-4 w-4" />
+			</Button>
+		{/if}
 		<Button
 			variant={inCall ? 'destructive' : 'ghost'}
 			size="icon"
-			class="ml-auto shrink-0"
+			class="shrink-0"
 			aria-label={inCall ? 'Leave call' : callers.length ? 'Join call' : 'Start call'}
 			onclick={toggleCall}
 		>
@@ -413,6 +501,10 @@
 		</div>
 	{/if}
 
+	{#if security?.encrypted}
+		<EncryptionNotice {channelId} name={otherName} {security} />
+	{/if}
+
 	<!-- Messages -->
 	<div class="flex-1 overflow-y-auto" bind:this={messagesContainer} onscroll={handleScroll}>
 		{#if loadingOlder}
@@ -443,6 +535,7 @@
 					<MessageItem
 						{message}
 						{grouped}
+						{encrypted}
 						isOwn={message.sender_id === auth.identity?.did}
 						onReply={handleReply}
 						onEdit={handleEdit}
@@ -462,15 +555,24 @@
 		</div>
 	{/if}
 
-	<MessageInput
-		{channelId}
-		channelName={otherName}
-		{replyTo}
-		onSend={handleSend}
-		onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}
-	/>
+	<!-- Files picked before encryption was turned on aren't encrypted, so start afresh. -->
+	{#key encrypted}
+		<MessageInput
+			{channelId}
+			channelName={otherName}
+			{replyTo}
+			encrypt={encrypted}
+			disabled={!!cantSend}
+			disabledReason={cantSend ?? undefined}
+			onSend={handleSend}
+			onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}
+		/>
+	{/key}
 </div>
 
+{#if searching}
+	<EncryptedSearch {channelId} onClose={() => (searching = false)} onJump={jumpTo} />
+{/if}
 {#if group && groupOpen}
 	{#key group.id}<GroupDialog {group} onClose={() => (groupOpen = false)} />{/key}
 {/if}

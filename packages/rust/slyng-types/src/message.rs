@@ -112,6 +112,19 @@ pub struct PollResults {
 	pub voters: u32,
 }
 
+/// A message only the two people in the conversation can open.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct EncryptedContent {
+	pub id: String,
+	pub kind: String,
+	pub epoch: u32,
+	pub device: String,
+	pub data: String,
+	pub signature: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
 #[cfg_attr(target_arch = "wasm32", derive(Tsify))]
 #[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
@@ -122,7 +135,10 @@ pub struct Message {
 	#[serde(default)]
 	#[serde(rename = "type")]
 	pub message_type: MessageType,
+	/// Empty when `encrypted` is set.
 	pub content: String,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub encrypted: Option<EncryptedContent>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub edited_at: Option<String>,
 	#[serde(default)]

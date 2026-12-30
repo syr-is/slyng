@@ -95,5 +95,8 @@ export const WsOp = {
 	THREAD_UPDATE: 67,
 
 	/** A server's webhooks, or your bots, changed. Says nothing more: fetch them again. */
-	INTEGRATIONS_UPDATE: 68
+	INTEGRATIONS_UPDATE: 68,
+
+	/** Someone's devices (`did`) or a conversation's keys (`channel_id`) changed. */
+	ENCRYPTION_UPDATE: 69
 } as const;

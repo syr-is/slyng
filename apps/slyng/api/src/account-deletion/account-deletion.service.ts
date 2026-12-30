@@ -179,7 +179,7 @@ export class AccountDeletionService {
 			 WHERE sender_id = $did
 			   AND array::len((attachments ?? [])[WHERE string::contains(url, $files)]) > 0
 			 RETURN NONE;
-			 UPDATE message SET content = '', attachments = [], embeds = [], mentions = [], poll = NONE,
+			 UPDATE message SET content = '', encrypted = NONE, attachments = [], embeds = [], mentions = [], poll = NONE,
 				files_removed = NONE, deleted = true, deleted_at = deleted_at ?? $now,
 				deleted_by = deleted_by ?? $did, updated_at = $now
 			 WHERE sender_id = $did
@@ -241,6 +241,9 @@ export class AccountDeletionService {
 			DELETE thread_follow WHERE user_id = $did;
 			DELETE notification_level WHERE did = $did;
 			DELETE push_subscription WHERE did = $did;
+			DELETE device_log WHERE did = $did;
+			DELETE device_request WHERE did = $did;
+			DELETE conversation_key WHERE did = $did;
 			DELETE voice_state WHERE user_id = $did;
 			DELETE user_block WHERE blocker_id = $did;
 			DELETE user_ignore WHERE user_id = $did;

@@ -35,6 +35,8 @@ export interface ChannelRow extends Record<string, unknown> {
 	category_id?: RecordId | null;
 	/** Drives DM list ordering; absent until the first message lands. */
 	last_message_at?: Date | null;
+	/** Direct messages only. Never goes back to false. */
+	encrypted?: boolean;
 	/** Threads only: the channel it belongs to, whose permissions it follows. */
 	parent_id?: RecordId;
 	/** The message it was started from. */

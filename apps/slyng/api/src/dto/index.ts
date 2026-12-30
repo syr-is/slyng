@@ -36,6 +36,13 @@ import {
 	CreateThreadSchema,
 	AddBotSchema,
 	CreateBotSchema,
+	DeviceApproveSchema,
+	DeviceRemoveSchema,
+	DeviceRequestCreateSchema,
+	DeviceStartSchema,
+	EncryptedSchema,
+	EpochCreateSchema,
+	MessageEditSchema,
 	CreateWebhookSchema,
 	UpdateBotSchema,
 	UpdateWebhookSchema,
@@ -45,7 +52,6 @@ import {
 	CreateInviteInputSchema,
 	CreateRoleInputSchema,
 	CreateServerInputSchema,
-	EditMessageInputSchema,
 	ExchangeRequestSchema,
 	FriendSendInputSchema,
 	LocalLoginRequestSchema,
@@ -234,6 +240,14 @@ export class CreateWebhookDto extends dto(CreateWebhookSchema) {}
 export class UpdateWebhookDto extends dto(UpdateWebhookSchema) {}
 export class WebhookPostDto extends dto(WebhookPostSchema) {}
 
+// ── Encryption ──────────────────────────────────────────────────────
+
+export class DeviceStartDto extends dto(DeviceStartSchema) {}
+export class DeviceRequestDto extends dto(DeviceRequestCreateSchema) {}
+export class DeviceApproveDto extends dto(DeviceApproveSchema) {}
+export class DeviceRemoveDto extends dto(DeviceRemoveSchema) {}
+export class EpochCreateDto extends dto(EpochCreateSchema) {}
+
 // ── Thread ──────────────────────────────────────────────────────────
 
 export class CreateThreadDto extends dto(CreateThreadSchema) {}
@@ -268,6 +282,8 @@ export class MarkChannelReadDto extends dto(MarkChannelReadInputSchema) {}
 // array form, so we can't generate a schema with the union.
 const SendMessageSchema = z.object({
 	content: z.string().max(4000).optional(),
+	/** Instead of all the others. */
+	encrypted: EncryptedSchema.optional(),
 	reply_to: z.union([z.string(), z.array(z.string())]).optional(),
 	attachments: z
 		.array(
@@ -285,7 +301,7 @@ const SendMessageSchema = z.object({
 });
 export class SendMessageDto extends dto(SendMessageSchema) {}
 
-export class EditMessageDto extends dto(EditMessageInputSchema) {}
+export class EditMessageDto extends dto(MessageEditSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}

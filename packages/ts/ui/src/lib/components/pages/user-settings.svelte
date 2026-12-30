@@ -82,6 +82,7 @@
 	import InstanceManager from '@slyng/ui/fragments/settings/instance-manager.svelte';
 	import InstanceUsers from '@slyng/ui/fragments/settings/instance-users.svelte';
 	import DiscoveryPanel from '@slyng/ui/fragments/settings/discovery-panel.svelte';
+	import DevicesPanel from '@slyng/ui/fragments/settings/devices-panel.svelte';
 	import SecurityPanel from '@slyng/ui/fragments/settings/security-panel.svelte';
 	import IdentityPanel from '@slyng/ui/fragments/settings/identity-panel.svelte';
 	import DiscardChangesDialog from '../fragments/discard-changes-dialog.svelte';
@@ -357,10 +358,10 @@
 		...(isLocalAccount
 			? [
 					{ id: 'discovery' as Tab, label: 'Discovery', icon: Radar },
-					{ id: 'identity' as Tab, label: 'Identity', icon: Fingerprint },
-					{ id: 'security' as Tab, label: 'Security', icon: LockKeyhole }
+					{ id: 'identity' as Tab, label: 'Identity', icon: Fingerprint }
 				]
 			: []),
+		{ id: 'security', label: 'Security', icon: LockKeyhole },
 		{ id: 'relations', label: 'Relations', icon: Handshake },
 		{ id: 'audio', label: 'Audio', icon: Mic },
 		{ id: 'video', label: 'Video', icon: Video },
@@ -660,7 +661,9 @@
 			{/if}
 
 			{#if activeTab === 'security'}
-				<SecurityPanel />
+				<h1 class="mb-4 text-xl font-semibold">Security</h1>
+				<DevicesPanel />
+				{#if isLocalAccount}<SecurityPanel />{/if}
 			{/if}
 
 			{#if activeTab === 'trusted'}

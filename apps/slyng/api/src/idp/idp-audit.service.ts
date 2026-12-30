@@ -48,10 +48,14 @@ export type IdpAuditAction =
 	| 'bot_delete'
 	| 'second_factor_add'
 	| 'second_factor_remove'
-	| 'backup_codes_create';
+	| 'backup_codes_create'
+	| 'device_add'
+	| 'device_remove'
+	| 'encryption_reset';
 
 export type IdpAuditTargetKind =
 	| 'profile'
+	| 'device'
 	| 'story'
 	| 'post'
 	| 'emoji'

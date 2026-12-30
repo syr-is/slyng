@@ -23,6 +23,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { RelationModule } from './relation/relation.module';
 import { OverrideModule } from './permission-override/override.module';
 import { CategoryModule } from './category/category.module';
+import { EncryptionModule } from './encryption/encryption.module';
 import { GroupModule } from './group/group.module';
 import { NotificationModule } from './notification/notification.module';
 import { IntegrationModule } from './integration/integration.module';
@@ -68,7 +69,8 @@ import { join } from 'node:path';
 		ClipsModule,
 		ReportModule,
 		NotificationModule,
-		GroupModule
+		GroupModule,
+		EncryptionModule
 	],
 	providers: [
 		{ provide: APP_PIPE, useClass: ZodValidationPipe },

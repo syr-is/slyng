@@ -61,6 +61,13 @@ export class MessageController {
 		if (!userId) throw new HttpException('Unauthorized', 401);
 		const content = body.content ?? '';
 		const attachments = body.attachments ?? [];
+		if (body.encrypted) {
+			if (content || attachments.length || body.reply_to?.length) {
+				throw new HttpException('Everything in an encrypted message has to be encrypted', 400);
+			}
+			const { encrypted } = body;
+			return this.messageService.create(channelId, userId, '', [], [], { encrypted });
+		}
 		if (!content.trim() && attachments.length === 0) {
 			throw new HttpException('Message must have content or attachments', 400);
 		}
@@ -87,8 +94,9 @@ export class MessageController {
 		const userId = req.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
 		try {
-			return await this.messageService.update(messageId, userId, body.content);
+			return await this.messageService.update(messageId, userId, body);
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}

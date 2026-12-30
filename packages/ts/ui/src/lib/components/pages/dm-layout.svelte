@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toggleMode } from 'mode-watcher';
 	import { onDestroy, onMount } from 'svelte';
-	import { MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox } from '@lucide/svelte';
+	import { Lock, MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox } from '@lucide/svelte';
 	import { Separator } from '@slyng/ui/separator';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { toast } from 'svelte-sonner';
@@ -196,6 +196,9 @@
 						</Avatar.Root>
 						{/if}
 						<span class="truncate">{name}</span>
+						{#if channel.encrypted}
+							<Lock class="h-3 w-3 shrink-0" aria-label="Encrypted" />
+						{/if}
 						{#if getChannelUsersFor(channel.id).length}
 							<Phone class="ml-auto h-4 w-4 shrink-0 text-green-500" aria-label="Call in progress" />
 						{/if}

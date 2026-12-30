@@ -22,6 +22,12 @@
 	import { getActiveMessageRow, setActiveMessageRow } from './active-message-row.svelte.js';
 	import BotBadge from './bot-badge.svelte';
 	import SafeLink from './safe-link.svelte';
+	import { toast } from 'svelte-sonner';
+	import {
+		isMisdated,
+		type Unreadable
+	} from '@slyng/app-core/encryption/conversation-security.svelte';
+	import { downloadFile, showFiles } from '@slyng/app-core/encryption/files.svelte';
 
 	const {
 		message,
@@ -38,7 +44,8 @@
 		onReport,
 		onStartThread,
 		threadHref,
-		still = false
+		still = false,
+		encrypted = false
 	}: {
 		message: {
 			id: string;
@@ -57,7 +64,10 @@
 			deleted?: boolean;
 			deleted_at?: string;
 			deleted_by?: string;
-			attachments?: { url: string; filename: string; mime_type: string; size: number; width?: number; height?: number }[];
+			attachments?: { url: string; filename: string; mime_type: string; size: number; width?: number; height?: number; key?: string }[];
+			encrypted?: unknown;
+			unreadable?: Unreadable;
+			written_at?: string;
 			embeds?: { title?: string; description?: string; url?: string; thumbnail_url?: string; site_name?: string; embed_url?: string }[];
 			reactions?: { value: string; count: number; me: boolean; kind?: string; image_url?: string }[];
 		};
@@ -79,7 +89,16 @@
 		threadHref?: (threadId: string) => string;
 		/** Shown for context, with nothing to do to it. */
 		still?: boolean;
+		/** The conversation is, so a message that isn't gets a label. */
+		encrypted?: boolean;
 	} = $props();
+
+	const UNREADABLE: Record<Unreadable, string> = {
+		device: "This device can't open encrypted messages yet.",
+		key: "This device wasn't given the key to this message.",
+		code: 'Accept their new security code to read this message.',
+		forged: "This message couldn't be verified, so it isn't shown."
+	};
 
 	const senderIsOwner = $derived(!!serverOwnerId && message.sender_id === serverOwnerId);
 	const canDelete = $derived(isOwn || canModerate);
@@ -156,12 +175,20 @@
 	// Image lightbox
 	let lightboxOpen = $state(false);
 	let lightboxIndex = $state(0);
+	const files = showFiles(() => message.attachments ?? []);
+	const attachments = $derived((message.attachments ?? []).map((a) => ({ ...a, ...files.view(a) })));
 	const imageAttachments = $derived(
-		(message.attachments ?? []).filter(
-			(a) => a.mime_type.startsWith('image/') || a.mime_type.startsWith('video/')
-		)
+		attachments.flatMap((a) => (a.shown && a.url ? [{ ...a, url: a.url }] : []))
 	);
-	function openLightbox(att: { url: string }) {
+	async function download(index: number) {
+		const file = message.attachments?.[index];
+		try {
+			if (file) await downloadFile(file);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Couldn't open this file");
+		}
+	}
+	function openLightbox(att: { url?: string }) {
 		const idx = imageAttachments.findIndex((a) => a.url === att.url);
 		lightboxIndex = idx >= 0 ? idx : 0;
 		lightboxOpen = true;
@@ -269,7 +296,7 @@
 						</span>
 						<span class="shrink-0">·</span>
 						<span class="truncate">
-							{msg.content || (msg.attachments?.length ? '[attachment]' : '')}
+							{msg.content || (msg.attachments?.length ? '[attachment]' : msg.unreadable ? '[encrypted]' : '')}
 						</span>
 						{#if msg.deleted}
 							<span
@@ -379,6 +406,9 @@
 				{#if message.edited_at}
 					<span class="text-[10px] text-muted-foreground">(edited)</span>
 				{/if}
+				{#if encrypted && !message.encrypted}
+					<span class="text-[10px] text-muted-foreground">Not encrypted</span>
+				{/if}
 				{#if message.pinned}
 					<Pin class="h-3 w-3 text-muted-foreground" />
 				{/if}
@@ -389,6 +419,15 @@
 				{#if message.edited_at}<span>(edited)</span>{/if}
 				{#if message.pinned}<Pin class="h-3 w-3" />{/if}
 			</div>
+		{/if}
+
+		{#if message.written_at && isMisdated(message)}
+			<p class="text-xs text-amber-600 dark:text-amber-400">
+				{senderName}'s device says this was written on {new Date(message.written_at).toLocaleString([], {
+					dateStyle: 'medium',
+					timeStyle: 'short'
+				})}
+			</p>
 		{/if}
 
 		<!-- Deleted banner — only visible to viewers who can see removed messages
@@ -412,6 +451,8 @@
 				{/if}
 				{#if message.deleted_at} · {new Date(message.deleted_at).toLocaleString()}{/if}
 			</p>
+		{:else if message.unreadable}
+			<p class="mt-1 text-sm italic text-muted-foreground">{UNREADABLE[message.unreadable]}</p>
 		{:else if editing}
 			<div class="mt-1 space-y-1">
 				<textarea
@@ -493,8 +534,12 @@
 		<!-- Attachments -->
 		{#if message.attachments?.length}
 			<div class="mt-1 flex flex-wrap gap-2">
-				{#each message.attachments as attachment}
-					{#if attachment.mime_type.startsWith('image/')}
+				{#each attachments as attachment, i (i)}
+					{#if attachment.shown && !attachment.url}
+						<div class="flex h-40 w-56 items-center justify-center rounded-md border border-border bg-muted/50 text-xs text-muted-foreground">
+							Decrypting…
+						</div>
+					{:else if attachment.shown && attachment.mime_type.startsWith('image/')}
 						<div
 							role="button"
 							tabindex="0"
@@ -509,7 +554,7 @@
 								class="block max-h-[300px]"
 							/>
 						</div>
-					{:else if attachment.mime_type.startsWith('video/')}
+					{:else if attachment.shown}
 						<div
 							role="button"
 							tabindex="0"
@@ -519,6 +564,16 @@
 						>
 							<SafeMedia src={attachment.url} as="video" class="block max-h-[300px]" />
 						</div>
+					{:else if attachment.key}
+						<button
+							type="button"
+							onclick={() => download(i)}
+							class="flex self-start items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm hover:bg-muted"
+						>
+							<FileIcon class="h-4 w-4 text-muted-foreground" />
+							<span class="truncate text-foreground">{attachment.filename}</span>
+							<span class="shrink-0 text-xs text-muted-foreground">{formatBytes(attachment.size)}</span>
+						</button>
 					{:else}
 						<a
 							href={attachment.url}
@@ -633,18 +688,20 @@
 	<!-- Hover actions — hidden once a message is removed (can't react to or re-delete) -->
 	{#if showActions && !editing && !message.deleted && !still}
 		<div class="absolute -top-3 right-4 flex items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-sm">
+			{#if !message.unreadable}
 			<button onclick={() => (showEmojiPicker = !showEmojiPicker)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="React">
 				<SmilePlus class="h-4 w-4" />
 			</button>
 			<button onclick={() => onReply(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Reply">
 				<Reply class="h-4 w-4" />
 			</button>
+			{/if}
 			{#if onStartThread && !message.thread}
 				<button onclick={onStartThread} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Start a thread">
 					<MessagesSquare class="h-4 w-4" />
 				</button>
 			{/if}
-			{#if isOwn && onEdit && !message.poll}
+			{#if isOwn && onEdit && !message.poll && !message.unreadable}
 				<button onclick={startEdit} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit">
 					<Pencil class="h-4 w-4" />
 				</button>

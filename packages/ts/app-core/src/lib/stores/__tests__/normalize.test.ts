@@ -226,6 +226,7 @@ describe('normalizeDmChannel', () => {
 		other_user_instance_url: 'https://home.example',
 		is_blocked: true,
 		is_ignored: false,
+		encrypted: true,
 		participants: []
 	};
 
@@ -234,11 +235,12 @@ describe('normalizeDmChannel', () => {
 	});
 
 	it('defaults other_user_id to null and the flags to false when omitted', () => {
-		const { other_user_id: _o, is_blocked: _b, is_ignored: _i, ...rest } = fullDm;
+		const { other_user_id: _o, is_blocked: _b, is_ignored: _i, encrypted: _e, ...rest } = fullDm;
 		const out = normalizeDmChannel(rest as DmChannelSummary);
 		expect(out.other_user_id).toBeNull();
 		expect(out.is_blocked).toBe(false);
 		expect(out.is_ignored).toBe(false);
+		expect(out.encrypted).toBe(false);
 	});
 });
 

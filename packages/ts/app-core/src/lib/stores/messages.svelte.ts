@@ -1,9 +1,14 @@
 import { WsOp, type Thread, type Poll, type PollResults } from '@slyng/types';
-import type { Message } from '@slyng/client';
+import type { EncryptedContent, Message } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { getPerms } from './perms.svelte';
 import { normalizeMessage } from './normalize';
+import {
+	onSecurityChange,
+	openMessageRow,
+	type Unreadable
+} from '../encryption/conversation-security.svelte';
 
 /**
  * Per-channel message cache with real-time updates.
@@ -11,6 +16,8 @@ import { normalizeMessage } from './normalize';
 
 interface Attachment {
 	url: string;
+	/** Opens an encrypted file. */
+	key?: string;
 	filename: string;
 	mime_type: string;
 	size: number;
@@ -40,6 +47,12 @@ export interface MessageData {
 	sender_id: string;
 	sender_instance_url?: string;
 	content: string;
+	/** As the server has it. What it says is in the other fields once opened. */
+	encrypted?: EncryptedContent;
+	/** Set when it couldn't be opened. */
+	unreadable?: Unreadable;
+	/** When its sender says it was written. Only on encrypted messages. */
+	written_at?: string;
 	type: string;
 	created_at: string;
 	edited_at?: string;
@@ -121,16 +134,34 @@ export function addMessage(msg: Message | MessageData) {
 }
 
 // Listen for WS events
-onWsEvent(WsOp.MESSAGE_CREATE, (data) => {
-	addMessage(data as MessageData);
+onWsEvent(WsOp.MESSAGE_CREATE, (data) => whenOpen(data as MessageData, addMessage));
+
+let opening: Promise<unknown> = Promise.resolve();
+
+/** Encrypted messages take a moment to open; this keeps them in order. */
+function whenOpen(message: MessageData, apply: (opened: MessageData) => void) {
+	if (!message.encrypted) return apply(message);
+	if (!channelMessages.has(message.channel_id)) return;
+	opening = opening
+		.then(async () => apply(await openMessageRow(message)))
+		.catch((err) => console.warn('[messages]', err));
+}
+
+onSecurityChange((channelId) => {
+	for (const message of channelMessages.get(channelId) ?? []) {
+		if (message.unreadable) whenOpen(message, updateMessage);
+	}
 });
 
-onWsEvent(WsOp.MESSAGE_UPDATE, (data) => {
-	const msg = data as MessageData;
+onWsEvent(WsOp.MESSAGE_UPDATE, (data) => whenOpen(data as MessageData, updateMessage));
+
+export function updateMessage(msg: MessageData) {
 	const channelMsgs = channelMessages.get(msg.channel_id);
 	if (!channelMsgs) return;
 	const idx = channelMsgs.findIndex((m) => m.id === msg.id);
 	if (idx < 0) return;
+	// What was encrypted can't turn into something the server wrote.
+	if (channelMsgs[idx].encrypted && !msg.encrypted) return;
 
 	// `deleted: true` is our soft-delete signal. Block 13:
 	//   - Non-privileged viewers (no VIEW_REMOVED_MESSAGES): DROP the row
@@ -172,7 +203,7 @@ onWsEvent(WsOp.MESSAGE_UPDATE, (data) => {
 	if (msg.channel_id === currentChannelId) {
 		messages = [...channelMsgs];
 	}
-});
+}
 
 onWsEvent(WsOp.MESSAGE_DELETE, (data) => {
 	const { id, channel_id } = data as { id: string; channel_id: string };

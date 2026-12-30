@@ -2,6 +2,7 @@
 	import { Lock } from '@lucide/svelte';
 	import { Button } from '@slyng/ui/button';
 	import * as Dialog from '@slyng/ui/dialog';
+	import SecurityCode from './security-code.svelte';
 	import { getCallSecurity } from '@slyng/app-core/voice/call-encryption.svelte';
 	import { displayName, resolveProfile } from '@slyng/app-core/stores/profiles.svelte';
 
@@ -34,12 +35,7 @@
 
 		{#if security.code.length}
 			<div class="space-y-3">
-				<div
-					class="grid grid-cols-3 gap-x-4 gap-y-2 rounded-lg border bg-muted px-4 py-3 text-center font-mono text-lg"
-					data-testid="call-code"
-				>
-					{#each security.code as group, i (i)}<span>{group}</span>{/each}
-				</div>
+				<SecurityCode code={security.code} data-testid="call-code" />
 				<p class="text-sm text-muted-foreground">
 					To be sure nobody is listening in between, read this code out to each other. It should be
 					the same for everyone. It changes when somebody joins or leaves.

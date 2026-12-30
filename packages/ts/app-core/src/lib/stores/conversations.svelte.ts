@@ -77,9 +77,17 @@ export const removeFromGroup = (id: string, did: string) =>
 
 const refresh = () => void loadConversations().catch((err) => console.warn('[conversations]', err));
 
+// Back online: some of the events below may have been missed.
+onWsEvent(WsOp.READY, () => {
+	if (loaded) refresh();
+});
 onWsEvent(WsOp.DM_CHANNEL_CREATE, refresh);
 onWsEvent(WsOp.BLOCK_UPDATE, refresh);
 onWsEvent(WsOp.IGNORE_UPDATE, refresh);
+onWsEvent(WsOp.ENCRYPTION_UPDATE, (data) => {
+	const { channel_id } = data as { channel_id?: string };
+	if (channel_id && !list.find((c) => c.id === channel_id)?.encrypted) refresh();
+});
 onWsEvent(WsOp.GROUP_UPDATE, (data) => {
 	const { channel_id, removed } = data as { channel_id: string; removed?: boolean };
 	if (removed) list = list.filter((c) => c.id !== channel_id);
