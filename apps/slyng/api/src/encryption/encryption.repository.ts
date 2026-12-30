@@ -135,12 +135,21 @@ export class ConversationKeyRepository extends BaseRepository<ConversationKeyRow
 		super(db);
 	}
 
-	/** Everyone in an encrypted conversation with this person, themselves too. */
+	async inEncrypted(did: string): Promise<boolean> {
+		const [rows] = await this.db.query<[unknown[]]>(
+			`SELECT VALUE id FROM channel_participant
+			 WHERE user_id = $did AND channel_id.encrypted = true LIMIT 1`,
+			{ did }
+		);
+		return !!rows?.length;
+	}
+
+	/** Everyone with a direct conversation with this person, encrypted or not yet, themselves too. */
 	async findPeople(did: string): Promise<string[]> {
 		const [rows] = await this.db.query<[string[]]>(
 			`SELECT VALUE user_id FROM channel_participant WHERE channel_id IN (
 				SELECT VALUE channel_id FROM channel_participant
-				WHERE user_id = $did AND channel_id.encrypted = true
+				WHERE user_id = $did AND channel_id.type = 'direct'
 			 )`,
 			{ did }
 		);

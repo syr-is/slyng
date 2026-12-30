@@ -9,7 +9,7 @@ import {
 	type DeviceStart,
 	type DevicesView
 } from '@slyng/types';
-import { RequestError, idpJson } from '../idp-fetch';
+import { idpJson } from '../idp-fetch';
 import { onWsEvent } from '../stores/ws.svelte';
 import {
 	allConversations,
@@ -31,7 +31,7 @@ import {
 	sealHandover,
 	type Device
 } from './message-keys';
-import { acceptPerson, meetPerson, type Person } from './people';
+import { acceptPerson, meetMyself, type Person } from './people';
 
 /**
  * `new`: not approved. `waiting`: asked for it. `confirm`: approved, and the
@@ -68,7 +68,7 @@ let status = $state<DeviceStatus>('loading');
 let code = $state<string[]>([]);
 let list = $state<MyDevice[]>([]);
 let waiting = $state<WaitingDevice[]>([]);
-/** Other devices exist, but nothing was ever encrypted for them. */
+/** Other devices exist, but no conversation is encrypted. */
 let replaceable = $state(false);
 
 export function getDevices() {
@@ -167,7 +167,7 @@ export async function refreshDevices(): Promise<void> {
 	if (!did || !device) return;
 	const turn = ++latest;
 	const seen = await idpJson<DevicesView>(`${path}?device=${device.id}`);
-	const met = await meetPerson(did, did, seen.logs, true);
+	const met = await meetMyself(did, device.id, seen.logs);
 	const log = inUse(met);
 	const trusted = log ? trustedNow(log) : new Set<string>();
 	const own = device;
@@ -221,15 +221,7 @@ async function becomeFirst(reset: boolean): Promise<void> {
 	const { did, device } = current();
 	const entry = await changeDevices(device, did, null, { add: device });
 	const body: DeviceStart = { entry, name: deviceName(), reset };
-	const known = (await loadPerson(did, did)) ?? { did, logs: [] };
-	// Before the server spreads the news, so it is recognised as our own doing.
-	await savePerson(did, { did, logs: [...known.logs, [entry]] });
-	try {
-		await post(path, body);
-	} catch (err) {
-		if (err instanceof RequestError) await savePerson(did, known);
-		throw err;
-	}
+	await post(path, body);
 	await refreshDevices();
 }
 
@@ -238,9 +230,13 @@ export const resetDevices = () => becomeFirst(true);
 
 /** Before anything that needs encryption: true when this device can go ahead. */
 export async function prepareDevice(): Promise<boolean> {
-	if (status === 'loading') await refreshDevices();
+	// Another device may have turned encryption on somewhere since we last asked.
+	if (status === 'loading' || status === 'new') await refreshDevices();
 	if (status === 'new') {
-		if (replaceable) await resetDevices();
+		const { did } = current();
+		// Starting over costs history unless there is none, and the server's word
+		// isn't enough for that. Otherwise the person is asked first.
+		if (replaceable && !(await allConversations(did)).length) await resetDevices();
 		else await askForApproval();
 	}
 	return getDevices().status === 'ready';

@@ -51,6 +51,8 @@ export interface MessageData {
 	encrypted?: EncryptedContent;
 	/** Set when it couldn't be opened. */
 	unreadable?: Unreadable;
+	/** When its sender says it was written. Only on encrypted messages. */
+	written_at?: string;
 	type: string;
 	created_at: string;
 	edited_at?: string;

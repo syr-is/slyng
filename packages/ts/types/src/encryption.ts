@@ -37,6 +37,8 @@ export type Encrypted = z.infer<typeof EncryptedSchema>;
 /** What is inside `data`. */
 export const MessagePayloadSchema = z.object({
 	text: z.string(),
+	/** When it was first written, by the sender's clock. The server's date isn't signed. */
+	at: z.iso.datetime(),
 	reply_to: z.array(z.string()).max(5),
 	attachments: z
 		.array(
@@ -113,7 +115,7 @@ export interface DevicesView {
 	/** Names are for you only, so they are not part of the signed log. */
 	names: Record<string, { name: string; added_at: string }>;
 	requests: DeviceRequest[];
-	/** Some conversation is encrypted for these devices. */
+	/** You are in an encrypted conversation, so starting over loses history. */
 	in_use: boolean;
 	/** For the asking device, once approved. */
 	handover: { by: string; sealed: string } | null;

@@ -79,7 +79,7 @@
 							<span class="truncate font-medium text-foreground">
 								{displayName(getProfile(message.sender_id), message.sender_id)}
 							</span>
-							{new Date(message.created_at).toLocaleString([], {
+							{new Date(message.written_at ?? message.created_at).toLocaleString([], {
 								dateStyle: 'medium',
 								timeStyle: 'short'
 							})}

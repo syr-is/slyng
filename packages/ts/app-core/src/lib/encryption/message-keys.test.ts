@@ -22,7 +22,7 @@ import {
 const CHANNEL = 'channel:one';
 const MAREN = 'did:maren';
 const TEO = 'did:teo';
-const payload = { text: 'the key is under the pot', reply_to: [], attachments: [] };
+const payload = { text: 'the key is under the pot', at: '2026-05-01T10:00:00.000Z', reply_to: [], attachments: [] };
 const about = { id: '6f1c2f0e-3a53-4d4c-9a53-1a0f6a0a7c11', kind: 'message' as const };
 
 const read = async (did: string, entries: Signed[]) =>

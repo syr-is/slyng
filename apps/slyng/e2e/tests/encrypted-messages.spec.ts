@@ -33,8 +33,6 @@ async function encrypted(browser: Browser) {
 	const path = `/channels/@me/${dm}`;
 	const [mine, theirs] = await Promise.all([maren.open(browser, path), teo.open(browser, path)]);
 	await expect(theirs.getByRole('button', { name: 'Not encrypted' })).toBeVisible();
-	await expect.poll(async () => (await devicesOf(teo)).length).toBe(1);
-	await mine.reload();
 	await turnOn(mine);
 	await mine.keyboard.press('Escape');
 	await expect(theirs.getByRole('button', { name: 'Encrypted', exact: true })).toBeVisible();
@@ -68,12 +66,10 @@ test('two people turn on encryption, and the server only keeps ciphertext', asyn
 	const mine = await maren.open(browser, path);
 	await mine.getByRole('button', { name: 'Not encrypted' }).click();
 	await expect(mine.getByText('Teo has no device for encrypted messages yet')).toBeVisible();
-	await mine.keyboard.press('Escape');
 
+	// The open dialog follows as soon as Teo has a device.
 	const theirs = await teo.open(browser, path);
-	await expect.poll(async () => (await devicesOf(teo)).length).toBe(1);
-	await mine.reload();
-	await mine.getByRole('button', { name: 'Not encrypted' }).click();
+	await expect(mine.getByRole('button', { name: 'Turn on encryption' })).toBeVisible();
 	await shot(mine, 'turn-on');
 	await mine.getByRole('button', { name: 'Turn on encryption' }).click();
 	const code = await codeIn(mine, 'conversation-code');
@@ -292,6 +288,84 @@ test('what the server changes is not shown as a message', async ({ browser }) =>
 	await theirs.reload();
 	await expect(theirs.getByText("This message couldn't be verified")).toHaveCount(1);
 	await expect(theirs.getByText('bring the drill')).toHaveCount(1);
+
+	// An old message sent again as if it were new.
+	await sql(`DELETE ${noon.id}; UPDATE ${drill.id} SET created_at = time::now() + 90d`);
+	await theirs.reload();
+	await expect(row(theirs, 'bring the drill')).toContainText(/device says this was written on/);
+	await shot(theirs, 'misdated');
+	await theirs.setViewportSize({ width: 390, height: 844 });
+	await shot(theirs, 'misdated-phone');
+	await expect(mine.getByText('says this was written on')).toHaveCount(0);
+});
+
+for (const how of ['reconnecting', 'writing']) {
+	test(`encryption turned on unheard is noticed when ${how}`, async ({ browser }) => {
+		const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+		const dm = await openDm(maren, teo);
+		const path = `/channels/@me/${dm}`;
+		const [mine, theirs] = await Promise.all([maren.open(browser, path), teo.open(browser)]);
+		await expect.poll(async () => (await devicesOf(teo)).length).toBe(1);
+
+		// While `deaf`, nothing the server announces arrives.
+		let deaf = false;
+		let drop = async () => {};
+		await theirs.routeWebSocket(/\/ws/, (ws) => {
+			const server = ws.connectToServer();
+			server.onMessage((data) => {
+				if (!deaf) ws.send(data);
+			});
+			drop = async () => {
+				await ws.close();
+				await server.close();
+			};
+		});
+		// Not being able to tell whether it is encrypted passes by itself.
+		let failing = true;
+		await theirs.route(/\/channels\/[^/]+\/encryption/, (route) =>
+			failing ? route.fulfill({ status: 503, json: { message: 'Busy' } }) : route.continue()
+		);
+		await theirs.goto(path);
+		await expect(theirs.getByText("Couldn't check encryption: Busy")).toBeVisible();
+		failing = false;
+		await expect(theirs.getByRole('textbox', { name: /^Message / })).toBeVisible();
+
+		deaf = true;
+		await turnOn(mine);
+		await mine.keyboard.press('Escape');
+		await expect(theirs.getByRole('button', { name: 'Not encrypted' })).toBeVisible();
+		if (how === 'reconnecting') {
+			deaf = false;
+			await drop();
+		} else {
+			await send(theirs, 'sent without knowing');
+			await expect(row(mine, 'sent without knowing')).toBeVisible();
+			expect(JSON.stringify(await rowsIn(dm))).not.toContain('without knowing');
+		}
+		await expect(theirs.getByRole('button', { name: 'Encrypted', exact: true })).toBeVisible({
+			timeout: 20_000
+		});
+	});
+}
+
+test('a device that is not approved asks before it starts over', async ({ browser }) => {
+	const { maren, mine, theirs } = await encrypted(browser);
+	const sam = await signUp('Sam');
+	const other = await openDm(maren, sam);
+	await sam.open(browser);
+	await expect.poll(async () => (await devicesOf(sam)).length).toBe(1);
+
+	const old = await maren.open(browser, `/channels/@me/${other}`);
+	await expect(old.getByRole('button', { name: 'Not encrypted' })).toBeVisible();
+	// Starting over leaves no keys behind, but the conversation is still there.
+	await sql(`DELETE conversation_key WHERE did = '${maren.did}'`);
+	await old.reload();
+	await old.getByRole('button', { name: 'Not encrypted' }).click();
+	await old.getByRole('button', { name: 'Turn on encryption' }).click();
+	await expect(old.getByRole('button', { name: "I can't use another device" })).toBeVisible();
+	expect(await devicesOf(maren)).toHaveLength(1);
+	await expect(mine.getByText('Approve a new device?')).toBeVisible();
+	await expect(theirs.getByText('security code changed')).toHaveCount(0);
 });
 
 test('starting over warns the other person', async ({ browser }) => {

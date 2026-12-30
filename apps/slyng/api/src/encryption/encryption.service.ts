@@ -83,7 +83,7 @@ export class EncryptionService {
 		const [rows, requests, used] = await Promise.all([
 			this.logs.findLogs(did),
 			this.requests.findMany({ did }, { sort: { field: 'created_at' } }),
-			this.keys.findOne({ did })
+			this.keys.inEncrypted(did)
 		]);
 		const mine = rows.filter((r) => device && r.device === device && r.handover).at(-1);
 		return {
@@ -102,7 +102,7 @@ export class EncryptionService {
 				name,
 				created_at: new Date(created_at).toISOString()
 			})),
-			in_use: !!used,
+			in_use: used,
 			handover:
 				mine?.handover && mine.handover_by
 					? { by: mine.handover_by, sealed: mine.handover }

@@ -23,7 +23,10 @@
 	import BotBadge from './bot-badge.svelte';
 	import SafeLink from './safe-link.svelte';
 	import { toast } from 'svelte-sonner';
-	import type { Unreadable } from '@slyng/app-core/encryption/conversation-security.svelte';
+	import {
+		isMisdated,
+		type Unreadable
+	} from '@slyng/app-core/encryption/conversation-security.svelte';
 	import { downloadFile, showFiles } from '@slyng/app-core/encryption/files.svelte';
 
 	const {
@@ -64,6 +67,7 @@
 			attachments?: { url: string; filename: string; mime_type: string; size: number; width?: number; height?: number; key?: string }[];
 			encrypted?: unknown;
 			unreadable?: Unreadable;
+			written_at?: string;
 			embeds?: { title?: string; description?: string; url?: string; thumbnail_url?: string; site_name?: string; embed_url?: string }[];
 			reactions?: { value: string; count: number; me: boolean; kind?: string; image_url?: string }[];
 		};
@@ -415,6 +419,15 @@
 				{#if message.edited_at}<span>(edited)</span>{/if}
 				{#if message.pinned}<Pin class="h-3 w-3" />{/if}
 			</div>
+		{/if}
+
+		{#if message.written_at && isMisdated(message)}
+			<p class="text-xs text-amber-600 dark:text-amber-400">
+				{senderName}'s device says this was written on {new Date(message.written_at).toLocaleString([], {
+					dateStyle: 'medium',
+					timeStyle: 'short'
+				})}
+			</p>
 		{/if}
 
 		<!-- Deleted banner — only visible to viewers who can see removed messages

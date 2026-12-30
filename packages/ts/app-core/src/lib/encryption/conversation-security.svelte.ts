@@ -71,9 +71,12 @@ interface Context {
 	/** Verified, with the key when this device was given it. */
 	epochs: Map<number, { epoch: VerifiedEpoch; key: CryptoKey | null }>;
 	latest: number;
+	security: ConversationSecurity;
 }
 
 const contexts = new Map<string, Promise<Context>>();
+/** Every conversation looked at, also when loading it failed. */
+const visited = new Set<string>();
 const shown = new SvelteMap<string, ConversationSecurity>();
 const listeners = new Set<(channel: string) => void>();
 
@@ -95,7 +98,13 @@ export async function loadSecurity(channel: string): Promise<ConversationSecurit
 function contextOf(channel: string): Promise<Context> {
 	const existing = contexts.get(channel);
 	if (existing) return existing;
-	const loading = load(channel);
+	visited.add(channel);
+	const loading: Promise<Context> = load(channel).then((loaded) => {
+		// A newer load took over, so this answer may be out of date.
+		if (contexts.get(channel) !== loading) return contextOf(channel);
+		shown.set(channel, loaded.security);
+		return loaded;
+	});
 	contexts.set(channel, loading);
 	loading.catch(() => {
 		if (contexts.get(channel) === loading) contexts.delete(channel);
@@ -119,7 +128,8 @@ async function load(channel: string): Promise<Context> {
 		peer: null,
 		served,
 		epochs: new Map(),
-		latest: served.epochs.length
+		latest: served.epochs.length,
+		security: { encrypted: false, code: [], peerReady: false, changed: false }
 	};
 	const did = getAuth().identity?.did ?? '';
 	const known = await loadConversation(did, channel).catch(() => undefined);
@@ -144,12 +154,12 @@ async function load(channel: string): Promise<Context> {
 			]);
 		}
 	}
-	shown.set(channel, {
+	context.security = {
 		encrypted: context.encrypted,
 		code,
 		peerReady: !!them?.logs.length,
 		changed: context.encrypted && !!context.peer?.offered.length
-	});
+	};
 	return context;
 }
 
@@ -208,7 +218,8 @@ export async function openMessageRow(message: MessageData): Promise<MessageData>
 		reply_to: [],
 		embeds: [],
 		poll: undefined,
-		thread: undefined
+		thread: undefined,
+		written_at: undefined
 	};
 	const failed = (unreadable: Unreadable): MessageData => ({ ...hidden, unreadable });
 
@@ -243,12 +254,19 @@ export async function openMessageRow(message: MessageData): Promise<MessageData>
 			content: payload.text,
 			reply_to: payload.reply_to,
 			attachments: payload.attachments,
+			written_at: payload.at,
 			unreadable: undefined
 		};
 	} catch {
 		return failed('forged');
 	}
 }
+
+const MAX_DELAY = 5 * 60 * 1000;
+
+/** The server dates a message differently than whoever wrote it, as when it sends an old one again. */
+export const isMisdated = ({ created_at, written_at }: Pick<MessageData, 'created_at' | 'written_at'>) =>
+	!!written_at && Math.abs(Date.parse(created_at) - Date.parse(written_at)) > MAX_DELAY;
 
 export const openMessageRows = (messages: Message[]): Promise<MessageData[]> =>
 	Promise.all(messages.map((message) => openMessageRow(normalizeMessage(message))));
@@ -323,11 +341,13 @@ async function write(
 
 const messages = (channel: string) => `/channels/${encodeURIComponent(channel)}/messages`;
 
-export const sendEncrypted = (channel: string, payload: MessagePayload) =>
-	write(channel, { id: crypto.randomUUID(), kind: 'message' }, payload, {
+export const sendEncrypted = (channel: string, payload: Omit<MessagePayload, 'at'>) => {
+	const at = new Date().toISOString();
+	return write(channel, { id: crypto.randomUUID(), kind: 'message' }, { ...payload, at }, {
 		path: messages(channel),
 		method: 'POST'
 	});
+};
 
 export function editEncrypted(message: MessageData, text: string): Promise<MessageData> {
 	const { reply_to, attachments } = message;
@@ -336,6 +356,7 @@ export function editEncrypted(message: MessageData, text: string): Promise<Messa
 		{ id: message.encrypted?.id ?? crypto.randomUUID(), kind: 'edit' },
 		{
 			text,
+			at: message.written_at ?? message.created_at,
 			reply_to: Array.isArray(reply_to) ? reply_to : reply_to ? [reply_to] : [],
 			attachments: attachments ?? []
 		},
@@ -438,17 +459,28 @@ async function refresh(channel: string): Promise<void> {
 	for (const run of listeners) run(channel);
 }
 
+/** After the server refused plain text: is this conversation encrypted by now? */
+export async function recheckSecurity(channel: string): Promise<boolean> {
+	await refresh(channel);
+	return !!shown.get(channel)?.encrypted;
+}
+
 const refreshAll = (channels: Iterable<string>) => {
 	for (const channel of channels) {
 		refresh(channel).catch((err) => console.warn('[encryption]', err));
 	}
 };
 
-onDevicesChange(() => refreshAll([...contexts.keys()]));
+onDevicesChange(() => refreshAll([...visited]));
+
+// Back online: what changed in the meantime was not announced to us.
+onWsEvent(WsOp.READY, (data) => {
+	if (!(data as { error?: string } | null)?.error) refreshAll([...visited]);
+});
 
 onWsEvent(WsOp.ENCRYPTION_UPDATE, (data) => {
 	const { did, channel_id } = data as { did?: string; channel_id?: string };
-	if (channel_id && contexts.has(channel_id)) refreshAll([channel_id]);
+	if (channel_id && visited.has(channel_id)) refreshAll([channel_id]);
 	if (!did || did === getAuth().identity?.did) return;
 	for (const [channel, loading] of [...contexts]) {
 		loading.then(({ served }) => {

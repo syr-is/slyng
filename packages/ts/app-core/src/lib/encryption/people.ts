@@ -34,8 +34,11 @@ export async function meetPerson(
 	if (!known) {
 		// Your own devices are approved, or made here, never just believed.
 		if (did === me) return { did, logs: [], offered: seen };
-		if (hold && seen.length) await remember(me, did, seen);
-		return { did, logs: seen, offered: [] };
+		// Only the log the code on screen is made from. Nobody could tell whether
+		// earlier ones were ever theirs.
+		const logs = seen.slice(-1);
+		if (hold && logs.length) await remember(me, did, logs);
+		return { did, logs, offered: [] };
 	}
 
 	const before = await readAll(did, known.logs);
@@ -50,4 +53,16 @@ export async function meetPerson(
 /** Go on with the newest log, the one the code on screen is made from. */
 export async function acceptPerson(me: string, { did, logs, offered }: Person): Promise<void> {
 	await remember(me, did, [...logs, ...offered.slice(-1)]);
+}
+
+/**
+ * Your own account. A log that `device` began is this browser's own doing, as
+ * nobody else has its keys. Any other has to be confirmed by the person.
+ */
+export async function meetMyself(me: string, device: string, served: Signed[][]): Promise<Person> {
+	const person = await meetPerson(me, me, served, true);
+	const newest = person.offered.at(-1);
+	if (!newest?.trusted.get(newest.root)?.has(device)) return person;
+	await acceptPerson(me, person);
+	return meetPerson(me, me, served, true);
 }

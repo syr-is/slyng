@@ -26,8 +26,10 @@
 	import {
 		editEncrypted,
 		getSecurity,
+		isMisdated,
 		loadSecurity,
 		openMessageRows,
+		recheckSecurity,
 		sendEncrypted
 	} from '@slyng/app-core/encryption/conversation-security.svelte';
 	import { onWsEvent, subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
@@ -65,9 +67,19 @@
 		searching = false;
 		securityError = null;
 		if (!id || group) return;
-		loadSecurity(id).catch((err) => {
-			if (id === channelId) securityError = err instanceof Error ? err.message : 'Unknown error';
-		});
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		let left = false;
+		const load = () =>
+			loadSecurity(id).catch((err) => {
+				if (left) return;
+				securityError = err instanceof Error ? err.message : 'Unknown error';
+				retry = setTimeout(load, 5000);
+			});
+		load();
+		return () => {
+			left = true;
+			clearTimeout(retry);
+		};
 	});
 	/** Nothing may go out before it is clear whether it has to be encrypted. */
 	const cantSend = $derived.by(() => {
@@ -159,7 +171,7 @@
 			const withinWindow =
 				!!prev &&
 				new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < GROUP_WINDOW_MS;
-			out.push({ msg: m, grouped: sameSender && withinWindow && !hasReply && !prev?.encrypted === !m.encrypted });
+			out.push({ msg: m, grouped: sameSender && withinWindow && !hasReply && !prev?.encrypted === !m.encrypted && !isMisdated(m) });
 			prev = m;
 		}
 		return out;
@@ -245,14 +257,21 @@
 		);
 	}
 
+	/** The other person may have turned encryption on without us hearing of it. */
+	async function nowEncrypted(id: string) {
+		if (group) return false;
+		return (await recheckSecurity(id).catch(() => false)) && id === channelId;
+	}
+
 	async function handleSend(
 		content: string,
 		replyToIds?: string[],
 		attachments?: Attachment[]
 	) {
 		const reqChannelId = channelId;
+		const plain = !encrypted;
 		try {
-			const msg = encrypted
+			const msg = !plain
 				? await sendEncrypted(reqChannelId, {
 						text: content,
 						reply_to: replyToIds ?? [],
@@ -263,6 +282,9 @@
 			addMessage(msg);
 			replyTo = [];
 		} catch (err) {
+			if (plain && (await nowEncrypted(reqChannelId)) && !attachments?.length) {
+				return handleSend(content, replyToIds, attachments);
+			}
 			// Surface the real reason (DM policy / block / etc.) — the backend
 			// returns a user-facing message for canDM rejections.
 			if (loadedChannelId === reqChannelId) {
@@ -287,11 +309,13 @@
 	// request, not whatever channel the user has since switched into.
 	async function handleEdit(messageId: string, newContent: string) {
 		const reqChannelId = channelId;
+		const plain = !encrypted;
 		try {
 			const message = messageStore.list.find((m) => m.id === messageId);
 			if (encrypted && message) updateMessage(await editEncrypted(message, newContent));
 			else await api.channels.editMessage(reqChannelId, messageId, newContent);
 		} catch (err) {
+			if (plain && (await nowEncrypted(reqChannelId))) return handleEdit(messageId, newContent);
 			if (loadedChannelId === reqChannelId) {
 				toast.error(err instanceof Error ? err.message : 'Failed to edit message');
 			}

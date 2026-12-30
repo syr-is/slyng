@@ -141,7 +141,7 @@ How it works:
 
 What it doesn't do:
 
-- The server still sees who writes to whom and when, roughly how long messages are, how big files are, and reactions. It can hold messages back or show an older version of an edit.
+- The server still sees who writes to whom and when, roughly how long messages are, how big files are, and reactions. It can hold messages back, change their order or show an older version of an edit. The time a message was written is signed too, so an old message sent again under a new date shows both dates. Differences under five minutes are not pointed out.
 - There is no forward secrecy between key changes: someone who gets into a device can read everything that device can.
 - The web app comes from the server. Whoever runs it could ship altered code that gives your messages away.
 - A removed device keeps what it already received. Keys stay in a browser after you sign out, so remove devices you no longer have under Settings, Security.
