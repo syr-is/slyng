@@ -1,6 +1,6 @@
 {
 	"identities": [
-		{ "name": "anonymous", "actions": ["Read:slyng"] },
+		{ "name": "anonymous", "actions": ["Read:slyng", "Read:slyng-other"] },
 		{
 			"name": "slyng-e2e",
 			"credentials": [{ "accessKey": "slyng-e2e-key", "secretKey": "slyng-e2e-secret" }],

@@ -1149,38 +1149,13 @@ export type IdentityExportManifestV1 = z.infer<typeof IdentityExportManifestV1Sc
 export const IdentityImportVerificationSchema = z.enum(['signed', 'unsigned', 'legacy-unverified']);
 export type IdentityImportVerification = z.infer<typeof IdentityImportVerificationSchema>;
 
-/** Export request — password root-signs the bundle digest (Aegis accounts). A
- * self-custody account (no server-held seed) omits it and gets an unsigned
- * data-only bundle. */
+/** Asked for when an export is downloaded, to sign it. Accounts whose key is on
+ * their own device leave the password out and get an unsigned file. */
 export const IdentityExportRequestSchema = z.object({
 	...SecondFactorField,
 	password: z.string().min(1).optional()
 });
 export type IdentityExportRequest = z.infer<typeof IdentityExportRequestSchema>;
-
-/**
- * GET /identity/export-info — tells the export UI which bundle it will get:
- * a custodial account (`has_aegis: true`) must supply its password so the root
- * seed can SIGN a full bundle; a self-custody account produces an unsigned,
- * data-only bundle (the seed lives on the device, so the manifest is marked
- * `unsigned: true` — never a silent downgrade).
- */
-export const IdentityExportInfoSchema = z.object({
-	has_aegis: z.boolean()
-});
-export type IdentityExportInfo = z.infer<typeof IdentityExportInfoSchema>;
-
-/** Register-with-import form (multipart; the zip rides alongside as a file). */
-export const RegisterWithImportSchema = z.object({
-	username: z
-		.string()
-		.min(3)
-		.max(32)
-		.regex(/^[a-z0-9_]+$/, 'lowercase letters, numbers and underscores only'),
-	password: z.string().min(8).max(200),
-	invite_code: z.string().optional()
-});
-export type RegisterWithImport = z.infer<typeof RegisterWithImportSchema>;
 
 /** Result of an import run. `verification` tells the UI whether to flag the
  * bundle as legacy-unverified / unsigned. */
@@ -1190,6 +1165,83 @@ export const IdentityImportResultSchema = z.object({
 	verification: IdentityImportVerificationSchema
 });
 export type IdentityImportResult = z.infer<typeof IdentityImportResultSchema>;
+
+/**
+ * An export or import, done in the background by `slyng-worker`.
+ * - `uploading`: waiting for the file. `queued`, `working`: waiting, then running.
+ * - `checked`: the file is fine, and the new account can be made from it.
+ * - `ready`: an export to download. `done`: an import that finished. `failed`: see `error`.
+ */
+export const TransferStatusSchema = z.enum([
+	'uploading',
+	'queued',
+	'working',
+	'checked',
+	'ready',
+	'done',
+	'failed'
+]);
+export type TransferStatus = z.infer<typeof TransferStatusSchema>;
+
+export const TransferSchema = z.object({
+	id: z.string(),
+	kind: z.enum(['export', 'import']),
+	status: TransferStatusSchema,
+	/** Percent, while `working`. */
+	progress: z.number(),
+	/** Seconds left, once that can be guessed. */
+	eta_seconds: z.number().nullable(),
+	/** Jobs that will start before this one, while `queued`. */
+	ahead: z.number(),
+	/** Bytes of the file, once known. */
+	size: z.number().nullable(),
+	error: z.string().nullable(),
+	result: IdentityImportResultSchema.nullable(),
+	created_at: z.string(),
+	/** When the file, or this notice, is removed. */
+	expires_at: z.string().nullable()
+});
+export type Transfer = z.infer<typeof TransferSchema>;
+
+/** `has_aegis`: the key is kept here, locked with the password, so downloading asks for it. */
+export const TransferOverviewSchema = z.object({
+	has_aegis: z.boolean(),
+	/** The biggest file this server imports. */
+	max_bytes: z.number(),
+	/** The latest of each kind, if any. */
+	export: TransferSchema.nullable(),
+	import: TransferSchema.nullable()
+});
+export type TransferOverview = z.infer<typeof TransferOverviewSchema>;
+
+export const StartImportSchema = z.object({ size: z.number().int().positive() });
+export type StartImport = z.infer<typeof StartImportSchema>;
+
+/** Bringing an account here, before there is anyone to sign in. */
+export const StartMoveSchema = StartImportSchema.extend({ invite_code: z.string().optional() });
+export type StartMove = z.infer<typeof StartMoveSchema>;
+
+/** PUT the file to `upload_url` as `application/zip`, then say it's uploaded. */
+export const TransferUploadSchema = z.object({ transfer: TransferSchema, upload_url: z.string() });
+export type TransferUpload = z.infer<typeof TransferUploadSchema>;
+/** `token` is what lets the person who started a move carry on with it. */
+export const MoveUploadSchema = TransferUploadSchema.extend({ token: z.string() });
+export type MoveUpload = z.infer<typeof MoveUploadSchema>;
+
+export const MoveRefSchema = z.object({ id: z.string(), token: z.string() });
+export type MoveRef = z.infer<typeof MoveRefSchema>;
+
+/** Make the account from a file that was `checked`. Its content follows in the background. */
+export const RegisterWithImportSchema = MoveRefSchema.extend({
+	username: z
+		.string()
+		.min(3)
+		.max(32)
+		.regex(/^[a-z0-9_]+$/, 'lowercase letters, numbers and underscores only'),
+	password: z.string().min(8).max(200),
+	invite_code: z.string().optional()
+});
+export type RegisterWithImport = z.infer<typeof RegisterWithImportSchema>;
 
 // ════════════════════════════════════════════════════════════════════════
 // P12 — Root key rotation

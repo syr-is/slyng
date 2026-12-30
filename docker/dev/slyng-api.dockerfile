@@ -41,6 +41,6 @@ RUN pnpm --filter @slyng/types build \
     && pnpm --filter @slyng/idp-crypto build \
     && pnpm --filter @slyng/api build
 
-EXPOSE 5175
+EXPOSE 5175 5178
 
 CMD ["node", "apps/slyng/api/dist/main.js"]

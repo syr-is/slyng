@@ -17,7 +17,7 @@
 	import { apiUrl } from '@slyng/app-core/host';
 	import { signIn } from '@slyng/app-core/account-security';
 	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
-	import { registerWithImport } from '@slyng/app-core/upload/identity-migration';
+	import MoveAccount from '@slyng/ui/fragments/move-account.svelte';
 	import RecoverAccount from '@slyng/ui/fragments/recover-account.svelte';
 	import RecoveryCode from '@slyng/ui/fragments/recovery-code.svelte';
 	import SynerQr from '@slyng/ui/fragments/syner-qr.svelte';
@@ -273,32 +273,6 @@
 		}
 		const results = await Promise.all(fields.map((name) => localRegisterForm.validate(name)));
 		if (results.every((errs) => !errs?.length)) regStep = 2;
-	}
-
-	// ── Import identity (register-with-import; P11) ──────────────────────
-	let importFile = $state<File | null>(null);
-	let importUsername = $state('');
-	let importPassword = $state('');
-	let importInvite = $state('');
-	let importing = $state(false);
-
-	async function submitImport(e: Event) {
-		e.preventDefault();
-		if (!importFile || !importUsername || !importPassword || importing) return;
-		errorMsg = null;
-		importing = true;
-		try {
-			const session = await registerWithImport({
-				file: importFile,
-				username: importUsername.trim(),
-				password: importPassword,
-				inviteCode: importInvite.trim() || undefined
-			});
-			await completeLocalAuth(session);
-		} catch (err) {
-			errorMsg = err instanceof Error ? err.message : 'Import failed';
-		}
-		importing = false;
 	}
 
 	// ── Independent login (self-custody / Syner device; P10) ─────────────
@@ -611,65 +585,11 @@
 								</button>
 							</form>
 						{:else if localMode === 'import'}
-							<form onsubmit={submitImport} class="flex flex-1 flex-col space-y-4">
-								<div class="rounded-md border border-border bg-muted/50 p-3">
-									<p class="text-xs text-muted-foreground">
-										Bring an identity you exported elsewhere. Your DID, profile, posts, and media
-										are restored here under a new username; sign in afterwards with the same
-										password.
-									</p>
-								</div>
-								<label class="space-y-1.5">
-									<span class="text-sm font-medium">Identity bundle (.zip)</span>
-									<input
-										type="file"
-										accept=".zip,application/zip"
-										onchange={(e) => (importFile = e.currentTarget.files?.[0] ?? null)}
-										disabled={importing}
-										class="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground"
-									/>
-								</label>
-								<label class="space-y-1.5">
-									<span class="text-sm font-medium">New username</span>
-									<Input
-										type="text"
-										placeholder="your_handle"
-										bind:value={importUsername}
-										disabled={importing}
-									/>
-								</label>
-								<label class="space-y-1.5">
-									<span class="text-sm font-medium">Password</span>
-									<Input
-										type="password"
-										autocomplete="current-password"
-										placeholder="Your existing identity password"
-										bind:value={importPassword}
-										disabled={importing}
-									/>
-								</label>
-								{#if regInfo?.mode === 'invite_only'}
-									<label class="space-y-1.5">
-										<span class="text-sm font-medium">Invite code</span>
-										<Input type="text" bind:value={importInvite} disabled={importing} />
-									</label>
-								{/if}
-								<button
-									type="submit"
-									disabled={importing || !importFile || !importUsername || !importPassword}
-									class="mt-auto flex w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-								>
-									{#if importing}<Loader2 class="mr-2 size-4 animate-spin" />Importing…{:else}Import
-										& sign in{/if}
-								</button>
-								<button
-									type="button"
-									class="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-									onclick={() => (localMode = 'register')}
-								>
-									← Back to registration
-								</button>
-							</form>
+							<MoveAccount
+								inviteOnly={regInfo?.mode === 'invite_only'}
+								onMoved={completeLocalAuth}
+								onBack={() => (localMode = 'register')}
+							/>
 						{:else if regInfo?.mode === 'closed'}
 							<div class="rounded-md border border-border bg-muted/50 p-3 text-center">
 								<p class="text-sm text-muted-foreground">
@@ -779,7 +699,10 @@
 										<button
 											type="button"
 											class="text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-											onclick={() => (localMode = 'import')}
+											onclick={() => {
+												errorMsg = null;
+												localMode = 'import';
+											}}
 										>
 											Already have an identity? Import it
 										</button>

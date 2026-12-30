@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { request, signUp } from '../lib/people';
+import { makeExport } from '../lib/transfers';
 
 /** What an authenticator app would show. `steps` looks 30 seconds ahead or back. */
 function appCode(secret: string, steps = 0): string {
@@ -102,9 +103,10 @@ test('everything that opens the identity key asks too', async () => {
 	const { backup_codes } = await maren.ok('POST', '/account/second-factor/totp/confirm', {
 		code: appCode(setup.secret)
 	});
+	await makeExport(maren);
 	const next = 'Bb2-another-password';
 	const requests: [string, object][] = [
-		['/identity/export', { password }],
+		['/identity/export/download', { password }],
 		['/identity/rotate', { mode: 'aegis', password }],
 		['/account/password', { current_password: password, new_password: next }],
 		['/account/recovery-code', { password }],
@@ -121,7 +123,8 @@ test('everything that opens the identity key asks too', async () => {
 	expect((await maren.call('POST', remove, { password })).status).toBe(401);
 
 	const proof = { second_factor: { method: 'backup', code: backup_codes[0] } };
-	expect((await maren.call('POST', '/identity/export', { password, ...proof })).status).toBe(201);
+	const download = await maren.call('POST', '/identity/export/download', { password, ...proof });
+	expect(download.status).toBe(201);
 
 	// Guessing stops working, even with the right code in the end.
 	const guess = (code: string) =>

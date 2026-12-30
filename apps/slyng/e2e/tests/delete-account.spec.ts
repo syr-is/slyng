@@ -75,8 +75,11 @@ test('deleting an account from settings removes it and its files', async ({ brow
 	await dialog.getByRole('button', { name: 'Delete my account' }).click();
 	await expect(page.getByText('That password is wrong')).toBeVisible();
 	await dialog.getByLabel('Password').fill(maren.password);
+	await dialog.getByRole('button', { name: 'Make a copy first' }).click();
+	const copy = dialog.getByRole('button', { name: 'Download', exact: true });
+	await expect(copy).toBeVisible({ timeout: 20_000 });
 	const download = page.waitForEvent('download');
-	await dialog.getByRole('button', { name: 'Download a copy first' }).click();
+	await copy.click();
 	expect((await download).suggestedFilename()).toContain(maren.username);
 	await page.screenshot({ path: test.info().outputPath('dialog.png') });
 	await dialog.getByRole('button', { name: 'Delete my account' }).click();

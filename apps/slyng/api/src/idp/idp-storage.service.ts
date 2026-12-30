@@ -8,6 +8,7 @@ import {
 	type HeadObjectCommandOutput
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Readable } from 'node:stream';
 import { ObjectStoreService } from '../storage/object-store.service';
 
 /**
@@ -117,8 +118,7 @@ export class IdpStorageService {
 	}
 
 	/**
-	 * Server-side PUT of an in-memory buffer (identity import re-uploads a
-	 * bundle's assets to local S3). Unlike `presignPut`, the bytes flow
+	 * Server-side PUT of an in-memory buffer. Unlike `presignPut`, the bytes flow
 	 * through the API, so callers must cap the size upstream.
 	 */
 	async putObjectBuffer(key: string, body: Buffer, contentType: string): Promise<void> {
@@ -132,29 +132,25 @@ export class IdpStorageService {
 		);
 	}
 
-	/**
-	 * Server-side GET of an object as a buffer (identity export bundles the
-	 * raw asset bytes into the zip). Returns null on 404.
-	 */
-	async getObjectBuffer(key: string): Promise<Buffer | null> {
+	/** An object, or part of it, as a stream. Null if there is no such object. */
+	async read(
+		key: string,
+		range?: { start: number; length: number }
+	): Promise<{ body: Readable; size: number } | null> {
 		try {
-			const res = await this.store.client.send(
-				new GetObjectCommand({ Bucket: this.store.bucket, Key: key })
+			const res = await this.store.downloadClient.send(
+				new GetObjectCommand({
+					Bucket: this.store.bucket,
+					Key: key,
+					...(range && { Range: `bytes=${range.start}-${range.start + range.length - 1}` })
+				})
 			);
-			const body = res.Body as { transformToByteArray?: () => Promise<Uint8Array> } | undefined;
-			if (!body?.transformToByteArray) return null;
-			return Buffer.from(await body.transformToByteArray());
+			return { body: res.Body as Readable, size: res.ContentLength ?? 0 };
 		} catch (err) {
 			const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata
 				?.httpStatusCode;
 			if (status === 404) return null;
-			this.logger.warn(`Failed to read object ${key}: ${(err as Error).message}`);
-			return null;
+			throw err;
 		}
-	}
-
-	/** The public S3 base URL, so import can detect + rewrite foreign asset URLs. */
-	getPublicBase(): string {
-		return this.store.publicBase;
 	}
 }

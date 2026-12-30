@@ -47,6 +47,8 @@ export class ObjectStoreService implements OnModuleInit {
 
 	/** Internal client — server-side ops against the reachable endpoint. */
 	readonly client: S3Client;
+	/** For people's downloads, whose slow connections would use up the other's. */
+	readonly downloadClient: S3Client;
 	/** Public client — signs presigned URLs against the browser-facing origin. */
 	readonly publicClient: S3Client;
 
@@ -76,6 +78,7 @@ export class ObjectStoreService implements OnModuleInit {
 			requestTimeout: 10_000,
 			connectionTimeout: 5_000
 		});
+		this.downloadClient = this.makeClient(this.endpoint);
 		// Presigned URLs must point at an origin the browser can reach and the
 		// store accepts signatures on.
 		this.publicClient = this.makeClient(

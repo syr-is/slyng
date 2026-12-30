@@ -71,6 +71,7 @@ import { SecondFactorRepository } from '../idp/second-factor.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
 import { ReportRepository } from '../report/report.repository';
 import { IdpAuditRepository } from '../idp/idp-audit.repository';
+import { TransferRepository } from '../idp/transfer.repository';
 
 const repositories = [
 	ServerRepository,
@@ -121,6 +122,7 @@ const repositories = [
 	NotificationLevelRepository,
 	PushSubscriptionRepository,
 	IdpAuditRepository,
+	TransferRepository,
 	DeviceLogRepository,
 	DeviceRequestRepository,
 	ConversationEpochRepository,

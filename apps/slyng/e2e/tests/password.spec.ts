@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { makeServer, request, signUp } from '../lib/people';
+import { makeExport } from '../lib/transfers';
 
 const newPassword = () => `Aa1${randomBytes(12).toString('base64url')}`;
 const signIn = (username: string, password: string) =>
@@ -93,8 +94,12 @@ test('changing a password keeps the key and ends other sign-ins', async ({ brows
 	expect((await request('GET', '/auth/me', undefined, elsewhere)).status).toBe(401);
 	expect((await signIn(maren.username, maren.password)).status).toBe(401);
 	expect((await signIn(maren.username, next)).status).toBe(201);
-	// Exporting signs with the identity key, so it proves the key still opens.
-	expect((await maren.call('POST', '/identity/export', { password: next })).status).toBe(201);
+	// Downloading an export signs it with the identity key, so it proves the key still opens.
+	await makeExport(maren);
+	const download = (password: string) =>
+		maren.call('POST', '/identity/export/download', { password });
+	expect((await download(maren.password)).status).toBe(403);
+	expect((await download(next)).status).toBe(201);
 
 	await page.getByRole('button', { name: 'Make a new code' }).click();
 	await page.getByRole('dialog').getByLabel('Password').fill(next);

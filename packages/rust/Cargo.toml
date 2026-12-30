@@ -3,6 +3,8 @@ resolver = "2"
 members = [
     "slyng-types",
     "slyng-client",
+    # Exports and imports accounts in the background (its own container)
+    "slyng-worker",
     # Vendored from syr (packages/rust/*) — keep names/content in sync with upstream
     "syr-crypto-core",
     "syr-crypto-aegis",

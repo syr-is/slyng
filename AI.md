@@ -15,6 +15,8 @@ Federated real-time chat on the **syr platform**. Users authenticate via their s
 | `apps/slyng/web` | SvelteKit SPA (adapter-static). **No SSR, no server files — pure client.** |
 | `apps/slyng/native` | Tauri 2 + SvelteKit shell. Same SPA, runtime-configurable API host (`@tauri-apps/plugin-store`), first-run setup screen at `/setup`. |
 | `apps/slyng/api` | NestJS API + WS gateway. |
+| `packages/rust/slyng-worker` | Rust service that does account exports and imports. Jobs are rows of the `transfer` table, claimed with a lease; any number of workers can run. The API only queues, signs and streams: it never zips, unzips or hashes an archive. |
+| `packages/proto` | gRPC contract between the worker and the API. It only carries progress and wake-ups, never the jobs. |
 | `packages/ts/types` | Zod v4 schemas + shared constants. Dual CJS/ESM build via tsup so `RecordId` class identity survives across the ESM/CJS boundary. |
 | `packages/ts/ui` | shadcn-svelte / bits-ui components as `@slyng/ui`. Primitives in `components/ui/`; cross-app composed components in `components/fragments/` (e.g. `swipe-layout`). |
 | `packages/ts/app-core` | Runtime-configurable API host helpers (`@slyng/app-core/host`). Future home for shared API client / WS / stores extracted from the web app. |
@@ -38,6 +40,8 @@ pnpm check        # type-check all workspaces (svelte-check + tsc)
 pnpm lint
 pnpm format
 docker compose up -d   # SurrealDB + MinIO on dev ports
+cargo run --manifest-path packages/rust/Cargo.toml -p slyng-worker    # exports and imports
+cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker
 ```
 
 Always run `pnpm --filter @slyng/types build` after editing `packages/ts/types/` before building api/app.

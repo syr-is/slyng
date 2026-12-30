@@ -86,6 +86,10 @@ services:
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
       - UPLOAD_MAX_BYTES=${UPLOAD_MAX_BYTES:-524288000}
+      # The biggest account file people can import. slyng-worker needs the same value.
+      - ACCOUNT_FILE_MAX_BYTES=${ACCOUNT_FILE_MAX_BYTES:-2147483648}
+      # Where slyng-worker calls in. For the internal network only, so never publish it.
+      - WORKER_GRPC_PORT=5178
       - PROXY_MAX_BYTES=${PROXY_MAX_BYTES:-104857600}
       - PROXY_TIMEOUT_MS=${PROXY_TIMEOUT_MS:-10000}
       # ── Identity secrets — required ──────────────────────────────────
@@ -156,6 +160,43 @@ services:
   slyng:
     image: ghcr.io/syr-is/slyng:${SLYNG_VERSION:-latest}
     pull_policy: always
+    restart: unless-stopped
+
+  # Prepares account exports and imports in the background. Run more of them with
+  # WORKER_REPLICAS, or more jobs in each with WORKER_JOBS. Exports are put
+  # together on disk, so memory stays low however big they are.
+  slyng-worker:
+    image: ghcr.io/syr-is/slyng-worker:${SLYNG_VERSION:-latest}
+    pull_policy: always
+    environment:
+      - API_GRPC_URL=http://slyng-api:5178
+      - WORKER_JOBS=${WORKER_JOBS:-2}
+      - ACCOUNT_FILE_MAX_BYTES=${ACCOUNT_FILE_MAX_BYTES:-2147483648}
+      - SURREALDB_URL=ws://surrealdb:8000/rpc
+      - SURREALDB_NAMESPACE=${SURREALDB_NAMESPACE:-slyng}
+      - SURREALDB_DATABASE=${SURREALDB_DATABASE:-slyng}
+      - SURREALDB_USER=${SURREALDB_USER:-root}
+      - SURREALDB_PASS=${SURREALDB_PASS}
+      - S3_ENDPOINT=${S3_ENDPOINT:?required — https://<account-id>.r2.cloudflarestorage.com}
+      - S3_BUCKET=${S3_BUCKET:-slyng}
+      - S3_REGION=${S3_REGION:-auto}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:?required}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:?required}
+      - S3_PUBLIC_URL=${S3_PUBLIC_URL:-https://s3.slyng.gg}
+    depends_on:
+      surrealdb:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+        required: false
+    deploy:
+      replicas: ${WORKER_REPLICAS:-1}
+      resources:
+        limits:
+          cpus: ${WORKER_CPUS:-1}
+          memory: ${WORKER_MEMORY:-512M}
+    # Enough to hand unfinished jobs back to the queue.
+    stop_grace_period: 30s
     restart: unless-stopped
 
   # The public site at slyng.gg. Off unless COMPOSE_PROFILES includes

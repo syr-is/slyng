@@ -83,7 +83,8 @@ COPY --from=builder --chown=nestjs:nodejs /app/apps/slyng/api/dist ./dist
 
 USER nestjs
 
-EXPOSE 5175
+# 5178 is where slyng-worker calls in. Never publish it.
+EXPOSE 5175 5178
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD node -e "require('http').get('http://localhost:' + (process.env.SLYNG_API_PORT || 5175) + '/reference', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)}).on('error', () => process.exit(1))" || exit 1

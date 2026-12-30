@@ -1,235 +1,258 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
 	import { Button } from '@slyng/ui/button';
-	import * as Dialog from '@slyng/ui/dialog';
+	import ExportDownloadDialog from '@slyng/ui/fragments/export-download-dialog.svelte';
+	import TransferProgress from '@slyng/ui/fragments/transfer-progress.svelte';
+	import { downloadExport } from '@slyng/app-core/upload/identity-migration';
 	import {
-		Loader2,
-		Download,
-		Upload,
-		KeyRound,
-		ShieldCheck,
-		ShieldAlert,
-		TriangleAlert
-	} from '@lucide/svelte';
-	import {
-		exportIdentity,
-		getExportInfo,
-		importIdentity
-	} from '@slyng/app-core/upload/identity-migration';
-	import type { IdentityImportResult } from '@slyng/types';
+		cancelUpload,
+		getTransferState,
+		importFile,
+		loadTransfers,
+		removeTransfer,
+		startExport,
+		watchTransfers
+	} from '@slyng/app-core/stores/transfers.svelte';
+	import { formatBytes } from '@slyng/app-core/utils/proxy';
+	import type { IdentityImportVerification, Transfer } from '@slyng/types';
+	import { Download, Loader2, Upload } from '@lucide/svelte';
 
-	/**
-	 * Identity import / export (P11). Export downloads an archive of all your
-	 * hosted content. A custodial (password) account signs the bundle with its
-	 * root key (password-gated); a self-custody account gets an explicit unsigned,
-	 * data-only bundle (the root seed lives on your device). Import restores/merges
-	 * such a bundle back into this account — same DID only, verified end-to-end,
-	 * with legacy (v1) and unsigned bundles clearly flagged.
-	 */
+	const USUAL_LIMIT = 2 * 1024 ** 3;
+	const KEEP_GOING = "You can close this page, we'll keep going.";
 
-	// Custody decides whether export needs a password. `null` while loading;
-	// default to requiring a password until we know, so we never skip signing.
-	let hasAegis = $state<boolean | null>(null);
+	const CHECKED: Record<IdentityImportVerification, string> = {
+		signed: 'The file is signed with your key, so nobody changed it.',
+		unsigned:
+			"The file isn't signed, because your key is on your own device. Everything in it arrived undamaged.",
+		'legacy-unverified':
+			"This is an older kind of export without a signature, so we can't tell whether somebody changed it. Export again from an up-to-date server to get a signed one."
+	};
 
-	let exportOpen = $state(false);
-	let password = $state('');
-	let exporting = $state(false);
+	const transfers = getTransferState();
+	const overview = $derived(transfers.overview);
+	const exported = $derived(overview?.export ?? null);
+	const imported = $derived(overview?.import ?? null);
+	const isRunning = (t: Transfer | null) => t?.status === 'queued' || t?.status === 'working';
 
+	let problem = $state<string | null>(null);
+	let busy = $state(false);
+	let askPassword = $state(false);
 	let fileInput: HTMLInputElement | undefined = $state();
-	let importing = $state(false);
-	let lastImport = $state<IdentityImportResult | null>(null);
 
-	onMount(async () => {
+	onMount(watchTransfers);
+	onMount(() => void load());
+
+	async function load() {
+		problem = null;
 		try {
-			hasAegis = (await getExportInfo()).has_aegis;
-		} catch {
-			// Leave `null` → the export button falls back to the password dialog.
-		}
-	});
-
-	function startExport() {
-		if (hasAegis === false) {
-			// Self-custody: nothing to unlock — export the unsigned data-only bundle.
-			void doExport();
-		} else {
-			exportOpen = true;
+			await loadTransfers();
+		} catch (err) {
+			problem = err instanceof Error ? err.message : 'Something went wrong';
 		}
 	}
 
-	async function doExport() {
-		if (exporting) return;
-		// A custodial export needs the password; a self-custody one must not send it.
-		const usePassword = hasAegis !== false;
-		if (usePassword && !password) return;
-		exporting = true;
+	async function run(task: () => Promise<void>) {
+		if (busy) return;
+		busy = true;
 		try {
-			await exportIdentity(usePassword ? password : undefined);
-			password = '';
-			exportOpen = false;
-			toast.success(usePassword ? 'Signed export downloaded.' : 'Unsigned data-only export downloaded.');
-		} catch (e) {
-			if (!(e instanceof SecondFactorCancelled)) {
-				toast.error(e instanceof Error ? e.message : 'Export failed');
-			}
+			await task();
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Something went wrong');
 		}
-		exporting = false;
+		busy = false;
 	}
 
-	async function doImport(e: Event) {
-		const input = e.currentTarget as HTMLInputElement;
+	const cancel = (transfer: Transfer) =>
+		run(async () => {
+			await removeTransfer(transfer);
+			toast.success(
+				transfer.kind === 'export'
+					? 'Export cancelled'
+					: 'Import cancelled. What was already added stays.'
+			);
+		});
+
+	function download() {
+		if (overview?.has_aegis) {
+			askPassword = true;
+			return;
+		}
+		void run(async () => {
+			await downloadExport();
+			toast.success('Your download has started');
+		});
+	}
+
+	async function pickFile(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
 		const file = input.files?.[0];
 		input.value = '';
-		if (!file || importing) return;
-		importing = true;
-		lastImport = null;
-		try {
-			const res = await importIdentity(file);
-			lastImport = res;
-			const c = res.imported;
-			const total =
-				c.posts + c.stories + c.uploads + c.emojis + c.gifs + c.comments + c.reactions + c.follows;
-			if (res.verification === 'legacy-unverified') {
-				toast.warning(`Imported ${total} records — legacy bundle, authenticity not verifiable.`);
-			} else if (res.verification === 'unsigned') {
-				toast.success(`Imported ${total} records + ${c.assets} assets (unsigned bundle).`);
-			} else {
-				toast.success(`Imported ${total} records + ${c.assets} assets. Signature verified.`);
-			}
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : 'Import failed');
+		if (!file || !overview) return;
+		if (file.size > overview.max_bytes) {
+			toast.error(
+				`This file is ${formatBytes(file.size)}. This server takes files up to ${formatBytes(overview.max_bytes)}.`
+			);
+			return;
 		}
-		importing = false;
+		try {
+			await importFile(file);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Import failed');
+		}
 	}
+
+	const when = (iso: string) =>
+		new Date(iso).toLocaleString(undefined, {
+			weekday: 'long',
+			hour: 'numeric',
+			minute: '2-digit'
+		});
 </script>
 
 <div class="space-y-6">
 	<div>
-		<h1 class="text-xl font-semibold">Identity</h1>
+		<h1 class="text-xl font-semibold">Export and import</h1>
 		<p class="mt-1 text-sm text-muted-foreground">
-			Back up or move your whole identity — profile, posts, stories, emoji, GIFs, and files — as a
-			single archive. A custodial account signs the bundle with your identity key, so any instance
-			can verify it came from you.
+			Take your profile, posts, stories, emoji, GIFs and files with you in one file, as a backup or
+			to move to another server. Messages stay on the server they were sent on.
 		</p>
 	</div>
 
-	<!-- Export -->
-	<div class="rounded-md border border-border p-4">
-		<div class="flex items-start justify-between gap-3">
-			<div>
-				<p class="text-sm font-medium">Export identity</p>
-				<p class="mt-1 text-sm text-muted-foreground">
-					{#if hasAegis === false}
-						Download a <code class="text-xs">.zip</code> of everything you host here. Your root key
-						lives on your device, so this bundle is <b>unsigned and data-only</b> — restore it into a
-						signed-in session on any instance.
-					{:else}
-						Download a signed <code class="text-xs">.zip</code> of everything you host here, including
-						your encrypted key so you can restore login elsewhere.
+	{#if !overview && problem}
+		<div class="flex items-center justify-between gap-3 rounded-md border border-border p-4">
+			<p role="alert" class="text-sm text-destructive">{problem}</p>
+			<Button size="sm" variant="outline" onclick={load}>Try again</Button>
+		</div>
+	{:else if !overview}
+		<Loader2 class="size-5 animate-spin text-muted-foreground" aria-label="Loading" />
+	{:else}
+		<section class="space-y-4 rounded-md border border-border p-4">
+			<div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+				<div>
+					<h2 class="text-sm font-medium">Export</h2>
+					<p class="mt-1 text-sm text-muted-foreground">
+						{#if overview.has_aegis}
+							Get everything as a signed <code class="text-xs">.zip</code> file. To move, choose "Import
+							it" when you make an account on the new server, and use the same password. The file holds
+							your key, locked with that password, so keep it private.
+						{:else}
+							Get everything as a <code class="text-xs">.zip</code> file. Your key is on your own device,
+							so the file isn't signed. On another server, sign in with your key first, then import the
+							file here in Settings.
+						{/if}
+					</p>
+				</div>
+				{#if !isRunning(exported) && exported?.status !== 'ready'}
+					<Button size="sm" disabled={busy} onclick={() => run(startExport)}>
+						<Download class="mr-1.5 size-4" />
+						Export
+					</Button>
+				{/if}
+			</div>
+
+			{#if exported && isRunning(exported)}
+				<TransferProgress transfer={exported} note={KEEP_GOING} />
+				<Button size="sm" variant="outline" disabled={busy} onclick={() => cancel(exported)}>
+					Cancel
+				</Button>
+			{:else if exported?.status === 'ready'}
+				<div class="space-y-3">
+					<p class="text-sm">
+						Your export is ready{exported.size ? `: ${formatBytes(exported.size)}` : ''}.
+						{#if exported.expires_at}
+							<span class="text-muted-foreground">
+								You can download it until {when(exported.expires_at)}.
+							</span>
+						{/if}
+					</p>
+					{#if (exported.size ?? 0) > USUAL_LIMIT}
+						<p class="text-sm text-muted-foreground">
+							Most servers only import files up to {formatBytes(USUAL_LIMIT)}. If you're moving, ask
+							whoever runs the new server to allow more first.
+						</p>
 					{/if}
-				</p>
-			</div>
-			<Button size="sm" disabled={exporting || hasAegis === null} onclick={startExport}>
-				{#if exporting || hasAegis === null}<Loader2 class="mr-1.5 size-4 animate-spin" />{:else}<Download class="mr-1.5 size-4" />{/if}
-				Export
-			</Button>
-		</div>
-	</div>
-
-	<!-- Import -->
-	<div class="rounded-md border border-border p-4">
-		<div class="flex items-start justify-between gap-3">
-			<div>
-				<p class="text-sm font-medium">Import / restore</p>
-				<p class="mt-1 text-sm text-muted-foreground">
-					Restore a bundle you exported from this identity. Records are merged; existing ones are
-					updated. Only a bundle for <b>this</b> DID is accepted.
-				</p>
-			</div>
-			<Button size="sm" variant="outline" disabled={importing} onclick={() => fileInput?.click()}>
-				{#if importing}<Loader2 class="mr-1.5 size-4 animate-spin" />{:else}<Upload class="mr-1.5 size-4" />{/if}
-				Import
-			</Button>
-		</div>
-
-		{#if lastImport}
-			{@const c = lastImport.imported}
-			{#if lastImport.verification === 'legacy-unverified'}
-				<div class="mt-3 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-					<TriangleAlert class="mt-0.5 size-4 shrink-0" />
-					<span>
-						<b>Legacy unsigned bundle — authenticity not verifiable.</b> This is an older (v1) export.
-						Its contents were imported and integrity-checked, but there is no signature this instance
-						can verify against your identity key. Re-export from an up-to-date instance for a signed bundle.
-					</span>
+					<div class="flex flex-wrap gap-2">
+						<Button size="sm" disabled={busy} onclick={download}>
+							<Download class="mr-1.5 size-4" />
+							Download
+						</Button>
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={busy}
+							onclick={() => run(() => removeTransfer(exported))}
+						>
+							Delete this export
+						</Button>
+					</div>
 				</div>
-			{:else if lastImport.verification === 'unsigned'}
-				<div class="mt-3 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-600 dark:text-amber-400">
-					<ShieldAlert class="mt-0.5 size-4 shrink-0" />
-					<span>
-						<b>Unsigned self-custody bundle.</b> Contents were integrity-checked; authenticity rests
-						on your signed-in session (the signing key is on your device, not here).
-					</span>
+			{:else if exported?.status === 'failed'}
+				<p role="alert" class="text-sm text-destructive">
+					{exported.error ?? "The export didn't work."} You can try again.
+				</p>
+			{/if}
+		</section>
+
+		<section class="space-y-4 rounded-md border border-border p-4">
+			<div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+				<div>
+					<h2 class="text-sm font-medium">Import</h2>
+					<p class="mt-1 text-sm text-muted-foreground">
+						Bring back a file you exported from this same account, up to {formatBytes(
+							overview.max_bytes
+						)}. It is added to what's here, and anything that's in both is updated.
+					</p>
 				</div>
-			{:else}
-				<div class="mt-3 flex items-start gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-600 dark:text-emerald-400">
-					<ShieldCheck class="mt-0.5 size-4 shrink-0" />
-					<span><b>Signature verified.</b> The bundle is authentic to your identity key.</span>
+				{#if transfers.uploaded === null && !isRunning(imported)}
+					<Button size="sm" variant="outline" onclick={() => fileInput?.click()}>
+						<Upload class="mr-1.5 size-4" />
+						Import
+					</Button>
+				{/if}
+			</div>
+
+			{#if transfers.uploaded !== null}
+				<TransferProgress
+					transfer={imported}
+					uploaded={transfers.uploaded}
+					note="Keep Slyng open until it's uploaded."
+				/>
+				<Button size="sm" variant="outline" onclick={cancelUpload}>Cancel</Button>
+			{:else if imported && isRunning(imported)}
+				<TransferProgress transfer={imported} note={KEEP_GOING} />
+				<Button size="sm" variant="outline" disabled={busy} onclick={() => cancel(imported)}>
+					Cancel
+				</Button>
+			{:else if imported?.status === 'uploading'}
+				<p class="text-sm text-muted-foreground">
+					The last upload didn't finish. Choose the file again to start over.
+				</p>
+			{:else if imported?.status === 'failed'}
+				<p role="alert" class="text-sm text-destructive">
+					{imported.error ?? "The import didn't work."}
+				</p>
+			{:else if imported?.status === 'done' && imported.result}
+				{@const c = imported.result.imported}
+				<div class="space-y-1 text-sm">
+					<p>
+						Import finished: {c.posts} posts, {c.stories} stories, {c.emojis} emoji, {c.gifs} GIFs and
+						{c.uploads} files.
+					</p>
+					<p class="text-muted-foreground">{CHECKED[imported.result.verification]}</p>
 				</div>
 			{/if}
-			<p class="mt-2 text-xs text-muted-foreground">
-				Imported: {c.posts} posts · {c.stories} stories · {c.emojis} emoji · {c.gifs} GIFs · {c.uploads}
-				files · {c.assets} assets.
-			</p>
-		{/if}
-	</div>
+		</section>
+	{/if}
 
 	<input
 		type="file"
 		accept=".zip,application/zip"
 		class="hidden"
+		aria-label="File to import"
 		bind:this={fileInput}
-		onchange={doImport}
+		onchange={pickFile}
 	/>
 </div>
 
-<!-- Export password prompt (custodial accounts only) -->
-<Dialog.Root bind:open={exportOpen}>
-	<Dialog.Content class="max-w-sm">
-		<Dialog.Header>
-			<Dialog.Title>Export identity</Dialog.Title>
-			<Dialog.Description>
-				Your password unlocks your identity key to sign the export. It is used once and never
-				stored.
-			</Dialog.Description>
-		</Dialog.Header>
-		<form
-			class="space-y-3"
-			onsubmit={(e) => {
-				e.preventDefault();
-				void doExport();
-			}}
-		>
-			<div class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
-				<KeyRound class="size-4 text-muted-foreground" />
-				<input
-					type="password"
-					bind:value={password}
-					placeholder="Account password"
-					autocomplete="current-password"
-					class="flex-1 bg-transparent text-sm focus:outline-none"
-				/>
-			</div>
-			<div class="flex justify-end gap-2">
-				<Button type="button" variant="ghost" size="sm" onclick={() => (exportOpen = false)}>
-					Cancel
-				</Button>
-				<Button type="submit" size="sm" disabled={exporting || !password}>
-					{#if exporting}<Loader2 class="mr-1.5 size-4 animate-spin" />{/if}
-					Download
-				</Button>
-			</div>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
+<ExportDownloadDialog bind:open={askPassword} />

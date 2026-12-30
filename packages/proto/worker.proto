@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package slyng.worker.v1;
+
+// Workers call the API and keep the connection open. Jobs themselves live in the
+// database, so nothing is lost while this is down: it only carries news.
+service Transfers {
+  rpc Connect(stream Report) returns (stream Wake);
+}
+
+// How a job is going. Sent about once a second while it runs, and when it ends.
+message Report {
+  string transfer_id = 1;
+  Status status = 2;
+  uint32 progress = 3; // percent
+  optional uint32 eta_seconds = 4; // absent until it can be guessed
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_WORKING = 1;
+  // The job's row has the outcome. Read it from there.
+  STATUS_SETTLED = 2;
+}
+
+// There is a new job in the queue.
+message Wake {}

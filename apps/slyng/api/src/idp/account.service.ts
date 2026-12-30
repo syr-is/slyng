@@ -459,7 +459,7 @@ export class AccountService {
 			throw new HttpException('Username already exists', 409);
 		}
 		if (await this.identities.findByDid(did)) {
-			throw new HttpException('This identity already exists on this instance', 409);
+			throw new HttpException('This account is already on this server. Sign in instead.', 409);
 		}
 
 		let inviteRedeemed: string | null = null;
@@ -532,9 +532,16 @@ export class AccountService {
 		}
 	}
 
-	/** Atomically redeem an invite code; throws on invalid/exhausted. Returns
-	 * the code so callers can restore the use on a later failure. */
-	private async redeemInvite(code: string | undefined): Promise<string> {
+	/** Refuses early whoever couldn't make an account in the end. Uses up nothing. */
+	async assertMayRegister(inviteCode: string | undefined): Promise<void> {
+		const mode = await this.getRegistrationMode();
+		if (mode === 'closed') throw new HttpException('Registration is closed', 403);
+		if (mode === 'invite_only') await this.checkInvite(inviteCode);
+	}
+
+	private async checkInvite(
+		code: string | undefined
+	): Promise<{ code: string; value: InviteCodeValue }> {
 		if (!code) throw new HttpException('Invite code required', 403);
 		const entry = await this.kv.getEntry(INVITE_CODE_TYPE, code);
 		if (!entry) throw new HttpException('Invalid invite code', 403);
@@ -542,6 +549,13 @@ export class AccountService {
 		if (value.max_uses !== null && value.uses >= value.max_uses) {
 			throw new HttpException('Invite code exhausted', 403);
 		}
+		return { code, value };
+	}
+
+	/** Atomically redeem an invite code; throws on invalid/exhausted. Returns
+	 * the code so callers can restore the use on a later failure. */
+	private async redeemInvite(invite: string | undefined): Promise<string> {
+		const { code, value } = await this.checkInvite(invite);
 		try {
 			await this.kv.atomicIncrementField(
 				INVITE_CODE_TYPE,

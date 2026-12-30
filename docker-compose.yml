@@ -145,6 +145,9 @@ services:
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-devsecret}
       - UPLOAD_MAX_BYTES=${UPLOAD_MAX_BYTES:-524288000}
+      - ACCOUNT_FILE_MAX_BYTES=${ACCOUNT_FILE_MAX_BYTES:-2147483648}
+      # Where slyng-worker calls in, inside the compose network only.
+      - WORKER_GRPC_PORT=5178
       - PROXY_MAX_BYTES=${PROXY_MAX_BYTES:-104857600}
       - PROXY_TIMEOUT_MS=${PROXY_TIMEOUT_MS:-10000}
     depends_on:
@@ -155,6 +158,38 @@ services:
         condition: service_started
       minio:
         condition: service_started
+    profiles:
+      - app
+    restart: unless-stopped
+
+  # Account exports and imports, done in the background. Part of the opt-in
+  # `app` profile, and built from the production Dockerfile.
+  slyng-worker:
+    container_name: slyng-worker
+    build:
+      context: .
+      dockerfile: docker/prod/slyng-worker.dockerfile
+    environment:
+      - API_GRPC_URL=http://slyng-api:5178
+      - WORKER_JOBS=${WORKER_JOBS:-2}
+      - ACCOUNT_FILE_MAX_BYTES=${ACCOUNT_FILE_MAX_BYTES:-2147483648}
+      - SURREALDB_URL=ws://surrealdb:8000/rpc
+      - SURREALDB_NAMESPACE=${SURREALDB_NAMESPACE:-slyng}
+      - SURREALDB_DATABASE=${SURREALDB_DATABASE:-slyng}
+      - SURREALDB_USER=${SURREALDB_USER:-root}
+      - SURREALDB_PASS=${SURREALDB_PASS:-slyng-dev-password}
+      - S3_ENDPOINT=http://minio:9000
+      - S3_PUBLIC_URL=${S3_PUBLIC_URL:-http://localhost:8343/slyng}
+      - S3_BUCKET=${S3_BUCKET:-slyng}
+      - S3_REGION=${S3_REGION:-us-east-1}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:-slyng-access-key}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-slyng-secret-key}
+    depends_on:
+      surrealdb:
+        condition: service_started
+      minio:
+        condition: service_started
+    stop_grace_period: 30s
     profiles:
       - app
     restart: unless-stopped
