@@ -28,7 +28,11 @@ async function openEverySection(page: Page) {
 	const sections = await nav.getByRole('button', { includeHidden: true }).allTextContents();
 	expect(sections.length).toBeGreaterThan(5);
 	for (const section of sections) {
-		await menu.tap();
+		// Chrome can swallow a tap that comes right after a swipe.
+		await expect(async () => {
+			await menu.tap({ timeout: 1000 });
+			await expect(nav).toBeInViewport({ timeout: 1000 });
+		}).toPass();
 		await nav.getByRole('button', { name: section.trim(), exact: true }).tap();
 		await expect(nav).not.toBeInViewport();
 		// The page is neither pushed aside nor wider than the phone.
