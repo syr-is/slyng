@@ -251,7 +251,7 @@
 
 			const apiHost = getStoredHostSync();
 			if (!apiHost) {
-				errorMsg = 'API host not configured.';
+				errorMsg = 'Choose a server first.';
 				return;
 			}
 			errorMsg = null;
@@ -386,9 +386,7 @@
 
 	// Display-only: local identities are minted on the configured Slyng
 	// instance, so the handle preview shows its host.
-	const identityHost = (getStoredHostSync() ?? '')
-		.replace(/^https?:\/\//, '')
-		.replace(/\/+$/, '');
+	const identityHost = (getStoredHostSync() ?? '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
 	/** Fixing the first password should clear a mismatch shown under the second. */
 	function recheckConfirmation() {
@@ -400,10 +398,7 @@
 		// Same '' → undefined coercion as onSubmit: a typed-then-cleared
 		// invite field must validate as "absent", not as an invalid code.
 		if ($localRegisterData.invite_code === '') $localRegisterData.invite_code = undefined;
-		const fields: Array<'username' | 'display_name' | 'invite_code'> = [
-			'username',
-			'display_name'
-		];
+		const fields: Array<'username' | 'display_name' | 'invite_code'> = ['username', 'display_name'];
 		// Always validate the invite code on invite-only instances so a bad
 		// code blocks here, on step 1, where its field errors are visible.
 		if (regInfo?.mode === 'invite_only') {
@@ -591,7 +586,9 @@
 		     user is in the system browser AND while we're waiting for
 		     either the auth-changed deep-link callback or the polling
 		     fallback to land. -->
-		<div class="w-full max-w-md space-y-4 rounded-lg border border-border bg-card p-6 text-center shadow-sm">
+		<div
+			class="w-full max-w-md space-y-4 rounded-lg border border-border bg-card p-6 text-center shadow-sm"
+		>
 			<div class="flex justify-center">
 				<Loader2 class="size-8 animate-spin text-primary" />
 			</div>
@@ -647,11 +644,7 @@
 			     the bottom, so switching the Syr / Local tabs doesn't reflow
 			     the card or move the submit button. -->
 			{#if authTab === 'syr'}
-				<form
-					method="POST"
-					use:enhance
-					class="flex min-h-[29rem] flex-col space-y-4"
-				>
+				<form method="POST" use:enhance class="flex min-h-[29rem] flex-col space-y-4">
 					<div class="space-y-1">
 						<h1 class="text-xl font-semibold tracking-tight">Sign in with syr</h1>
 						<p class="text-sm text-muted-foreground">
@@ -681,8 +674,7 @@
 						<Form.Description>
 							Just the host. <span class="font-mono">https://</span> is added automatically (or
 							<span class="font-mono">http://</span> for
-							<span class="font-mono">localhost</span> / LAN). To force one, type the protocol
-							yourself.
+							<span class="font-mono">localhost</span> / LAN). To force one, type the protocol yourself.
 						</Form.Description>
 						<Form.FieldErrors />
 					</Form.Field>
@@ -789,10 +781,7 @@
 							</button>
 						</form>
 					{:else if localMode === 'recover'}
-						<RecoverAccount
-							onRecovered={completeLocalAuth}
-							onBack={() => (localMode = 'login')}
-						/>
+						<RecoverAccount onRecovered={completeLocalAuth} onBack={() => (localMode = 'login')} />
 					{:else if localMode === 'syner'}
 						<form onsubmit={startSynerLogin} class="flex flex-1 flex-col space-y-4">
 							<div class="rounded-md border border-border bg-muted/50 p-3">
@@ -895,8 +884,8 @@
 								disabled={importing || !importFile || !importUsername || !importPassword}
 								class="mt-auto flex w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
 							>
-								{#if importing}<Loader2 class="mr-2 size-4 animate-spin" />Importing…{:else}Import
-									& sign in{/if}
+								{#if importing}<Loader2 class="mr-2 size-4 animate-spin" />Importing…{:else}Import &
+									sign in{/if}
 							</button>
 							<button
 								type="button"
@@ -907,7 +896,9 @@
 							</button>
 						</form>
 					{:else if regInfo?.mode === 'closed'}
-						<p class="rounded-md border border-border bg-muted/50 p-3 text-center text-sm text-muted-foreground">
+						<p
+							class="rounded-md border border-border bg-muted/50 p-3 text-center text-sm text-muted-foreground"
+						>
 							Registration is closed on this instance.
 						</p>
 					{:else}
@@ -1084,7 +1075,7 @@
 				class="w-full text-xs text-muted-foreground hover:text-foreground"
 				onclick={() => goto('/setup')}
 			>
-				Change API host
+				Change server
 			</button>
 		</div>
 	{/if}

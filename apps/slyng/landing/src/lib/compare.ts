@@ -29,17 +29,22 @@ export const rows: { label: string; answers: [Answer, Answer, Answer, Answer] }[
 	},
 	{
 		label: 'End-to-end encrypted calls',
-		answers: [soon('Planned'), yes('Yes, except stages'), unknown, soon('Planned')]
+		answers: [yes(), yes('Yes, except stages'), unknown, soon('Planned')]
 	},
 	{
 		label: 'End-to-end encrypted messages',
-		answers: [soon('Planned'), no(), unknown, soon('DMs planned for 2027')]
+		answers: [
+			yes('Direct messages, if you turn it on'),
+			no(),
+			unknown,
+			soon('DMs planned for 2027')
+		]
 	},
-	{ label: 'Bots and webhooks', answers: [soon('Planned'), yes(), yes('Bots'), yes()] },
-	{ label: 'Threads', answers: [no('Not yet'), yes(), unknown, yes()] },
+	{ label: 'Bots and webhooks', answers: [yes(), yes(), yes('Bots'), yes()] },
+	{ label: 'Threads', answers: [yes(), yes(), unknown, yes()] },
 	{
 		label: 'Phone apps',
-		answers: [soon('Built, release pending'), yes(), yes(), yes()]
+		answers: [soon('In the browser for now'), yes(), yes(), yes()]
 	}
 ];
 

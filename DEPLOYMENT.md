@@ -142,7 +142,7 @@ Release tags must be semver, or the release build has no tag to push. Every tag 
 
 The app images are not tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
 
-`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.0.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login.
+`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.1.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login.
 
 ---
 
