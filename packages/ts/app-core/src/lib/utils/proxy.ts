@@ -15,8 +15,18 @@ export function proxied(url: string | null | undefined): string {
 	if (!url) return '';
 	// Already-relative API paths from our own backend pass through.
 	if (url.startsWith('/api')) return getHost() ? `${getHost()}${url}` : url;
-	if (url.startsWith('/') || url.startsWith('blob:')) return url;
-	if (typeof window !== 'undefined' && url.startsWith(window.location.origin)) return url;
+	if (url.startsWith('blob:')) return url;
+	if (typeof window !== 'undefined') {
+		// Compared as addresses, not as text: `//other.example/` and
+		// `https://slyng.example.evil.example/` only look like ours.
+		try {
+			const { origin, href } = new URL(url, window.location.origin);
+			if (origin === window.location.origin) return url;
+			url = href;
+		} catch {
+			return '';
+		}
+	}
 	return apiUrl(`/proxy?url=${encodeURIComponent(url)}`);
 }
 

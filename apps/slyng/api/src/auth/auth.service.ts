@@ -1,11 +1,13 @@
 import { BOT_TOKEN_PREFIX } from '@slyng/types';
 import { hashToken } from '../common/access-token';
 import { BotRepository } from '../integration/integration.repository';
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { isValidSyrDid } from '@slyng/idp-crypto';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DbService } from '../db/db.service';
 import { RecordId } from 'surrealdb';
+import { checkApproval, holdsDelegate, type IdentityProof } from './identity-proof';
 import { UserRepository, PlatformSessionRepository } from './user.repository';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -224,7 +226,77 @@ export class AuthService {
 			did: string;
 			delegate_public_key: string;
 			scopes: string[];
+			proof?: IdentityProof;
 		}>;
+	}
+
+	/**
+	 * Is this sign-in really by `tokens.did`? The home server is anyone's to run,
+	 * so its word isn't enough. Servers from before proofs existed are believed
+	 * only about people we already know from there, or don't know at all.
+	 */
+	async checkIdentity(
+		tokens: {
+			did: string;
+			delegate_public_key: string;
+			access_token: string;
+			proof?: IdentityProof;
+		},
+		instanceUrl: string
+	): Promise<{ root_rotations?: number }> {
+		const { did, delegate_public_key: delegate, proof } = tokens;
+		if (!isValidSyrDid(did)) throw new HttpException('That server sent an invalid ID', 403);
+		const [[known], [local]] = await this.db.getDb().query<
+			[{ syr_instance_url?: string; root_rotations?: number }[], { id: RecordId }[]]
+		>(
+			`SELECT syr_instance_url, root_rotations FROM user WHERE did = $did;
+			 SELECT id FROM identity WHERE did = $did`,
+			{ did }
+		);
+		if (!proof) {
+			const home = known?.syr_instance_url;
+			const sameHome = home && new URL(home).origin === new URL(instanceUrl).origin;
+			if (local || known?.root_rotations !== undefined || (known && !sameHome)) {
+				this.logger.warn(`Sign-in as ${did.slice(0, 24)}… from ${instanceUrl} had no proof`);
+				throw new HttpException(
+					"That server can't prove this account is yours. Sign in with the server you used before, or ask whoever runs it to update it.",
+					403
+				);
+			}
+			return {};
+		}
+		try {
+			const rotations = await checkApproval(did, delegate, this.getPlatformOrigin(), proof);
+			// A key that was replaced must not come back by leaving that out.
+			const [chain] = await this.db
+				.getDb()
+				.query<[unknown[]]>('SELECT seq FROM identity_rotation WHERE did = $did', { did });
+			if (rotations < Math.max(known?.root_rotations ?? 0, chain.length)) {
+				throw new Error('its key was replaced since');
+			}
+			const manifest = await this.fetchInstanceManifest(instanceUrl);
+			const challenge = `slyng-sign-in:${randomBytes(32).toString('hex')}`;
+			const reply = await fetch(manifest!.platform!.challenge, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${tokens.access_token}`
+				},
+				body: JSON.stringify({ did, platform_origin: this.getPlatformOrigin(), challenge }),
+				signal: AbortSignal.timeout(5000)
+			});
+			if (!reply.ok) throw new Error(`the challenge got ${reply.status}`);
+			const { signature } = (await reply.json()) as { signature: string };
+			if (!(await holdsDelegate(delegate, challenge, signature))) {
+				throw new Error('the challenge has a wrong signature');
+			}
+			return { root_rotations: rotations };
+		} catch (err) {
+			this.logger.warn(
+				`Sign-in as ${did.slice(0, 24)}… from ${instanceUrl} refused: ${(err as Error).message}`
+			);
+			throw new HttpException("That server couldn't prove this account is yours", 403);
+		}
 	}
 
 	/**
@@ -233,11 +305,13 @@ export class AuthService {
 	 */
 	async upsertUser(
 		tokens: { did: string; delegate_public_key: string },
-		syrInstanceUrl: string
+		syrInstanceUrl: string,
+		{ root_rotations }: { root_rotations?: number } = {}
 	) {
 		const surreal = this.db.getDb();
 		await surreal.query(
 			`UPSERT user SET
+				root_rotations = $root_rotations ?? root_rotations,
 				did = $did,
 				syr_instance_url = $syr_instance_url,
 				delegate_public_key = $delegate_public_key,
@@ -247,6 +321,7 @@ export class AuthService {
 			WHERE did = $did`,
 			{
 				did: tokens.did,
+				root_rotations,
 				syr_instance_url: syrInstanceUrl,
 				delegate_public_key: tokens.delegate_public_key
 			}

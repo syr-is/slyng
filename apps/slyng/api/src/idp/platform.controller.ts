@@ -149,7 +149,17 @@ export class PlatformController {
 			expires_in: this.store.tokenExpiresIn,
 			did: registration.did,
 			delegate_public_key: dk.public_key,
-			scopes: registration.scopes
+			scopes: registration.scopes,
+			// Shows the platform that the identity itself approved this, not just us.
+			...(dk.canonical_delegation && dk.signature
+				? {
+						proof: {
+							statement: dk.canonical_delegation,
+							signature: dk.signature,
+							rotations: await this.rootKey.loadChain(registration.did)
+						}
+					}
+				: {})
 		};
 	}
 

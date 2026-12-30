@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { API_URL, WEB_URL } from './env';
 
 export interface Reply<T = any> {
@@ -34,8 +34,12 @@ export class Person {
 	}
 
 	/** Open the app signed in as this person, in a browser context of its own. */
-	async open(browser: Browser, path = '/channels/@me'): Promise<Page> {
-		const context = await browser.newContext({ baseURL: WEB_URL });
+	async open(
+		browser: Browser,
+		path = '/channels/@me',
+		options: BrowserContextOptions = {}
+	): Promise<Page> {
+		const context = await browser.newContext({ baseURL: WEB_URL, ...options });
 		await context.addInitScript(
 			([token]) => {
 				if (!sessionStorage.getItem('e2e_seeded')) {
@@ -56,9 +60,10 @@ export async function request<T = any>(
 	method: string,
 	path: string,
 	body?: unknown,
-	token?: string
+	token?: string,
+	api = API_URL
 ): Promise<Reply<T>> {
-	const res = await fetch(`${API_URL}/api${path}`, {
+	const res = await fetch(`${api}/api${path}`, {
 		method,
 		headers: {
 			...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -76,12 +81,24 @@ export async function request<T = any>(
 	return { status: res.status, body: parsed as T };
 }
 
-export async function signUp(name: string): Promise<Person> {
+export async function signUp(name: string, api = API_URL): Promise<Person> {
 	const username = `${name.toLowerCase()}_${randomBytes(4).toString('hex')}`;
 	const password = `Aa1${randomBytes(12).toString('base64url')}`;
-	const reg = await request('POST', '/auth/register', { username, password, display_name: name });
+	const reg = await request(
+		'POST',
+		'/auth/register',
+		{ username, password, display_name: name },
+		undefined,
+		api
+	);
 	if (reg.status >= 300) throw new Error(`sign-up failed: ${JSON.stringify(reg.body)}`);
-	const { body } = await request('POST', '/auth/exchange', { code: reg.body.bridge });
+	const { body } = await request(
+		'POST',
+		'/auth/exchange',
+		{ code: reg.body.bridge },
+		undefined,
+		api
+	);
 	return new Person(name, username, password, reg.body.did, body.session);
 }
 
