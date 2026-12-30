@@ -172,7 +172,7 @@ export class NotificationService {
 		return new Map<string, Reason>(
 			people
 				.filter((did) => (chosen.get(did) ?? DEFAULT_DM_LEVEL) === 'all')
-				.map((did) => [did, 'direct'])
+				.map((did) => [did, channel.type === 'group' ? 'group' : 'direct'])
 		);
 	}
 

@@ -5,6 +5,7 @@ import { stringToRecordId, WsOp, type AccountDeletionCheck, type Attachment } fr
 import { DbService } from '../db/db.service';
 import type { AccountDeletionDto } from '../dto';
 import { ChatGateway } from '../gateway/chat.gateway';
+import { GroupService } from '../group/group.service';
 import { CredentialsService } from '../idp/credentials.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
 import { IdpStorageService } from '../idp/idp-storage.service';
@@ -38,6 +39,7 @@ export class AccountDeletionService {
 		private readonly memberships: ServerMemberRepository,
 		private readonly members: MemberService,
 		private readonly relations: RelationService,
+		private readonly groups: GroupService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway
 	) {}
@@ -125,6 +127,7 @@ export class AccountDeletionService {
 		for (const { server_id } of await this.memberships.findMany({ user_id: did })) {
 			await this.members.leave(stringToRecordId.encode(server_id), did);
 		}
+		await this.groups.leaveAll(did);
 		const [friendships] = await this.db
 			.getDb()
 			.query<

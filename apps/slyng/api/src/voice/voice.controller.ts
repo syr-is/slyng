@@ -23,6 +23,14 @@ export class VoiceController {
 		return this.voiceService.getByServer(serverId);
 	}
 
+	@Get('users/@me/voice-states')
+	@SkipServerAccess()
+	@ApiOperation({ summary: 'Calls going on in your direct and group messages' })
+	async directVoiceStates(@Req() req: AuthedRequest) {
+		if (!req.user?.id) throw new HttpException('Unauthorized', 401);
+		return this.voiceService.getByChannels(await this.access.conversationsOf(req.user.id));
+	}
+
 	@Post('voice/token')
 	@SkipServerAccess()
 	@ApiOperation({ summary: 'Get a LiveKit room token for a voice channel' })

@@ -14,11 +14,7 @@ import {
 	type AllowFriendRequests
 } from '@slyng/types';
 
-/** Result of the message-send gate. Inlined here because it's used by
- *  exactly one method (`canDM`); not worth modelling on the Rust side. */
-export type CanDmResult =
-	| { allowed: true }
-	| { allowed: false; reason: 'blocked' | 'dm_closed' | 'dm_friends_only' };
+import { DmPolicyService, type CanDmResult } from './dm-policy.service';
 import {
 	FriendshipRepository,
 	UserBlockRepository,
@@ -51,6 +47,7 @@ export class RelationService {
 		private readonly ignores: UserIgnoreRepository,
 		private readonly users: UserRepository,
 		private readonly members: ServerMemberRepository,
+		private readonly policy: DmPolicyService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -60,14 +57,8 @@ export class RelationService {
 	}
 
 	// ── Queries ──
-	async areFriends(a: string, b: string): Promise<boolean> {
-		const [lo, hi] = this.orderPair(a, b);
-		const row = await this.friendships.findOne({
-			user_a_id: lo,
-			user_b_id: hi,
-			status: 'accepted'
-		});
-		return !!row;
+	areFriends(a: string, b: string): Promise<boolean> {
+		return this.policy.areFriends(a, b);
 	}
 
 	async findPendingBetween(a: string, b: string) {
@@ -75,17 +66,12 @@ export class RelationService {
 		return this.friendships.findOne({ user_a_id: lo, user_b_id: hi, status: 'pending' });
 	}
 
-	async isBlocked(viewer: string, other: string): Promise<boolean> {
-		const row = await this.blocks.findOne({ blocker_id: viewer, blocked_id: other });
-		return !!row;
+	isBlocked(viewer: string, other: string): Promise<boolean> {
+		return this.policy.isBlocked(viewer, other);
 	}
 
-	async isBlockedByEither(a: string, b: string): Promise<boolean> {
-		const [forward, reverse] = await Promise.all([
-			this.isBlocked(a, b),
-			this.isBlocked(b, a)
-		]);
-		return forward || reverse;
+	isBlockedByEither(a: string, b: string): Promise<boolean> {
+		return this.policy.isBlockedByEither(a, b);
 	}
 
 	async isIgnored(viewer: string, other: string): Promise<boolean> {
@@ -106,19 +92,8 @@ export class RelationService {
 		);
 	}
 
-	async canDM(from: string, to: string): Promise<CanDmResult> {
-		if (from === to) return { allowed: true }; // DM to self never triggers — guarded upstream
-		if (await this.isBlockedByEither(from, to)) {
-			return { allowed: false, reason: 'blocked' };
-		}
-		const target = (await this.users.findOne({ did: to })) as any;
-		const policy = (target?.allow_dms as AllowDms | undefined) ?? 'open';
-		if (policy === 'closed') return { allowed: false, reason: 'dm_closed' };
-		if (policy === 'friends_only') {
-			const friends = await this.areFriends(from, to);
-			if (!friends) return { allowed: false, reason: 'dm_friends_only' };
-		}
-		return { allowed: true };
+	canDM(from: string, to: string): Promise<CanDmResult> {
+		return this.policy.canDM(from, to);
 	}
 
 	async relationsFor(userId: string): Promise<RelationsSnapshot> {

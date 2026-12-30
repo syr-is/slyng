@@ -27,6 +27,8 @@ let selfMute = $state(false);
 let selfDeaf = $state(false);
 
 const channelUserMap = new SvelteMap<string, ChannelUser[]>();
+/** Direct and group calls, which belong to no server and outlast switching. */
+const directCalls = new Set<string>();
 
 export function getVoiceState() {
 	return {
@@ -50,9 +52,11 @@ export function setChannelUsers(channelId: string, users: ChannelUser[]) {
 	channelUserMap.set(channelId, users);
 }
 
-/** Drop all cached channel user lists (e.g. switching servers). */
+/** Drop the last server's user lists when switching, but not your own call. */
 export function clearChannelUsers() {
-	channelUserMap.clear();
+	for (const id of channelUserMap.keys()) {
+		if (id !== currentChannelId && !directCalls.has(id)) channelUserMap.delete(id);
+	}
 }
 
 export function setVoiceChannel(channelId: string | null) {
@@ -108,7 +112,10 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 		users?: ChannelUser[];
 		self_mute?: boolean;
 		self_deaf?: boolean;
+		direct?: boolean;
 	};
+
+	if (d.direct && d.channel_id) directCalls.add(d.channel_id);
 
 	if (d.action === 'channel_users' && d.channel_id && d.users) {
 		channelUserMap.set(d.channel_id, d.users);

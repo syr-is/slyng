@@ -78,6 +78,7 @@ fn main() -> ExitCode {
 	g.add_schema::<ChannelType>("ChannelType");
 	g.add_schema::<ChannelParticipant>("ChannelParticipant");
 	g.add_schema::<ParticipantRole>("ParticipantRole");
+	g.add_schema::<DmParticipant>("DmParticipant");
 	g.add_schema::<DmChannelSummary>("DmChannelSummary");
 	g.add_schema::<ChannelReorderInput>("ChannelReorderInput");
 	g.add_schema::<CreateChannelInput>("CreateChannelInput");

@@ -30,7 +30,10 @@ import {
 	ChannelReorderInputSchema,
 	CreateCategoryInputSchema,
 	CreateChannelInputSchema,
+	AddGroupMemberSchema,
 	CreateDmInputSchema,
+	CreateGroupSchema,
+	UpdateGroupSchema,
 	CreateInviteInputSchema,
 	CreateRoleInputSchema,
 	CreateServerInputSchema,
@@ -213,6 +216,12 @@ export class CreateChannelDto extends dto(CreateChannelInputSchema) {}
 export class UpdateChannelDto extends dto(UpdateChannelInputSchema) {}
 export class ChannelReorderDto extends dto(ChannelReorderInputSchema) {}
 export class CreateDmDto extends dto(CreateDmInputSchema) {}
+
+// ── Group ───────────────────────────────────────────────────────────
+
+export class CreateGroupDto extends dto(CreateGroupSchema) {}
+export class UpdateGroupDto extends dto(UpdateGroupSchema) {}
+export class AddGroupMemberDto extends dto(AddGroupMemberSchema) {}
 
 // ── Category ────────────────────────────────────────────────────────
 

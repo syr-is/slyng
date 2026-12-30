@@ -180,9 +180,23 @@ export const DmChannelSummarySchema = z.object({
   other_user_id: z.string().optional(),
   other_user_instance_url: z.string().optional(),
   is_blocked: z.boolean(),
-  is_ignored: z.boolean()
+  is_ignored: z.boolean(),
+  name: z.string().optional(),
+  icon_url: z.string().optional(),
+  participants: z.array(z.object({
+  user_id: z.string(),
+  instance_url: z.string().optional(),
+  is_owner: z.boolean()
+}))
 });
 export type DmChannelSummary = z.infer<typeof DmChannelSummarySchema>;
+
+export const DmParticipantSchema = z.object({
+  user_id: z.string(),
+  instance_url: z.string().optional(),
+  is_owner: z.boolean()
+});
+export type DmParticipant = z.infer<typeof DmParticipantSchema>;
 
 export const EditMessageInputSchema = z.object({
   content: z.string()

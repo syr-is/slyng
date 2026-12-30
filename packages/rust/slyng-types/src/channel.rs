@@ -88,6 +88,19 @@ fn default_participant_role() -> ParticipantRole {
 	ParticipantRole::Member
 }
 
+/// Someone in a group conversation.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct DmParticipant {
+	pub user_id: String,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub instance_url: Option<String>,
+	/// Whoever may remove other people from the group.
+	#[serde(default)]
+	pub is_owner: bool,
+}
+
 /// Summary row shown in the DM list (`GET /api/users/@me/channels`).
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
 #[cfg_attr(target_arch = "wasm32", derive(Tsify))]
@@ -106,6 +119,13 @@ pub struct DmChannelSummary {
 	pub is_blocked: bool,
 	#[serde(default)]
 	pub is_ignored: bool,
+	/// Groups only, as are the two below.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub name: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub icon_url: Option<String>,
+	#[serde(default)]
+	pub participants: Vec<DmParticipant>,
 }
 
 /// Body for `POST /api/servers/:id/channels/reorder`. Lives here because

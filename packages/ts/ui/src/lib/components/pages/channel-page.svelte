@@ -654,7 +654,7 @@
 
 		<MessageInput
 			{channelId}
-			{channelName}
+			channelName={`#${channelName || 'channel'}`}
 			{replyTo}
 			onSend={handleSend}
 			onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}

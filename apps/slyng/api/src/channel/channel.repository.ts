@@ -25,6 +25,8 @@ export interface ChannelRow extends Record<string, unknown> {
 	/** Absent for DM channels (`type: 'direct'`). */
 	server_id?: RecordId;
 	name?: string;
+	/** Groups only. */
+	icon_url?: string | null;
 	type: ChannelRowType;
 	topic?: string | null;
 	position?: number;
@@ -46,6 +48,7 @@ export interface ChannelParticipantRow extends Record<string, unknown> {
 	channel_id: RecordId;
 	/** Participant DID. */
 	user_id: string;
+	/** `owner` for whoever runs a group; `member` otherwise. */
 	role?: string;
 	joined_at: Date;
 	created_at: Date;

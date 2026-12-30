@@ -1,6 +1,6 @@
 import type { NotificationLevel, PushMessage } from '@slyng/types';
 
-export type Reason = 'mention' | 'direct' | 'message';
+export type Reason = 'mention' | 'direct' | 'group' | 'message';
 
 /** A channel's own level beats its server's, which beats the default. */
 export function effectiveLevel(
@@ -26,15 +26,16 @@ export interface Notice {
 
 /** What the notification says. The message itself only with `preview`. */
 export function describe(notice: Notice, preview: boolean): PushMessage {
-	const place = notice.serverId ? `#${notice.channelName} in ${notice.serverName}` : '';
+	const place = notice.reason === 'mention' ? `#${notice.channelName} in ${notice.serverName}` : '';
 	const title = {
 		mention: `${notice.sender} mentioned you`,
 		direct: `${notice.sender} sent you a message`,
+		group: `${notice.sender} in ${notice.channelName ?? 'a group'}`,
 		message: `${notice.sender} in #${notice.channelName}`
 	}[notice.reason];
 	return {
 		title,
-		body: preview ? summary(notice) : notice.reason === 'message' ? 'New message' : place,
+		body: preview ? summary(notice) : place || 'New message',
 		tag: notice.channelId,
 		url: `/channels/${notice.serverId ? encodeURIComponent(notice.serverId) : '@me'}/${encodeURIComponent(notice.channelId)}`
 	};

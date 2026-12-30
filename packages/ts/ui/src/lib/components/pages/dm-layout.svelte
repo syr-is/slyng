@@ -1,14 +1,24 @@
 <script lang="ts">
 	import { toggleMode } from 'mode-watcher';
 	import { onDestroy, onMount } from 'svelte';
-	import { MessagesSquare, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox } from '@lucide/svelte';
+	import { MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox } from '@lucide/svelte';
 	import { Separator } from '@slyng/ui/separator';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import NavUser from '@slyng/ui/fragments/nav-user.svelte';
 	import { api } from '@slyng/app-core/api';
-	import { normalizeDmChannel } from '@slyng/app-core/stores/normalize';
+	import {
+		conversationName,
+		getConversations,
+		loadConversations,
+		loadDirectCalls
+	} from '@slyng/app-core/stores/conversations.svelte';
+	import { getChannelUsersFor, getVoiceState } from '@slyng/app-core/voice/voice-state.svelte';
+	import { Button } from '@slyng/ui/button';
+	import GroupAvatar from '../fragments/group-avatar.svelte';
+	import NewGroupDialog from '../fragments/new-group-dialog.svelte';
+	import VoiceControls from '../fragments/voice-controls.svelte';
 	import { setActiveServer } from '@slyng/app-core/stores/servers.svelte';
 	import { clearRoles } from '@slyng/app-core/stores/roles.svelte';
 	import { clearMembers } from '@slyng/app-core/stores/members.svelte';
@@ -20,40 +30,15 @@
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import { page } from '$app/state';
-	import { onWsEvent } from '@slyng/app-core/stores/ws.svelte';
-	import { WsOp } from '@slyng/types';
 	import { setPageSidebar } from '@slyng/ui/fragments/swipe-layout';
 
-	interface DMChannel {
-		id: string;
-		type: string;
-		last_message_at?: string;
-		other_user_id: string | null;
-		other_user_instance_url?: string | null;
-		is_blocked: boolean;
-		is_ignored: boolean;
-	}
-
 	let { children } = $props();
-	let dmChannels = $state<DMChannel[]>([]);
+	const conversations = getConversations();
+	let creatingGroup = $state(false);
 	const auth = getAuth();
+	const voice = getVoiceState();
 	const relations = getRelations();
 	const mentionInbox = getMentionInbox();
-
-	async function refreshDms() {
-		try {
-			dmChannels = (await api.users.dmChannels()).map(normalizeDmChannel);
-		} catch (err) {
-			console.error('[dm-layout] dmChannels failed', err);
-			toast.error(err instanceof Error ? err.message : 'Failed to load DMs');
-		}
-	}
-
-	// `onWsEvent` returns an unsubscribe fn; collect them so onDestroy
-	// can run them. Without this, every mount stacks another listener on
-	// the global WS bus and a single event fans out to N copies of
-	// refreshDms() for the rest of the session.
-	const wsUnsubs: Array<() => void> = [];
 
 	onMount(async () => {
 		// DM context has no server, so every server-scoped store has to be
@@ -79,26 +64,20 @@
 		// crowded the main view on mobile (the user saw both side-by-side
 		// with no way to swipe between them).
 		setPageSidebar(dmSidebar);
-		// Keep the DM list in sync when new DM channels are created or
-		// when the actor's relations change (blocking / ignoring flips
-		// is_blocked / is_ignored on each row).
-		wsUnsubs.push(
-			onWsEvent(WsOp.DM_CHANNEL_CREATE, () => void refreshDms()),
-			onWsEvent(WsOp.BLOCK_UPDATE, () => void refreshDms()),
-			onWsEvent(WsOp.IGNORE_UPDATE, () => void refreshDms())
-		);
-		await refreshDms();
+		try {
+			await Promise.all([loadConversations(), loadDirectCalls()]);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'Failed to load DMs');
+		}
 	});
 
 	onDestroy(() => {
 		setPageSidebar(undefined);
-		for (const unsub of wsUnsubs) unsub();
-		wsUnsubs.length = 0;
 	});
 
 	// Main list: all NON-ignored DMs. Ignored DMs live in the dedicated
 	// /channels/@me/ignored tab.
-	const visibleDms = $derived(dmChannels.filter((c) => !c.is_ignored));
+	const visibleDms = $derived(conversations.list.filter((c) => !c.is_ignored));
 
 	async function openFriendDm(did: string) {
 		try {
@@ -152,6 +131,15 @@
 	<div class="flex h-full w-60 flex-col border-r border-border bg-sidebar">
 		<div class="flex h-12 items-center border-b border-sidebar-border px-4">
 			<span class="text-sm font-semibold text-sidebar-foreground">Direct Messages</span>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="ml-auto h-8 w-8"
+				aria-label="New group"
+				onclick={() => (creatingGroup = true)}
+			>
+				<UserPlus class="h-4 w-4" />
+			</Button>
 		</div>
 
 		<!-- Section nav -->
@@ -192,18 +180,25 @@
 					{@const profile = did
 						? resolveProfile(did, channel.other_user_instance_url ?? relations.instanceFor(did))
 						: null}
-					{@const name = did && profile ? displayName(profile, did) : 'Direct Message'}
+					{@const name = conversationName(channel)}
 					<a
 						href="/channels/@me/{channel.id}"
 						class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent/50 hover:text-sidebar-foreground motion-safe:active:scale-[0.98]"
 					>
+						{#if channel.type === 'group'}
+							<GroupAvatar iconUrl={channel.icon_url} class="h-8 w-8" />
+						{:else}
 						<Avatar.Root class="h-8 w-8">
 							{#if profile?.avatar_url}
 								<Avatar.Image src={proxied(profile.avatar_url)} alt={name} />
 							{/if}
 							<Avatar.Fallback class="text-xs">{name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
 						</Avatar.Root>
+						{/if}
 						<span class="truncate">{name}</span>
+						{#if getChannelUsersFor(channel.id).length}
+							<Phone class="ml-auto h-4 w-4 shrink-0 text-green-500" aria-label="Call in progress" />
+						{/if}
 						{#if channel.is_blocked}
 							<span class="ml-auto rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-medium uppercase text-destructive">blocked</span>
 						{/if}
@@ -270,6 +265,7 @@
 			{/if}
 		</div>
 
+		{#if voice.inVoice}<VoiceControls />{/if}
 		<Separator />
 		<div class="p-2">
 			<NavUser
@@ -285,3 +281,5 @@
 <div class="flex h-full min-w-0 flex-1 flex-col">
 	{@render children?.()}
 </div>
+
+{#if creatingGroup}<NewGroupDialog onClose={() => (creatingGroup = false)} />{/if}
