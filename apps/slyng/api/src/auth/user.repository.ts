@@ -17,6 +17,10 @@ export interface UserRow extends Record<string, unknown> {
 	allow_dms?: string;
 	allow_friend_requests?: string;
 	trusted_domains?: string[];
+	/** Message text in notifications: off unless they asked for it. */
+	notification_previews?: boolean;
+	/** The presence they last picked, restored when they reconnect. */
+	preferred_status?: string;
 	created_at: Date;
 	updated_at: Date;
 }

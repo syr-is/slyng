@@ -48,7 +48,6 @@
 		setEchoCancellation,
 		setNoiseSuppression,
 		setAutoGainControl,
-		setDesktopNotifications,
 		audioConstraints,
 		videoConstraints
 	} from '@slyng/app-core/stores/media-settings.svelte';
@@ -72,6 +71,7 @@
 	import DeviceSelect from '@slyng/ui/fragments/settings/device-select.svelte';
 	import AudioLevelMeter from '@slyng/ui/fragments/settings/audio-level-meter.svelte';
 	import CameraPreview from '@slyng/ui/fragments/settings/camera-preview.svelte';
+	import NotificationsPanel from '@slyng/ui/fragments/settings/notifications-panel.svelte';
 	import RelationsPanel from '@slyng/ui/fragments/settings/relations-panel.svelte';
 	import ConnectionsPanel from '@slyng/ui/fragments/settings/connections-panel.svelte';
 	import ProfileEditor from '@slyng/ui/fragments/settings/profile-editor.svelte';
@@ -344,16 +344,6 @@
 		}, 500);
 	}
 
-	async function requestNotificationPermission() {
-		if (!('Notification' in window)) {
-			toast.error('Notifications not supported by this browser');
-			return;
-		}
-		const permission = await Notification.requestPermission();
-		setDesktopNotifications(permission === 'granted');
-		if (permission === 'denied') toast.error('Permission denied. Enable in browser settings.');
-	}
-
 	const tabs: { id: Tab; label: string; icon: typeof User }[] = $derived([
 		{ id: 'profile', label: 'Profile', icon: User },
 		{ id: 'emoji', label: 'Emoji', icon: Smile },
@@ -618,25 +608,7 @@
 
 			{#if activeTab === 'notifications'}
 				<h1 class="mb-4 text-xl font-semibold">Notifications</h1>
-
-				<label class="flex items-center justify-between rounded-lg border border-border bg-card p-4">
-					<div>
-						<p class="text-sm font-medium">Desktop notifications</p>
-						<p class="text-xs text-muted-foreground">
-							Get notified about mentions and DMs even when slyng is backgrounded.
-						</p>
-					</div>
-					<input
-						type="checkbox"
-						checked={settings.desktopNotifications}
-						onchange={async (e) => {
-							const checked = (e.currentTarget as HTMLInputElement).checked;
-							if (checked) await requestNotificationPermission();
-							else setDesktopNotifications(false);
-						}}
-						class="h-4 w-4 shrink-0 cursor-pointer accent-primary"
-					/>
-				</label>
+				<NotificationsPanel />
 			{/if}
 
 			{#if activeTab === 'emoji'}

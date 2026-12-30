@@ -14,7 +14,6 @@ const KEY_AGC = 'slyng:auto_gain_control';
 const KEY_PTT = 'slyng:push_to_talk';
 const KEY_PTT_KEY = 'slyng:push_to_talk_key';
 const KEY_PTT_DELAY = 'slyng:push_to_talk_release_ms';
-const KEY_NOTIFY = 'slyng:desktop_notifications';
 
 function readString(key: string): string | undefined {
 	if (typeof localStorage === 'undefined') return undefined;
@@ -46,7 +45,6 @@ let speakerDeviceId = $state<string | undefined>(readString(KEY_SPEAKER));
 let echoCancellation = $state<boolean>(readBool(KEY_ECHO, true));
 let noiseSuppression = $state<boolean>(readBool(KEY_NOISE, true));
 let autoGainControl = $state<boolean>(readBool(KEY_AGC, true));
-let desktopNotifications = $state<boolean>(readBool(KEY_NOTIFY, false));
 
 let pushToTalk = $state<boolean>(readBool(KEY_PTT, false));
 /** A `KeyboardEvent.code`, so it names a place on the keyboard, not a letter. */
@@ -64,7 +62,6 @@ export function getMediaSettings() {
 		get echoCancellation() { return echoCancellation; },
 		get noiseSuppression() { return noiseSuppression; },
 		get autoGainControl() { return autoGainControl; },
-		get desktopNotifications() { return desktopNotifications; }
 	};
 }
 
@@ -111,11 +108,6 @@ export function setPushToTalkKey(code: string) {
 export function setPushToTalkReleaseMs(ms: number) {
 	pushToTalkReleaseMs = ms;
 	writeString(KEY_PTT_DELAY, String(ms));
-}
-
-export function setDesktopNotifications(v: boolean) {
-	desktopNotifications = v;
-	writeBool(KEY_NOTIFY, v);
 }
 
 /**

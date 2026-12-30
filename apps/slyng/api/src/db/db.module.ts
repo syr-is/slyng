@@ -55,6 +55,10 @@ import {
 	IdentityRegistryRepository,
 	OutboxRepository
 } from '../idp/idp-registry.repository';
+import {
+	NotificationLevelRepository,
+	PushSubscriptionRepository
+} from '../notification/notification.repository';
 import { SecondFactorRepository } from '../idp/second-factor.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
 import { ReportRepository } from '../report/report.repository';
@@ -103,6 +107,8 @@ const repositories = [
 	OutboxRepository,
 	IdentityRotationRepository,
 	SecondFactorRepository,
+	NotificationLevelRepository,
+	PushSubscriptionRepository,
 	IdpAuditRepository
 ];
 

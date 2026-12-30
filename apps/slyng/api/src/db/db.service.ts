@@ -84,6 +84,14 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_session_user ON TABLE platform_session COLUMNS user_id;
 			DEFINE INDEX IF NOT EXISTS idx_session_did ON TABLE platform_session COLUMNS did;
 
+			DEFINE TABLE IF NOT EXISTS notification_level SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_notification_level ON TABLE notification_level COLUMNS did, target UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_notification_target ON TABLE notification_level COLUMNS target;
+
+			DEFINE TABLE IF NOT EXISTS push_subscription SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_push_endpoint ON TABLE push_subscription COLUMNS endpoint UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_push_did ON TABLE push_subscription COLUMNS did;
+
 			DEFINE TABLE IF NOT EXISTS upload SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_upload_uploader ON TABLE upload COLUMNS uploader_id;
 			DEFINE INDEX IF NOT EXISTS idx_upload_channel ON TABLE upload COLUMNS channel_id;

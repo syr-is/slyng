@@ -11,8 +11,8 @@ import {
 import type { AuthedRequest } from '../auth/authed-request';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
+import { isPublicHost, privateHostsAllowed } from '../common/public-host';
 import { Public } from '../auth/public.decorator';
-import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { Response, Request } from 'express';
 
@@ -55,12 +55,7 @@ export class ProxyController {
 		// In dev, LAN IPs (192.168.x, 10.x, 172.16-31.x) are legitimate targets —
 		// you're running syr + slyng on the same box. Default strict in prod;
 		// loopback + link-local stay blocked regardless.
-		const explicit = this.config.get<string>('PROXY_ALLOW_PRIVATE_IPS');
-		const nodeEnv = this.config.get<string>('NODE_ENV', 'development');
-		this.allowPrivate =
-			explicit != null
-				? explicit === 'true' || explicit === '1'
-				: nodeEnv !== 'production';
+		this.allowPrivate = privateHostsAllowed(this.config);
 
 		const apiPort = this.config.get<string | number>('SLYNG_API_PORT', 5175);
 		this.addSelfRewrite(this.config.get<string>('PUBLIC_URL'), `http://127.0.0.1:${apiPort}`);
@@ -313,7 +308,7 @@ export class ProxyController {
 		// (tauri:// origin) reaches them through this proxy — even when that
 		// origin is loopback or a LAN IP the SSRF policy would reject.
 		if (this.isSelfOrigin(parsed)) return parsed;
-		if (!this.isPublicHost(parsed.hostname)) return null;
+		if (!isPublicHost(parsed.hostname, this.allowPrivate)) return null;
 		return parsed;
 	}
 
@@ -335,75 +330,5 @@ export class ProxyController {
 			return rewritten;
 		}
 		return url;
-	}
-
-	private isPublicHost(host: string): boolean {
-		const h = host.toLowerCase();
-		// slyng's own docker-internal service names — always blocked
-		// (minio = current object store; seaweedfs kept for the fallback provider)
-		if (
-			h === 'slyng-surrealdb' ||
-			h === 'slyng-minio' ||
-			h === 'minio' ||
-			h === 'slyng-seaweedfs' ||
-			h === 'seaweedfs'
-		)
-			return false;
-
-		// `localhost` resolves to 127.0.0.1 / ::1 — same rules as loopback
-		if (h === 'localhost' || h.endsWith('.localhost')) return this.allowPrivate;
-
-		const ipKind = isIP(h);
-		if (ipKind === 4) {
-			if (this.isAlwaysBlockedV4(h)) return false;
-			if (this.isPrivateV4(h)) return this.allowPrivate;
-			return true;
-		}
-		if (ipKind === 6) {
-			if (this.isAlwaysBlockedV6(h)) return false;
-			if (this.isPrivateV6(h)) return this.allowPrivate;
-			return true;
-		}
-
-		// Hostname — DNS resolution + rebinding pinning deferred.
-		return true;
-	}
-
-	/** IP ranges we refuse even in `allowPrivate` dev mode. */
-	private isAlwaysBlockedV4(ip: string): boolean {
-		const parts = ip.split('.').map((n) => parseInt(n, 10));
-		if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return true;
-		const [a, b] = parts;
-		if (a === 169 && b === 254) return true; // link-local / cloud metadata
-		if (a === 0) return true;
-		if (a >= 224) return true; // multicast + reserved
-		return false;
-	}
-
-	/** Loopback + RFC1918 + CGNAT — gated by `allowPrivate`. */
-	private isPrivateV4(ip: string): boolean {
-		const parts = ip.split('.').map((n) => parseInt(n, 10));
-		if (parts.length !== 4) return false;
-		const [a, b] = parts;
-		if (a === 127) return true; // loopback
-		if (a === 10) return true;
-		if (a === 172 && b >= 16 && b <= 31) return true;
-		if (a === 192 && b === 168) return true;
-		if (a === 100 && b >= 64 && b <= 127) return true;
-		return false;
-	}
-
-	private isAlwaysBlockedV6(ip: string): boolean {
-		const h = ip.toLowerCase();
-		if (h.startsWith('fe80:')) return true; // link-local
-		if (h.startsWith('ff')) return true; // multicast
-		return false;
-	}
-
-	private isPrivateV6(ip: string): boolean {
-		const h = ip.toLowerCase();
-		// Loopback + unique local addresses (RFC4193)
-		if (h === '::1' || h === '::') return true;
-		return h.startsWith('fc') || h.startsWith('fd');
 	}
 }

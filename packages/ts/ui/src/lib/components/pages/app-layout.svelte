@@ -28,6 +28,8 @@
 	import '@slyng/app-core/stores/posts.svelte';
 	import { loadTrustedDomains } from '@slyng/app-core/stores/trusted-domains.svelte';
 	import { loadRelations, clearRelations } from '@slyng/app-core/stores/relations.svelte';
+	import { goto } from '$app/navigation';
+	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
 	import { getPageSidebar, getPageMembers } from '@slyng/ui/fragments/swipe-layout';
 
 	let { children } = $props();
@@ -109,6 +111,7 @@
 		startIdleWatcher();
 		loadTrustedDomains();
 		loadRelations();
+		loadNotifications(user.did).catch((err) => console.warn('[notifications]', err));
 
 		setBootStage('Loading servers');
 		try {
@@ -127,6 +130,7 @@
 	// boot path — screen-share itself is invisible until a peer actually
 	// starts sharing, so users don't notice the deferred mount.
 	let ScreenShareView = $state<Component | null>(null);
+	onMount(() => onNotificationClick((path) => void goto(path)));
 	onMount(() => {
 		import('@slyng/ui/fragments/screen-share-view.svelte')
 			.then((m) => {

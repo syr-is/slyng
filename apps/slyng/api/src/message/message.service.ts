@@ -1,6 +1,7 @@
 import { Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, hasPermission, stringToRecordId, type PollResults, type ReactionSummary } from '@slyng/types';
+import { NotificationService } from '../notification/notification.service';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import {
@@ -46,6 +47,7 @@ export class MessageService {
 		private readonly roleService: RoleService,
 		private readonly relations: RelationService,
 		private readonly audit: AuditLogService,
+		private readonly notifications: NotificationService,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -680,6 +682,8 @@ export class MessageService {
 				(channel as any)?.name ?? null
 			);
 		}
+
+		if (channel) this.notifications.messageSent(message, channel, recipients);
 
 		if (this.embedService) {
 			this.embedService.resolveFromContent(content).then(async (embeds) => {

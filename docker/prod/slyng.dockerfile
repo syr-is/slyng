@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # ---- Base Stage ----
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 
 RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
 
@@ -82,7 +82,7 @@ RUN apk del wasm-pack \
 RUN NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @slyng/web build
 
 # ---- Production Stage ----
-FROM node:20-alpine AS production
+FROM node:22-alpine AS production
 
 RUN npm i -g sirv-cli
 
