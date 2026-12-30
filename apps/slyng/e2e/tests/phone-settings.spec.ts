@@ -49,6 +49,8 @@ async function openEverySection(page: Page) {
 test('settings on a phone: swipe for the sections, and each fills the screen', async ({
 	browser
 }) => {
+	// More than twenty pages, one after the other.
+	test.slow();
 	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
 	const space = await makeServer(maren, [teo]);
 	const page = await maren.open(browser, '/settings', phone);
