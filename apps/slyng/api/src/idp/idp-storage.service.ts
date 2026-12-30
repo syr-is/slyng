@@ -4,6 +4,7 @@ import {
 	GetObjectCommand,
 	HeadObjectCommand,
 	DeleteObjectCommand,
+	ListObjectsV2Command,
 	type HeadObjectCommandOutput
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -90,6 +91,29 @@ export class IdpStorageService {
 			// are swept elsewhere; never fail a delete on a missing object.
 			this.logger.warn(`Failed to delete object ${key}: ${(err as Error).message}`);
 		}
+	}
+
+	/** Delete everything under a prefix. Unlike `deleteObject`, failing is an error. */
+	async deletePrefix(prefix: string, keep: (key: string) => boolean): Promise<number> {
+		const keys: string[] = [];
+		let ContinuationToken: string | undefined;
+		do {
+			const page = await this.store.client.send(
+				new ListObjectsV2Command({ Bucket: this.store.bucket, Prefix: prefix, ContinuationToken })
+			);
+			for (const { Key } of page.Contents ?? []) if (Key && !keep(Key)) keys.push(Key);
+			ContinuationToken = page.NextContinuationToken;
+		} while (ContinuationToken);
+		for (let i = 0; i < keys.length; i += 20) {
+			await Promise.all(
+				keys
+					.slice(i, i + 20)
+					.map((Key) =>
+						this.store.client.send(new DeleteObjectCommand({ Bucket: this.store.bucket, Key }))
+					)
+			);
+		}
+		return keys.length;
 	}
 
 	/**

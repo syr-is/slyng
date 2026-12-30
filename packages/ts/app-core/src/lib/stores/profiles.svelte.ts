@@ -24,7 +24,11 @@ export interface Profile {
 	web_profile_url?: string;
 	loading: boolean;
 	error?: boolean;
+	/** Their home server answers, and says there is no such account. */
+	gone?: boolean;
 }
+
+class AccountGone extends Error {}
 
 interface Manifest {
 	endpoints: {
@@ -64,6 +68,7 @@ async function fetchManifest(did: string, instanceUrl: string): Promise<Manifest
 	const res = await fetch(proxied(manifestUrl), {
 		headers: { Accept: 'application/json' }
 	});
+	if (res.status === 404) throw new AccountGone();
 	if (!res.ok) throw new Error('manifest fetch failed');
 	const manifest = (await res.json()) as Manifest;
 	manifestCache.set(key, manifest);
@@ -141,6 +146,7 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 		// JSON (old avatar_url/?v=) for up to a minute and the UI wouldn't
 		// reflect the edit until the HTTP cache expired.
 		const profileRes = await fetch(proxied(manifest.endpoints.profile), { cache: 'no-store' });
+		if (profileRes.status === 404) throw new AccountGone();
 		if (!profileRes.ok) throw new Error('profile fetch failed');
 		const body = (await profileRes.json()) as {
 			data: {
@@ -163,8 +169,9 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 			web_profile_url: manifest.web_profile,
 			loading: false
 		});
-	} catch {
-		cache.set(did, { did, instance_url: instanceUrl, loading: false, error: true });
+	} catch (err) {
+		const gone = err instanceof AccountGone;
+		cache.set(did, { did, instance_url: instanceUrl, loading: false, error: true, gone });
 	} finally {
 		inflight.delete(did);
 	}
@@ -192,11 +199,13 @@ export function getProfileFor(did: string, instanceUrl?: string): Profile {
 
 export function displayName(profile: Profile | undefined, fallbackDid: string): string {
 	if (!profile) return fallbackDid.slice(0, 12);
+	if (profile.gone) return 'Deleted account';
 	return profile.display_name || profile.username || fallbackDid.slice(0, 12);
 }
 
 export function federatedHandle(profile: Profile | undefined, fallbackDid: string): string {
 	if (!profile) return fallbackDid.slice(0, 16);
+	if (profile.gone) return 'Deleted account';
 	const name = profile.username ?? fallbackDid.slice(0, 12);
 	const host = profile.instance_url ? instanceHost(profile.instance_url) : '';
 	return host ? `${name}@${host}` : name;

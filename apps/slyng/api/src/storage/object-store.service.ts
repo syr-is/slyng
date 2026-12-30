@@ -103,15 +103,11 @@ export class ObjectStoreService implements OnModuleInit {
 			region: this.region,
 			credentials: { accessKeyId: this.accessKeyId, secretAccessKey: this.secretAccessKey },
 			forcePathStyle: true,
-			// MinIO rejects the SDK's automatic checksum headers, and on R2 a
-			// presigned PUT would carry the checksum of an empty body — only
+			// The SDK would otherwise sign the checksum of an empty body into every
+			// presigned PUT, and MinIO rejects its checksum headers anyway. Only
 			// compute one when the caller explicitly asks for it.
-			...(this.provider !== 'seaweedfs'
-				? {
-						requestChecksumCalculation: 'WHEN_REQUIRED' as const,
-						responseChecksumValidation: 'WHEN_REQUIRED' as const
-					}
-				: {}),
+			requestChecksumCalculation: 'WHEN_REQUIRED',
+			responseChecksumValidation: 'WHEN_REQUIRED',
 			...(timeouts ? { requestHandler: timeouts as never } : {})
 		});
 	}

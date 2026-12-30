@@ -123,6 +123,7 @@ import { WellKnownController } from './well-known.controller';
 		PlatformTokenGuard
 	],
 	exports: [
+		CredentialsService,
 		IdpCryptoService,
 		IdpJwtService,
 		KvService,

@@ -145,7 +145,12 @@ export class ProxyController {
 			this.logger.warn(
 				`proxy upstream non-ok url=${parsed.toString()} status=${upstream.status}`
 			);
-			throw new HttpException(`Upstream returned ${upstream.status}`, HttpStatus.BAD_GATEWAY);
+			// Clients tell a deleted account from a home server that is down.
+			const gone = upstream.status === 404 || upstream.status === 410;
+			throw new HttpException(
+				`Upstream returned ${upstream.status}`,
+				gone ? HttpStatus.NOT_FOUND : HttpStatus.BAD_GATEWAY
+			);
 		}
 
 		// Preflight size check — refuse large bodies before streaming

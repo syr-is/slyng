@@ -41,3 +41,15 @@ export const AccountRecoverFormSchema = AccountRecoverSchema.extend({
 /** Sent once, when a code is made. The server keeps no readable copy. */
 export const RecoveryCodeSchema = z.object({ recovery_code: z.string() });
 export type RecoveryCode = z.infer<typeof RecoveryCodeSchema>;
+
+export const AccountDeletionSchema = PasswordConfirmSchema.extend({
+	/** Also erase what they wrote in channels and direct messages here. */
+	delete_messages: z.boolean().default(false)
+});
+export type AccountDeletion = z.infer<typeof AccountDeletionSchema>;
+
+/** What stands in the way: servers to hand over or delete first. */
+export const AccountDeletionCheckSchema = z.object({
+	owned_servers: z.array(z.object({ id: z.string(), name: z.string() }))
+});
+export type AccountDeletionCheck = z.infer<typeof AccountDeletionCheckSchema>;

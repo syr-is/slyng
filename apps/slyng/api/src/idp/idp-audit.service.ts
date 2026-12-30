@@ -42,6 +42,7 @@ export type IdpAuditAction =
 	| 'password_change'
 	| 'recovery_code_create'
 	| 'account_recover'
+	| 'account_delete'
 	| 'second_factor_add'
 	| 'second_factor_remove'
 	| 'backup_codes_create';

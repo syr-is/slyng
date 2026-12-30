@@ -1,4 +1,6 @@
 import type {
+	AccountDeletion,
+	AccountDeletionCheck,
 	AccountRecover,
 	AccountSecurity,
 	LocalAuthResponse,
@@ -30,3 +32,8 @@ export const createRecoveryCode = (password: string) =>
 /** Signs in as well: exchange the returned bridge like any other sign-in. */
 export const recoverAccount = (input: AccountRecover) =>
 	guarded<LocalAuthResponse>('/auth/local/recover', input);
+
+export const checkDeletion = () => idpJson<AccountDeletionCheck>('/account/deletion');
+
+export const deleteAccount = (input: AccountDeletion) =>
+	guarded<{ success: boolean }>('/account/deletion', input);

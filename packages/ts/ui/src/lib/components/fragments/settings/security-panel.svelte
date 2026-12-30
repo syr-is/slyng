@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import DeleteAccountPanel from './delete-account-panel.svelte';
 	import TwoFactorPanel from './two-factor-panel.svelte';
 	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
 	import * as Dialog from '@slyng/ui/dialog';
@@ -165,6 +166,8 @@
 		</p>
 		<Form.Button disabled={$submitting}>Change password</Form.Button>
 	</form>
+
+	<DeleteAccountPanel />
 {/if}
 
 <Dialog.Root open={asking} onOpenChange={(open) => !open && closeDialog()}>

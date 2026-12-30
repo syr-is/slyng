@@ -34,6 +34,11 @@ describe('ObjectStoreService', () => {
 		expect(s.buildUrl('a/public/b.png')).toBe('https://s3.example.com/a/public/b.png');
 	});
 
+	it('leaves the checksum out of SeaweedFS uploads as well', async () => {
+		const url = await signPut(store({ ...credentials, S3_PROVIDER: 'seaweedfs' }));
+		expect([...url.searchParams.keys()].join()).not.toMatch(/checksum/i);
+	});
+
 	it('leaves the R2 bucket alone at boot', async () => {
 		const s = store({ ...credentials, S3_PROVIDER: 'r2', S3_ENDPOINT: 'http://127.0.0.1:1' });
 		await expect(s.initialize()).resolves.toBeUndefined();
