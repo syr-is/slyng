@@ -40,5 +40,22 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Slyng uses your camera so other people in voice channels can see you.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Slyng uses your microphone so other people in voice channels can hear you.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Slyng uses Apple Events to open links you click.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>slyng</string>
+			</array>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).slyng</string>
+		</dict>
+	</array>
 </dict>
 </plist>

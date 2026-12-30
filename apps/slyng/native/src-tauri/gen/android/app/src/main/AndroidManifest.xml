@@ -35,19 +35,21 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
-            <!-- Custom URL scheme — registers `slyng://*` so the OAuth
-                 callback delivered as `slyng://auth/callback?code=…` is
-                 routed to this Activity. tauri-plugin-deep-link's
-                 mobile config in tauri.conf.json only generates HTTPS
-                 Universal Link filters; custom schemes need a manual
-                 intent filter, which is why this lives outside the
-                 plugin's auto-generated block below. -->
-            <intent-filter android:autoVerify="false">
+            <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
+            <intent-filter >
                 <action android:name="android.intent.action.VIEW" />
+                <!-- ChromeOS ARC++ uses a different action for deep links -->
+                <action android:name="org.chromium.arc.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="slyng" />
+                
+                
+                
+                
+                
             </intent-filter>
+            <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
 
         <provider
