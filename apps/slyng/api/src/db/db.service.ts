@@ -131,6 +131,10 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_local_account_username ON TABLE local_account COLUMNS username UNIQUE;
 			DEFINE INDEX IF NOT EXISTS idx_local_account_did ON TABLE local_account COLUMNS did UNIQUE;
 
+			DEFINE TABLE IF NOT EXISTS second_factor SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_second_factor_did ON TABLE second_factor COLUMNS did;
+			DEFINE INDEX IF NOT EXISTS idx_second_factor_credential ON TABLE second_factor COLUMNS credential_id UNIQUE;
+
 			DEFINE TABLE IF NOT EXISTS identity SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_identity_did ON TABLE identity COLUMNS did UNIQUE;
 			DEFINE INDEX IF NOT EXISTS idx_identity_account ON TABLE identity COLUMNS account_id UNIQUE;

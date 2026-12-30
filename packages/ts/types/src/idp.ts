@@ -6,6 +6,7 @@
  * (`syr/packages/ts/types/src/user.ts`, `identity.ts`), so the syr source
  * is the canonical reference, not a slyng Rust struct.
  */
+import { SecondFactorField } from './second-factor.js';
 import { z } from 'zod';
 import { RecordId } from 'surrealdb';
 
@@ -1150,6 +1151,7 @@ export type IdentityImportVerification = z.infer<typeof IdentityImportVerificati
  * self-custody account (no server-held seed) omits it and gets an unsigned
  * data-only bundle. */
 export const IdentityExportRequestSchema = z.object({
+	...SecondFactorField,
 	password: z.string().min(1).optional()
 });
 export type IdentityExportRequest = z.infer<typeof IdentityExportRequestSchema>;
@@ -1247,6 +1249,7 @@ export type RotationChainResponse = z.infer<typeof RotationChainResponseSchema>;
  */
 export const RotationRequestSchema = z
 	.object({
+		...SecondFactorField,
 		mode: z.enum(['aegis', 'external']),
 		/** Required when `mode === 'aegis'`. */
 		password: z.string().min(1).optional(),

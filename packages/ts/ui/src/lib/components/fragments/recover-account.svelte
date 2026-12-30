@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
+	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
 	import { recoverAccount } from '@slyng/app-core/account-security';
 	import { AccountRecoverFormSchema, type LocalAuthResponse } from '@slyng/types';
 	import { defaults, superForm } from 'sveltekit-superforms';
@@ -24,6 +25,7 @@
 				const { username, recovery_code, new_password } = f.data;
 				await onRecovered(await recoverAccount({ username, recovery_code, new_password }));
 			} catch (err) {
+				if (err instanceof SecondFactorCancelled) return;
 				problem = err instanceof Error ? err.message : 'Something went wrong';
 			}
 		}

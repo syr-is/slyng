@@ -3,7 +3,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { createHash } from 'node:crypto';
 import { canonicalize, encodeMultibase, sign } from '@slyng/idp-crypto';
 import { extractLocalId } from '@slyng/types';
-import type { IdentityExportManifest, IdentityExportCounts } from '@slyng/types';
+import type { IdentityExportManifest, IdentityExportCounts, SecondFactorProof } from '@slyng/types';
 import type { RecordId } from 'surrealdb';
 import { IdpCryptoService } from './idp-crypto.service';
 import { IdpStorageService } from './idp-storage.service';
@@ -17,6 +17,7 @@ import { PostRepository } from './idp-post.repository';
 import { EmojiRepository, GifRepository } from './idp-media.repository';
 import { LibraryUploadRepository } from './idp-content.repository';
 import { CommentRepository, ReactionRepository, FollowRepository } from './idp-interaction.repository';
+import { SecondFactorService } from './second-factor.service';
 import { RootKeyService } from './root-key.service';
 
 interface ExportedRecord {
@@ -38,6 +39,7 @@ export class IdentityExportService {
 	private readonly logger = new Logger(IdentityExportService.name);
 
 	constructor(
+		private readonly secondFactor: SecondFactorService,
 		private readonly crypto: IdpCryptoService,
 		private readonly storage: IdpStorageService,
 		private readonly accounts: LocalAccountRepository,
@@ -67,7 +69,8 @@ export class IdentityExportService {
 	 */
 	async exportIdentity(
 		did: string,
-		password?: string
+		password?: string,
+		proof?: SecondFactorProof
 	): Promise<{ zip: Uint8Array; filename: string }> {
 		const account = await this.accounts.findByDid(did);
 		if (!account) throw new HttpException('Account not found', 404);
@@ -93,6 +96,7 @@ export class IdentityExportService {
 			} catch {
 				throw new HttpException('Incorrect password', 401);
 			}
+			await this.secondFactor.require(did, proof);
 		}
 
 		// Rotation chain (P12): every bundle carries the full chain so it

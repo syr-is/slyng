@@ -67,7 +67,8 @@ export class LocalAuthController {
 	async login(@Body() body: LocalLoginDto, @Res({ passthrough: true }) res: Response) {
 		const { did, sessionId, bridge } = await this.accountService.login(
 			body.username,
-			body.password
+			body.password,
+			body.second_factor
 		);
 		this.setSessionCookie(res, sessionId);
 		return { bridge, did };

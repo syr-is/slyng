@@ -125,6 +125,11 @@ export class IdpCryptoService implements OnModuleInit {
 
 	// ── Delegate keys (syr: services/platform-key-encryption.ts) ──────
 
+	/** For encrypting small secrets this server must be able to read back. */
+	serverSecret(): string {
+		return this.getDelegateSecret();
+	}
+
 	private getDelegateSecret(): string {
 		const secret = this.config.get<string>('PLATFORM_DELEGATE_SECRET');
 		if (!secret || secret.length < 32) {

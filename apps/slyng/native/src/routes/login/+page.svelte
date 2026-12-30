@@ -26,6 +26,8 @@
 	import { api } from '@slyng/app-core/api';
 	import { apiUrl } from '@slyng/app-core/host';
 	import { normalizeHost, isValidHost } from '@slyng/app-core/normalize-host';
+	import { signIn } from '@slyng/app-core/account-security';
+	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
 	import { registerWithImport } from '@slyng/app-core/upload/identity-migration';
 	import RecoverAccount from '@slyng/ui/fragments/recover-account.svelte';
 	import RecoveryCode from '@slyng/ui/fragments/recovery-code.svelte';
@@ -305,23 +307,9 @@
 			if (!f.valid) return;
 			errorMsg = null;
 			try {
-				const res = await fetch(apiUrl('/auth/local/login'), {
-					method: 'POST',
-					credentials: 'include',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(f.data)
-				});
-				const data = (await res.json()) as {
-					bridge?: string;
-					recovery_code?: string;
-					message?: string;
-				};
-				if (!res.ok || !data.bridge) {
-					errorMsg = data.message || 'Sign-in failed';
-					return;
-				}
-				await completeLocalAuth({ ...data, bridge: data.bridge });
+				await completeLocalAuth(await signIn(f.data));
 			} catch (err) {
+				if (err instanceof SecondFactorCancelled) return;
 				errorMsg = err instanceof Error ? err.message : 'Connection failed';
 			}
 		}

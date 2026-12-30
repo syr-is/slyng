@@ -28,6 +28,8 @@ import { InstanceAdminService } from './instance-admin.service';
 import { LibraryController } from './library.controller';
 import { LibraryService } from './library.service';
 import { ProfileService } from './profile.service';
+import { SecondFactorController } from './second-factor.controller';
+import { SecondFactorService } from './second-factor.service';
 import { StoryController } from './story.controller';
 import { StoryService } from './story.service';
 import {
@@ -71,6 +73,7 @@ import { WellKnownController } from './well-known.controller';
 	controllers: [
 		LocalAuthController,
 		CredentialsController,
+		SecondFactorController,
 		WellKnownController,
 		IdpPublicController,
 		PlatformController,
@@ -95,6 +98,7 @@ import { WellKnownController } from './well-known.controller';
 		PlatformService,
 		AccountService,
 		CredentialsService,
+		SecondFactorService,
 		IdpPublicService,
 		IdpStorageService,
 		IdpAuditService,

@@ -1,6 +1,7 @@
 import { ConflictException, HttpException, Injectable, Logger } from '@nestjs/common';
 import { createAegisBundle } from '@slyng/idp-crypto';
-import type { AccountRecover, AccountSecurity, PasswordChange, RecoveryCode } from '@slyng/types';
+import type { AccountSecurity, RecoveryCode, SecondFactorProof } from '@slyng/types';
+import type { AccountRecoverDto, PasswordChangeDto } from '../dto';
 import { AuthService } from '../auth/auth.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AccountService, type NewLocalSession } from './account.service';
@@ -13,6 +14,7 @@ import {
 	type LocalAccountRow
 } from './idp.repository';
 import { normaliseRecoveryCode } from './recovery-code';
+import { SecondFactorService } from './second-factor.service';
 
 /**
  * Changing a password and getting back in without one. The identity key is
@@ -28,6 +30,7 @@ export class CredentialsService {
 		private readonly identities: IdentityRepository,
 		private readonly crypto: IdpCryptoService,
 		private readonly authService: AuthService,
+		private readonly secondFactor: SecondFactorService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway
 	) {}
@@ -37,13 +40,18 @@ export class CredentialsService {
 		const created = identity?.recovery && identity.recovery_created_at;
 		return {
 			has_password: !!identity?.aegis_ct,
-			recovery_code_created_at: created ? new Date(created).toISOString() : null
+			recovery_code_created_at: created ? new Date(created).toISOString() : null,
+			...(await this.secondFactor.status(did))
 		};
 	}
 
 	/** Every other sign-in ends, so a stolen session doesn't outlive the change. */
-	async changePassword(did: string, input: PasswordChange, sessionId?: string): Promise<void> {
-		const { account, identity } = await this.verify(did, input.current_password);
+	async changePassword(did: string, input: PasswordChangeDto, sessionId?: string): Promise<void> {
+		const { account, identity } = await this.verify(
+			did,
+			input.current_password,
+			input.second_factor
+		);
 		const bundle = await this.crypto.withSeed({
 			bundle: this.crypto.aegisBundleFromIdentity(identity),
 			password: input.current_password,
@@ -55,8 +63,12 @@ export class CredentialsService {
 	}
 
 	/** A fresh code. The one before it stops working. */
-	async createRecoveryCode(did: string, password: string): Promise<RecoveryCode> {
-		const { identity } = await this.verify(did, password);
+	async createRecoveryCode(
+		did: string,
+		password: string,
+		proof?: SecondFactorProof
+	): Promise<RecoveryCode> {
+		const { identity } = await this.verify(did, password, proof);
 		const { code, bundle } = await this.crypto.withSeed({
 			bundle: this.crypto.aegisBundleFromIdentity(identity),
 			password,
@@ -73,8 +85,11 @@ export class CredentialsService {
 		return { recovery_code: code };
 	}
 
-	/** Used codes are spent: the account comes back with a new one. */
-	async recover(input: AccountRecover): Promise<NewLocalSession> {
+	/**
+	 * Used codes are spent: the account comes back with a new one. The second
+	 * factor still applies, or the code would be a way around it.
+	 */
+	async recover(input: AccountRecoverDto): Promise<NewLocalSession> {
 		const account = await this.accounts.findByUsername(input.username);
 		const identity = account?.did ? await this.identities.findByDid(account.did) : null;
 		if (!account || !identity?.recovery) {
@@ -96,20 +111,22 @@ export class CredentialsService {
 				throw this.noMatch();
 			});
 
+		await this.secondFactor.require(identity.did, input.second_factor);
 		await this.replace(account, identity, input.new_password, {
 			bundle,
 			recovery: recovery.bundle
 		});
 		await this.endSessions(identity.did, 'Your password was reset. Sign in again.');
 		this.record(identity.did, 'account_recover');
-		const session = await this.accountService.login(account.username, input.new_password);
+		const session = await this.accountService.startSession(identity.did, input.new_password);
 		return { ...session, recovery_code: recovery.code };
 	}
 
-	/** The account behind a DID, once its password has been checked. */
+	/** The account behind a DID, once its password and second factor are checked. */
 	async verify(
 		did: string,
-		password: string
+		password: string,
+		proof?: SecondFactorProof
 	): Promise<{ account: LocalAccountRow; identity: IdentityRow }> {
 		const account = await this.accounts.findByDid(did);
 		const identity = await this.identities.findByDid(did);
@@ -119,6 +136,7 @@ export class CredentialsService {
 		if (!(await this.crypto.verifyPassword(account.password_hash, password))) {
 			throw new HttpException('That password is wrong', 403);
 		}
+		await this.secondFactor.require(did, proof);
 		return { account, identity };
 	}
 

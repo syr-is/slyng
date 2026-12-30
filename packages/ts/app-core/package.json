@@ -47,6 +47,12 @@
 			"import": "./dist/idp-fetch.js",
 			"default": "./dist/idp-fetch.js"
 		},
+		"./second-factor": {
+			"types": "./dist/second-factor.svelte.d.ts",
+			"svelte": "./dist/second-factor.svelte.js",
+			"import": "./dist/second-factor.svelte.js",
+			"default": "./dist/second-factor.svelte.js"
+		},
 		"./account-security": {
 			"types": "./dist/account-security.d.ts",
 			"svelte": "./dist/account-security.js",
@@ -90,7 +96,11 @@
 			"default": "./dist/upload/*.js"
 		}
 	},
-	"files": ["dist", "src", "!dist/**/*.test.*"],
+	"files": [
+		"dist",
+		"src",
+		"!dist/**/*.test.*"
+	],
 	"scripts": {
 		"dev": "chokidar \"src/**/*\" -c \"pnpm build\" --initial",
 		"build": "svelte-kit sync && svelte-package",
@@ -103,6 +113,7 @@
 		"svelte": "^5.0.0"
 	},
 	"dependencies": {
+		"@simplewebauthn/browser": "^14.2.0",
 		"@slyng/client": "workspace:*",
 		"@slyng/types": "workspace:*",
 		"livekit-client": "^2.18.3"

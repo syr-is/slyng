@@ -7,10 +7,11 @@ import {
 	encodeMultibase,
 	verifyRotationChain
 } from '@slyng/idp-crypto';
-import type { AegisBundle, RotationRequest, RotationResult, RotationStatement } from '@slyng/types';
+import type { AegisBundle, RotationRequest, RotationResult, RotationStatement, SecondFactorProof } from '@slyng/types';
 import { IdpAuditService } from './idp-audit.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { RegistryService } from './registry.service';
+import { SecondFactorService } from './second-factor.service';
 import { RootKeyService, rootKeyMultibase } from './root-key.service';
 import { IdentityRotationRepository } from './idp-rotation.repository';
 import {
@@ -48,6 +49,7 @@ export class RotationService {
 		private readonly rootKey: RootKeyService,
 		private readonly crypto: IdpCryptoService,
 		private readonly registry: RegistryService,
+		private readonly secondFactor: SecondFactorService,
 		private readonly audit: IdpAuditService
 	) {}
 
@@ -57,7 +59,7 @@ export class RotationService {
 
 		if (req.mode === 'aegis') {
 			if (!req.password) throw new HttpException('password is required for aegis rotation', 400);
-			return this.rotateAegis(did, identity, req.password);
+			return this.rotateAegis(did, identity, req.password, req.second_factor);
 		}
 		if (!req.statement) throw new HttpException('statement is required for external rotation', 400);
 		return this.rotateExternal(did, identity, req.statement);
@@ -77,7 +79,8 @@ export class RotationService {
 	private async rotateAegis(
 		did: string,
 		identity: IdentityRow,
-		password: string
+		password: string,
+		proof?: SecondFactorProof
 	): Promise<RotationResult> {
 		if (!this.hasAegisSeed(identity)) {
 			throw new HttpException(
@@ -100,6 +103,7 @@ export class RotationService {
 		} catch {
 			throw new HttpException('Incorrect password', 401);
 		}
+		await this.secondFactor.require(did, proof);
 
 		// Active (non-revoked, non-expired) delegations get re-signed under the
 		// new root so they keep verifying against the current root directly.

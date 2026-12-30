@@ -4,7 +4,8 @@
  * go through `idpFetch` (session cookie + Bearer, `credentials: 'include'`).
  */
 
-import { idpFetch, idpJson } from '../idp-fetch.js';
+import { idpFetch, idpJson, requestError } from '../idp-fetch.js';
+import { withSecondFactor } from '../second-factor.svelte';
 import { apiUrl } from '../host.js';
 import type { IdentityExportInfo, IdentityImportResult, LocalAuthResponse } from '@slyng/types';
 
@@ -27,11 +28,14 @@ export async function getExportInfo(): Promise<IdentityExportInfo> {
  * gets an explicit unsigned, data-only bundle.
  */
 export async function exportIdentity(password?: string): Promise<void> {
-	const res = await idpFetch('/identity/export', {
-		method: 'POST',
-		body: JSON.stringify(password ? { password } : {})
+	const res = await withSecondFactor(async (proof) => {
+		const reply = await idpFetch('/identity/export', {
+			method: 'POST',
+			body: JSON.stringify(password ? { password, ...proof } : {})
+		});
+		if (!reply.ok) throw await requestError(reply);
+		return reply;
 	});
-	if (!res.ok) throw new Error(await errorFrom(res, 'Export failed'));
 
 	const blob = await res.blob();
 	const cd = res.headers.get('Content-Disposition') ?? '';

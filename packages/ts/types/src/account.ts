@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { LocalPasswordSchema } from './idp.js';
+import { SecondFactorStatusSchema } from './second-factor.js';
 
 /** What the security settings need to know about the signed-in account. */
-export const AccountSecuritySchema = z.object({
+export const AccountSecuritySchema = SecondFactorStatusSchema.extend({
 	/** False when the key lives on the person's own device: no password here. */
 	has_password: z.boolean(),
 	recovery_code_created_at: z.string().nullable()
