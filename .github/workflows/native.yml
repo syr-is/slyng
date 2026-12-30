@@ -1,0 +1,325 @@
+name: Native apps
+
+# Builds the desktop apps and the Android app.
+#   Release    → adds them to that release, a while after it is published
+#   Run by hand → keeps them with the run, for trying out
+# Every file is there twice, as Slyng-<version>-macos.dmg and as Slyng-macos.dmg,
+# so releases/latest/download/Slyng-macos.dmg always works.
+#
+# Signing and updates turn on when their secrets and variables are set; see
+# apps/slyng/native/README.md. The run's summary says what was left unsigned.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # The pages are the same on every system, so they are built once.
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the release and the app have the same version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: node apps/slyng/native/scripts/release.mjs version "$TAG"
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install wasm-pack
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSfL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz \
+            | tar -xz -C /usr/local/bin --strip-components=1 --wildcards '*/wasm-pack'
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter "@slyng/native..." build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pages
+          path: apps/slyng/native/build
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop:
+    name: ${{ matrix.system }}
+    needs: pages
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: macos
+            runner: macos-15
+            target: universal-apple-darwin
+            bundles: app,dmg
+          - system: windows
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          # An older Ubuntu, so the app also starts on older systems.
+          - system: linux
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb,rpm
+    env:
+      UPDATER_ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
+      UPDATER_PUBLIC_KEY: ${{ vars.UPDATER_PUBLIC_KEY }}
+      CAN_SIGN_UPDATES: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      APPLE_SIGNS: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      APPLE_NOTARIZES: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_ID != '' && secrets.APPLE_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+      WINDOWS_SIGNS_WITH: ${{ secrets.AZURE_CLIENT_SECRET != '' && 'azure' || secrets.WINDOWS_CERTIFICATE != '' && 'certificate' || '' }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install the system libraries
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file rpm xdg-utils
+
+      - name: Install the other Mac's Rust target
+        if: matrix.system == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      # Only Tauri itself: the pages come from the job above.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @slyng/native
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: pages
+          path: apps/slyng/native/build
+
+      - name: Build
+        working-directory: apps/slyng/native
+        run: |
+          node scripts/release.mjs config "$RUNNER_TEMP/release.json"
+          echo '{}' > "$RUNNER_TEMP/signing.json"
+          pnpm tauri build --ci --no-bundle --target ${{ matrix.target }} \
+            --config "$RUNNER_TEMP/release.json" -- --locked
+
+      # The keys only reach the steps from here on, after everybody else's
+      # code has been compiled.
+      - name: Set up Azure signing
+        if: matrix.system == 'windows' && env.WINDOWS_SIGNS_WITH == 'azure'
+        env:
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          cargo install artifact-signing-cli --version 0.12.0 --locked
+          jq -n '{bundle: {windows: {signCommand: {
+            cmd: "artifact-signing-cli",
+            args: ["-e", env.ENDPOINT, "-a", env.ACCOUNT, "-c", env.PROFILE, "-d", "Slyng", "%1"]
+          }}}}' > "$RUNNER_TEMP/signing.json"
+
+      - name: Set up certificate signing
+        if: matrix.system == 'windows' && env.WINDOWS_SIGNS_WITH == 'certificate'
+        shell: pwsh
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERTIFICATE))
+          $password = ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force
+          $certificate = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          @{ bundle = @{ windows = @{
+            certificateThumbprint = $certificate.Thumbprint
+            digestAlgorithm = 'sha256'
+            timestampUrl = 'http://timestamp.digicert.com'
+          } } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $env:RUNNER_TEMP 'signing.json')
+
+      - name: Sign and package
+        working-directory: apps/slyng/native
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ matrix.system == 'macos' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ matrix.system == 'macos' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.system == 'macos' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ matrix.system == 'macos' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.system == 'macos' && secrets.APPLE_TEAM_ID || '' }}
+          AZURE_CLIENT_ID: ${{ matrix.system == 'windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ matrix.system == 'windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_TENANT_ID: ${{ matrix.system == 'windows' && secrets.AZURE_TENANT_ID || '' }}
+        run: |
+          # Tauri takes an empty certificate for a broken one.
+          if [ "$APPLE_SIGNS" != true ]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD
+            # Signed by nobody. Macs call a download with no signature at all damaged.
+            export APPLE_SIGNING_IDENTITY=-
+          fi
+          if [ "$APPLE_NOTARIZES" != true ]; then
+            unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
+          pnpm tauri bundle --ci --bundles ${{ matrix.bundles }} --target ${{ matrix.target }} \
+            --config "$RUNNER_TEMP/release.json" --config "$RUNNER_TEMP/signing.json"
+
+      - name: Collect the files
+        working-directory: apps/slyng/native
+        run: |
+          node scripts/release.mjs collect \
+            src-tauri/target/${{ matrix.target }}/release/bundle "$RUNNER_TEMP/files" ${{ matrix.system }}
+
+      - name: Say what is signed
+        run: |
+          say() { echo "- **${{ matrix.system }}**: $1" >> "$GITHUB_STEP_SUMMARY"; }
+          case ${{ matrix.system }} in
+            macos)
+              if [ "$APPLE_NOTARIZES" = true ]; then say "signed and notarised"
+              elif [ "$APPLE_SIGNS" = true ]; then say "signed but **not notarised**, so macOS warns before opening it"
+              else say "**not signed**, so macOS blocks it until it is allowed in System Settings"; fi ;;
+            windows)
+              if [ -n "$WINDOWS_SIGNS_WITH" ]; then say "signed ($WINDOWS_SIGNS_WITH)"
+              else say "**not signed**, so Windows warns before running it"; fi ;;
+            linux) say "not signed, as is usual there" ;;
+          esac
+          if jq -e .plugins.updater "$RUNNER_TEMP/release.json" > /dev/null; then say "updates itself"
+          else say "**does not update itself**: UPDATER_ENDPOINT, UPDATER_PUBLIC_KEY or TAURI_SIGNING_PRIVATE_KEY is missing"; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-${{ matrix.system }}
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    needs: pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SIGNS: ${{ secrets.ANDROID_KEYSTORE != '' }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @slyng/native
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: pages
+          path: apps/slyng/native/build
+
+      - name: Set up signing
+        if: env.SIGNS == 'true'
+        working-directory: apps/slyng/native/src-tauri/gen/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/release.keystore"
+          # A backslash starts an escape in this format.
+          {
+            echo "storeFile=$RUNNER_TEMP/release.keystore"
+            echo "storePassword=${PASSWORD//\\/\\\\}"
+            echo "keyAlias=${KEY_ALIAS//\\/\\\\}"
+            echo "keyPassword=${PASSWORD//\\/\\\\}"
+          } > keystore.properties
+
+      - name: Build
+        working-directory: apps/slyng/native
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          pnpm tauri android build --ci --apk --aab --config '{"build":{"beforeBuildCommand":null}}'
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore" apps/slyng/native/src-tauri/gen/android/keystore.properties
+
+      - name: Collect the files
+        working-directory: apps/slyng/native
+        run: |
+          if [ "$SIGNS" = true ]; then
+            system=android
+            echo "- **android**: signed" >> "$GITHUB_STEP_SUMMARY"
+          else
+            system=android-unsigned
+            echo "- **android**: **not signed**, and Android won't install it. It is named Slyng-android-unsigned.apk, and there is no Slyng-android.apk" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          node scripts/release.mjs collect src-tauri/gen/android/app/build/outputs "$RUNNER_TEMP/files" "$system"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-android
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [desktop, android]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: files-*
+          path: files
+          merge-multiple: true
+
+      - name: Add the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node apps/slyng/native/scripts/release.mjs manifest files \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
+          rm -f files/*.sig
+          gh release upload "$TAG" files/Slyng-* --clobber
+          # Last, as this is what tells the installed apps to fetch the rest.
+          if [ -f files/latest.json ]; then
+            gh release upload "$TAG" files/latest.json --clobber
+          fi
