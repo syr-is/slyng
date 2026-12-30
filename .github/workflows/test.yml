@@ -1,0 +1,66 @@
+name: Test
+
+# Type checks, unit tests and the browser tests, on every pull request
+# whatever its base, so each step of a stack is tested on its own.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            packages/rust/target
+          key: cargo-${{ hashFiles('packages/rust/**/Cargo.toml') }}
+
+      - name: Install wasm-pack
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSfL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz \
+            | tar -xz -C /usr/local/bin --strip-components=1 --wildcards '*/wasm-pack'
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm --filter @slyng/e2e build:deps
+
+      - name: Type check
+        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/e2e check
+
+      - name: Unit tests
+        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto test
+
+      - name: Browser tests
+        run: |
+          pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
+          pnpm --filter @slyng/e2e infra:up
+          pnpm --filter @slyng/e2e e2e
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/slyng/e2e/playwright-report
+          retention-days: 7
