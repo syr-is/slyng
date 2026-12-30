@@ -14,6 +14,7 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 |-----------|------|--------|
 | slyng (SPA, sirv) | 5174 | app.slyng.gg |
 | slyng-api (NestJS) | 5175 | app.slyng.gg/api, app.slyng.gg/ws |
+| slyng-landing (public site, optional) | 5176 | slyng.gg |
 | surrealdb | 8000 | internal only |
 | livekit | 7880 | lk.slyng.gg |
 
@@ -26,6 +27,7 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 | Type | Name | Content | Proxy |
 |------|------|---------|-------|
 | A | `app` | `<server-ip>` | Proxied |
+| A | `@` | `<server-ip>` | Proxied (only for the public site) |
 | R2 | `s3` | created by R2 when you connect the domain | Proxied |
 | A | `lk` | `<server-ip>` | DNS only (grey cloud) |
 | A | `*` | `<server-ip>` | Proxied |
@@ -111,6 +113,9 @@ Open these ports for LiveKit:
 | slyng-api | app.slyng.gg | /.well-known/syr | 5175 | Yes |
 | slyng-api | app.slyng.gg | /.well-known/did | 5175 | Yes |
 | livekit | lk.slyng.gg | / | 7880 | Yes |
+| slyng-landing | slyng.gg | / | 5176 | Yes |
+
+The last row is only for the public site. It is off by default: set `COMPOSE_PROFILES=landing` to start it, or add `landing` to the list if you already use `minio`.
 
 **Important**: Path must be `/api` not `/api/*`. Traefik uses `PathPrefix`, not globs.
 
@@ -125,9 +130,9 @@ well-known consumers may need the default handling.
 
 ## Prebuilt images
 
-`.github/workflows/docker.yml` builds both production images on GitHub and pushes them to GHCR, so the server does not have to:
+`.github/workflows/docker.yml` builds the production images on GitHub and pushes them to GHCR, so the server does not have to:
 
-| Trigger | Tags on `ghcr.io/syr-is/slyng` and `ghcr.io/syr-is/slyng-api` |
+| Trigger | Tags on `slyng`, `slyng-api` and `slyng-landing` under `ghcr.io/syr-is/` |
 |---|---|
 | Pull request to `main` | `pr-<number>` (pull requests from forks build but do not push) |
 | Published release `v1.2.3` | `1.2.3`, `1.2`, `latest` |
@@ -135,9 +140,9 @@ well-known consumers may need the default handling.
 
 Release tags must be semver, or the release build has no tag to push. Every tag covers `linux/amd64` and `linux/arm64`.
 
-Neither image is tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
+The app images are not tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
 
-`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.0.0`, and change it to upgrade or roll back. Both packages must be public, or the server needs a GHCR login.
+`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.0.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login.
 
 ---
 
