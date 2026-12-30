@@ -12,7 +12,7 @@
 	import { z } from 'zod';
 	import {
 		LocalLoginRequestSchema,
-		LocalRegisterRequestSchema,
+		LocalRegisterFormSchema,
 		type RegistrationInfo
 	} from '@slyng/types';
 	import { getStoredHostSync } from '$lib/host-store';
@@ -306,10 +306,10 @@
 		submitting: localLoginSubmitting
 	} = localLoginForm;
 
-	const localRegisterForm = superForm(defaults(zod4(LocalRegisterRequestSchema)), {
+	const localRegisterForm = superForm(defaults(zod4(LocalRegisterFormSchema)), {
 		id: 'local-register',
 		SPA: true,
-		validators: zod4Client(LocalRegisterRequestSchema),
+		validators: zod4Client(LocalRegisterFormSchema),
 		onSubmit: () => {
 			// bind:value leaves '' when the invite field is typed then
 			// cleared; '' fails the schema's min(1) while undefined passes
@@ -318,7 +318,7 @@
 		},
 		onUpdate: async ({ form: f }) => {
 			if (!f.valid) {
-				// Step 2 only renders the password field, so errors on the
+				// Step 2 only renders the password fields, so errors on the
 				// step-1 fields (or the whole form) would be invisible —
 				// surface them in the error banner instead of failing silently.
 				const hiddenErrors = [
@@ -371,6 +371,11 @@
 	const identityHost = (getStoredHostSync() ?? '')
 		.replace(/^https?:\/\//, '')
 		.replace(/\/+$/, '');
+
+	/** Fixing the first password should clear a mismatch shown under the second. */
+	function recheckConfirmation() {
+		if ($localRegisterData.confirm_password) void localRegisterForm.validate('confirm_password');
+	}
 
 	/** Advance to the password step once the identity fields validate. */
 	async function continueToPassword() {
@@ -987,6 +992,7 @@
 													type="password"
 													autocomplete="new-password"
 													bind:value={$localRegisterData.password}
+													onblur={recheckConfirmation}
 													disabled={$localRegisterSubmitting}
 												/>
 											{/snippet}
@@ -995,6 +1001,21 @@
 											At least 8 characters with an uppercase letter, a lowercase letter, and a
 											number. It also protects your identity's signing key.
 										</Form.Description>
+										<Form.FieldErrors />
+									</Form.Field>
+									<Form.Field form={localRegisterForm} name="confirm_password">
+										<Form.Control>
+											{#snippet children({ props })}
+												<Form.Label>Confirm password</Form.Label>
+												<Input
+													{...props}
+													type="password"
+													autocomplete="new-password"
+													bind:value={$localRegisterData.confirm_password}
+													disabled={$localRegisterSubmitting}
+												/>
+											{/snippet}
+										</Form.Control>
 										<Form.FieldErrors />
 									</Form.Field>
 									{#if errorMsg}
