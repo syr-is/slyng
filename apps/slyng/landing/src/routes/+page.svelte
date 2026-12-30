@@ -4,6 +4,19 @@
 
 	const app = 'https://app.slyng.gg';
 	const repo = 'https://github.com/syr-is/slyng';
+	const latest = `${repo}/releases/latest`;
+	const downloads = [
+		{ system: 'macOS', files: [['Download for Mac', 'Slyng-macos.dmg']] },
+		{ system: 'Windows', files: [['Download for Windows', 'Slyng-windows-x64.exe']] },
+		{
+			system: 'Linux',
+			files: [
+				['AppImage', 'Slyng-linux-x64.AppImage'],
+				['deb', 'Slyng-linux-x64.deb'],
+				['rpm', 'Slyng-linux-x64.rpm']
+			]
+		}
+	];
 	const title = 'Slyng: group chat where your account belongs to you';
 	const description =
 		'Group chat with voice, video and self-hosting, built on an open identity protocol. Change servers and keep the same ID, profile, posts and files.';
@@ -27,6 +40,7 @@
 		<nav aria-label="Main">
 			<a href="#protocol">Protocol</a>
 			<a href="#self-host">Self-host</a>
+			<a href="#download">Download</a>
 			<a href="#compare">Compare</a>
 			<a href={repo}>GitHub</a>
 		</nav>
@@ -75,15 +89,16 @@
 			<div>
 				<dt>Talk</dt>
 				<dd>
-					Voice rooms, video and screen sharing. Direct messages, replies, mentions and search.
+					Voice rooms, video and screen sharing, encrypted so the server can't listen in. Direct and
+					group messages, threads, polls, replies, mentions and search.
 				</dd>
 			</div>
 			<div>
 				<dt>Run a community</dt>
 				<dd>
 					Roles with permissions per channel and per category, invites limited to one person or one
-					server, bans with history, and an audit log. Deleted messages go to a trash you can
-					restore from.
+					server, timeouts, slow mode, reports and an audit log. Bots and webhooks can do the
+					repetitive parts.
 				</dd>
 			</div>
 			<div>
@@ -91,6 +106,13 @@
 				<dd>
 					A profile, posts, stories, and your own emoji and GIFs. They belong to you, so they show
 					up wherever you do.
+				</dd>
+			</div>
+			<div>
+				<dt>Keep up, and keep your account</dt>
+				<dd>
+					Notifications for what you choose, even with the tab closed. Sign in with a passkey or a
+					code from your phone as a second step, and keep a recovery code for a forgotten password.
 				</dd>
 			</div>
 		</dl>
@@ -125,7 +147,8 @@
 			<h3>Stays with the community</h3>
 			<p>
 				Channel messages and direct messages live on the server they were sent on, because they're a
-				shared conversation and not only yours. Whoever runs that server can read them.
+				shared conversation and not only yours. Whoever runs that server can read them, except
+				direct messages where you've turned on encryption.
 			</p>
 		</div>
 	</div>
@@ -211,11 +234,45 @@ docker compose -f docker-compose.prod.yml up -d</code
 		></pre>
 </section>
 
+<section class="download" id="download">
+	<div>
+		<h2>In the browser, or an app of its own</h2>
+		<p>
+			There's nothing to install to get started. The apps connect to any Slyng server you like, and
+			on a desktop your push-to-talk key can work while you're in another window.
+		</p>
+		<p>
+			The apps aren't signed yet, so macOS and Windows warn you the first time.
+			<a href="{repo}#desktop-and-phone-apps">How to open them</a>
+		</p>
+	</div>
+	<dl>
+		{#each downloads as { system, files } (system)}
+			<div>
+				<dt>{system}</dt>
+				<dd>
+					{#each files as [label, file] (file)}
+						<a href="{latest}/download/{file}">{label}</a>
+					{/each}
+				</dd>
+			</div>
+		{/each}
+		<div>
+			<dt>Android</dt>
+			<dd>Use it in your browser for now</dd>
+		</div>
+		<div>
+			<dt>iPhone</dt>
+			<dd>Use it in Safari for now</dd>
+		</div>
+	</dl>
+</section>
+
 <section class="compare" id="compare">
 	<h2>How it compares, including where we're behind</h2>
 	<p>
-		Slyng is young. If you need encrypted calls, bots or phone apps today, one of these will suit
-		you better. If you want an account you can pack up and take with you, start here.
+		Slyng is young, and the others have more people, more bots and years more polish. If you want an
+		account you can pack up and take with you, start here.
 	</p>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div class="table" tabindex="0" role="region" aria-label="Feature comparison">
@@ -588,6 +645,48 @@ docker compose -f docker-compose.prod.yml up -d</code
 		color: var(--muted-foreground);
 	}
 
+	/* ── Download ───────────────────────────────────────────── */
+	.download {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+		align-items: center;
+		gap: clamp(2.5rem, 6vw, 5rem);
+		padding-top: 0;
+	}
+
+	.download p {
+		max-width: 36em;
+		margin-top: 1.25rem;
+		color: var(--muted-foreground);
+	}
+
+	.download dl {
+		border: 1px solid var(--border);
+		border-radius: calc(var(--radius) + 4px);
+	}
+
+	.download dl > div {
+		display: grid;
+		grid-template-columns: 7rem minmax(0, 1fr);
+		align-items: baseline;
+		padding: 0.8rem 1.25rem;
+	}
+
+	.download dl > div + div {
+		border-top: 1px solid var(--border);
+	}
+
+	.download dd {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		color: var(--muted-foreground);
+	}
+
+	.download dd a {
+		color: var(--foreground);
+	}
+
 	/* ── Compare ────────────────────────────────────────────── */
 	.compare > p {
 		max-width: 42em;
@@ -681,6 +780,7 @@ docker compose -f docker-compose.prod.yml up -d</code
 		.split,
 		.lead,
 		.host,
+		.download,
 		footer {
 			grid-template-columns: minmax(0, 1fr);
 		}

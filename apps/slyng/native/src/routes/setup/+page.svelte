@@ -20,7 +20,7 @@
 	// `isValidHost` already check, plus the live-probe in `superRefine`.
 	const SetupSchema = z
 		.object({
-			url: z.string().min(1, 'Enter your API host URL')
+			url: z.string().min(1, "Enter your server's address")
 		})
 		.superRefine((data, ctx) => {
 			const trimmed = normalizeHost(data.url);
@@ -28,7 +28,7 @@
 				ctx.addIssue({
 					code: 'custom',
 					path: ['url'],
-					message: "That doesn't look like a valid URL."
+					message: "That doesn't look like a web address."
 				});
 			}
 		});
@@ -50,7 +50,9 @@
 					credentials: 'include'
 				});
 				if (res.status >= 500 || (res.status !== 200 && res.status !== 401)) {
-					f.errors.url = [`Host responded ${res.status}. Double-check the URL.`];
+					f.errors.url = [
+						`There's no Slyng server there (it answered ${res.status}). Check the address.`
+					];
 					f.valid = false;
 					return;
 				}
@@ -63,7 +65,7 @@
 				const ret = page.url.searchParams.get('return') || '/';
 				goto(ret, { replaceState: true });
 			} catch (err) {
-				f.errors.url = [err instanceof Error ? err.message : 'Could not reach the host'];
+				f.errors.url = [err instanceof Error ? err.message : 'Could not reach that server'];
 				f.valid = false;
 			}
 		}
@@ -71,7 +73,7 @@
 	const { form: formData, enhance, submitting } = form;
 
 	// Prefill with the currently configured host so re-entering setup via
-	// "Change API host" is scan-and-adjust, not recall-and-re-enter.
+	// "Change server" is scan-and-adjust, not recall-and-re-enter.
 	{
 		const current = getStoredHostSync();
 		if (current) $formData.url = current;
@@ -103,15 +105,14 @@
 		<div class="space-y-1">
 			<h1 class="text-xl font-semibold tracking-tight">Connect to a Slyng server</h1>
 			<p class="text-sm text-muted-foreground">
-				Point this app at the API host you (or someone you trust) operate. You can change this
-				later in Settings.
+				Enter the address you open Slyng at in a browser. You can change it later in Settings.
 			</p>
 		</div>
 
 		<Form.Field {form} name="url">
 			<Form.Control>
 				{#snippet children({ props })}
-					<Form.Label>API host URL</Form.Label>
+					<Form.Label>Server address</Form.Label>
 					<Input
 						{...props}
 						type="text"
@@ -128,10 +129,7 @@
 				{/snippet}
 			</Form.Control>
 			<Form.Description>
-				Enter the host. <span class="font-mono">https://</span> is added automatically (or
-				<span class="font-mono">http://</span> for <span class="font-mono">localhost</span> / LAN
-				addresses). To force one, type <span class="font-mono">http://</span> or
-				<span class="font-mono">https://</span> yourself.
+				For a server without HTTPS, start with <span class="font-mono">http://</span>.
 			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
