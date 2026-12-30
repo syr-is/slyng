@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { RecordId } from 'surrealdb';
-import type { AegisBundle } from '@slyng/types';
+import type { AegisBundle, RotationStatement } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
@@ -39,6 +39,21 @@ export class IdentityRotationRepository extends BaseRepository<IdentityRotationR
 			{ did }
 		);
 		return result[0] ?? [];
+	}
+
+	/** The whole chain of an account that moves here, in place of anything left from before. */
+	async replaceChain(did: string, chain: RotationStatement[]): Promise<void> {
+		await this.db.query(
+			`BEGIN TRANSACTION;
+			 DELETE identity_rotation WHERE did = $did;
+			 FOR $r IN $chain {
+				CREATE identity_rotation SET did = $did, seq = $r.seq, prev_root = $r.prevRoot,
+					new_root = $r.newRoot, rotated_at = $r.rotatedAt, signature = $r.signature,
+					created_at = time::now()
+			 };
+			 COMMIT TRANSACTION;`,
+			{ did, chain }
+		);
 	}
 
 	/**

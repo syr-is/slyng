@@ -88,6 +88,8 @@ const FILES = {
 		{ file: /-release\.apk$/, name: 'android.apk' },
 		{ file: /-release\.aab$/, name: 'android.aab' }
 	],
+	// Signed by nobody: SideStore and AltStore sign it for each person.
+	ios: [{ file: /^Slyng\.ipa$/, name: 'ios.ipa' }],
 	// Android refuses to install these, so they mustn't get the usual names.
 	'android-unsigned': [
 		{ file: /-release-unsigned\.apk$/, name: 'android-unsigned.apk' },

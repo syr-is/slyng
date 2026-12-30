@@ -101,5 +101,8 @@ export const WsOp = {
 	ENCRYPTION_UPDATE: 69,
 
 	/** From here on this socket gets everything in these channels (`channel_ids`). */
-	SUBSCRIBED: 70
+	SUBSCRIBED: 70,
+
+	/** News of your own export or import: a whole `Transfer`. */
+	TRANSFER_UPDATE: 71
 } as const;

@@ -4,6 +4,7 @@ export { getPaneState, setPane, type Pane } from './swipe-pane.svelte.js';
 export {
 	getPageSidebar,
 	setPageSidebar,
+	setPageNav,
 	getPageMembers,
 	setPageMembers
 } from './page-snippets.svelte.js';

@@ -47,9 +47,9 @@ import { RotationService } from './rotation.service';
 import { RootKeyService } from './root-key.service';
 import { RemoteRootKeyService } from './remote-root-key.service';
 import { IndependentLoginController } from './independent-login.controller';
-import { IdentityMigrationController } from './identity-migration.controller';
-import { IdentityExportService } from './identity-export.service';
-import { IdentityImportService } from './identity-import.service';
+import { TransferController } from './transfer.controller';
+import { TransferService } from './transfer.service';
+import { WorkerLinkService } from './worker-link.service';
 import { WellKnownController } from './well-known.controller';
 
 /**
@@ -89,7 +89,7 @@ import { WellKnownController } from './well-known.controller';
 		RegistryController,
 		RotationController,
 		IndependentLoginController,
-		IdentityMigrationController
+		TransferController
 	],
 	providers: [
 		IdpCryptoService,
@@ -117,8 +117,8 @@ import { WellKnownController } from './well-known.controller';
 		RotationService,
 		RootKeyService,
 		RemoteRootKeyService,
-		IdentityExportService,
-		IdentityImportService,
+		TransferService,
+		WorkerLinkService,
 		DelegationStoreService,
 		PlatformTokenGuard
 	],
@@ -138,7 +138,8 @@ import { WellKnownController } from './well-known.controller';
 		InstanceConfigService,
 		DelegationStoreService,
 		RootKeyService,
-		RemoteRootKeyService
+		RemoteRootKeyService,
+		TransferService
 	]
 })
 export class IdpModule {}

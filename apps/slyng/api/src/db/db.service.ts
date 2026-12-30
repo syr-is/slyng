@@ -248,6 +248,13 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS identity_registry SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_identity_registry_did ON TABLE identity_registry COLUMNS identity_did;
 			DEFINE INDEX IF NOT EXISTS idx_identity_registry_unique ON TABLE identity_registry COLUMNS identity_did, registry_url UNIQUE;
+			-- Exports and imports: the queue slyng-worker takes its jobs from.
+			-- active is the DID until a job ends, then the row's own id, which
+			-- keeps each person to one at a time.
+			DEFINE TABLE IF NOT EXISTS transfer SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_transfer_active ON TABLE transfer COLUMNS active UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_transfer_did ON TABLE transfer COLUMNS did;
+
 			DEFINE TABLE IF NOT EXISTS outbox SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_outbox_actor ON TABLE outbox COLUMNS actor_did;
 			DEFINE INDEX IF NOT EXISTS idx_outbox_status_retry ON TABLE outbox COLUMNS status, next_retry_at;

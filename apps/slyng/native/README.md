@@ -37,21 +37,22 @@ The icons come from two drawings, `src-tauri/icons/icon.svg` and `icon-android.s
 ## Release
 
 1. Set `version` in `apps/slyng/native/package.json`. It is the only place the app's version is written.
-2. Publish a GitHub release tagged with the same version, such as `v1.2.0`. If they differ, `.github/workflows/native.yml` stops before building.
+2. Publish a GitHub release tagged with the same version, such as `v1.2.0`, with "Set as the latest release" turned off. If they differ, `.github/workflows/native.yml` stops before building.
 
-The files appear on the release when every system has finished building, so download links to the latest release are broken until then. To try a build without a release, run the workflow by hand and take the files from its page.
+The files appear on the release when every system has finished building. The workflow then marks it as the latest release, so download links keep pointing at the one before until the new files are there. To try a build without a release, run the workflow by hand and take the files from its page.
 
-| File | For |
-|---|---|
-| `Slyng-macos.dmg` | macOS, Apple silicon and Intel |
-| `Slyng-windows-x64.exe` | Windows |
-| `Slyng-linux-x64.AppImage`, `.deb`, `.rpm` | Linux |
-| `Slyng-android.apk` | Android |
-| `Slyng-android.aab` | uploading to Google Play |
+| File                                       | For                                   |
+| ------------------------------------------ | ------------------------------------- |
+| `Slyng-macos.dmg`                          | macOS, Apple silicon and Intel        |
+| `Slyng-windows-x64.exe`                    | Windows                               |
+| `Slyng-linux-x64.AppImage`, `.deb`, `.rpm` | Linux                                 |
+| `Slyng-ios.ipa`                            | iPhone, through SideStore or AltStore |
+| `Slyng-android.apk`                        | Android                               |
+| `Slyng-android.aab`                        | uploading to Google Play              |
 
 Each is also there as `Slyng-<version>-…`. The short names never change, so `https://github.com/<owner>/<repo>/releases/latest/download/Slyng-macos.dmg` keeps working. GitHub leaves prereleases out of `latest`.
 
-The iPhone app isn't part of the workflow: Apple only lets signed apps onto phones, through TestFlight or the App Store.
+The iPhone file isn't signed. SideStore and AltStore sign it with the Apple account of whoever installs it. The App Store and TestFlight would need a signed build, which the workflow doesn't make.
 
 ## Signing and updates
 
@@ -61,13 +62,13 @@ Everything here is optional. Add it under the repository's Settings → Secrets 
 
 Without it, macOS blocks the app until the person allows it in System Settings → Privacy & Security. This needs a paid Apple Developer membership.
 
-| Secret | Where it comes from |
-|---|---|
-| `APPLE_CERTIFICATE` | A "Developer ID Application" certificate from developer.apple.com, exported from Keychain Access as a `.p12`, then `base64 -i certificate.p12` |
-| `APPLE_CERTIFICATE_PASSWORD` | The password you chose for the export |
-| `APPLE_ID` | The email of the Apple account |
-| `APPLE_PASSWORD` | An app-specific password from account.apple.com |
-| `APPLE_TEAM_ID` | Membership details on developer.apple.com |
+| Secret                       | Where it comes from                                                                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | A "Developer ID Application" certificate from developer.apple.com, exported from Keychain Access as a `.p12`, then `base64 -i certificate.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | The password you chose for the export                                                                                                          |
+| `APPLE_ID`                   | The email of the Apple account                                                                                                                 |
+| `APPLE_PASSWORD`             | An app-specific password from account.apple.com                                                                                                |
+| `APPLE_TEAM_ID`              | Membership details on developer.apple.com                                                                                                      |
 
 The first two sign the app. All five also notarise it, which is what removes the warning.
 
@@ -86,11 +87,11 @@ Android doesn't install unsigned apps. Without these the files are called `Slyng
 keytool -genkeypair -v -storetype PKCS12 -keystore slyng.keystore -alias slyng -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-| Secret | Value |
-|---|---|
-| `ANDROID_KEYSTORE` | `base64 -i slyng.keystore` |
+| Secret                      | Value                           |
+| --------------------------- | ------------------------------- |
+| `ANDROID_KEYSTORE`          | `base64 -i slyng.keystore`      |
 | `ANDROID_KEYSTORE_PASSWORD` | The password you gave `keytool` |
-| `ANDROID_KEY_ALIAS` | `slyng` |
+| `ANDROID_KEY_ALIAS`         | `slyng`                         |
 
 ### Desktop updates
 
@@ -100,12 +101,12 @@ Without all three of the required values, the app has no update settings and nev
 pnpm --filter @slyng/native tauri signer generate -w ~/slyng-updates.key
 ```
 
-| Name | Kind | Value |
-|---|---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | secret | The contents of `slyng-updates.key` |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret | Its password, if you set one |
-| `UPDATER_PUBLIC_KEY` | variable | The contents of `slyng-updates.key.pub` |
-| `UPDATER_ENDPOINT` | variable | `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` |
+| Name                                 | Kind     | Value                                                                    |
+| ------------------------------------ | -------- | ------------------------------------------------------------------------ |
+| `TAURI_SIGNING_PRIVATE_KEY`          | secret   | The contents of `slyng-updates.key`                                      |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret   | Its password, if you set one                                             |
+| `UPDATER_PUBLIC_KEY`                 | variable | The contents of `slyng-updates.key.pub`                                  |
+| `UPDATER_ENDPOINT`                   | variable | `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` |
 
 This key is separate from the ones above. If it is lost, installed apps can't be updated any more. The phone apps never update themselves.
 

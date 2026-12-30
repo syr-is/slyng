@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy, onMount, type Snippet } from 'svelte';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import {
-		ArrowLeft,
 		User,
 		Mic,
 		Video,
@@ -86,8 +86,10 @@
 	import DevicesPanel from '@slyng/ui/fragments/settings/devices-panel.svelte';
 	import SecurityPanel from '@slyng/ui/fragments/settings/security-panel.svelte';
 	import IdentityPanel from '@slyng/ui/fragments/settings/identity-panel.svelte';
+	import SettingsLayout from '@slyng/ui/fragments/settings/settings-layout.svelte';
 	import DiscardChangesDialog from '../fragments/discard-changes-dialog.svelte';
 	import { loadAdminStatus } from '@slyng/app-core/stores/instance.svelte';
+	import { originHost } from '@slyng/app-core/utils/proxy';
 	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
 
 	type Tab =
@@ -359,13 +361,10 @@
 		{ id: 'gifs', label: 'GIFs', icon: Film },
 		{ id: 'connections', label: 'Connections', icon: Link2 },
 		{ id: 'bots', label: 'Bots', icon: Bot },
-		// Discovery + identity import/export — only local identities.
 		...(isLocalAccount
-			? [
-					{ id: 'discovery' as Tab, label: 'Discovery', icon: Radar },
-					{ id: 'identity' as Tab, label: 'Identity', icon: Fingerprint }
-				]
+			? [{ id: 'discovery' as Tab, label: 'Discovery', icon: Radar }]
 			: []),
+		{ id: 'identity', label: 'Export and import', icon: Fingerprint },
 		{ id: 'security', label: 'Security', icon: LockKeyhole },
 		{ id: 'relations', label: 'Relations', icon: Handshake },
 		{ id: 'audio', label: 'Audio', icon: Mic },
@@ -378,356 +377,354 @@
 			? [{ id: 'instance' as Tab, label: 'Instance', icon: SlidersHorizontal }]
 			: [])
 	]);
+
+	/** `/settings?tab=identity` opens that tab, also when Settings is already open. */
+	function openLinkedTab(url: URL) {
+		const linked = tabs.find((tab) => tab.id === url.searchParams.get('tab'));
+		if (linked) switchTab(linked.id);
+	}
+	onMount(() => openLinkedTab(page.url));
+	afterNavigate(({ to }) => to && openLinkedTab(to.url));
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-	<!-- Left nav -->
-	<aside class="flex w-56 shrink-0 flex-col border-r border-border bg-sidebar">
-		<div class="flex h-12 items-center gap-2 border-b border-sidebar-border px-3">
-			<Button variant="ghost" size="icon" onclick={() => goto('/channels/@me')} title="Back">
-				<ArrowLeft class="h-4 w-4" />
-			</Button>
-			<span class="text-sm font-semibold">Settings</span>
+<SettingsLayout
+	title="Settings"
+	{tabs}
+	active={activeTab}
+	onSelect={switchTab}
+	onBack={() => goto('/channels/@me')}
+>
+	{#if mediaError && activeTab !== 'profile' && activeTab !== 'trusted'}
+		<div class="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+			{mediaError}
 		</div>
-		<nav class="flex-1 space-y-0.5 overflow-y-auto p-2">
-			{#each tabs as tab (tab.id)}
-				{@const Icon = tab.icon}
-				<button
-					onclick={() => switchTab(tab.id)}
-					class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors
-						{activeTab === tab.id
-						? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-						: 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}"
-				>
-					<Icon class="h-4 w-4 shrink-0" />
-					<span>{tab.label}</span>
-				</button>
+	{/if}
+
+	{#if activeTab === 'profile'}
+		<h1 class="mb-4 text-xl font-semibold">Profile</h1>
+		<p class="mb-4 text-sm text-muted-foreground">
+			{#if isLocalAccount}
+				Your profile is hosted here on this instance.
+			{:else}
+				Your profile lives on your syr instance. Slyng only shows it.
+			{/if}
+		</p>
+
+		<!-- Read-only preview: only for federated identities, which can't be
+		     edited in-app. Local accounts edit below with live previews, so
+		     showing this card too would duplicate every field. -->
+		{#if !isLocalAccount}
+			<div class="overflow-hidden rounded-lg border border-border bg-card">
+				{#if profile.banner_url}
+					<div class="relative h-32 w-full bg-muted">
+						<SafeMedia src={profile.banner_url} as="img" class="h-full w-full object-cover" />
+					</div>
+				{/if}
+				<div class="flex items-start gap-4 p-4 {profile.banner_url ? '-mt-10' : ''}">
+					<Avatar.Root class="h-20 w-20 border-4 border-card shadow-md">
+						{#if profile.avatar_url}
+							<Avatar.Image src={profile.avatar_url} alt={profileName} />
+						{/if}
+						<Avatar.Fallback class="text-lg">
+							{profileName.slice(0, 2).toUpperCase()}
+						</Avatar.Fallback>
+					</Avatar.Root>
+					<div class="min-w-0 flex-1 pt-4">
+						<h2 class="truncate text-lg font-semibold">{profileName}</h2>
+						<p class="truncate font-mono text-xs text-muted-foreground">{profileHandle}</p>
+					</div>
+				</div>
+				{#if profile.bio}
+					<div class="border-t border-border px-4 py-3">
+						<p class="whitespace-pre-wrap text-sm text-foreground/90">{profile.bio}</p>
+					</div>
+				{/if}
+			</div>
+		{/if}
+
+		<div class="mt-4 space-y-2 rounded-lg border border-border bg-card p-4">
+			{#if isLocalAccount}
+				<!-- The federation handle (username@host) lived only on the
+				     read-only preview card, which local accounts no longer see.
+				     Surface it here so local users keep their public address. -->
+				<div class="flex items-center justify-between text-xs">
+					<span class="text-muted-foreground">Handle</span>
+					<span class="truncate font-mono">{profileHandle}</span>
+				</div>
+			{/if}
+			<div class="flex items-center justify-between text-xs">
+				<span class="text-muted-foreground">DID</span>
+				<span class="truncate font-mono">{auth.identity?.did ?? '—'}</span>
+			</div>
+			<div class="flex items-center justify-between text-xs">
+				<span class="text-muted-foreground">Instance</span>
+				<span class="truncate font-mono">{auth.identity?.syr_instance_url ?? '—'}</span>
+			</div>
+		</div>
+
+		{#if isLocalAccount && auth.identity?.did}
+			<div class="mt-6 rounded-lg border border-border bg-card p-4">
+				<ProfileEditor
+					did={auth.identity.did}
+					instanceUrl={auth.identity.syr_instance_url}
+					onUpdated={refreshProfile}
+					onDirtyChange={(d: boolean) => (profileDirty = d)}
+				/>
+			</div>
+		{:else if auth.identity?.syr_instance_url}
+			<div class="mt-4">
+				<SafeLink href={auth.identity.syr_instance_url} class="inline-flex">
+					<Button variant="outline">
+						<ExternalLink class="mr-1.5 h-4 w-4" />
+						Edit on syr
+					</Button>
+				</SafeLink>
+			</div>
+		{/if}
+	{/if}
+
+	{#if activeTab === 'audio'}
+		<h1 class="mb-4 text-xl font-semibold">Audio</h1>
+
+		<section class="mb-6 space-y-2">
+			<div class="flex items-center gap-2">
+				<Mic class="h-4 w-4 text-muted-foreground" />
+				<span class="text-sm font-medium">Input device</span>
+			</div>
+			<DeviceSelect
+				devices={devices.mics}
+				value={settings.micDeviceId}
+				onSelect={handleMicChange}
+			/>
+			<div class="mt-3 space-y-2">
+				<div class="flex items-center justify-between">
+					<span class="text-xs text-muted-foreground">Input level</span>
+					{#if micTestStream}
+						<Button size="sm" variant="outline" onclick={stopMicTest}>Stop</Button>
+					{:else}
+						<Button size="sm" variant="outline" onclick={startMicTest}>Test microphone</Button>
+					{/if}
+				</div>
+				<AudioLevelMeter stream={micTestStream} />
+			</div>
+		</section>
+
+		<Separator class="my-6" />
+
+		<section class="mb-6 space-y-2">
+			<div class="flex items-center gap-2">
+				<Volume2 class="h-4 w-4 text-muted-foreground" />
+				<span class="text-sm font-medium">Output device</span>
+			</div>
+			{#if supportsSinkId()}
+				<DeviceSelect
+					devices={devices.speakers}
+					value={settings.speakerDeviceId}
+					onSelect={handleSpeakerChange}
+				/>
+				<Button size="sm" variant="outline" class="mt-2" onclick={testSpeakers}>
+					Test speakers
+				</Button>
+			{:else}
+				<p class="text-xs text-muted-foreground">
+					Output device selection is not supported in this browser. Your system default is used.
+				</p>
+			{/if}
+		</section>
+
+		<Separator class="my-6" />
+
+		<PushToTalkSettings />
+
+		<Separator class="my-6" />
+
+		<section class="space-y-2">
+			<h2 class="text-sm font-medium">Input processing</h2>
+			<p class="text-xs text-muted-foreground">Takes effect next time you join voice.</p>
+			<label class="flex items-center justify-between py-1">
+				<span class="text-sm">Echo cancellation</span>
+				<input
+					type="checkbox"
+					checked={settings.echoCancellation}
+					onchange={(e) => setEchoCancellation((e.currentTarget as HTMLInputElement).checked)}
+					class="h-4 w-4 cursor-pointer accent-primary"
+				/>
+			</label>
+			<label class="flex items-center justify-between py-1">
+				<span class="text-sm">Noise suppression</span>
+				<input
+					type="checkbox"
+					checked={settings.noiseSuppression}
+					onchange={(e) => setNoiseSuppression((e.currentTarget as HTMLInputElement).checked)}
+					class="h-4 w-4 cursor-pointer accent-primary"
+				/>
+			</label>
+			<label class="flex items-center justify-between py-1">
+				<span class="text-sm">Automatic gain control</span>
+				<input
+					type="checkbox"
+					checked={settings.autoGainControl}
+					onchange={(e) => setAutoGainControl((e.currentTarget as HTMLInputElement).checked)}
+					class="h-4 w-4 cursor-pointer accent-primary"
+				/>
+			</label>
+		</section>
+	{/if}
+
+	{#if activeTab === 'video'}
+		<h1 class="mb-4 text-xl font-semibold">Video</h1>
+
+		<section class="space-y-3">
+			<div class="flex items-center gap-2">
+				<Video class="h-4 w-4 text-muted-foreground" />
+				<span class="text-sm font-medium">Camera</span>
+			</div>
+			<DeviceSelect
+				devices={devices.cameras}
+				value={settings.cameraDeviceId}
+				onSelect={handleCameraChange}
+			/>
+
+			<div class="space-y-2">
+				<div class="flex items-center justify-between">
+					<span class="text-xs text-muted-foreground">Preview</span>
+					{#if camPreviewStream}
+						<Button size="sm" variant="outline" onclick={stopCamPreview}>Stop</Button>
+					{:else}
+						<Button size="sm" variant="outline" onclick={startCamPreview}>Start preview</Button>
+					{/if}
+				</div>
+				<CameraPreview stream={camPreviewStream} />
+			</div>
+			<p class="text-xs text-muted-foreground">
+				This preview is local. Turn the camera on in a voice channel to share it.
+			</p>
+		</section>
+	{/if}
+
+	{#if activeTab === 'notifications'}
+		<h1 class="mb-4 text-xl font-semibold">Notifications</h1>
+		<NotificationsPanel />
+	{/if}
+
+	{#if activeTab === 'bots'}
+		<h1 class="mb-4 text-xl font-semibold">Bots</h1>
+		<BotsPanel />
+	{/if}
+
+	{#if activeTab === 'emoji'}
+		<h1 class="mb-4 text-xl font-semibold">Emoji</h1>
+		<EmojiManager />
+	{/if}
+
+	{#if activeTab === 'gifs'}
+		<h1 class="mb-4 text-xl font-semibold">GIFs</h1>
+		<GifManager />
+	{/if}
+
+	{#if activeTab === 'instance' && isInstanceAdmin}
+		<h1 class="mb-4 text-xl font-semibold">Instance</h1>
+		<InstanceManager />
+		<Separator class="my-6" />
+		<InstanceUsers />
+	{/if}
+
+	{#if activeTab === 'relations'}
+		<h1 class="mb-4 text-xl font-semibold">Relations</h1>
+		<RelationsPanel />
+	{/if}
+
+	{#if activeTab === 'connections'}
+		<h1 class="mb-2 text-xl font-semibold">Connections</h1>
+		<p class="mb-4 text-sm text-muted-foreground">
+			Platforms holding a signing key delegated from your identity. Revoking a connection
+			invalidates that platform's key immediately.
+		</p>
+		<ConnectionsPanel />
+	{/if}
+
+	{#if activeTab === 'discovery'}
+		<DiscoveryPanel />
+	{/if}
+
+	{#if activeTab === 'identity'}
+		{#if isLocalAccount}
+			<IdentityPanel />
+		{:else if auth.identity?.syr_instance_url}
+			<h1 class="text-xl font-semibold">Export and import</h1>
+			<p class="mt-1 mb-4 text-sm text-muted-foreground">
+				Your profile, posts and files aren't stored here. They're on the server you signed in
+				with, {originHost(auth.identity.syr_instance_url)}, so that's where you export them.
+			</p>
+			<SafeLink href={auth.identity.syr_instance_url} class="inline-flex">
+				<Button variant="outline">
+					<ExternalLink class="mr-1.5 h-4 w-4" />
+					Open {originHost(auth.identity.syr_instance_url)}
+				</Button>
+			</SafeLink>
+		{/if}
+	{/if}
+
+	{#if activeTab === 'updates'}
+		<h1 class="mb-4 text-xl font-semibold">Updates</h1>
+		{@render updates?.()}
+	{/if}
+
+	{#if activeTab === 'security'}
+		<h1 class="mb-4 text-xl font-semibold">Security</h1>
+		<DevicesPanel />
+		{#if isLocalAccount}<SecurityPanel />{/if}
+	{/if}
+
+	{#if activeTab === 'trusted'}
+		<h1 class="mb-2 text-xl font-semibold">Trusted domains</h1>
+		<p class="mb-4 text-sm text-muted-foreground">
+			Links to these domains skip the "Leaving slyng" confirmation.
+		</p>
+
+		<form method="POST" use:trustedDomainEnhance class="mb-4">
+			<Form.Field form={trustedDomainForm} name="host">
+				<div class="flex gap-2">
+					<Form.Control>
+						{#snippet children({ props })}
+							<Input
+								{...props}
+								bind:value={$trustedDomainData.host}
+								placeholder="example.com"
+								class="flex-1"
+							/>
+						{/snippet}
+					</Form.Control>
+					<Form.Button disabled={$trustedDomainSubmitting}>
+						<Plus class="mr-1 h-4 w-4" /> Add
+					</Form.Button>
+				</div>
+				<Form.FieldErrors />
+			</Form.Field>
+		</form>
+
+		<div class="space-y-1">
+			{#each trusted.list as host (host)}
+				<div class="flex items-center justify-between rounded-md border border-border bg-card px-3 py-2">
+					<span class="truncate font-mono text-sm">{host}</span>
+					<Button
+						variant="ghost"
+						size="icon"
+						onclick={() => removeTrustedDomain(host)}
+						title="Remove"
+					>
+						<X class="h-4 w-4" />
+					</Button>
+				</div>
 			{/each}
-		</nav>
-	</aside>
-
-	<!-- Content -->
-	<main class="flex-1 overflow-y-auto">
-		<div class="mx-auto max-w-2xl p-6 pb-24">
-			{#if mediaError && activeTab !== 'profile' && activeTab !== 'trusted'}
-				<div class="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-					{mediaError}
-				</div>
-			{/if}
-
-			{#if activeTab === 'profile'}
-				<h1 class="mb-4 text-xl font-semibold">Profile</h1>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{#if isLocalAccount}
-						Your profile is hosted here on this instance.
-					{:else}
-						Your profile lives on your syr instance. Slyng only shows it.
-					{/if}
+			{#if trusted.list.length === 0}
+				<p class="py-4 text-center text-sm text-muted-foreground">
+					No trusted domains yet.
 				</p>
-
-				<!-- Read-only preview: only for federated identities, which can't be
-				     edited in-app. Local accounts edit below with live previews, so
-				     showing this card too would duplicate every field. -->
-				{#if !isLocalAccount}
-					<div class="overflow-hidden rounded-lg border border-border bg-card">
-						{#if profile.banner_url}
-							<div class="relative h-32 w-full bg-muted">
-								<SafeMedia src={profile.banner_url} as="img" class="h-full w-full object-cover" />
-							</div>
-						{/if}
-						<div class="flex items-start gap-4 p-4 {profile.banner_url ? '-mt-10' : ''}">
-							<Avatar.Root class="h-20 w-20 border-4 border-card shadow-md">
-								{#if profile.avatar_url}
-									<Avatar.Image src={profile.avatar_url} alt={profileName} />
-								{/if}
-								<Avatar.Fallback class="text-lg">
-									{profileName.slice(0, 2).toUpperCase()}
-								</Avatar.Fallback>
-							</Avatar.Root>
-							<div class="min-w-0 flex-1 pt-4">
-								<h2 class="truncate text-lg font-semibold">{profileName}</h2>
-								<p class="truncate font-mono text-xs text-muted-foreground">{profileHandle}</p>
-							</div>
-						</div>
-						{#if profile.bio}
-							<div class="border-t border-border px-4 py-3">
-								<p class="whitespace-pre-wrap text-sm text-foreground/90">{profile.bio}</p>
-							</div>
-						{/if}
-					</div>
-				{/if}
-
-				<div class="mt-4 space-y-2 rounded-lg border border-border bg-card p-4">
-					{#if isLocalAccount}
-						<!-- The federation handle (username@host) lived only on the
-						     read-only preview card, which local accounts no longer see.
-						     Surface it here so local users keep their public address. -->
-						<div class="flex items-center justify-between text-xs">
-							<span class="text-muted-foreground">Handle</span>
-							<span class="truncate font-mono">{profileHandle}</span>
-						</div>
-					{/if}
-					<div class="flex items-center justify-between text-xs">
-						<span class="text-muted-foreground">DID</span>
-						<span class="truncate font-mono">{auth.identity?.did ?? '—'}</span>
-					</div>
-					<div class="flex items-center justify-between text-xs">
-						<span class="text-muted-foreground">Instance</span>
-						<span class="truncate font-mono">{auth.identity?.syr_instance_url ?? '—'}</span>
-					</div>
-				</div>
-
-				{#if isLocalAccount && auth.identity?.did}
-					<div class="mt-6 rounded-lg border border-border bg-card p-4">
-						<ProfileEditor
-							did={auth.identity.did}
-							instanceUrl={auth.identity.syr_instance_url}
-							onUpdated={refreshProfile}
-							onDirtyChange={(d: boolean) => (profileDirty = d)}
-						/>
-					</div>
-				{:else if auth.identity?.syr_instance_url}
-					<div class="mt-4">
-						<SafeLink href={auth.identity.syr_instance_url} class="inline-flex">
-							<Button variant="outline">
-								<ExternalLink class="mr-1.5 h-4 w-4" />
-								Edit on syr
-							</Button>
-						</SafeLink>
-					</div>
-				{/if}
-			{/if}
-
-			{#if activeTab === 'audio'}
-				<h1 class="mb-4 text-xl font-semibold">Audio</h1>
-
-				<section class="mb-6 space-y-2">
-					<div class="flex items-center gap-2">
-						<Mic class="h-4 w-4 text-muted-foreground" />
-						<span class="text-sm font-medium">Input device</span>
-					</div>
-					<DeviceSelect
-						devices={devices.mics}
-						value={settings.micDeviceId}
-						onSelect={handleMicChange}
-					/>
-					<div class="mt-3 space-y-2">
-						<div class="flex items-center justify-between">
-							<span class="text-xs text-muted-foreground">Input level</span>
-							{#if micTestStream}
-								<Button size="sm" variant="outline" onclick={stopMicTest}>Stop</Button>
-							{:else}
-								<Button size="sm" variant="outline" onclick={startMicTest}>Test microphone</Button>
-							{/if}
-						</div>
-						<AudioLevelMeter stream={micTestStream} />
-					</div>
-				</section>
-
-				<Separator class="my-6" />
-
-				<section class="mb-6 space-y-2">
-					<div class="flex items-center gap-2">
-						<Volume2 class="h-4 w-4 text-muted-foreground" />
-						<span class="text-sm font-medium">Output device</span>
-					</div>
-					{#if supportsSinkId()}
-						<DeviceSelect
-							devices={devices.speakers}
-							value={settings.speakerDeviceId}
-							onSelect={handleSpeakerChange}
-						/>
-						<Button size="sm" variant="outline" class="mt-2" onclick={testSpeakers}>
-							Test speakers
-						</Button>
-					{:else}
-						<p class="text-xs text-muted-foreground">
-							Output device selection is not supported in this browser. Your system default is used.
-						</p>
-					{/if}
-				</section>
-
-				<Separator class="my-6" />
-
-				<PushToTalkSettings />
-
-				<Separator class="my-6" />
-
-				<section class="space-y-2">
-					<h2 class="text-sm font-medium">Input processing</h2>
-					<p class="text-xs text-muted-foreground">Takes effect next time you join voice.</p>
-					<label class="flex items-center justify-between py-1">
-						<span class="text-sm">Echo cancellation</span>
-						<input
-							type="checkbox"
-							checked={settings.echoCancellation}
-							onchange={(e) => setEchoCancellation((e.currentTarget as HTMLInputElement).checked)}
-							class="h-4 w-4 cursor-pointer accent-primary"
-						/>
-					</label>
-					<label class="flex items-center justify-between py-1">
-						<span class="text-sm">Noise suppression</span>
-						<input
-							type="checkbox"
-							checked={settings.noiseSuppression}
-							onchange={(e) => setNoiseSuppression((e.currentTarget as HTMLInputElement).checked)}
-							class="h-4 w-4 cursor-pointer accent-primary"
-						/>
-					</label>
-					<label class="flex items-center justify-between py-1">
-						<span class="text-sm">Automatic gain control</span>
-						<input
-							type="checkbox"
-							checked={settings.autoGainControl}
-							onchange={(e) => setAutoGainControl((e.currentTarget as HTMLInputElement).checked)}
-							class="h-4 w-4 cursor-pointer accent-primary"
-						/>
-					</label>
-				</section>
-			{/if}
-
-			{#if activeTab === 'video'}
-				<h1 class="mb-4 text-xl font-semibold">Video</h1>
-
-				<section class="space-y-3">
-					<div class="flex items-center gap-2">
-						<Video class="h-4 w-4 text-muted-foreground" />
-						<span class="text-sm font-medium">Camera</span>
-					</div>
-					<DeviceSelect
-						devices={devices.cameras}
-						value={settings.cameraDeviceId}
-						onSelect={handleCameraChange}
-					/>
-
-					<div class="space-y-2">
-						<div class="flex items-center justify-between">
-							<span class="text-xs text-muted-foreground">Preview</span>
-							{#if camPreviewStream}
-								<Button size="sm" variant="outline" onclick={stopCamPreview}>Stop</Button>
-							{:else}
-								<Button size="sm" variant="outline" onclick={startCamPreview}>Start preview</Button>
-							{/if}
-						</div>
-						<CameraPreview stream={camPreviewStream} />
-					</div>
-					<p class="text-xs text-muted-foreground">
-						This preview is local. Turn the camera on in a voice channel to share it.
-					</p>
-				</section>
-			{/if}
-
-			{#if activeTab === 'notifications'}
-				<h1 class="mb-4 text-xl font-semibold">Notifications</h1>
-				<NotificationsPanel />
-			{/if}
-
-			{#if activeTab === 'bots'}
-				<h1 class="mb-4 text-xl font-semibold">Bots</h1>
-				<BotsPanel />
-			{/if}
-
-			{#if activeTab === 'emoji'}
-				<h1 class="mb-4 text-xl font-semibold">Emoji</h1>
-				<EmojiManager />
-			{/if}
-
-			{#if activeTab === 'gifs'}
-				<h1 class="mb-4 text-xl font-semibold">GIFs</h1>
-				<GifManager />
-			{/if}
-
-			{#if activeTab === 'instance' && isInstanceAdmin}
-				<h1 class="mb-4 text-xl font-semibold">Instance</h1>
-				<InstanceManager />
-				<Separator class="my-6" />
-				<InstanceUsers />
-			{/if}
-
-			{#if activeTab === 'relations'}
-				<h1 class="mb-4 text-xl font-semibold">Relations</h1>
-				<RelationsPanel />
-			{/if}
-
-			{#if activeTab === 'connections'}
-				<h1 class="mb-2 text-xl font-semibold">Connections</h1>
-				<p class="mb-4 text-sm text-muted-foreground">
-					Platforms holding a signing key delegated from your identity. Revoking a connection
-					invalidates that platform's key immediately.
-				</p>
-				<ConnectionsPanel />
-			{/if}
-
-			{#if activeTab === 'discovery'}
-				<DiscoveryPanel />
-			{/if}
-
-			{#if activeTab === 'identity'}
-				<IdentityPanel />
-			{/if}
-
-			{#if activeTab === 'updates'}
-				<h1 class="mb-4 text-xl font-semibold">Updates</h1>
-				{@render updates?.()}
-			{/if}
-
-			{#if activeTab === 'security'}
-				<h1 class="mb-4 text-xl font-semibold">Security</h1>
-				<DevicesPanel />
-				{#if isLocalAccount}<SecurityPanel />{/if}
-			{/if}
-
-			{#if activeTab === 'trusted'}
-				<h1 class="mb-2 text-xl font-semibold">Trusted domains</h1>
-				<p class="mb-4 text-sm text-muted-foreground">
-					Links to these domains skip the "Leaving slyng" confirmation.
-				</p>
-
-				<form method="POST" use:trustedDomainEnhance class="mb-4">
-					<Form.Field form={trustedDomainForm} name="host">
-						<div class="flex gap-2">
-							<Form.Control>
-								{#snippet children({ props })}
-									<Input
-										{...props}
-										bind:value={$trustedDomainData.host}
-										placeholder="example.com"
-										class="flex-1"
-									/>
-								{/snippet}
-							</Form.Control>
-							<Form.Button disabled={$trustedDomainSubmitting}>
-								<Plus class="mr-1 h-4 w-4" /> Add
-							</Form.Button>
-						</div>
-						<Form.FieldErrors />
-					</Form.Field>
-				</form>
-
-				<div class="space-y-1">
-					{#each trusted.list as host (host)}
-						<div class="flex items-center justify-between rounded-md border border-border bg-card px-3 py-2">
-							<span class="truncate font-mono text-sm">{host}</span>
-							<Button
-								variant="ghost"
-								size="icon"
-								onclick={() => removeTrustedDomain(host)}
-								title="Remove"
-							>
-								<X class="h-4 w-4" />
-							</Button>
-						</div>
-					{/each}
-					{#if trusted.list.length === 0}
-						<p class="py-4 text-center text-sm text-muted-foreground">
-							No trusted domains yet.
-						</p>
-					{/if}
-				</div>
 			{/if}
 		</div>
-	</main>
-</div>
+	{/if}
+</SettingsLayout>
 
 <DiscardChangesDialog
 	open={showProfileDiscard}

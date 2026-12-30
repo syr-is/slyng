@@ -52,6 +52,9 @@ jobs:
       - name: Unit tests
         run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto --filter @slyng/native test
 
+      - name: Worker unit tests
+        run: cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker
+
       - name: Browser tests
         run: |
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium

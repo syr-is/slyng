@@ -85,7 +85,10 @@ import {
 	IndependentLoginChallengeRequestSchema,
 	IndependentLoginVerifyRequestSchema,
 	IdentityExportRequestSchema,
+	MoveRefSchema,
 	RegisterWithImportSchema,
+	StartImportSchema,
+	StartMoveSchema,
 	RotationRequestSchema,
 	UploadCreateSchema,
 	UploadCompleteSchema,
@@ -211,6 +214,9 @@ export class IndependentLoginVerifyDto extends dto(IndependentLoginVerifyRequest
 
 // ── Identity import / export (P11) ──────────────────────────────────
 export class IdentityExportDto extends dto(IdentityExportRequestSchema) {}
+export class StartImportDto extends dto(StartImportSchema) {}
+export class StartMoveDto extends dto(StartMoveSchema) {}
+export class MoveRefDto extends dto(MoveRefSchema) {}
 export class RegisterWithImportDto extends dto(RegisterWithImportSchema) {}
 
 // ── Root-key rotation (P12) ─────────────────────────────────────────

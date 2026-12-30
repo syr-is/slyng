@@ -36,7 +36,17 @@ SLYNG_API_PROXY=http://host.docker.internal:5175 docker compose up -d slyng-web
 
 The web container's Vite dev proxy forwards `/api`, `/ws` and `/.well-known` to `SLYNG_API_PROXY` — the containerized `slyng-api` by default, or override it to point at a host-run API (`pnpm dev:api`) or any LAN address.
 
-The web app's own source hot-reloads (bind-mounted). Editing a shared package (`@slyng/ui`, `@slyng/app-core`, …) or the API needs a rebuild: `docker compose build slyng-web slyng-api`.
+The web app's own source hot-reloads (bind-mounted). Editing a shared package (`@slyng/ui`, `@slyng/app-core`, …), the API or the worker needs a rebuild: `docker compose build slyng-web slyng-api slyng-worker`.
+
+### Account exports and imports
+
+People can take their account to another server as one file, under Settings, Export and import. Putting those files together and reading them back is done by `slyng-worker`, a separate Rust program, so that it never slows down chat. The `app` profile starts one. With the API on your own machine, start it yourself:
+
+```bash
+cargo run --manifest-path packages/rust/Cargo.toml -p slyng-worker
+```
+
+Its defaults match the services in `docker-compose.yml`. It doesn't read `.env`, so if you changed the database or storage settings there, export them first. Without a worker everything else works, and exports and imports wait in the queue until one starts. [DEPLOYMENT.md](DEPLOYMENT.md#account-exports-and-imports) explains how to run more of them.
 
 ### Local identity provider
 
@@ -120,33 +130,48 @@ Point the Vite `server.https` config at the generated `.pem` pair. The API needs
 
 Download them from the [latest release](https://github.com/syr-is/slyng/releases/latest), or use these links:
 
-| System | File |
-|---|---|
-| macOS | [Slyng-macos.dmg](https://github.com/syr-is/slyng/releases/latest/download/Slyng-macos.dmg) |
-| Windows | [Slyng-windows-x64.exe](https://github.com/syr-is/slyng/releases/latest/download/Slyng-windows-x64.exe) |
-| Linux | [AppImage](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.AppImage), [deb](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.deb), [rpm](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.rpm) |
-| Android | [Slyng-android.apk](https://github.com/syr-is/slyng/releases/latest/download/Slyng-android.apk) |
+| System  | File                                                                                                                                                                                                                                                                    |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS   | [Slyng-macos.dmg](https://github.com/syr-is/slyng/releases/latest/download/Slyng-macos.dmg)                                                                                                                                                                             |
+| Windows | [Slyng-windows-x64.exe](https://github.com/syr-is/slyng/releases/latest/download/Slyng-windows-x64.exe)                                                                                                                                                                 |
+| Linux   | [AppImage](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.AppImage), [deb](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.deb), [rpm](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.rpm) |
+| iPhone  | [Slyng-ios.ipa](https://github.com/syr-is/slyng/releases/latest/download/Slyng-ios.ipa), see below                                                                                                                                                                      |
+| Android | [Slyng-android.apk](https://github.com/syr-is/slyng/releases/latest/download/Slyng-android.apk)                                                                                                                                                                         |
 
 The app asks for the address of your Slyng server when it first opens.
 
 If a release isn't signed, your system warns you first:
 
-- **macOS**: open the app once, then allow it under System Settings → Privacy & Security → Open Anyway.
+- **macOS**: Apple hasn't notarised Slyng yet, so your Mac blocks it at first.
+  1. Drag Slyng to Applications and open it. Close the warning.
+  2. Open System Settings → Privacy & Security, scroll down and choose Open Anyway next to Slyng.
+  3. Confirm with Open. Your Mac remembers this.
 - **Windows**: choose More info → Run anyway.
 - **Android**: the file above is missing, because Android doesn't install unsigned apps.
 - **Linux**: nothing to do. Make the AppImage executable with `chmod +x` before opening it.
 
-There is no iPhone app to download yet. [apps/slyng/native](apps/slyng/native/README.md) explains how to build the apps, make a release, and set up signing and automatic updates.
+### iPhone
+
+Slyng isn't in the App Store. You can install `Slyng-ios.ipa` on iOS 15.4 or later with one of these, using your own Apple account:
+
+- [SideStore](https://docs.sidestore.io/docs/installation/prerequisites) needs a computer once, to set it up. After that the phone does everything itself.
+- [AltStore Classic](https://faq.altstore.io) needs a Mac or PC running AltServer on the same Wi-Fi, for installing and for refreshing.
+
+Download the file on your phone, then add it in the store's My Apps tab. From iOS 16 on, turn on Developer Mode under Settings → Privacy & Security first. With a free Apple account, Apple allows three such apps at a time, and each stops opening after 7 days unless you refresh it in the store.
+
+[apps/slyng/native](apps/slyng/native/README.md) explains how to build the apps, make a release, and set up signing and automatic updates.
 
 ## Project layout
 
-| Path | What |
-|------|------|
-| `apps/slyng/web` | SvelteKit SPA (web client) |
-| `apps/slyng/native` | Tauri desktop and phone apps |
-| `apps/slyng/api` | NestJS API + WS gateway |
-| `packages/ts/types` | Shared Zod schemas (`@slyng/types`) |
-| `packages/ts/ui` | shadcn-svelte component package (`@slyng/ui`) |
+| Path                         | What                                                   |
+| ---------------------------- | ------------------------------------------------------ |
+| `apps/slyng/web`             | SvelteKit SPA (web client)                             |
+| `apps/slyng/native`          | Tauri desktop and phone apps                           |
+| `apps/slyng/api`             | NestJS API + WS gateway                                |
+| `packages/rust/slyng-worker` | Prepares account exports and imports in the background |
+| `packages/proto`             | How the worker and the API talk (gRPC)                 |
+| `packages/ts/types`          | Shared Zod schemas (`@slyng/types`)                    |
+| `packages/ts/ui`             | shadcn-svelte component package (`@slyng/ui`)          |
 
 See `CLAUDE.md` for conventions.
 
@@ -184,25 +209,33 @@ Each address takes 30 messages a minute.
 **A bot** is an account for a program. Create it under Settings → Bots and add it to a server you manage. It has a name, a picture and roles like any member, and a "Bot" label. It can use every endpoint that belongs to a server it is in, limited by its roles, but not direct messages or account settings. Send its token as `Authorization: Bot <token>`:
 
 ```js
-const api = 'https://chat.example/api';
-const headers = { authorization: `Bot ${process.env.TOKEN}`, 'content-type': 'application/json' };
+const api = "https://chat.example/api";
+const headers = {
+  authorization: `Bot ${process.env.TOKEN}`,
+  "content-type": "application/json",
+};
 const get = (path) => fetch(api + path, { headers }).then((r) => r.json());
 
-const ws = new WebSocket('wss://chat.example/ws');
-const send = (op, d) => ws.send(JSON.stringify({ event: 'message', data: { op, d } }));
+const ws = new WebSocket("wss://chat.example/ws");
+const send = (op, d) =>
+  ws.send(JSON.stringify({ event: "message", data: { op, d } }));
 const subscribe = async () => {
-	const [server] = await get('/servers/@me');
-	const channels = await get(`/servers/${server.id}/channels`);
-	send(3, { channel_ids: channels.map((c) => c.id) });
+  const [server] = await get("/servers/@me");
+  const channels = await get(`/servers/${server.id}/channels`);
+  send(3, { channel_ids: channels.map((c) => c.id) });
 };
 ws.onopen = () => send(1, { token: `Bot ${process.env.TOKEN}` });
 ws.onmessage = async ({ data }) => {
-	const { op, d } = JSON.parse(data);
-	if (op === 10) await subscribe();
-	if (op === 20 && d.content === '!ping') {
-		const body = JSON.stringify({ content: 'pong' });
-		await fetch(`${api}/channels/${d.channel_id}/messages`, { method: 'POST', headers, body });
-	}
+  const { op, d } = JSON.parse(data);
+  if (op === 10) await subscribe();
+  if (op === 20 && d.content === "!ping") {
+    const body = JSON.stringify({ content: "pong" });
+    await fetch(`${api}/channels/${d.channel_id}/messages`, {
+      method: "POST",
+      headers,
+      body,
+    });
+  }
 };
 ```
 

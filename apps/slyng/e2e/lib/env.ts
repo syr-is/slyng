@@ -1,12 +1,22 @@
 export const WEB_PORT = 5274;
 export const API_PORT = 5275;
 export const WEB_URL = `http://localhost:${WEB_PORT}`;
+/** A second server, for moving an account from one to the other. */
+export const OTHER_WEB_PORT = 5276;
+export const OTHER_API_PORT = 5277;
+export const OTHER_WEB_URL = `http://localhost:${OTHER_WEB_PORT}`;
+export const OTHER_API_URL = `http://localhost:${OTHER_API_PORT}`;
 export const API_URL = `http://localhost:${API_PORT}`;
+/** Where each server's own slyng-worker calls in. */
+const WORKER_PORT = 5278;
+const OTHER_WORKER_PORT = 5279;
 
 /** Test-only values. They match `infra/` and never leave this machine. */
 export const apiEnv: Record<string, string> = {
 	NODE_ENV: 'development',
 	SLYNG_API_PORT: String(API_PORT),
+	WORKER_GRPC_PORT: String(WORKER_PORT),
+	API_GRPC_URL: `http://localhost:${WORKER_PORT}`,
 	SLYNG_RATE_LIMIT: 'off',
 	SLYNG_REGISTRATION_MODE: 'open',
 	SURREALDB_URL: 'ws://localhost:8120/rpc',
@@ -30,4 +40,16 @@ export const apiEnv: Record<string, string> = {
 	LIVEKIT_API_SECRET: 'slyng-e2e-livekit-secret-0000000000',
 	PLATFORM_DELEGATE_SECRET: 'slyng-e2e-delegate-secret-000000000000',
 	SLYNG_JWT_SECRET: 'slyng-e2e-jwt-secret-00000000000000000'
+};
+
+export const otherApiEnv: Record<string, string> = {
+	...apiEnv,
+	SLYNG_API_PORT: String(OTHER_API_PORT),
+	WORKER_GRPC_PORT: String(OTHER_WORKER_PORT),
+	API_GRPC_URL: `http://localhost:${OTHER_WORKER_PORT}`,
+	SURREALDB_DATABASE: 'e2e_other',
+	S3_BUCKET: 'slyng-other',
+	S3_PUBLIC_URL: 'http://localhost:8353/slyng-other',
+	S3_CORS_ORIGINS: OTHER_WEB_URL,
+	PUBLIC_URL: OTHER_WEB_URL
 };

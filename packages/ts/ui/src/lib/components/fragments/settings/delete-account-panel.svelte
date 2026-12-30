@@ -5,7 +5,15 @@
 	import { Input } from '@slyng/ui/input';
 	import { checkDeletion, deleteAccount } from '@slyng/app-core/account-security';
 	import { SecondFactorCancelled } from '@slyng/app-core/second-factor';
-	import { exportIdentity } from '@slyng/app-core/upload/identity-migration';
+	import { downloadExport } from '@slyng/app-core/upload/identity-migration';
+	import {
+		getTransferState,
+		loadTransfers,
+		startExport,
+		watchTransfers
+	} from '@slyng/app-core/stores/transfers.svelte';
+	import { formatBytes } from '@slyng/app-core/utils/proxy';
+	import TransferProgress from '@slyng/ui/fragments/transfer-progress.svelte';
 	import { AccountDeletionSchema, type AccountDeletionCheck } from '@slyng/types';
 	import { Download } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -14,11 +22,19 @@
 
 	let open = $state(false);
 	let check = $state<AccountDeletionCheck | null>(null);
-	let exporting = $state(false);
+	let busy = $state(false);
+
+	const transfers = getTransferState();
+	const copy = $derived(transfers.overview?.export ?? null);
+	const copying = $derived(copy?.status === 'queued' || copy?.status === 'working');
+
+	$effect(() => {
+		if (open) return watchTransfers();
+	});
 
 	async function start() {
 		try {
-			check = await checkDeletion();
+			[check] = await Promise.all([checkDeletion(), loadTransfers()]);
 			open = true;
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Something went wrong');
@@ -44,18 +60,24 @@
 	});
 	const { form: data, enhance, submitting, validateForm } = form;
 
-	async function downloadCopy() {
-		if (!(await validateForm({ update: true })).valid) return;
-		exporting = true;
+	async function run(task: () => Promise<void>) {
+		busy = true;
 		try {
-			await exportIdentity($data.password);
-			toast.success('Your copy was downloaded');
+			await task();
 		} catch (err) {
 			if (!(err instanceof SecondFactorCancelled)) {
-				toast.error(err instanceof Error ? err.message : 'Export failed');
+				toast.error(err instanceof Error ? err.message : 'Something went wrong');
 			}
 		}
-		exporting = false;
+		busy = false;
+	}
+
+	async function downloadCopy() {
+		if (transfers.overview?.has_aegis && !(await validateForm({ update: true })).valid) return;
+		await run(async () => {
+			await downloadExport(transfers.overview?.has_aegis ? $data.password : undefined);
+			toast.success('Your download has started');
+		});
 	}
 </script>
 
@@ -125,16 +147,49 @@
 					<p class="text-sm">
 						Without a copy you can't take this ID to another server, or get it back.
 					</p>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={exporting}
-						onclick={downloadCopy}
-					>
-						<Download class="mr-1.5 h-4 w-4" />
-						{exporting ? 'Preparing…' : 'Download a copy first'}
-					</Button>
+					{#if copying}
+						<TransferProgress
+							transfer={copy}
+							note="Deleting your account now would stop it. You can close this and come back when it's ready."
+						/>
+					{:else if copy?.status === 'ready'}
+						<p class="text-sm text-muted-foreground">
+							Your copy from {new Date(copy.created_at).toLocaleString()} is ready{copy.size
+								? `: ${formatBytes(copy.size)}`
+								: ''}. It goes away with your account, so wait until the download has finished
+							before you delete.
+						</p>
+						<div class="flex flex-wrap gap-2">
+							<Button type="button" size="sm" disabled={busy} onclick={downloadCopy}>
+								<Download class="mr-1.5 h-4 w-4" />
+								Download
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={busy}
+								onclick={() => run(startExport)}
+							>
+								Make a new copy
+							</Button>
+						</div>
+					{:else}
+						{#if copy?.status === 'failed'}
+							<p role="alert" class="text-sm text-destructive">
+								{copy.error ?? "The copy couldn't be made."} You can try again.
+							</p>
+						{/if}
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							disabled={busy}
+							onclick={() => run(startExport)}
+						>
+							Make a copy first
+						</Button>
+					{/if}
 				</div>
 				<label class="flex items-center gap-2 text-sm">
 					<input

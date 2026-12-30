@@ -118,7 +118,9 @@ test('two people turn on encryption, and the server only keeps ciphertext', asyn
 	}
 
 	// Plain text no longer gets in, not even as an edit.
-	expect((await maren.call('POST', `/channels/${dm}/messages`, { content: 'hi' })).status).toBe(400);
+	expect((await maren.call('POST', `/channels/${dm}/messages`, { content: 'hi' })).status).toBe(
+		400
+	);
 	const [first] = served.filter((m: { sender_id: string }) => m.sender_id === teo.did);
 	const edit = { content: 'changed' };
 	expect((await teo.call('PATCH', `/channels/${dm}/messages/${first.id}`, edit)).status).toBe(400);

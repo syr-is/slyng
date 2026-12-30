@@ -10,6 +10,7 @@ import { CredentialsService } from '../idp/credentials.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
 import { LocalAccountRepository } from '../idp/idp.repository';
 import { IdpStorageService } from '../idp/idp-storage.service';
+import { TransferService } from '../idp/transfer.service';
 import { BotRepository } from '../integration/integration.repository';
 import { MemberService } from '../member/member.service';
 import { RelationService } from '../relation/relation.service';
@@ -37,6 +38,7 @@ export class AccountDeletionService {
 		private readonly config: ConfigService,
 		private readonly credentials: CredentialsService,
 		private readonly storage: IdpStorageService,
+		private readonly transfers: TransferService,
 		private readonly accounts: LocalAccountRepository,
 		private readonly bots: BotRepository,
 		private readonly servers: ServerRepository,
@@ -101,6 +103,8 @@ export class AccountDeletionService {
 		elsewhere: HomeSession[],
 		deleteMessages: boolean
 	): Promise<void> {
+		// First, or an import could still be adding files.
+		await this.transfers.removeAll(did);
 		await this.deleteFiles(did, elsewhere.length > 0);
 		if (!elsewhere.length) {
 			await this.leaveServersAndFriends(did);

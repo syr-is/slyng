@@ -33,6 +33,8 @@
 	import { WsOp } from '@slyng/types';
 	import { displayName, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
+	import { followTransfers, onTransferSettled } from '@slyng/app-core/stores/transfers.svelte';
+	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
 	import { getDevices, startDevices } from '@slyng/app-core/encryption/devices.svelte';
 	import DeviceApproval from '@slyng/ui/fragments/device-approval.svelte';
 	import { getPageSidebar, getPageMembers } from '@slyng/ui/fragments/swipe-layout';
@@ -99,6 +101,12 @@
 		syncStatus(getPresenceData(did).status);
 	});
 
+	// Exports and imports only exist for accounts kept on this server.
+	let hostedHere = $state(false);
+	$effect(() => {
+		if (hostedHere) followTransfers();
+	});
+
 	const bootstrap = (async () => {
 		if (import.meta.env.DEV) console.log('[(app) layout] bootstrap start');
 		// Wait for the host to wire `api` + `realtime`. On web this gates on the
@@ -126,6 +134,7 @@
 		loadRelations();
 		startDevices(user.did).catch((err) => console.warn('[encryption]', err));
 		loadNotifications(user.did).catch((err) => console.warn('[notifications]', err));
+		void isLocalIdentity(user.syr_instance_url).then((local) => (hostedHere = local));
 
 		setBootStage('Loading servers');
 		try {
@@ -159,6 +168,17 @@
 				duration: 30_000,
 				action: { label: 'Open', onClick: () => void goto(path) }
 			});
+		})
+	);
+	onMount(() =>
+		onTransferSettled(({ kind, status }) => {
+			const options = {
+				duration: 30_000,
+				action: { label: 'Open', onClick: () => void goto('/settings?tab=identity') }
+			};
+			if (status === 'failed') toast.error(`Your ${kind} didn't work`, options);
+			else if (kind === 'export') toast.success('Your export is ready to download', options);
+			else toast.success('Everything from your file has been added', options);
 		})
 	);
 	onMount(() => onNotificationClick((path) => void goto(path)));

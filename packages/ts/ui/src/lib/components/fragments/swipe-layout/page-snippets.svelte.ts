@@ -8,18 +8,25 @@ import type { Snippet } from 'svelte';
 // or tapping the corresponding hamburger opens the matching drawer. On
 // desktop, SwipeLayout shows them all in-line, no inline duplication.
 let _sidebar = $state<Snippet | undefined>(undefined);
+// Takes the sidebar's place while a page needs the drawer for itself. Apart
+// from `_sidebar`, as a layout registers that one after its pages.
+let _nav = $state<Snippet | undefined>(undefined);
 let _members = $state<Snippet | undefined>(undefined);
 
 export function getPageSidebar(): { readonly value: Snippet | undefined } {
 	return {
 		get value() {
-			return _sidebar;
+			return _nav ?? _sidebar;
 		}
 	};
 }
 
 export function setPageSidebar(snippet: Snippet | undefined): void {
 	_sidebar = snippet;
+}
+
+export function setPageNav(snippet: Snippet | undefined): void {
+	_nav = snippet;
 }
 
 export function getPageMembers(): { readonly value: Snippet | undefined } {

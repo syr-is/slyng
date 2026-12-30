@@ -163,9 +163,9 @@ function hexToBase64(hex: string): string {
 	return btoa(hex.match(/.{2}/g)!.map((b) => String.fromCharCode(parseInt(b, 16))).join(''));
 }
 
-function putWithProgress(
+export function putWithProgress(
 	url: string,
-	file: File,
+	file: Blob,
 	signal: AbortSignal,
 	onProgress?: (p: number) => void,
 	sha256Hex?: string

@@ -1,11 +1,14 @@
 import { BOT_TOKEN_PREFIX } from '@slyng/types';
 import { hashToken } from '../common/access-token';
 import { BotRepository } from '../integration/integration.repository';
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { isValidSyrDid } from '@slyng/idp-crypto';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DbService } from '../db/db.service';
+import { Subject } from 'rxjs';
 import { RecordId } from 'surrealdb';
+import { checkApproval, continues, holdsDelegate, type IdentityProof } from './identity-proof';
 import { UserRepository, PlatformSessionRepository } from './user.repository';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -13,7 +16,7 @@ const STATE_REPLAY_TTL_MS = 11 * 60 * 1000; // slightly larger than TTL
 const BRIDGE_TTL_MS = 2 * 60 * 1000; // 2 minutes — one-shot OAuth handoff
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(AuthService.name);
 
 	constructor(
@@ -173,7 +176,13 @@ export class AuthService {
 
 	async getConsentUrl(
 		instanceUrl: string,
-		params: { platform_origin: string; platform_name: string; callback_url: string; scopes: string; state: string }
+		params: {
+			platform_origin: string;
+			platform_name: string;
+			callback_url: string;
+			scopes: string;
+			state: string;
+		}
 	): Promise<string> {
 		const manifest = await this.fetchInstanceManifest(instanceUrl);
 		if (!manifest?.platform) throw new Error('Instance does not support platform delegation');
@@ -224,7 +233,100 @@ export class AuthService {
 			did: string;
 			delegate_public_key: string;
 			scopes: string[];
+			proof?: IdentityProof;
 		}>;
+	}
+
+	/** People whose sessions here just ended. The gateway hangs up on them. */
+	readonly sessionsEnded = new Subject<string>();
+
+	/** Sessions from other servers that began before those had to prove who it is. */
+	async onApplicationBootstrap(): Promise<void> {
+		await this.db.getDb().query(
+			`DELETE platform_session WHERE checked IS NONE
+				AND !string::starts_with(syr_instance_url ?? '', $here)`,
+			{ here: new URL(this.getPlatformOrigin()).origin }
+		);
+	}
+
+	/** False if a root key we know of was replaced differently, or isn't there. */
+	async isCurrent(did: string, history: string[]): Promise<boolean> {
+		const [[known], stored] = await this.db
+			.getDb()
+			.query<[{ root_history?: string[] }[], string[]]>(
+				`SELECT root_history FROM user WHERE did = $did;
+				 SELECT VALUE new_root FROM (SELECT new_root, seq FROM identity_rotation WHERE did = $did ORDER BY seq)`,
+				{ did }
+			);
+		return continues(known?.root_history ?? [], history) && continues(stored, history);
+	}
+
+	/**
+	 * Is this sign-in really by `tokens.did`? The home server is anyone's to run,
+	 * so its word isn't enough. Servers from before proofs existed are believed
+	 * only about people we already know from there, or don't know at all.
+	 */
+	async checkIdentity(
+		tokens: {
+			did: string;
+			delegate_public_key: string;
+			access_token: string;
+			proof?: IdentityProof;
+		},
+		instanceUrl: string
+	): Promise<{ root_history?: string[] }> {
+		const { did, delegate_public_key: delegate, proof } = tokens;
+		if (!isValidSyrDid(did)) throw new HttpException('That server sent an invalid ID', 403);
+		const [[known], [local]] = await this.db
+			.getDb()
+			.query<[{ syr_instance_url?: string; root_history?: string[] }[], { id: RecordId }[]]>(
+				`SELECT syr_instance_url, root_history FROM user WHERE did = $did;
+			 SELECT id FROM identity WHERE did = $did`,
+				{ did }
+			);
+		if (!proof) {
+			const home = known?.syr_instance_url;
+			const sameHome = home && new URL(home).origin === new URL(instanceUrl).origin;
+			if (local || known?.root_history || (known && !sameHome)) {
+				this.logger.warn(`Sign-in as ${did.slice(0, 24)}… from ${instanceUrl} had no proof`);
+				throw new HttpException(
+					"That server can't prove this account is yours. Sign in with the server you used before, or ask whoever runs it to update it.",
+					403
+				);
+			}
+			return {};
+		}
+		try {
+			const history = await checkApproval(did, delegate, this.getPlatformOrigin(), proof);
+			if (!(await this.isCurrent(did, history))) throw new Error('its key was replaced since');
+			const manifest = await this.fetchInstanceManifest(instanceUrl);
+			const challenge = `slyng-sign-in:${randomBytes(32).toString('hex')}`;
+			const reply = await fetch(manifest!.platform!.challenge, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					Authorization: `Bearer ${tokens.access_token}`
+				},
+				body: JSON.stringify({ did, platform_origin: this.getPlatformOrigin(), challenge }),
+				signal: AbortSignal.timeout(5000)
+			});
+			if (!reply.ok) throw new Error(`the challenge got ${reply.status}`);
+			const { signature } = (await reply.json()) as { signature: string };
+			if (!(await holdsDelegate(delegate, challenge, signature))) {
+				throw new Error('the challenge has a wrong signature');
+			}
+			// Until now it was somebody's word, and it may have been somebody else's.
+			if (known && !known.root_history && !local) {
+				await this.deleteSessionsFor(did);
+				this.sessionsEnded.next(did);
+			}
+			return { root_history: history };
+		} catch (err) {
+			this.logger.warn(
+				`Sign-in as ${did.slice(0, 24)}… from ${instanceUrl} refused: ${(err as Error).message}`
+			);
+			throw new HttpException("That server couldn't prove this account is yours", 403);
+		}
 	}
 
 	/**
@@ -233,11 +335,13 @@ export class AuthService {
 	 */
 	async upsertUser(
 		tokens: { did: string; delegate_public_key: string },
-		syrInstanceUrl: string
+		syrInstanceUrl: string,
+		{ root_history }: { root_history?: string[] } = {}
 	) {
 		const surreal = this.db.getDb();
 		await surreal.query(
 			`UPSERT user SET
+				root_history = $root_history ?? root_history,
 				did = $did,
 				syr_instance_url = $syr_instance_url,
 				delegate_public_key = $delegate_public_key,
@@ -247,6 +351,7 @@ export class AuthService {
 			WHERE did = $did`,
 			{
 				did: tokens.did,
+				root_history,
 				syr_instance_url: syrInstanceUrl,
 				delegate_public_key: tokens.delegate_public_key
 			}
@@ -271,6 +376,7 @@ export class AuthService {
 				did = $did,
 				token_expires_at = $token_expires_at,
 				syr_instance_url = $syr_instance_url,
+				checked = true,
 				created_at = time::now(),
 				updated_at = time::now()`,
 			{

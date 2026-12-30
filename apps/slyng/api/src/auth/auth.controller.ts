@@ -151,7 +151,8 @@ export class AuthController {
 				syrInstanceUrl, code, delegationId, callbackUrl, platformOrigin
 			);
 
-			await this.authService.upsertUser(tokens, syrInstanceUrl);
+			const checked = await this.authService.checkIdentity(tokens, syrInstanceUrl);
+			await this.authService.upsertUser(tokens, syrInstanceUrl, checked);
 
 			const sessionId = await this.authService.createSession(tokens, syrInstanceUrl);
 			res.cookie(SESSION_COOKIE, sessionId, {

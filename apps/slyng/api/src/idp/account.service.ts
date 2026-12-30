@@ -13,8 +13,11 @@ import type {
 	InviteCodeValue,
 	LocalRegisterRequest,
 	RegistrationMode,
+	RotationStatement,
 	SecondFactorProof
 } from '@slyng/types';
+import { rootHistory } from '../auth/identity-proof';
+import { IdentityRotationRepository } from './idp-rotation.repository';
 import { AuthService } from '../auth/auth.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { IdpJwtService } from './idp-jwt.service';
@@ -70,7 +73,8 @@ export class AccountService {
 		private readonly profiles: IdpProfileRepository,
 		private readonly delegatedKeys: DelegatedKeyRepository,
 		private readonly authService: AuthService,
-		private readonly secondFactor: SecondFactorService
+		private readonly secondFactor: SecondFactorService,
+		private readonly rotations: IdentityRotationRepository
 	) {}
 
 	getPublicUrl(): string {
@@ -448,6 +452,7 @@ export class AccountService {
 		did: string;
 		publicKey: string;
 		aegisBundle: AegisBundle;
+		rotations: RotationStatement[];
 		displayName?: string;
 		inviteCode?: string;
 	}): Promise<NewLocalSession> {
@@ -459,7 +464,14 @@ export class AccountService {
 			throw new HttpException('Username already exists', 409);
 		}
 		if (await this.identities.findByDid(did)) {
-			throw new HttpException('This identity already exists on this instance', 409);
+			throw new HttpException('This account is already on this server. Sign in instead.', 409);
+		}
+
+		if (!(await this.authService.isCurrent(did, rootHistory(params.rotations)))) {
+			throw new HttpException(
+				'The key in this file was replaced since. Export your account again and use the new file.',
+				409
+			);
 		}
 
 		let inviteRedeemed: string | null = null;
@@ -489,6 +501,8 @@ export class AccountService {
 				accountId: account.id,
 				now
 			});
+			// Without these the key above would look like somebody else's.
+			await this.rotations.replaceChain(did, params.rotations);
 			await this.accounts.merge(account.id, { did, updated_at: now });
 
 			const identity = await this.identities.findByDid(did);
@@ -518,6 +532,7 @@ export class AccountService {
 			return { did, sessionId, bridge, recovery_code: recovery.code };
 		} catch (err) {
 			await this.identities.deleteByDid(did).catch(() => {});
+			await this.rotations.replaceChain(did, []).catch(() => {});
 			await this.delegatedKeys.deleteByDid(did).catch(() => {});
 			await this.profiles.deleteByAccountId(account.id).catch(() => {});
 			await this.accounts.delete(account.id).catch(() => {});
@@ -532,9 +547,16 @@ export class AccountService {
 		}
 	}
 
-	/** Atomically redeem an invite code; throws on invalid/exhausted. Returns
-	 * the code so callers can restore the use on a later failure. */
-	private async redeemInvite(code: string | undefined): Promise<string> {
+	/** Refuses early whoever couldn't make an account in the end. Uses up nothing. */
+	async assertMayRegister(inviteCode: string | undefined): Promise<void> {
+		const mode = await this.getRegistrationMode();
+		if (mode === 'closed') throw new HttpException('Registration is closed', 403);
+		if (mode === 'invite_only') await this.checkInvite(inviteCode);
+	}
+
+	private async checkInvite(
+		code: string | undefined
+	): Promise<{ code: string; value: InviteCodeValue }> {
 		if (!code) throw new HttpException('Invite code required', 403);
 		const entry = await this.kv.getEntry(INVITE_CODE_TYPE, code);
 		if (!entry) throw new HttpException('Invalid invite code', 403);
@@ -542,6 +564,13 @@ export class AccountService {
 		if (value.max_uses !== null && value.uses >= value.max_uses) {
 			throw new HttpException('Invite code exhausted', 403);
 		}
+		return { code, value };
+	}
+
+	/** Atomically redeem an invite code; throws on invalid/exhausted. Returns
+	 * the code so callers can restore the use on a later failure. */
+	private async redeemInvite(invite: string | undefined): Promise<string> {
+		const { code, value } = await this.checkInvite(invite);
 		try {
 			await this.kv.atomicIncrementField(
 				INVITE_CODE_TYPE,

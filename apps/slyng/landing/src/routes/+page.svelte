@@ -15,7 +15,8 @@
 				['deb', 'Slyng-linux-x64.deb'],
 				['rpm', 'Slyng-linux-x64.rpm']
 			]
-		}
+		},
+		{ system: 'iPhone', files: [['Download the .ipa', 'Slyng-ios.ipa']] }
 	];
 	const title = 'Slyng: group chat where your account belongs to you';
 	const description =
@@ -54,8 +55,8 @@
 			<h1>Change servers. Stay you.</h1>
 			<p>
 				Slyng is group chat with channels, voice and video, built on an open identity protocol. Your
-				account is a key, not a row in someone's database, so you can move it to any Slyng server,
-				including your own.
+				account is a key, not a row in someone's database, so you can move it to any Slyng server
+				that takes new people, including your own.
 			</p>
 			<div class="actions">
 				<a class="button" href={app}>Open Slyng</a>
@@ -89,8 +90,9 @@
 			<div>
 				<dt>Talk</dt>
 				<dd>
-					Voice rooms, video and screen sharing, encrypted so the server can't listen in. Direct and
-					group messages, threads, polls, replies, mentions and search.
+					Voice rooms, video and screen sharing, always end-to-end encrypted. Compare a short code
+					to be sure nobody is listening in. Direct and group messages, threads, polls, replies,
+					mentions and search.
 				</dd>
 			</div>
 			<div>
@@ -111,8 +113,9 @@
 			<div>
 				<dt>Keep up, and keep your account</dt>
 				<dd>
-					Notifications for what you choose, even with the tab closed. Sign in with a passkey or a
-					code from your phone as a second step, and keep a recovery code for a forgotten password.
+					Browser notifications for what you choose, even with the tab closed. Add a passkey on the
+					web, or a code from your phone, as a second step, and keep a recovery code for a forgotten
+					password.
 				</dd>
 			</div>
 		</dl>
@@ -137,7 +140,7 @@
 				<li>Profile</li>
 				<li>Posts</li>
 				<li>Stories</li>
-				<li>Files</li>
+				<li>Files in your library</li>
 				<li>Emoji and GIFs</li>
 				<li>Comments</li>
 				<li>Follows</li>
@@ -147,15 +150,18 @@
 			<h3>Stays with the community</h3>
 			<p>
 				Channel messages and direct messages live on the server they were sent on, because they're a
-				shared conversation and not only yours. Whoever runs that server can read them, except
-				direct messages where you've turned on encryption.
+				shared conversation and not only yours. Whoever runs that server can read them. In a direct
+				message between two people you can turn on encryption, and from then on they can't.
 			</p>
 		</div>
 	</div>
 	<p class="how">
-		Export from settings, then sign up on another server with the file. On a password account the
-		export is signed with your key, and the new server checks that signature and every file before
-		letting you in.
+		On the server that holds your account, go to Settings, then Export and import. Your file is put
+		together in the background, so you can carry on chatting, and Slyng tells you when it's ready to
+		download. On the new server, choose "Already have an identity? Import it" and pick a username.
+		With a password account the file is signed with your key, and the new server checks that
+		signature and every file before letting you in. Your posts and files then arrive in the
+		background too. Most servers take files up to 2 GB.
 	</p>
 </section>
 
@@ -184,24 +190,25 @@
 			</p>
 		</li>
 		<li>
-			<h3>They don't keep a copy of you</h3>
+			<h3>They don't copy your profile</h3>
 			<p>
 				Your name and picture are fetched from your own server when they're needed. Change them once
-				and they change everywhere.
+				and other servers pick it up.
 			</p>
 		</li>
 		<li>
 			<h3>They don't see who's looking</h3>
 			<p>
-				Pictures and profiles from other servers load through yours, so a stranger's server never
-				gets your IP address just because you scrolled past.
+				Pictures and profiles from other servers load through yours, so those servers don't get your
+				IP address. Video players like YouTube, and the GIF picker, do connect directly.
 			</p>
 		</li>
 		<li>
-			<h3>You can change the lock</h3>
+			<h3>You choose who holds the key</h3>
 			<p>
-				Replace a key you no longer trust and your ID stays the same. Let your server hold the key,
-				encrypted with your password, or keep it on your own device.
+				Let your server hold it, encrypted with your password, or keep it on your own device with a
+				separate signing app. When you sign in to somebody else's server, your key has to approve
+				it.
 			</p>
 		</li>
 	</ol>
@@ -209,15 +216,15 @@
 
 <section class="host" id="self-host">
 	<div>
-		<h2>Your server, your rules, one file</h2>
+		<h2>Your server, your rules</h2>
 		<p>
 			Slyng ships as ready-made images for Intel, AMD and ARM machines, so there's nothing to
-			compile. A single Compose file starts the app, the database and the voice server. Uploads go
-			to Cloudflare R2 or to storage you run yourself.
+			compile. One Compose file starts the app, the database and the voice server. Uploads go to
+			Cloudflare R2 or to storage you run yourself.
 		</p>
 		<p>
-			Keep sign-ups open, make them invite-only, or close them. People on other servers can still
-			sign in with the ID they already have.
+			Keep sign-ups open, or close them. People on other servers can still sign in with the ID they
+			already have.
 		</p>
 		<a class="button" href="{repo}/blob/main/DEPLOYMENT.md">Read the deployment guide</a>
 	</div>
@@ -226,10 +233,10 @@
 git clone https://github.com/syr-is/slyng
 cd slyng
 
-<span class="comment"># add your domain, secrets and storage</span>
+<span class="comment"># copy the settings, then edit .env: domain, secrets, storage</span>
 cp .env.example .env
 
-<span class="comment"># start it behind your reverse proxy</span>
+<span class="comment"># start it, with your reverse proxy on the same Docker network</span>
 docker compose -f docker-compose.prod.yml up -d</code
 		></pre>
 </section>
@@ -238,12 +245,14 @@ docker compose -f docker-compose.prod.yml up -d</code
 	<div>
 		<h2>In the browser, or an app of its own</h2>
 		<p>
-			There's nothing to install to get started. The apps connect to any Slyng server you like, and
-			on a desktop your push-to-talk key can work while you're in another window.
+			There's nothing to install to get started, on a computer or a phone. The apps connect to any
+			Slyng server you like, and on a computer a push-to-talk key such as F8 can work while you're
+			in another window (not on Linux with Wayland).
 		</p>
 		<p>
-			The apps aren't signed yet, so macOS and Windows warn you the first time.
-			<a href="{repo}#desktop-and-phone-apps">How to open them</a>
+			On Android, use your browser for now. Calls may not work in the Linux app, so use your browser
+			for those too. Windows warns you about the installer the first time: choose More info, then
+			Run anyway.
 		</p>
 	</div>
 	<dl>
@@ -257,15 +266,47 @@ docker compose -f docker-compose.prod.yml up -d</code
 				</dd>
 			</div>
 		{/each}
-		<div>
-			<dt>Android</dt>
-			<dd>Use it in your browser for now</dd>
-		</div>
-		<div>
-			<dt>iPhone</dt>
-			<dd>Use it in Safari for now</dd>
-		</div>
 	</dl>
+	<div class="guides">
+		<div>
+			<h3>Opening it on a Mac</h3>
+			<p>
+				Your Mac blocks Slyng the first time. That's because we are not notarised by Apple yet, so
+				you have to allow it yourself.
+			</p>
+			<ol>
+				<li>Drag Slyng to Applications and open it. Close the warning.</li>
+				<li>
+					Open System Settings, then Privacy &amp; Security, and scroll down to the message about
+					Slyng.
+				</li>
+				<li>Choose Open Anyway, then Open. Your Mac remembers it from then on.</li>
+			</ol>
+			<p>
+				<a href="https://support.apple.com/en-us/102445">Apple's page about this warning</a>
+			</p>
+		</div>
+		<div>
+			<h3>Installing it on an iPhone</h3>
+			<p>
+				Slyng isn't in the App Store yet. You can install it with SideStore or AltStore, which sign
+				it with your own Apple account. It needs iOS 15.4 or later.
+			</p>
+			<ol>
+				<li>
+					Set up <a href="https://docs.sidestore.io/docs/installation/prerequisites">SideStore</a>,
+					which needs a computer once, or <a href="https://faq.altstore.io">AltStore Classic</a>,
+					which needs one on the same Wi-Fi each time.
+				</li>
+				<li>From iOS 16 on, turn on Developer Mode in Settings, under Privacy &amp; Security.</li>
+				<li>Download the .ipa on your phone and add it in the store's My Apps tab.</li>
+			</ol>
+			<p>
+				With a free Apple account, refresh it in the store every 7 days or it stops opening. Apple
+				allows three apps like this at a time.
+			</p>
+		</div>
+	</div>
 </section>
 
 <section class="compare" id="compare">
@@ -687,6 +728,28 @@ docker compose -f docker-compose.prod.yml up -d</code
 		color: var(--foreground);
 	}
 
+	.guides {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 2.5rem clamp(2.5rem, 6vw, 5rem);
+	}
+
+	.guides p,
+	.guides ol {
+		margin-top: 0.75rem;
+		color: var(--muted-foreground);
+	}
+
+	.guides ol {
+		padding-left: 1.25rem;
+		list-style: decimal;
+	}
+
+	.guides li + li {
+		margin-top: 0.5rem;
+	}
+
 	/* ── Compare ────────────────────────────────────────────── */
 	.compare > p {
 		max-width: 42em;
@@ -781,6 +844,7 @@ docker compose -f docker-compose.prod.yml up -d</code
 		.lead,
 		.host,
 		.download,
+		.guides,
 		footer {
 			grid-template-columns: minmax(0, 1fr);
 		}
