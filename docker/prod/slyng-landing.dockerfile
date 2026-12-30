@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The public site (slyng.gg): prerendered HTML served by sirv.
 # ---- Builder Stage ----
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
 
@@ -15,7 +15,7 @@ COPY apps/slyng/landing ./apps/slyng/landing
 RUN pnpm --filter @slyng/landing build
 
 # ---- Production Stage ----
-FROM node:20-alpine AS production
+FROM node:22-alpine AS production
 
 RUN npm i -g sirv-cli
 

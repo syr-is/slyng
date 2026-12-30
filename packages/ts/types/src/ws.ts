@@ -83,5 +83,8 @@ export const WsOp = {
 	POLL_UPDATE: 63,
 
 	/** This sign-in was ended from elsewhere, for example by a password change. */
-	SESSION_ENDED: 64
+	SESSION_ENDED: 64,
+
+	/** Your own notification settings changed on another device. */
+	NOTIFICATION_SETTINGS: 65
 } as const;

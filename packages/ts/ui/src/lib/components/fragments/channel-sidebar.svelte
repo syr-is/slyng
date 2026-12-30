@@ -2,7 +2,9 @@
 	import AuditLogSheet from './audit-log-sheet.svelte';
 	import ReportsSheet from './reports-sheet.svelte';
 	import { getReports } from '@slyng/app-core/stores/reports.svelte';
-	import { Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
+	import NotificationMenu from './notification-menu.svelte';
+	import { getNotifications } from '@slyng/app-core/stores/notifications.svelte';
+	import { BellOff, Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { Separator } from '@slyng/ui/separator';
 	import { Button } from '@slyng/ui/button';
@@ -52,6 +54,7 @@
 	const voice = getVoiceState();
 	const auth = getAuth();
 	const reports = getReports();
+	const notifications = getNotifications();
 	let showReports = $state(false);
 	let showLeaveConfirm = $state(false);
 	let leaving = $state(false);
@@ -124,8 +127,13 @@
 				<Hash class="h-4 w-4 shrink-0" />
 			{/if}
 			<span class="truncate">{channel.name}</span>
+			{#if notifications.levelFor(serverState.activeServerId ?? '', channel.id) === 'none'}
+				<BellOff
+					class="ml-auto h-3.5 w-3.5 shrink-0 opacity-60 group-hover:invisible tap:mr-9"
+					aria-label="Muted"
+				/>
+			{/if}
 		</a>
-		{#if perms.canViewAuditLog}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
 					aria-label="Channel options"
@@ -134,13 +142,15 @@
 					<MoreVertical class="h-4 w-4" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content class="w-44">
+					<NotificationMenu serverId={serverState.activeServerId ?? ''} channelId={channel.id} />
+					{#if perms.canViewAuditLog}
 					<DropdownMenu.Item onclick={() => (auditSheet = { channelId: channel.id })}>
 						<ScrollText class="mr-2 h-4 w-4" />
 						Audit Log
 					</DropdownMenu.Item>
+					{/if}
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
-		{/if}
 	</div>
 	{#if channel.type === 'voice'}
 		<VoiceChannelUsers channelId={channel.id} />
@@ -174,6 +184,7 @@
 			<ChevronDown class="relative h-4 w-4 shrink-0 text-sidebar-foreground/60" />
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-56">
+			<NotificationMenu serverId={serverState.activeServerId ?? ''} />
 			{#if perms.canCreateInvites}
 				<DropdownMenu.Item onclick={onInvite}>
 					<UserPlus class="mr-2 h-4 w-4" />

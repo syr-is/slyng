@@ -20,4 +20,5 @@ export * from './gifs.js';
 export * from './moderation.js';
 export * from './polls.js';
 export * from './account.js';
+export * from './notifications.js';
 export * from './second-factor.js';

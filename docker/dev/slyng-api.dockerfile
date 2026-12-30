@@ -3,7 +3,7 @@
 # the NestJS API, then runs it straight from the workspace dist (no prod
 # prune). Connects to the other compose services by name (surrealdb,
 # minio, livekit); env is supplied by docker-compose.
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 

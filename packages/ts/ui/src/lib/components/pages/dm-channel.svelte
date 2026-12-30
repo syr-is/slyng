@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { MessageSquare, Ban, EyeOff } from '@lucide/svelte';
+	import { Bell, BellOff, MessageSquare, Ban, EyeOff } from '@lucide/svelte';
+	import { Button } from '@slyng/ui/button';
+	import { getNotifications, setLevel } from '@slyng/app-core/stores/notifications.svelte';
 	import { toast } from 'svelte-sonner';
 	import * as Avatar from '@slyng/ui/avatar';
 	import MessageItem from '@slyng/ui/fragments/message-item.svelte';
@@ -293,6 +295,17 @@
 	// Warning banners for the DM peer's relation state. Block + ignore are
 	// still rendered per-message by <MessageItem>; these banners give the
 	// overall "heads-up, this person is blocked/ignored" context.
+	const notifications = getNotifications();
+	const muted = $derived(!!channelId && notifications.directLevel(channelId) === 'none');
+	async function toggleMute() {
+		if (!channelId) return;
+		try {
+			await setLevel(channelId, muted ? null : 'none');
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Couldn't change notifications");
+		}
+	}
+
 	const isBlocked = $derived(otherDid ? relations.isBlocked(otherDid) : false);
 	const isIgnored = $derived(otherDid ? relations.isIgnored(otherDid) : false);
 </script>
@@ -321,6 +334,16 @@
 			<MessageSquare class="h-5 w-5 text-muted-foreground" />
 			<span class="font-semibold text-foreground">Direct Message</span>
 		{/if}
+		<Button
+			variant="ghost"
+			size="icon"
+			class="ml-auto shrink-0"
+			aria-pressed={muted}
+			aria-label={muted ? 'Turn notifications on' : 'Mute this conversation'}
+			onclick={toggleMute}
+		>
+			{#if muted}<BellOff class="h-4 w-4" />{:else}<Bell class="h-4 w-4" />{/if}
+		</Button>
 	</div>
 
 	{#if isBlocked}

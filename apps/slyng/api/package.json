@@ -43,6 +43,7 @@
 		"reflect-metadata": "^0.2.2",
 		"rxjs": "^7.8.1",
 		"surrealdb": "^1.3.2",
+		"web-push": "^4.0.0",
 		"ws": "^8.18.0",
 		"zod": "catalog:"
 	},
@@ -55,6 +56,7 @@
 		"@types/jsonwebtoken": "^9.0.10",
 		"@types/multer": "^2.2.0",
 		"@types/node": "^22.10.7",
+		"@types/web-push": "^3.6.4",
 		"@types/ws": "^8.5.13",
 		"eslint": "catalog:",
 		"eslint-config-prettier": "catalog:",

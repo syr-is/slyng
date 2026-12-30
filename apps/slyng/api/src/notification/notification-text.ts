@@ -1,0 +1,51 @@
+import type { NotificationLevel, PushMessage } from '@slyng/types';
+
+export type Reason = 'mention' | 'direct' | 'message';
+
+/** A channel's own level beats its server's, which beats the default. */
+export function effectiveLevel(
+	levels: Map<string, NotificationLevel>,
+	channelId: string,
+	serverId: string | null,
+	fallback: NotificationLevel
+): NotificationLevel {
+	return levels.get(channelId) ?? (serverId ? levels.get(serverId) : undefined) ?? fallback;
+}
+
+export interface Notice {
+	reason: Reason;
+	sender: string;
+	channelId: string;
+	channelName: string | null;
+	serverId: string | null;
+	serverName: string | null;
+	content: string;
+	hasFile: boolean;
+	hasPoll: boolean;
+}
+
+/** What the notification says. The message itself only with `preview`. */
+export function describe(notice: Notice, preview: boolean): PushMessage {
+	const place = notice.serverId ? `#${notice.channelName} in ${notice.serverName}` : '';
+	const title = {
+		mention: `${notice.sender} mentioned you`,
+		direct: `${notice.sender} sent you a message`,
+		message: `${notice.sender} in #${notice.channelName}`
+	}[notice.reason];
+	return {
+		title,
+		body: preview ? summary(notice) : notice.reason === 'message' ? 'New message' : place,
+		tag: notice.channelId,
+		url: `/channels/${notice.serverId ? encodeURIComponent(notice.serverId) : '@me'}/${encodeURIComponent(notice.channelId)}`
+	};
+}
+
+function summary({ content, hasFile, hasPoll }: Notice): string {
+	const text = content
+		.replace(/<@everyone>/g, '@everyone')
+		.replace(/<@did:[^\s<>]+>/g, '@someone')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (text) return text.length > 180 ? `${text.slice(0, 179)}…` : text;
+	return hasPoll ? 'Started a poll' : hasFile ? 'Sent a file' : 'New message';
+}

@@ -6,7 +6,7 @@
 #
 # The API is NOT bundled here — the Vite dev proxy forwards /api, /ws and
 # /.well-known to SLYNG_API_PROXY (default the host-run API on :5175).
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 

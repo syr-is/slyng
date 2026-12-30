@@ -98,7 +98,11 @@ import {
 	VoiceTokenInputSchema,
 	AccountDeletionSchema,
 	AccountRecoverSchema,
+	NotificationLevelSetSchema,
+	NotificationPreviewsSchema,
 	PasskeyAddSchema,
+	PushEndpointSchema,
+	PushSubscribeSchema,
 	SecondFactorField,
 	TotpConfirmSchema,
 	PasswordChangeSchema,
@@ -127,6 +131,13 @@ export class PasswordChangeDto extends dto(PasswordChangeSchema.extend(SecondFac
 export class PasswordConfirmDto extends dto(PasswordConfirmSchema.extend(SecondFactorField)) {}
 export class LocalLoginDto extends dto(LocalLoginRequestSchema.extend(SecondFactorField)) {}
 export class LocalProfilePatchDto extends dto(LocalProfilePatchSchema) {}
+
+// ── Notifications ───────────────────────────────────────────────────
+
+export class NotificationLevelSetDto extends dto(NotificationLevelSetSchema) {}
+export class NotificationPreviewsDto extends dto(NotificationPreviewsSchema) {}
+export class PushSubscribeDto extends dto(PushSubscribeSchema) {}
+export class PushEndpointDto extends dto(PushEndpointSchema) {}
 
 // ── Local profile hosting + stories (IdP) ───────────────────────────
 

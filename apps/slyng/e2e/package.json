@@ -16,7 +16,9 @@
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.57.0",
+		"@slyng/types": "workspace:*",
 		"@types/node": "^22.10.7",
+		"http_ece": "1.2.1",
 		"prettier": "catalog:",
 		"typescript": "^5.9.2"
 	}
