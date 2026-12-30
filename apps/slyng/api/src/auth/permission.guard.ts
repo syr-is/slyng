@@ -69,7 +69,9 @@ export class PermissionGuard implements CanActivate {
 		const params = req?.params ?? {};
 		const channelId: string | undefined = params.channelId;
 
-		const flag = Permissions[flagName];
+		// Whatever else is allowed in a channel, it has to be one you can see.
+		const inChannel = channelId && !params.serverId;
+		const flag = Permissions[flagName] | (inChannel ? Permissions.READ_MESSAGES : 0n);
 		const ok = await this.roleService.hasPermission(userId, serverId, flag, channelId);
 		if (!ok) throw new ForbiddenException(`${flagName} required`);
 		return true;

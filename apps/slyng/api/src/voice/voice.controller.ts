@@ -4,6 +4,7 @@ import { VoiceService } from './voice.service';
 import { LiveKitService } from './livekit.service';
 import { SkipServerAccess } from '../auth/server-access.decorator';
 import { VoiceTokenDto } from '../dto';
+import { MemberAccessService } from '../auth/member-access.service';
 import type { AuthedRequest } from '../auth/authed-request';
 
 @ApiTags('voice')
@@ -11,7 +12,8 @@ import type { AuthedRequest } from '../auth/authed-request';
 export class VoiceController {
 	constructor(
 		private readonly voiceService: VoiceService,
-		private readonly livekit: LiveKitService
+		private readonly livekit: LiveKitService,
+		private readonly access: MemberAccessService
 	) {}
 
 	@Get('servers/:serverId/voice-states')
@@ -27,6 +29,11 @@ export class VoiceController {
 	async getToken(@Body() body: VoiceTokenDto, @Req() req: AuthedRequest) {
 		const userId = req.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
+
+		// The channel arrives in the body, where the route guards can't see it.
+		if (!(await this.access.canJoinCall(userId, body.channel_id))) {
+			throw new HttpException('You cannot join this call', 403);
+		}
 
 		const roomName = this.livekit.roomNameForChannel(body.channel_id);
 		const metadata = JSON.stringify({ did: userId });

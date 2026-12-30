@@ -192,6 +192,7 @@ export class MessageController {
 			await this.messageService.pin(channelId, body.message_id, userId);
 			return { success: true };
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
