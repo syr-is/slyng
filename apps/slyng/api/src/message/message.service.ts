@@ -627,7 +627,7 @@ export class MessageService {
 			width?: number;
 			height?: number;
 		}> = [],
-		extra: { poll?: PollRow } = {}
+		{ fromWebhook = false, ...extra }: { poll?: PollRow; fromWebhook?: boolean } = {}
 	) {
 		const now = new Date();
 		const channelRef = stringToRecordId.decode(channelId);
@@ -646,7 +646,7 @@ export class MessageService {
 			}
 		}
 
-		await this.enforceSlowMode(channel, channelId, senderId);
+		if (!fromWebhook) await this.enforceSlowMode(channel, channelId, senderId);
 
 		// Dedupe, cap at 5, decode each into a RecordId reference
 		const seen = new Set<string>();

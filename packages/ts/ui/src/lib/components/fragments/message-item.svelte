@@ -20,6 +20,7 @@
 	import SafeMedia from './safe-media.svelte';
 	import { IsMobile } from '../ui/sidebar/is-mobile.svelte.js';
 	import { getActiveMessageRow, setActiveMessageRow } from './active-message-row.svelte.js';
+	import BotBadge from './bot-badge.svelte';
 	import SafeLink from './safe-link.svelte';
 
 	const {
@@ -371,6 +372,7 @@
 						{#if senderIsOwner}
 							<Crown class="h-3.5 w-3.5 text-amber-500" />
 						{/if}
+						<BotBadge {profile} />
 					</span>
 				</ProfileHoverCard>
 				<span class="text-[11px] text-muted-foreground" title={fullTime}>{time}</span>

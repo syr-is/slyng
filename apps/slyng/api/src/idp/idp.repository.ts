@@ -62,6 +62,8 @@ export interface ProfileRow extends Record<string, unknown> {
 	bio?: string;
 	avatar_url?: string;
 	banner_url?: string;
+	/** Run by a program. Shown wherever the profile is. */
+	bot?: boolean;
 	identity_host_url?: string;
 	content_signature?: string;
 	signed_payload_json?: string;

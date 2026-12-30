@@ -1,3 +1,4 @@
+import { WebhookRepository } from '../integration/integration.repository';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import {
@@ -5,6 +6,7 @@ import {
 	DEFAULT_SERVER_LEVEL,
 	Permissions,
 	stringToRecordId,
+	WEBHOOK_SENDER,
 	WsOp,
 	type NotificationLevel,
 	type NotificationLevelSet,
@@ -45,6 +47,7 @@ export class NotificationService {
 		private readonly members: ServerMemberRepository,
 		private readonly participants: ChannelParticipantRepository,
 		private readonly follows: ThreadFollowRepository,
+		private readonly webhooks: WebhookRepository,
 		private readonly accounts: LocalAccountRepository,
 		private readonly profiles: IdpProfileRepository,
 		private readonly roles: RoleService,
@@ -235,6 +238,9 @@ export class NotificationService {
 
 	/** Only people hosted here: asking another server would delay everyone. */
 	private async nameOf(did: string): Promise<string> {
+		if (did.startsWith(WEBHOOK_SENDER)) {
+			return (await this.webhooks.findById(did))?.name ?? 'Someone';
+		}
 		const account = await this.accounts.findByDid(did);
 		if (!account) return 'Someone';
 		const profile = await this.profiles.findByAccountId(account.id);

@@ -52,6 +52,14 @@ pub enum AuditAction {
 	ThreadCreate,
 	#[serde(rename = "thread_update")]
 	ThreadUpdate,
+	#[serde(rename = "bot_add")]
+	BotAdd,
+	#[serde(rename = "webhook_create")]
+	WebhookCreate,
+	#[serde(rename = "webhook_update")]
+	WebhookUpdate,
+	#[serde(rename = "webhook_delete")]
+	WebhookDelete,
 	#[serde(rename = "role_restore")]
 	RoleRestore,
 	#[serde(rename = "role_hard_delete")]
@@ -100,6 +108,8 @@ pub enum AuditTargetKind {
 	Emoji,
 	#[serde(rename = "gif")]
 	Gif,
+	#[serde(rename = "webhook")]
+	Webhook,
 }
 
 /// Free-form metadata on each audit entry. The API attaches whatever

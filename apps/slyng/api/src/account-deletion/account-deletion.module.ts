@@ -9,6 +9,7 @@ import { AccountDeletionService } from './account-deletion.service';
 @Module({
 	imports: [IdpModule, MemberModule, RelationModule, GroupModule],
 	controllers: [AccountDeletionController],
-	providers: [AccountDeletionService]
+	providers: [AccountDeletionService],
+	exports: [AccountDeletionService]
 })
 export class AccountDeletionModule {}

@@ -8,10 +8,10 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
-import { WsOp, type RemoteRootResponse } from '@slyng/types';
+import { WEBHOOK_SENDER, WsOp, type RemoteRootResponse, type WebhookView } from '@slyng/types';
 import { onWsEvent, send } from './ws.svelte';
 import { proxied } from '../utils/proxy';
-import { idpFetch } from '../idp-fetch';
+import { idpFetch, idpJson } from '../idp-fetch';
 
 export interface Profile {
 	did: string;
@@ -22,6 +22,8 @@ export interface Profile {
 	avatar_url?: string;
 	banner_url?: string;
 	web_profile_url?: string;
+	/** Run by a program: a bot, or a webhook, which has no account at all. */
+	automated?: 'bot' | 'webhook';
 	loading: boolean;
 	error?: boolean;
 	/** Their home server answers, and says there is no such account. */
@@ -134,6 +136,21 @@ export async function resolveRemoteRoot(
 	return result;
 }
 
+/** A webhook belongs to a channel here, not to an identity somewhere. */
+async function fetchWebhook(id: string) {
+	const base = { did: id, instance_url: '', automated: 'webhook' as const, loading: false };
+	try {
+		const { name, avatar_url } = await idpJson<Pick<WebhookView, 'name' | 'avatar_url'>>(
+			`/webhooks/${encodeURIComponent(id)}/profile`
+		);
+		cache.set(id, { ...base, display_name: name, avatar_url: avatar_url ?? undefined });
+	} catch {
+		cache.set(id, { ...base, display_name: 'Webhook', error: true });
+	} finally {
+		inflight.delete(id);
+	}
+}
+
 async function fetchAndCache(did: string, instanceUrl: string) {
 	try {
 		const manifest = await fetchManifest(did, instanceUrl);
@@ -155,6 +172,7 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 				bio?: string;
 				avatar_url?: string;
 				banner_url?: string;
+				bot?: boolean;
 			};
 		};
 
@@ -167,6 +185,7 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 			avatar_url: body.data.avatar_url,
 			banner_url: body.data.banner_url,
 			web_profile_url: manifest.web_profile,
+			automated: body.data.bot ? 'bot' : undefined,
 			loading: false
 		});
 	} catch (err) {
@@ -185,6 +204,11 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 export function resolveProfile(did: string, instanceUrl?: string): Profile {
 	const cached = cache.get(did);
 	if (cached) return cached;
+
+	if (did.startsWith(WEBHOOK_SENDER)) {
+		if (!inflight.has(did)) inflight.set(did, fetchWebhook(did));
+		return { did, instance_url: '', automated: 'webhook', loading: true };
+	}
 
 	if (instanceUrl && !inflight.has(did)) {
 		inflight.set(did, fetchAndCache(did, instanceUrl));

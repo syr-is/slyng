@@ -230,6 +230,8 @@ export const PublicProfileDataSchema = z.object({
 	bio: z.string().nullish(),
 	avatar_url: z.string().nullish(),
 	banner_url: z.string().nullish(),
+	/** An account run by a program. */
+	bot: z.boolean().optional(),
 	identity_host_url: z.string().nullable(),
 	content_signature: z.string().nullish(),
 	signed_payload_json: z.string().nullish(),

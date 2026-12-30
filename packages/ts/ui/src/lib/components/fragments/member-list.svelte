@@ -6,6 +6,7 @@
 	import { getMembers, type MemberData } from '@slyng/app-core/stores/members.svelte';
 	import { getRoles, type RoleData } from '@slyng/app-core/stores/roles.svelte';
 	import MemberRolesPopover from './member-roles-popover.svelte';
+	import BotBadge from './bot-badge.svelte';
 	import ProfileHoverCard from './profile-hover-card.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 
@@ -110,6 +111,7 @@
 							{#if serverOwnerId && member.user_id === serverOwnerId}
 								<Crown class="h-3.5 w-3.5 shrink-0 text-amber-500" />
 							{/if}
+							<BotBadge {profile} />
 						</span>
 						{#if presence.custom_status || presence.custom_emoji}
 							<span class="block truncate text-[11px] text-sidebar-foreground/60">
@@ -169,6 +171,7 @@
 						{#if serverOwnerId && member.user_id === serverOwnerId}
 							<Crown class="h-3.5 w-3.5 shrink-0 text-amber-500" />
 						{/if}
+						<BotBadge {profile} />
 					</span>
 					{#if canManageRoles && serverId}
 						<div class="opacity-0 group-hover:opacity-100 tap:opacity-100">

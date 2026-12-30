@@ -43,6 +43,9 @@ export type IdpAuditAction =
 	| 'recovery_code_create'
 	| 'account_recover'
 	| 'account_delete'
+	| 'bot_create'
+	| 'bot_token'
+	| 'bot_delete'
 	| 'second_factor_add'
 	| 'second_factor_remove'
 	| 'backup_codes_create';

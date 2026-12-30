@@ -344,28 +344,30 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 
 		try {
-			const session = await this.authService.getSession(data.token);
-			if (!session) {
+			const bot = await this.authService.findBot(data.token);
+			const session = bot ? null : await this.authService.getSession(data.token);
+			if (!bot && !session) {
 				this.logger.warn(`handleIdentify: no session for token ${data.token.slice(0, 8)}...`);
 				this.send(client, { op: WsOp.READY, d: { error: 'invalid_session' } });
 				return;
 			}
 
-			const tokenExpiry = new Date(session.token_expires_at);
-			if (tokenExpiry < new Date()) {
+			const tokenExpiry = session && new Date(session.token_expires_at);
+			if (tokenExpiry && tokenExpiry < new Date()) {
 				this.logger.warn(`handleIdentify: session expired ${tokenExpiry.toISOString()}`);
 				this.send(client, { op: WsOp.READY, d: { error: 'session_expired' } });
 				return;
 			}
 
-			state.userId = session.did;
-			state.sessionId = data.token;
-			this.logger.log(`handleIdentify OK did=${session.did.slice(0, 24)}...`);
+			const did = (bot ?? session)?.did as string;
+			state.userId = did;
+			if (session) state.sessionId = data.token;
+			this.logger.log(`handleIdentify OK did=${did.slice(0, 24)}...`);
 
 			// Load the user's last explicit presence preference from the DB so
 			// DND/Invisible/custom status survives a disconnect + reconnect.
 			// Falls back to 'online' for first-time connections.
-			const userRecord = await this.users.findOne({ did: session.did });
+			const userRecord = await this.users.findOne({ did });
 			const saved = userRecord as
 				| { preferred_status?: PresenceRecord['status']; custom_status?: string; custom_emoji?: string }
 				| null;

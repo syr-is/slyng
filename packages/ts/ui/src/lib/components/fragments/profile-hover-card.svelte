@@ -28,6 +28,7 @@
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
 	import { resolveStories } from '@slyng/app-core/stores/stories.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
+	import BotBadge from './bot-badge.svelte';
 	import StoryViewer from './story-viewer.svelte';
 	import SafeLink from './safe-link.svelte';
 	import FollowButton from './follow-button.svelte';
@@ -319,6 +320,9 @@
 	}
 </script>
 
+{#if profile.automated === 'webhook'}
+	{@render children()}
+{:else}
 <Popover.Root open={cardOpen} onOpenChange={handlePopoverOpenChange}>
 	<Popover.Trigger
 		onclick={(e: MouseEvent) => { e.preventDefault(); openCard(); }}
@@ -393,6 +397,7 @@
 					{#if isOwner}
 						<Crown class="h-4 w-4 text-amber-500" />
 					{/if}
+					<BotBadge {profile} />
 					{#if isFormerMember}
 						<span
 							class="inline-flex items-center gap-1 rounded-full border border-muted-foreground/30 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
@@ -464,7 +469,7 @@
 				</Button>
 			{/if}
 
-			{#if !isSelf}
+			{#if !isSelf && !profile.automated}
 				<div class="pt-1">
 					<FollowButton {did} provider={resolvedInstance} size="sm" class="w-full" />
 				</div>
@@ -554,6 +559,7 @@
 	</Popover.Content>
 	</Popover.Portal>
 </Popover.Root>
+{/if}
 
 {#if viewerOpen}
 	<StoryViewer

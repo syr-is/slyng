@@ -183,6 +183,7 @@ export class IdpPublicService {
 			bio: profile.bio,
 			avatar_url: profile.avatar_url ? `${profile.avatar_url}${v}` : profile.avatar_url,
 			banner_url: profile.banner_url ? `${profile.banner_url}${v}` : profile.banner_url,
+			...(profile.bot ? { bot: true } : {}),
 			identity_host_url: profile.identity_host_url ?? null,
 			content_signature: profile.content_signature,
 			signed_payload_json: profile.signed_payload_json,

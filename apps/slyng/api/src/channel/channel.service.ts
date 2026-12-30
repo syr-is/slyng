@@ -17,6 +17,7 @@ import {
 	PinnedMessageRepository
 } from '../message/message.repository';
 import { UserRepository } from '../auth/user.repository';
+import { WebhookRepository } from '../integration/integration.repository';
 import { ThreadService } from '../thread/thread.service';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -31,6 +32,7 @@ export class ChannelService {
 		private readonly participants: ChannelParticipantRepository,
 		private readonly readStates: ChannelReadStateRepository,
 		private readonly follows: ThreadFollowRepository,
+		private readonly webhooks: WebhookRepository,
 		private readonly threads: ThreadService,
 		private readonly messages: MessageRepository,
 		private readonly reactions: MessageReactionRepository,
@@ -204,6 +206,7 @@ export class ChannelService {
 		const id = stringToRecordId.decode(channelId);
 		const message_count = await this.messages.count({ channel_id: id });
 		const threads = await this.channels.findMany({ parent_id: id });
+		await this.webhooks.deleteWhere({ channel_id: id });
 		for (const ref of [...threads.map((t) => t.id), id]) {
 			await Promise.all([
 				this.messages.deleteWhere({ channel_id: ref }),

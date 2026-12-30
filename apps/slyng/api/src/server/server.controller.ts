@@ -2,7 +2,7 @@ import { Controller, Get, Post, Patch, Delete, Param, Body, Req, HttpException }
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ServerService } from './server.service';
 import { Public } from '../auth/public.decorator';
-import { SkipServerAccess } from '../auth/server-access.decorator';
+import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
 import {
@@ -21,6 +21,7 @@ export class ServerController {
 
 	@Get('@me')
 	@SkipServerAccess()
+	@AllowBots()
 	@ApiOperation({ summary: 'List servers for current user' })
 	async listMine(@Req() req: AuthedRequest) {
 		const userId = req.user?.id;
