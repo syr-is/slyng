@@ -45,4 +45,7 @@ pub type VoiceStatesByChannel = HashMap<String, Vec<VoiceState>>;
 #[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct VoiceTokenInput {
 	pub channel_id: String,
+	/// This client's key for the call: a P-256 point, base64url. The others
+	/// need it to send their media keys.
+	pub public_key: String,
 }

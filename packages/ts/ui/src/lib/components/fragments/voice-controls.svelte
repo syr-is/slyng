@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Mic, MicOff, Headphones, HeadphoneOff, PhoneOff, Monitor, MonitorOff, Video, VideoOff } from '@lucide/svelte';
+	import CallEncryption from './call-encryption.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
 	import { getMediaSettings } from '@slyng/app-core/stores/media-settings.svelte';
 	import { isTalking } from '@slyng/app-core/voice/push-to-talk.svelte';
@@ -94,6 +95,7 @@
 		<div class="mb-2 flex items-center gap-2 px-1">
 			<div class="h-2 w-2 rounded-full bg-green-500"></div>
 			<span class="text-xs font-medium text-green-500">Voice Connected</span>
+			<CallEncryption compact />
 			{#if settings.pushToTalk}
 				<span class="ml-auto truncate text-xs text-muted-foreground" role="status">
 					{#if voice.selfMute}

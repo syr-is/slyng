@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CALL_KEY } from '../lib/call';
 import { openDm, say, signUp, type Person } from '../lib/people';
 
 async function befriend(a: Person, b: Person) {
@@ -51,7 +52,9 @@ test('friends start a group, name it, talk and call', async ({ browser }) => {
 	await expect(theirs.getByText('You are no longer in this group')).toBeVisible();
 	await expect(theirs).toHaveURL(/\/channels\/@me$/);
 	expect((await teo.call('GET', `/channels/${id}/messages`)).status).toBeGreaterThanOrEqual(403);
-	expect((await teo.call('POST', '/voice/token', { channel_id: id })).status).toBe(403);
+	expect(
+		(await teo.call('POST', '/voice/token', { channel_id: id, public_key: CALL_KEY })).status
+	).toBe(403);
 });
 
 test('groups respect friendship, blocks and direct message settings', async () => {
@@ -88,7 +91,11 @@ test('groups respect friendship, blocks and direct message settings', async () =
 test('someone you blocked cannot call you', async () => {
 	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
 	const channel_id = await openDm(maren, teo);
-	expect((await teo.call('POST', '/voice/token', { channel_id })).status).toBe(201);
+	expect(
+		(await teo.call('POST', '/voice/token', { channel_id, public_key: CALL_KEY })).status
+	).toBe(201);
 	await maren.ok('POST', '/users/@me/blocklist', { user_id: teo.did });
-	expect((await teo.call('POST', '/voice/token', { channel_id })).status).toBe(403);
+	expect(
+		(await teo.call('POST', '/voice/token', { channel_id, public_key: CALL_KEY })).status
+	).toBe(403);
 });

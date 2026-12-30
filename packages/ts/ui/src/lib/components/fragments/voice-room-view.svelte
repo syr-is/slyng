@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Volume2, MicOff, HeadphoneOff, Maximize2, Minimize2 } from '@lucide/svelte';
+	import CallEncryption from './call-encryption.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
@@ -123,7 +124,7 @@
 			await joinVoiceChannel(channelId);
 		} catch (err) {
 			if (err instanceof MicPermissionError) toast.error(err.message);
-			else toast.error('Could not join voice channel');
+			else toast.error(err instanceof Error ? err.message : 'Could not join voice channel');
 		}
 	}
 </script>
@@ -135,8 +136,11 @@
 		<span class="font-semibold text-foreground">{channelName || 'voice'}</span>
 		{#if joined}
 			<span class="ml-2 text-xs text-green-500">Connected</span>
+			<div class="ml-auto"><CallEncryption /></div>
 		{/if}
 	</div>
+	{:else if joined}
+		<div class="flex justify-end px-4 pt-2"><CallEncryption /></div>
 	{/if}
 
 	<div class="flex-1 overflow-hidden p-4">

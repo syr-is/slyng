@@ -1,26 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loudest } from '../lib/call';
 import { makeServer, signUp } from '../lib/people';
-
-/** How loud the call is for a listener: the fake microphone beeps every second. */
-async function loudest(page: Page, ms = 1500): Promise<number> {
-	return page.evaluate(async (ms) => {
-		const audio = [...document.querySelectorAll('audio')].find((el) => el.srcObject);
-		if (!audio) return -1;
-		const context = new AudioContext();
-		await context.resume();
-		const analyser = context.createAnalyser();
-		context.createMediaStreamSource(audio.srcObject as MediaStream).connect(analyser);
-		const samples = new Float32Array(analyser.fftSize);
-		let peak = 0;
-		for (const end = performance.now() + ms; performance.now() < end; ) {
-			analyser.getFloatTimeDomainData(samples);
-			for (const s of samples) peak = Math.max(peak, Math.abs(s));
-			await new Promise((r) => setTimeout(r, 20));
-		}
-		await context.close();
-		return peak;
-	}, ms);
-}
 
 async function usePushToTalk(page: Page) {
 	await page.goto('/settings');

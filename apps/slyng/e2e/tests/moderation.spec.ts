@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CALL_KEY } from '../lib/call';
 import { makeServer, say, signUp } from '../lib/people';
 import { row, send } from '../lib/ui';
 
@@ -35,7 +36,10 @@ test('a timeout stops posting, reacting and calls until it ends', async ({ brows
 		value: '😡'
 	});
 	expect(react.status).toBe(403);
-	const call = await teo.call('POST', '/voice/token', { channel_id: space.channels.Workbench });
+	const call = await teo.call('POST', '/voice/token', {
+		channel_id: space.channels.Workbench,
+		public_key: CALL_KEY
+	});
 	expect(call.status).toBe(403);
 	expect((await teo.call('GET', `/channels/${lounge}/messages`)).status).toBe(200);
 
@@ -66,7 +70,7 @@ test('a timeout lifts itself, and hangs up a call in progress', async ({ browser
 	await expect.poll(async () => Object.keys(await states()).length).toBe(0);
 	await expect(page.getByRole('button', { name: /disconnect|leave call/i })).toHaveCount(0);
 
-	const body = { channel_id: space.channels.Workbench };
+	const body = { channel_id: space.channels.Workbench, public_key: CALL_KEY };
 	expect((await teo.call('POST', '/voice/token', body)).status).toBe(403);
 	await expect
 		.poll(async () => (await teo.call('POST', '/voice/token', body)).status, { timeout: 8000 })
