@@ -25,6 +25,7 @@ import { OverrideModule } from './permission-override/override.module';
 import { CategoryModule } from './category/category.module';
 import { GroupModule } from './group/group.module';
 import { NotificationModule } from './notification/notification.module';
+import { IntegrationModule } from './integration/integration.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { IdpModule } from './idp/idp.module';
 import { ServerMediaModule } from './server-media/server-media.module';
@@ -62,6 +63,7 @@ import { join } from 'node:path';
 		CategoryModule,
 		IdpModule,
 		AccountDeletionModule,
+		IntegrationModule,
 		ServerMediaModule,
 		ClipsModule,
 		ReportModule,

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, User, Shield, Users, Ticket, Ban, Trash2, AlertTriangle, Hash, Smile } from '@lucide/svelte';
+	import { ArrowLeft, User, Shield, Users, Ticket, Ban, Trash2, AlertTriangle, Hash, Smile, Webhook } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Button } from '@slyng/ui/button';
@@ -14,6 +14,7 @@
 	import TrashPanel from '@slyng/ui/fragments/server-settings/trash-panel.svelte';
 	import DangerPanel from '@slyng/ui/fragments/server-settings/danger-panel.svelte';
 	import ChannelsPanel from '@slyng/ui/fragments/server-settings/channels-panel.svelte';
+	import WebhooksPanel from '@slyng/ui/fragments/server-settings/webhooks-panel.svelte';
 	import EmojiPanel from '@slyng/ui/fragments/server-settings/emoji-panel.svelte';
 
 	type Tab =
@@ -24,6 +25,7 @@
 		| 'invites'
 		| 'bans'
 		| 'emoji'
+		| 'webhooks'
 		| 'trash'
 		| 'danger';
 
@@ -44,6 +46,7 @@
 		{ id: 'invites', label: 'Invites', icon: Ticket, show: perms.canCreateInvites || perms.canManageInvites },
 		{ id: 'bans', label: 'Bans', icon: Ban, show: perms.canBan },
 		{ id: 'emoji', label: 'Emoji', icon: Smile, show: perms.canManageEmojis },
+		{ id: 'webhooks', label: 'Webhooks', icon: Webhook, show: perms.canManageChannels },
 		{ id: 'trash', label: 'Trash', icon: Trash2, show: perms.canViewTrash },
 		{ id: 'danger', label: 'Danger zone', icon: AlertTriangle, show: isOwner }
 	]);
@@ -111,6 +114,9 @@
 			{:else if activeTab === 'emoji'}
 				<h1 class="mb-4 text-xl font-semibold">Emoji &amp; media</h1>
 				<EmojiPanel {serverId} />
+			{:else if activeTab === 'webhooks'}
+				<h1 class="mb-4 text-xl font-semibold">Webhooks</h1>
+				<WebhooksPanel {serverId} />
 			{:else if activeTab === 'trash'}
 				<h1 class="mb-4 text-xl font-semibold">Trash</h1>
 				<TrashPanel {serverId} />

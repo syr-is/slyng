@@ -92,5 +92,8 @@ export const WsOp = {
 	GROUP_UPDATE: 66,
 
 	/** A thread was started, renamed, archived, or got a message. */
-	THREAD_UPDATE: 67
+	THREAD_UPDATE: 67,
+
+	/** A server's webhooks, or your bots, changed. Says nothing more: fetch them again. */
+	INTEGRATIONS_UPDATE: 68
 } as const;

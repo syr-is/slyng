@@ -5,6 +5,7 @@ import {
 	generateRootKeypair,
 	createAegisBundle,
 	deriveDid,
+	encodeMultibase,
 	sign
 } from '@slyng/idp-crypto';
 import type {
@@ -226,6 +227,44 @@ export class AccountService {
 		} finally {
 			rootKeypair.privateKey.fill(0);
 		}
+	}
+
+	/**
+	 * An account for a bot, with a DID like anyone's. Its private key is thrown
+	 * away: a bot signs in with a token, and never moves to another server.
+	 */
+	async createBotAccount(username: string, display_name: string): Promise<string> {
+		if (await this.accounts.usernameExists(username)) {
+			throw new HttpException('Username already exists', 409);
+		}
+		const { publicKey, privateKey } = await generateRootKeypair();
+		privateKey.fill(0);
+		const did = deriveDid(publicKey);
+		const now = new Date();
+		const account = await this.accounts.create({
+			username,
+			// Nobody knows this password, so nobody can sign in with it.
+			password_hash: await this.crypto.hashPassword(randomBytes(32).toString('hex')),
+			role: 'USER',
+			did,
+			created_at: now,
+			updated_at: now
+		});
+		await this.identities.createIdentityExternal({
+			did,
+			publicKey: encodeMultibase(publicKey),
+			accountId: account.id,
+			now
+		});
+		await this.profiles.create({
+			account_id: account.id,
+			display_name,
+			bot: true,
+			identity_host_url: this.getPublicUrl(),
+			created_at: now,
+			updated_at: now
+		});
+		return did;
 	}
 
 	/** Login with username/password against a local account. */

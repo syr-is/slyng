@@ -19,6 +19,7 @@
 		Film,
 		SlidersHorizontal,
 		Radar,
+		Bot,
 		LockKeyhole,
 		Fingerprint
 	} from '@lucide/svelte';
@@ -71,6 +72,7 @@
 	import DeviceSelect from '@slyng/ui/fragments/settings/device-select.svelte';
 	import AudioLevelMeter from '@slyng/ui/fragments/settings/audio-level-meter.svelte';
 	import CameraPreview from '@slyng/ui/fragments/settings/camera-preview.svelte';
+	import BotsPanel from '@slyng/ui/fragments/settings/bots-panel.svelte';
 	import NotificationsPanel from '@slyng/ui/fragments/settings/notifications-panel.svelte';
 	import RelationsPanel from '@slyng/ui/fragments/settings/relations-panel.svelte';
 	import ConnectionsPanel from '@slyng/ui/fragments/settings/connections-panel.svelte';
@@ -93,6 +95,7 @@
 		| 'audio'
 		| 'video'
 		| 'notifications'
+		| 'bots'
 		| 'trusted'
 		| 'relations'
 		| 'connections'
@@ -349,6 +352,7 @@
 		{ id: 'emoji', label: 'Emoji', icon: Smile },
 		{ id: 'gifs', label: 'GIFs', icon: Film },
 		{ id: 'connections', label: 'Connections', icon: Link2 },
+		{ id: 'bots', label: 'Bots', icon: Bot },
 		// Discovery + identity import/export — only local identities.
 		...(isLocalAccount
 			? [
@@ -609,6 +613,11 @@
 			{#if activeTab === 'notifications'}
 				<h1 class="mb-4 text-xl font-semibold">Notifications</h1>
 				<NotificationsPanel />
+			{/if}
+
+			{#if activeTab === 'bots'}
+				<h1 class="mb-4 text-xl font-semibold">Bots</h1>
+				<BotsPanel />
 			{/if}
 
 			{#if activeTab === 'emoji'}

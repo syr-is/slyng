@@ -1,5 +1,6 @@
 import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { BOT_TOKEN_PREFIX } from '@slyng/types';
 import { AuthService } from './auth.service';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import type { AuthedRequest } from './authed-request';
@@ -32,6 +33,13 @@ export class AuthGuard implements CanActivate {
 				? auth.replace(/^Bearer\s+/i, '').trim()
 				: undefined;
 		const sessionId = cookieSession || bearerSession;
+
+		if (auth?.startsWith(BOT_TOKEN_PREFIX)) {
+			const bot = await this.authService.findBot(auth);
+			if (!bot) return false;
+			request.user = { id: bot.did, did: bot.did, bot: true };
+			return true;
+		}
 
 		if (!sessionId) return false;
 

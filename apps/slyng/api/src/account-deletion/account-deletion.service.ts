@@ -8,7 +8,9 @@ import { ChatGateway } from '../gateway/chat.gateway';
 import { GroupService } from '../group/group.service';
 import { CredentialsService } from '../idp/credentials.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
+import { LocalAccountRepository } from '../idp/idp.repository';
 import { IdpStorageService } from '../idp/idp-storage.service';
+import { BotRepository } from '../integration/integration.repository';
 import { MemberService } from '../member/member.service';
 import { RelationService } from '../relation/relation.service';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
@@ -35,6 +37,8 @@ export class AccountDeletionService {
 		private readonly config: ConfigService,
 		private readonly credentials: CredentialsService,
 		private readonly storage: IdpStorageService,
+		private readonly accounts: LocalAccountRepository,
+		private readonly bots: BotRepository,
 		private readonly servers: ServerRepository,
 		private readonly memberships: ServerMemberRepository,
 		private readonly members: MemberService,
@@ -65,12 +69,12 @@ export class AccountDeletionService {
 		}
 
 		const elsewhere = await this.sessionsFromNewHome(did);
-		await this.deleteFiles(did, elsewhere.length > 0);
 		if (!elsewhere.length) {
-			await this.leaveServersAndFriends(did);
-			await this.clearMessages(did, input.delete_messages);
+			for (const bot of await this.bots.findMany({ owner_id: did })) {
+				await this.deleteBot(bot.did, input.delete_messages);
+			}
 		}
-		await this.deleteRows(did, account.id, elsewhere);
+		await this.erase(did, account.id, elsewhere, input.delete_messages);
 
 		const kept = elsewhere.map((s) => String(s.id.id));
 		this.gateway.endSessions(did, 'Your account was deleted.', ...kept);
@@ -82,6 +86,27 @@ export class AccountDeletionService {
 			targetId: did
 		});
 		this.logger.log(`Account deleted: ${did.slice(0, 24)}…`);
+	}
+
+	async deleteBot(did: string, deleteMessages = false): Promise<void> {
+		const account = await this.accounts.findByDid(did);
+		if (account) await this.erase(did, account.id, [], deleteMessages);
+		this.gateway.endSessions(did, 'This bot was deleted.');
+		this.gateway.broadcastProfileUpdate(did);
+	}
+
+	private async erase(
+		did: string,
+		accountId: RecordId,
+		elsewhere: HomeSession[],
+		deleteMessages: boolean
+	): Promise<void> {
+		await this.deleteFiles(did, elsewhere.length > 0);
+		if (!elsewhere.length) {
+			await this.leaveServersAndFriends(did);
+			await this.clearMessages(did, deleteMessages);
+		}
+		await this.deleteRows(did, accountId, elsewhere);
 	}
 
 	/** Sessions of the same identity, signed in through a different server. */
@@ -98,14 +123,16 @@ export class AccountDeletionService {
 	/** Pictures that servers use stay: they belong to the server now. */
 	private async deleteFiles(did: string, keepChatFiles: boolean): Promise<void> {
 		const prefix = `uploads/${did}/`;
-		const [rows] = await this.db.getDb().query<[Record<string, string | null>[]]>(
+		type Pictures = Record<string, string | null>[];
+		const [servers, webhooks] = await this.db.getDb().query<[Pictures, Pictures]>(
 			`SELECT icon_url, banner_url, invite_background_url FROM server
 			 WHERE string::contains(icon_url ?? '', $prefix)
 			    OR string::contains(banner_url ?? '', $prefix)
-			    OR string::contains(invite_background_url ?? '', $prefix)`,
+			    OR string::contains(invite_background_url ?? '', $prefix);
+			 SELECT avatar_url FROM webhook WHERE string::contains(avatar_url ?? '', $prefix)`,
 			{ prefix }
 		);
-		const used = rows.flatMap((r) => Object.values(r)).filter((url) => !!url);
+		const used = [...servers, ...webhooks].flatMap((r) => Object.values(r)).filter((url) => !!url);
 		const chat = [`${prefix}channels/`, `${prefix}loose/`];
 		try {
 			await this.storage.deletePrefix(
@@ -205,6 +232,7 @@ export class AccountDeletionService {
 			'delegated_key',
 			'identity_rotation',
 			'second_factor',
+			'bot',
 			'local_account'
 		];
 		const chat = `

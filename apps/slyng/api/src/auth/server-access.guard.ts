@@ -12,7 +12,7 @@ import { MemberAccessService } from './member-access.service';
 import { ChannelRepository } from '../channel/channel.repository';
 import { MessageRepository } from '../message/message.repository';
 import { IS_PUBLIC_KEY } from './public.decorator';
-import { SKIP_SERVER_ACCESS_KEY } from './server-access.decorator';
+import { ALLOW_BOTS_KEY, SKIP_SERVER_ACCESS_KEY } from './server-access.decorator';
 
 /**
  * Blocks banned users and non-members from reading ANY server-scoped HTTP
@@ -51,9 +51,16 @@ export class ServerAccessGuard implements CanActivate {
 			ctx.getHandler(),
 			ctx.getClass()
 		]);
+		const req = ctx.switchToHttp().getRequest();
+		if (req?.user?.bot && (skip || !(await this.access.resolveRouteServerId(req)))) {
+			const allowed = this.reflector.getAllAndOverride<boolean>(ALLOW_BOTS_KEY, [
+				ctx.getHandler(),
+				ctx.getClass()
+			]);
+			if (!allowed) throw new ForbiddenException('Bots cannot do this');
+		}
 		if (skip) return true;
 
-		const req = ctx.switchToHttp().getRequest();
 		const userId = req?.user?.id;
 		if (!userId) return false; // AuthGuard should have rejected already
 

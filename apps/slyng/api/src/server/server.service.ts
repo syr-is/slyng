@@ -11,6 +11,7 @@ import {
 } from './server.repository';
 import { ReportRepository } from '../report/report.repository';
 import { ChannelRepository } from '../channel/channel.repository';
+import { WebhookRepository } from '../integration/integration.repository';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { UserRepository } from '../auth/user.repository';
@@ -30,6 +31,7 @@ export class ServerService {
 		private readonly timeouts: ServerTimeoutRepository,
 		private readonly reports: ReportRepository,
 		private readonly channels: ChannelRepository,
+		private readonly webhooks: WebhookRepository,
 		private readonly roleService: RoleService,
 		private readonly userRepository: UserRepository,
 		private readonly audit: AuditLogService,
@@ -309,7 +311,8 @@ export class ServerService {
 			this.invites.deleteWhere({ server_id: id }),
 			this.bans.deleteWhere({ server_id: id }),
 			this.timeouts.deleteWhere({ server_id: id }),
-			this.reports.deleteWhere({ server_id: id })
+			this.reports.deleteWhere({ server_id: id }),
+			this.webhooks.deleteWhere({ server_id: id })
 		]);
 		await this.servers.delete(serverId);
 
@@ -683,12 +686,20 @@ export class ServerService {
 		const existing = await this.members.findOne({ server_id: inv.server_id, user_id: userId });
 		if (existing) return { server_id: inv.server_id, already_member: true };
 
+		await this.addMember(inv.server_id, userId);
+		await this.invites.merge(inv.id as RecordId, { uses: inv.uses + 1, updated_at: new Date() });
+
+		return { server_id: inv.server_id, already_member: false };
+	}
+
+	/** Whether they may join is for the caller to check. */
+	async addMember(server_id: RecordId, user_id: string): Promise<void> {
 		const now = new Date();
-		const timeout = await this.timeouts.findOne({ server_id: inv.server_id, user_id: userId });
+		const timeout = await this.timeouts.findOne({ server_id, user_id });
 		const timeout_until = timeout?.until ?? null;
 		await this.members.create({
-			server_id: inv.server_id,
-			user_id: userId,
+			server_id,
+			user_id,
 			nickname: null,
 			role_ids: [],
 			timeout_until,
@@ -696,23 +707,21 @@ export class ServerService {
 			created_at: now,
 			updated_at: now
 		});
-
-		await this.invites.merge((inv.id as RecordId), { uses: inv.uses + 1, updated_at: now });
-		await this.servers.merge(inv.server_id, { member_count: ((await this.servers.findById(inv.server_id))?.member_count as number ?? 0) + 1 });
+		const server = await this.servers.findById(server_id);
+		await this.servers.merge(server_id, { member_count: (server?.member_count ?? 0) + 1 });
 
 		// Broadcast new member to all clients viewing this server
-		this.gateway?.emitToServer(stringToRecordId.encode(inv.server_id as RecordId), {
+		const serverId = stringToRecordId.encode(server_id);
+		this.gateway?.emitToServer(serverId, {
 			op: WsOp.MEMBER_UPDATE,
 			d: {
-				server_id: stringToRecordId.encode(inv.server_id as RecordId),
-				user_id: userId,
+				server_id: serverId,
+				user_id,
 				role_ids: [],
 				timeout_until,
 				joined_at: now.toISOString()
 			}
 		});
-
-		return { server_id: inv.server_id, already_member: false };
 	}
 
 	private generateInviteCode(): string {

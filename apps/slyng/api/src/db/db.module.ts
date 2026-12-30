@@ -1,3 +1,4 @@
+import { BotRepository, WebhookRepository } from '../integration/integration.repository';
 import { Global, Module } from '@nestjs/common';
 import { DbService } from './db.service';
 import {
@@ -78,6 +79,8 @@ const repositories = [
 	ChannelCategoryRepository,
 	ChannelReadStateRepository,
 	ThreadFollowRepository,
+	BotRepository,
+	WebhookRepository,
 	MessageRepository,
 	MessageReactionRepository,
 	PinnedMessageRepository,

@@ -1,3 +1,6 @@
+import { BOT_TOKEN_PREFIX } from '@slyng/types';
+import { hashToken } from '../common/access-token';
+import { BotRepository } from '../integration/integration.repository';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -17,7 +20,8 @@ export class AuthService {
 		private readonly db: DbService,
 		private readonly config: ConfigService,
 		private readonly users: UserRepository,
-		private readonly sessions: PlatformSessionRepository
+		private readonly sessions: PlatformSessionRepository,
+		private readonly bots: BotRepository
 	) {}
 
 	getPlatformOrigin(): string {
@@ -290,6 +294,13 @@ export class AuthService {
 
 	async deleteSessionsFor(did: string, keep?: string): Promise<void> {
 		await this.sessions.deleteFor(did, keep ? new RecordId('platform_session', keep) : undefined);
+	}
+
+	/** The bot behind `Bot <token>`, as sent in a header or to the WebSocket. */
+	async findBot(credentials: string): Promise<{ did: string } | null> {
+		if (!credentials.startsWith(BOT_TOKEN_PREFIX)) return null;
+		const token = credentials.slice(BOT_TOKEN_PREFIX.length).trim();
+		return this.bots.findOne({ token_hash: hashToken(token) });
 	}
 
 	async getSession(sessionId: string) {

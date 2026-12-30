@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { UploadService } from './upload.service';
 import { UploadFinalizeDto, UploadPresignDto } from '../dto';
+import { AllowBots } from '../auth/server-access.decorator';
 import type { AuthedRequest } from '../auth/authed-request';
 
 @ApiTags('uploads')
@@ -11,6 +12,7 @@ export class UploadController {
 	constructor(private readonly uploads: UploadService) {}
 
 	@Post('presign')
+	@AllowBots()
 	@ApiOperation({ summary: 'Request a presigned URL for a direct S3 PUT upload' })
 	async presign(
 		@Body() body: UploadPresignDto,
@@ -26,6 +28,7 @@ export class UploadController {
 	}
 
 	@Patch(':uploadId/finalize')
+	@AllowBots()
 	@ApiOperation({ summary: 'Finalize a pending upload after the PUT completes' })
 	async finalize(
 		@Param('uploadId') uploadId: string,
