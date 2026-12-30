@@ -1,6 +1,7 @@
 {
   "name": "@slyng/idp-crypto",
   "version": "0.0.1",
+  "license": "AGPL-3.0-only",
   "description": "syr identity crypto (Ed25519, did:syr, JCS, Aegis, Sigil) for slyng's IdP. TS layer ported from syr's @syr-is/crypto; WASM built from the vendored syr crates.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

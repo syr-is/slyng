@@ -1,6 +1,7 @@
 {
 	"name": "@slyng/ui",
 	"version": "0.0.1",
+	"license": "AGPL-3.0-only",
 	"type": "module",
 	"svelte": "./dist/index.js",
 	"types": "./dist/index.d.ts",

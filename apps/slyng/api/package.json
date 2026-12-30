@@ -3,7 +3,7 @@
 	"version": "0.0.1",
 	"description": "Slyng Chat API — Discord-like real-time messaging server",
 	"private": true,
-	"license": "MIT",
+	"license": "AGPL-3.0-only",
 	"scripts": {
 		"build": "nest build",
 		"dev": "nest start --watch",
