@@ -47,7 +47,7 @@ let noiseSuppression = $state<boolean>(readBool(KEY_NOISE, true));
 let autoGainControl = $state<boolean>(readBool(KEY_AGC, true));
 
 let pushToTalk = $state<boolean>(readBool(KEY_PTT, false));
-/** A `KeyboardEvent.code`, so it names a place on the keyboard, not a letter. */
+/** See `voice/talk-key`. It names a place on the keyboard, not a letter. */
 let pushToTalkKey = $state<string>(readString(KEY_PTT_KEY) ?? 'Backquote');
 let pushToTalkReleaseMs = $state<number>(Number(readString(KEY_PTT_DELAY) ?? 200) || 0);
 

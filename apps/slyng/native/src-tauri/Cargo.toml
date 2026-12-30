@@ -1,6 +1,7 @@
 [package]
 name = "slyng-native"
-version = "0.0.1"
+# The app version is the one in ../package.json.
+version = "0.0.0"
 description = "Slyng — federated chat on syr"
 authors = ["syr.is"]
 license = "AGPL-3.0-only"
@@ -37,7 +38,9 @@ tauri-plugin-deep-link = "2"
 # `http://localhost:<port>/`, the system browser hits it, and the
 # plugin's request handler fires our callback with the full URL.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-oauth = "2"
+tauri-plugin-updater = "2"
 
 # Apple targets (macOS + iOS) share the same WebKit underneath, so
 # the same `objc2` glue lights up `navigator.mediaDevices` on both —

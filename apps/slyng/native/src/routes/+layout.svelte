@@ -5,7 +5,13 @@
 	import SecondFactorDialog from '@slyng/ui/fragments/second-factor-dialog.svelte';
 	import * as Tooltip from '@slyng/ui/tooltip';
 
+	import { onMount } from 'svelte';
+	import { startDesktop } from '$lib/desktop.svelte';
+	import UpdateDialog from '$lib/update-dialog.svelte';
+
 	let { children } = $props();
+
+	onMount(() => void startDesktop());
 </script>
 
 <ModeWatcher />
@@ -38,5 +44,6 @@
 		</div>
 	</div>
 	<SecondFactorDialog />
+	<UpdateDialog />
 </Tooltip.Provider>
 <Toaster richColors position="bottom-right" />

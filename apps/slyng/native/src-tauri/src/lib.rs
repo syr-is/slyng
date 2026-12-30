@@ -1,5 +1,7 @@
 mod auth;
 mod commands;
+#[cfg(desktop)]
+mod desktop;
 mod realtime;
 mod session_store;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -24,6 +26,9 @@ pub fn run() {
 		.manage(auth::ClientHandle::new())
 		.manage(realtime::RealtimeHandle::new())
 		.setup(|_app| {
+			#[cfg(desktop)]
+			desktop::init(_app.handle());
+
 			#[cfg(any(target_os = "macos", target_os = "ios"))]
 			{
 				// WKWebView refuses `navigator.mediaDevices` for two
@@ -64,6 +69,10 @@ pub fn run() {
 			Ok(())
 		})
 		.invoke_handler(tauri::generate_handler![
+			#[cfg(desktop)]
+			desktop::desktop_features,
+			#[cfg(desktop)]
+			desktop::restart,
 			// Auth (orchestration: start_login + logout live in `auth.rs`).
 			auth::start_login,
 			auth::logout,
