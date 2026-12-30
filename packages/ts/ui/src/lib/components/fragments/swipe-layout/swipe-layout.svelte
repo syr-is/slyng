@@ -47,12 +47,23 @@
 	let touchStartTime = 0;
 	let touchTracking = false;
 
+	/** Wide tables and sliders move sideways themselves. */
+	function movesSideways(target: EventTarget | null) {
+		for (let el = target as HTMLElement | null; el && el !== mainEl; el = el.parentElement) {
+			if (el.matches('input[type=range]')) return true;
+			if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	function onTouchStart(e: TouchEvent) {
 		if (isDesktop) return;
 		// Abort tracking the moment a second finger lands — otherwise a
 		// pinch / two-finger swipe could end with `changedTouches[0]`
 		// belonging to the wrong finger and incorrectly fire a swipe.
-		if (e.touches.length !== 1) {
+		if (e.touches.length !== 1 || movesSideways(e.target)) {
 			touchTracking = false;
 			return;
 		}
@@ -152,8 +163,10 @@
 	</div>
 {:else}
 	<div class="flex h-full w-full flex-col overflow-hidden bg-background">
+		<!-- Clipped, not hidden: a hidden box still scrolls when something in a
+		     closed drawer takes focus, and then the page stays off to one side. -->
 		<div
-			class="relative min-h-0 w-full flex-1 overflow-hidden"
+			class="relative min-h-0 w-full flex-1 overflow-clip"
 			style="touch-action: pan-y"
 			ontouchstart={onTouchStart}
 			ontouchend={onTouchEnd}

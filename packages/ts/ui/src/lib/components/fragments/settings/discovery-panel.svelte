@@ -116,7 +116,7 @@
 
 <div class="space-y-6">
 	<div>
-		<div class="flex items-start justify-between gap-3">
+		<div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
 			<div>
 				<h1 class="text-xl font-semibold">Discovery registries</h1>
 				<p class="mt-1 text-sm text-muted-foreground">
