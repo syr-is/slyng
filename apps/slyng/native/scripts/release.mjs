@@ -15,7 +15,7 @@ import {
 	readdirSync,
 	writeFileSync
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageJson = new URL('../package.json', import.meta.url);
@@ -54,12 +54,15 @@ export function releaseConfig({ UPDATER_ENDPOINT, UPDATER_PUBLIC_KEY, CAN_SIGN_U
 	};
 }
 
-/** `targets` are the updater's names for who should get the file. */
+/**
+ * What Tauri calls each file, and what we do. `targets` are the updater's
+ * names for who should get it.
+ */
 const FILES = {
 	macos: [
-		{ ends: '.dmg', name: 'macos.dmg' },
+		{ file: /^Slyng.*\.dmg$/, name: 'macos.dmg' },
 		{
-			ends: '.app.tar.gz',
+			file: /^Slyng\.app\.tar\.gz$/,
 			name: 'macos.app.tar.gz',
 			targets: ['darwin-aarch64', 'darwin-x86_64'],
 			updateOnly: true
@@ -67,40 +70,40 @@ const FILES = {
 	],
 	windows: [
 		{
-			ends: '-setup.exe',
+			file: /^Slyng.*-setup\.exe$/,
 			name: 'windows-x64.exe',
 			targets: ['windows-x86_64']
 		}
 	],
 	linux: [
 		{
-			ends: '.AppImage',
+			file: /^Slyng.*\.AppImage$/,
 			name: 'linux-x64.AppImage',
 			targets: ['linux-x86_64-appimage']
 		},
-		{ ends: '.deb', name: 'linux-x64.deb', targets: ['linux-x86_64-deb'] },
-		{ ends: '.rpm', name: 'linux-x64.rpm', targets: ['linux-x86_64-rpm'] }
+		{ file: /^Slyng.*\.deb$/, name: 'linux-x64.deb', targets: ['linux-x86_64-deb'] },
+		{ file: /^Slyng.*\.rpm$/, name: 'linux-x64.rpm', targets: ['linux-x86_64-rpm'] }
 	],
 	android: [
-		{ ends: '-release.apk', name: 'android.apk' },
-		{ ends: '-release.aab', name: 'android.aab' }
+		{ file: /-release\.apk$/, name: 'android.apk' },
+		{ file: /-release\.aab$/, name: 'android.aab' }
 	],
 	// Android refuses to install these, so they mustn't get the usual names.
 	'android-unsigned': [
-		{ ends: '-release-unsigned.apk', name: 'android-unsigned.apk' },
-		{ ends: '-release.aab', name: 'android-unsigned.aab' }
+		{ file: /-release-unsigned\.apk$/, name: 'android-unsigned.apk' },
+		{ file: /-release\.aab$/, name: 'android-unsigned.aab' }
 	]
 };
 
 export function collect(from, to, system, version) {
 	const built = readdirSync(from, { recursive: true }).map(String);
 	mkdirSync(to, { recursive: true });
-	for (const { ends, name, updateOnly } of FILES[system]) {
-		const found = built.filter((path) => path.endsWith(ends));
+	for (const { file: pattern, name, updateOnly } of FILES[system]) {
+		const found = built.filter((path) => pattern.test(basename(path)));
 		// Only made when updates are on.
 		if (updateOnly && !found.length) continue;
 		if (found.length !== 1) {
-			throw new Error(`Expected one file ending in ${ends} in ${from}, found ${found.length}`);
+			throw new Error(`Expected one file like ${pattern} in ${from}, found ${found.length}`);
 		}
 		const file = join(from, found[0]);
 		copyFileSync(file, join(to, `Slyng-${version}-${name}`));

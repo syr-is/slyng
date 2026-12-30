@@ -44,6 +44,8 @@ test('updates are on only when everything they need is there', () => {
 test('files get a name with the version and one without', () => {
 	built(
 		'appimage/Slyng_1.2.0_amd64.AppImage',
+		// Tauri leaves the tools it packs with in the same place.
+		'appimage/linuxdeploy-x86_64.AppImage',
 		'deb/Slyng_1.2.0_amd64.deb',
 		'rpm/Slyng-1.2.0-1.x86_64.rpm'
 	);
