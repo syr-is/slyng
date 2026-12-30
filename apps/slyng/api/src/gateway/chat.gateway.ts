@@ -49,6 +49,8 @@ interface ClientState {
 	sessionId?: string;
 	subscribedChannels: Set<string>;
 	lastHeartbeat: number;
+	/** Set while it is being worked out who this is. */
+	identifying?: Promise<void>;
 }
 
 interface PresenceRecord {
@@ -165,6 +167,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		@MessageBody() msg: { op: number; d: unknown }
 	) {
 		const state = this.clients.get(client);
+		// Clients subscribe right after signing in, without waiting for READY.
+		if (state?.identifying && msg.op !== WsOp.IDENTIFY && msg.op !== WsOp.HEARTBEAT) {
+			void state.identifying.then(() => this.handleMessage(client, msg));
+			return;
+		}
 		this.logger.log(`WS recv op=${msg.op} userId=${state?.userId?.slice(0, 24) ?? 'NONE'}`);
 		try {
 			switch (msg.op) {
@@ -337,6 +344,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	}
 
 	private async handleIdentify(client: WebSocket, data: WsIdentifyPayload) {
+		const identifying = this.identify(client, data);
+		const state = this.clients.get(client);
+		if (state) state.identifying = identifying;
+		await identifying;
+		if (state?.identifying === identifying) state.identifying = undefined;
+	}
+
+	/** Never throws: whoever waits for it goes on without a user. */
+	private async identify(client: WebSocket, data: WsIdentifyPayload): Promise<void> {
 		const state = this.clients.get(client);
 		if (!state || !this.authService) {
 			this.logger.warn(`handleIdentify bail: state=${!!state} authService=${!!this.authService}`);
@@ -454,6 +470,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				state.subscribedChannels.add(id);
 			}
 		}
+		const granted = channelIds.filter((id) => state.subscribedChannels.has(id));
+		this.send(client, { op: WsOp.SUBSCRIBED, d: { channel_ids: granted } });
 	}
 
 	/** `channelIds` arrives element-checked from the dispatch switch. */

@@ -98,5 +98,8 @@ export const WsOp = {
 	INTEGRATIONS_UPDATE: 68,
 
 	/** Someone's devices (`did`) or a conversation's keys (`channel_id`) changed. */
-	ENCRYPTION_UPDATE: 69
+	ENCRYPTION_UPDATE: 69,
+
+	/** From here on this socket gets everything in these channels (`channel_ids`). */
+	SUBSCRIBED: 70
 } as const;

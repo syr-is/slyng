@@ -1,5 +1,6 @@
 import { WsOp, type Thread, type Poll, type PollResults } from '@slyng/types';
 import type { EncryptedContent, Message } from '@slyng/client';
+import { api } from '../api';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { getPerms } from './perms.svelte';
@@ -127,7 +128,11 @@ export function addMessage(msg: Message | MessageData) {
 	if (!channelMsgs) return;
 	// Dedupe — sender adds locally then WS broadcast also fires
 	if (channelMsgs.some((x) => x.id === m.id)) return;
+	const newest = channelMsgs.at(-1);
 	channelMsgs.push(m);
+	if (newest && Date.parse(newest.created_at) > Date.parse(m.created_at)) {
+		channelMsgs.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+	}
 	if (m.channel_id === currentChannelId) {
 		messages = [...channelMsgs];
 	}
@@ -146,6 +151,39 @@ function whenOpen(message: MessageData, apply: (opened: MessageData) => void) {
 		.then(async () => apply(await openMessageRow(message)))
 		.catch((err) => console.warn('[messages]', err));
 }
+
+const PAGE = 50;
+/** Pages to go back for what was missed. After a longer absence there is a gap. */
+const MAX_PAGES = 20;
+
+/**
+ * Adds what was sent before the server began passing messages on to us: while
+ * the conversation was loading, or while the connection was down.
+ */
+async function catchUp(channelId: string) {
+	const known = new Set(channelMessages.get(channelId)?.map((m) => m.id));
+	const missed: Message[] = [];
+	let before: string | undefined;
+	for (let i = 0; i < MAX_PAGES; i++) {
+		const page = await api.channels.messages(channelId, {
+			before,
+			limit: PAGE,
+			include_deleted: getPerms().canViewRemovedMessages
+		});
+		missed.push(...page.filter((m) => !known.has(m.id)));
+		// Nothing on screen to connect to, so the latest page is all we need.
+		if (!known.size || page.length < PAGE || page.some((m) => known.has(m.id))) break;
+		before = page[0].created_at;
+	}
+	missed.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+	for (const message of missed) whenOpen(normalizeMessage(message), addMessage);
+}
+
+onWsEvent(WsOp.SUBSCRIBED, (data) => {
+	const { channel_ids } = data as { channel_ids: string[] };
+	if (!currentChannelId || !channel_ids.includes(currentChannelId)) return;
+	catchUp(currentChannelId).catch((err) => console.warn('[messages]', err));
+});
 
 onSecurityChange((channelId) => {
 	for (const message of channelMessages.get(channelId) ?? []) {
