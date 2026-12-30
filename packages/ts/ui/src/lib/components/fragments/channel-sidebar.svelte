@@ -3,8 +3,9 @@
 	import ReportsSheet from './reports-sheet.svelte';
 	import { getReports } from '@slyng/app-core/stores/reports.svelte';
 	import NotificationMenu from './notification-menu.svelte';
+	import { getThreads } from '@slyng/app-core/stores/threads.svelte';
 	import { getNotifications } from '@slyng/app-core/stores/notifications.svelte';
-	import { BellOff, Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
+	import { MessagesSquare, BellOff, Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { Separator } from '@slyng/ui/separator';
 	import { Button } from '@slyng/ui/button';
@@ -55,6 +56,7 @@
 	const auth = getAuth();
 	const reports = getReports();
 	const notifications = getNotifications();
+	const threads = getThreads();
 	let showReports = $state(false);
 	let showLeaveConfirm = $state(false);
 	let leaving = $state(false);
@@ -152,6 +154,26 @@
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 	</div>
+	{#each threads.under(channel.id) as thread (thread.id)}
+		{@const href = `/channels/${encodeURIComponent(serverState.activeServerId ?? '')}/${encodeURIComponent(thread.id)}`}
+		{@const open = page.params.channelId === thread.id}
+		<a
+			{href}
+			aria-current={open ? 'page' : undefined}
+			class="ml-5 flex items-center gap-1.5 rounded-md px-2 py-1 text-sm tap:py-3
+				{open
+				? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+				: thread.unread
+					? 'font-semibold text-sidebar-foreground hover:bg-sidebar-accent/50'
+					: 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'}"
+		>
+			<MessagesSquare class="h-3.5 w-3.5 shrink-0" />
+			<span class="truncate">{thread.name}</span>
+			{#if thread.unread}
+				<span class="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="Unread"></span>
+			{/if}
+		</a>
+	{/each}
 	{#if channel.type === 'voice'}
 		<VoiceChannelUsers channelId={channel.id} />
 	{/if}

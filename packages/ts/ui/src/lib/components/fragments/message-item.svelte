@@ -1,8 +1,8 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
-	import { Flag, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
+	import { Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
 	import PollCard from './poll-card.svelte';
-	import type { Poll, PollResults } from '@slyng/types';
+	import type { Thread, Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
 	import ImageLightbox from './image-lightbox.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
@@ -34,12 +34,16 @@
 		onReact,
 		onClearEmbeds,
 		onTogglePin,
-		onReport
+		onReport,
+		onStartThread,
+		threadHref,
+		still = false
 	}: {
 		message: {
 			id: string;
 			channel_id?: string;
 			poll?: Poll;
+			thread?: Thread;
 			poll_results?: PollResults;
 			poll_mine?: string[];
 			sender_id: string;
@@ -70,6 +74,10 @@
 		onClearEmbeds?: (id: string) => void;
 		onTogglePin?: (id: string, nextPinned: boolean) => void;
 		onReport?: (id: string) => void;
+		onStartThread?: () => void;
+		threadHref?: (threadId: string) => string;
+		/** Shown for context, with nothing to do to it. */
+		still?: boolean;
 	} = $props();
 
 	const senderIsOwner = $derived(!!serverOwnerId && message.sender_id === serverOwnerId);
@@ -604,11 +612,24 @@
 				{/each}
 			</div>
 		{/if}
+		{#if message.thread && threadHref}
+			<a
+				href={threadHref(message.thread.id)}
+				class="mt-1 inline-flex max-w-full items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-sm hover:bg-muted"
+			>
+				<MessagesSquare class="h-4 w-4 shrink-0 text-muted-foreground" />
+				<span class="truncate font-medium">{message.thread.name}</span>
+				<span class="shrink-0 text-xs text-muted-foreground">
+					{message.thread.message_count}
+					{message.thread.message_count === 1 ? 'message' : 'messages'}
+				</span>
+			</a>
+		{/if}
 		{/if}
 	</div>
 
 	<!-- Hover actions — hidden once a message is removed (can't react to or re-delete) -->
-	{#if showActions && !editing && !message.deleted}
+	{#if showActions && !editing && !message.deleted && !still}
 		<div class="absolute -top-3 right-4 flex items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-sm">
 			<button onclick={() => (showEmojiPicker = !showEmojiPicker)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="React">
 				<SmilePlus class="h-4 w-4" />
@@ -616,6 +637,11 @@
 			<button onclick={() => onReply(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Reply">
 				<Reply class="h-4 w-4" />
 			</button>
+			{#if onStartThread && !message.thread}
+				<button onclick={onStartThread} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Start a thread">
+					<MessagesSquare class="h-4 w-4" />
+				</button>
+			{/if}
 			{#if isOwn && onEdit && !message.poll}
 				<button onclick={startEdit} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit">
 					<Pencil class="h-4 w-4" />

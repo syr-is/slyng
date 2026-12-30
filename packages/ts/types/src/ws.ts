@@ -89,5 +89,8 @@ export const WsOp = {
 	NOTIFICATION_SETTINGS: 65,
 
 	/** A group changed, or (`removed`) you are no longer in it. */
-	GROUP_UPDATE: 66
+	GROUP_UPDATE: 66,
+
+	/** A thread was started, renamed, archived, or got a message. */
+	THREAD_UPDATE: 67
 } as const;

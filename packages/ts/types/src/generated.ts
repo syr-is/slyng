@@ -24,14 +24,14 @@ export const AttachmentSchema = z.object({
 });
 export type Attachment = z.infer<typeof AttachmentSchema>;
 
-export const AuditActionSchema = z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']);
+export const AuditActionSchema = z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
 
 export const AuditLogSchema = z.object({
   id: z.string(),
   server_id: z.string(),
   actor_id: z.string(),
-  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
+  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
   target_kind: z.enum(['message', 'member', 'role', 'channel', 'server', 'invite', 'emoji', 'gif']),
   target_id: z.string().optional(),
   target_user_id: z.string().optional(),
@@ -68,7 +68,7 @@ export type CategoryReorderInput = z.infer<typeof CategoryReorderInputSchema>;
 
 export const ChannelSchema = z.object({
   id: z.string(),
-  type: z.enum(['text', 'voice', 'direct', 'group']),
+  type: z.enum(['text', 'voice', 'direct', 'group', 'thread']),
   name: z.string().optional(),
   topic: z.string().optional(),
   server_id: z.string().optional(),
@@ -114,7 +114,7 @@ export const ChannelReorderInputSchema = z.object({
 });
 export type ChannelReorderInput = z.infer<typeof ChannelReorderInputSchema>;
 
-export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group']);
+export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group', 'thread']);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
 export const CreateCategoryInputSchema = z.object({
@@ -425,6 +425,16 @@ export const MessageSchema = z.object({
   voters: z.number()
 }).optional(),
   poll_mine: z.array(z.string()).optional(),
+  thread: z.object({
+  id: z.string(),
+  parent_id: z.string(),
+  root_message_id: z.string().optional(),
+  name: z.string(),
+  created_by: z.string(),
+  message_count: z.number(),
+  last_message_at: z.string().optional(),
+  active_until: z.string()
+}).optional(),
   pinned: z.boolean(),
   signature: z.string().optional(),
   signer_did: z.string().optional(),
@@ -467,7 +477,7 @@ export const PageAuditLogSchema = z.object({
   id: z.string(),
   server_id: z.string(),
   actor_id: z.string(),
-  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
+  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
   target_kind: z.enum(['message', 'member', 'role', 'channel', 'server', 'invite', 'emoji', 'gif']),
   target_id: z.string().optional(),
   target_user_id: z.string().optional(),
@@ -898,6 +908,18 @@ export const SuccessResponseSchema = z.object({
   success: z.boolean()
 });
 export type SuccessResponse = z.infer<typeof SuccessResponseSchema>;
+
+export const ThreadSchema = z.object({
+  id: z.string(),
+  parent_id: z.string(),
+  root_message_id: z.string().optional(),
+  name: z.string(),
+  created_by: z.string(),
+  message_count: z.number(),
+  last_message_at: z.string().optional(),
+  active_until: z.string()
+});
+export type Thread = z.infer<typeof ThreadSchema>;
 
 export const TransferOwnershipInputSchema = z.object({
   new_owner_id: z.string()

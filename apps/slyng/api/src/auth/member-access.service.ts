@@ -293,8 +293,8 @@ export class MemberAccessService {
 			}
 			if (!fold) continue;
 
-			for (const { id, categoryId } of channels) {
-				if (hasPermission(fold.forChannel(id, categoryId), flags)) {
+			for (const { id, scopeId, categoryId } of channels) {
+				if (hasPermission(fold.forChannel(scopeId, categoryId), flags)) {
 					allowed.add(id);
 				}
 			}

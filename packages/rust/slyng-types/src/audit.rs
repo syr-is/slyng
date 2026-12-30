@@ -48,6 +48,10 @@ pub enum AuditAction {
 	ChannelRestore,
 	#[serde(rename = "channel_hard_delete")]
 	ChannelHardDelete,
+	#[serde(rename = "thread_create")]
+	ThreadCreate,
+	#[serde(rename = "thread_update")]
+	ThreadUpdate,
 	#[serde(rename = "role_restore")]
 	RoleRestore,
 	#[serde(rename = "role_hard_delete")]

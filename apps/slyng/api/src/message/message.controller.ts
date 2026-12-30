@@ -37,6 +37,18 @@ export class MessageController {
 		);
 	}
 
+	@Get('messages/:messageId')
+	@RequirePermission('READ_MESSAGES')
+	@ApiOperation({ summary: 'One message' })
+	async findOne(
+		@Param('channelId') channelId: string,
+		@Param('messageId') messageId: string,
+		@Req() req: AuthedRequest
+	) {
+		if (!req.user?.id) throw new HttpException('Unauthorized', 401);
+		return this.messageService.findOne(channelId, messageId, req.user.id);
+	}
+
 	@Post('messages')
 	@RequirePermission('SEND_MESSAGES')
 	@ApiOperation({ summary: 'Send a message' })

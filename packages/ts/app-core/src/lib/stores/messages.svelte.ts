@@ -1,4 +1,4 @@
-import { WsOp, type Poll, type PollResults } from '@slyng/types';
+import { WsOp, type Thread, type Poll, type PollResults } from '@slyng/types';
 import type { Message } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
@@ -52,6 +52,8 @@ export interface MessageData {
 	embeds?: Embed[];
 	reactions?: Reaction[];
 	poll?: Poll;
+	/** The thread that was started from it. */
+	thread?: Thread;
 	poll_results?: PollResults;
 	/** Options the current user picked. */
 	poll_mine?: string[];
@@ -253,6 +255,19 @@ function patchMessage(
 	channelMsgs[idx] = { ...channelMsgs[idx], ...change(channelMsgs[idx]) };
 	if (channelId === currentChannelId) messages = [...channelMsgs];
 }
+
+onWsEvent(WsOp.THREAD_UPDATE, (data) => {
+	const { thread } = data as { thread: Thread };
+	if (thread.root_message_id) {
+		patchMessage(thread.parent_id, thread.root_message_id, () => ({ thread }));
+	}
+});
+
+onWsEvent(WsOp.CHANNEL_DELETE, (data) => {
+	const { id } = data as { id: string };
+	const root = messages.find((m) => m.thread?.id === id);
+	if (root) patchMessage(root.channel_id, root.id, () => ({ thread: undefined }));
+});
 
 export function applyOwnReaction(
 	channelId: string,

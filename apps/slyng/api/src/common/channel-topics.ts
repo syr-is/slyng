@@ -39,6 +39,10 @@ export interface ChannelScopeRow {
 	/** Absent for DM channels (`type: 'direct'`), which have no server scope. */
 	server_id?: RecordId;
 	category_id?: RecordId | null;
+	/** Set on threads, which answer with their parent's permissions. */
+	parent_id?: RecordId;
+	parent_category?: RecordId | null;
+	parent_deleted?: boolean;
 	/**
 	 * Soft-delete flag. Optional, and absent is *not* deleted: the column
 	 * postdates the rows created before soft-delete existed, which is why
@@ -77,7 +81,9 @@ export interface GroupedChannel {
 	 * channel scope and to answer the caller.
 	 */
 	id: string;
-	/** Encoded `category_id` off the row, so nothing re-reads that column. */
+	/** The channel whose overrides apply: `id`, or the parent of a thread. */
+	scopeId: string;
+	/** Encoded category of that channel, so nothing re-reads that column. */
 	categoryId: string | null;
 }
 
@@ -113,7 +119,7 @@ export function groupChannelTopicsByServer(
 		// rows arrive from `findByIds`, whose `WHERE id IN $ids` carries no
 		// soft-delete predicate, so without this a deleted channel would still
 		// be grouped and its server's fold could grant READ_MESSAGES on it.
-		if (!row || row.deleted === true) {
+		if (!row || row.deleted === true || row.parent_deleted === true) {
 			unresolved.push(id);
 			continue;
 		}
@@ -122,9 +128,11 @@ export function groupChannelTopicsByServer(
 			continue;
 		}
 		const serverId = stringToRecordId.encode(row.server_id);
+		const category = row.parent_id ? row.parent_category : row.category_id;
 		const entry: GroupedChannel = {
 			id,
-			categoryId: row.category_id ? stringToRecordId.encode(row.category_id) : null
+			scopeId: row.parent_id ? stringToRecordId.encode(row.parent_id) : id,
+			categoryId: category ? stringToRecordId.encode(category) : null
 		};
 		const bucket = byServer.get(serverId);
 		if (bucket) bucket.push(entry);

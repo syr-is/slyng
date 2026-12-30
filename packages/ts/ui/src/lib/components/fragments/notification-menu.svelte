@@ -6,7 +6,11 @@
 	import { toast } from 'svelte-sonner';
 
 	/** Goes inside a dropdown menu: what this server or channel notifies about. */
-	const { serverId, channelId }: { serverId: string; channelId?: string } = $props();
+	const {
+		serverId,
+		channelId,
+		parentId
+	}: { serverId: string; channelId?: string; /** For a thread. */ parentId?: string } = $props();
 
 	const notifications = getNotifications();
 	const target = $derived(channelId ?? serverId);
@@ -37,7 +41,13 @@
 		<DropdownMenu.RadioGroup {value} onValueChange={pick}>
 			{#if channelId}
 				<DropdownMenu.RadioItem value="inherit">
-					Same as server ({LABELS[notifications.levelFor(serverId)].toLowerCase()})
+					{#if parentId}
+						Usual for threads ({LABELS[
+							notifications.threadLevel(serverId, parentId)
+						].toLowerCase()})
+					{:else}
+						Same as server ({LABELS[notifications.levelFor(serverId)].toLowerCase()})
+					{/if}
 				</DropdownMenu.RadioItem>
 			{/if}
 			{#each NotificationLevelSchema.options as level (level)}

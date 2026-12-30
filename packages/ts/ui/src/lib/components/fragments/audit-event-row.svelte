@@ -110,6 +110,8 @@
 		channel_delete: { label: 'Trashed channel', icon: X, tone: 'text-destructive' },
 		channel_restore: { label: 'Restored channel', icon: RotateCcw, tone: 'text-green-500' },
 		channel_hard_delete: { label: 'Permanently deleted channel', icon: Trash2, tone: 'text-destructive' },
+		thread_create: { label: 'Started a thread', icon: Plus, tone: 'text-primary' },
+		thread_update: { label: 'Updated a thread', icon: Pencil, tone: 'text-muted-foreground' },
 		server_update: { label: 'Updated server', icon: Server, tone: 'text-muted-foreground' },
 		server_transfer_ownership: { label: 'Transferred ownership', icon: Crown, tone: 'text-amber-500' },
 		invite_create: { label: 'Created invite', icon: Ticket, tone: 'text-primary' },

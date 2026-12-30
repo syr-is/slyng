@@ -210,6 +210,7 @@ export class AccountDeletionService {
 		const chat = `
 			DELETE upload WHERE uploader_id = $did;
 			DELETE channel_read_state WHERE user_id = $did;
+			DELETE thread_follow WHERE user_id = $did;
 			DELETE notification_level WHERE did = $did;
 			DELETE push_subscription WHERE did = $did;
 			DELETE voice_state WHERE user_id = $did;
