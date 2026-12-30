@@ -8,6 +8,7 @@ import {
 	ChannelRepository,
 	ChannelParticipantRepository,
 	ChannelReadStateRepository,
+	ThreadFollowRepository,
 	type ChannelRowType
 } from './channel.repository';
 import {
@@ -16,6 +17,7 @@ import {
 	PinnedMessageRepository
 } from '../message/message.repository';
 import { UserRepository } from '../auth/user.repository';
+import { ThreadService } from '../thread/thread.service';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -28,6 +30,8 @@ export class ChannelService {
 		private readonly channels: ChannelRepository,
 		private readonly participants: ChannelParticipantRepository,
 		private readonly readStates: ChannelReadStateRepository,
+		private readonly follows: ThreadFollowRepository,
+		private readonly threads: ThreadService,
 		private readonly messages: MessageRepository,
 		private readonly reactions: MessageReactionRepository,
 		private readonly pins: PinnedMessageRepository,
@@ -48,10 +52,7 @@ export class ChannelService {
 
 	async findByServer(serverId: RecordId | string) {
 		const ref = serverId instanceof RecordId ? serverId : stringToRecordId.decode(serverId);
-		return this.channels.findMany(
-			{ server_id: ref, deleted: false },
-			{ sort: { field: 'position', order: 'asc' } }
-		);
+		return this.channels.findLiveByServer(ref);
 	}
 
 	async findVisibleByServer(serverId: string, userId: string) {
@@ -175,8 +176,12 @@ export class ChannelService {
 			updated_at: new Date()
 		});
 		const restored = await this.channels.findById(channelId);
-		// Re-broadcast as CHANNEL_CREATE so every client puts it back in the sidebar
-		this.gateway?.emitToServer(serverId, { op: WsOp.CHANNEL_CREATE, d: restored });
+		if (restored?.type === 'thread') {
+			await this.threads.announce(restored);
+		} else {
+			// Re-broadcast as CHANNEL_CREATE so every client puts it back in the sidebar
+			this.gateway?.emitToServer(serverId, { op: WsOp.CHANNEL_CREATE, d: restored });
+		}
 		await this.audit.record({
 			serverId,
 			actorId: userId,
@@ -198,13 +203,17 @@ export class ChannelService {
 			throw new ForbiddenException('Channel must be in trash before hard delete');
 		const id = stringToRecordId.decode(channelId);
 		const message_count = await this.messages.count({ channel_id: id });
-		await Promise.all([
-			this.messages.deleteWhere({ channel_id: id }),
-			this.reactions.deleteWhere({ channel_id: id }),
-			this.pins.deleteWhere({ channel_id: id }),
-			this.readStates.deleteWhere({ channel_id: id })
-		]);
-		await this.channels.delete(channelId);
+		const threads = await this.channels.findMany({ parent_id: id });
+		for (const ref of [...threads.map((t) => t.id), id]) {
+			await Promise.all([
+				this.messages.deleteWhere({ channel_id: ref }),
+				this.reactions.deleteWhere({ channel_id: ref }),
+				this.pins.deleteWhere({ channel_id: ref }),
+				this.readStates.deleteWhere({ channel_id: ref }),
+				this.follows.deleteWhere({ thread_id: ref })
+			]);
+			await this.channels.delete(ref);
+		}
 		// No CHANNEL_DELETE rebroadcast — clients already removed it on soft-delete
 		await this.audit.record({
 			serverId,

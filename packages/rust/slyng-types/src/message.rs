@@ -1,5 +1,6 @@
 //! Messages, attachments, embeds, and message-input shapes.
 
+use crate::channel::Thread;
 use serde::{Deserialize, Serialize};
 use zod_gen_derive::ZodSchema;
 
@@ -139,6 +140,9 @@ pub struct Message {
 	/// The options the reader picked. Only in responses to that reader.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub poll_mine: Option<Vec<String>>,
+	/// The thread that was started from this message.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub thread: Option<Thread>,
 	#[serde(default)]
 	pub pinned: bool,
 	#[serde(skip_serializing_if = "Option::is_none", default)]

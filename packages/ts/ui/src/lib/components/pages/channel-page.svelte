@@ -1,7 +1,7 @@
 <script lang="ts">
 	import AuditLogSheet from '@slyng/ui/fragments/audit-log-sheet.svelte';
 	import { onDestroy } from 'svelte';
-	import { Hash, Users, Pin, ScrollText, Eye, EyeOff, Search } from '@lucide/svelte';
+	import { Hash, MessagesSquare, Users, Pin, ScrollText, Eye, EyeOff, Search } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import * as Tooltip from '@slyng/ui/tooltip';
@@ -20,8 +20,17 @@
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { openReport } from '@slyng/app-core/stores/reports.svelte';
 	import { toggleReaction } from '@slyng/app-core/reactions';
-	import { subscribeChannels } from '@slyng/app-core/stores/ws.svelte';
-	import { setCurrentChannel, getMessages, addMessage } from '@slyng/app-core/stores/messages.svelte';
+	import {
+		getThreads,
+		loadThread,
+		setThreadOnScreen
+	} from '@slyng/app-core/stores/threads.svelte';
+	import { idpJson } from '@slyng/app-core/idp-fetch';
+	import ThreadDialog from '../fragments/thread-dialog.svelte';
+	import ThreadHeader from '../fragments/thread-header.svelte';
+	import ThreadsPanel from '../fragments/threads-panel.svelte';
+	import { subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
+	import { setCurrentChannel, getMessages, addMessage, type MessageData } from '@slyng/app-core/stores/messages.svelte';
 	import { setTypingChannel, getTyping } from '@slyng/app-core/stores/typing.svelte';
 	import { getProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { setActiveChannelForUnread } from '@slyng/app-core/stores/unread.svelte';
@@ -38,11 +47,48 @@
 	const perms = getPerms();
 
 	// Derive channel info from the store
-	const channelInfo = $derived(serverState.channels.find((c) => c.id === channelId));
-	const channelName = $derived(channelInfo?.name || '');
+	const threads = getThreads();
+	const thread = $derived(threads.get(channelId));
+	/** The channel whose settings and permissions apply: a thread's parent. */
+	const scopeId = $derived(thread?.parent_id ?? channelId);
+	const channelInfo = $derived(serverState.channels.find((c) => c.id === scopeId));
+	const channelName = $derived((thread ?? channelInfo)?.name || '');
+	const threadHref = (id: string) =>
+		`/channels/${encodeURIComponent(serverId)}/${encodeURIComponent(id)}`;
+	const canStartThreads = $derived(
+		!thread && perms.canInChannel(scopeId, Permissions.SEND_MESSAGES)
+	);
+	let threadFrom = $state<string | null>(null);
+	let showThreads = $state(false);
+	let rootMessage = $state<MessageData | null>(null);
+
+	// Not one of the server's channels, so it should be a thread.
+	const maybeThread = $derived(
+		serverState.channels.length > 0 && !serverState.channels.some((c) => c.id === channelId)
+	);
+	$effect(() => {
+		const id = channelId;
+		rootMessage = null;
+		if (!maybeThread) return;
+		subscribeChannels([id]);
+		loadThread(id)
+			.then(async ({ parent_id, root_message_id }) => {
+				if (id !== channelId) return;
+				setThreadOnScreen(id);
+				if (!root_message_id) return;
+				const path = [parent_id, 'messages', root_message_id].map(encodeURIComponent).join('/');
+				const root = await idpJson<MessageData>(`/channels/${path}`).catch(() => null);
+				if (id === channelId) rootMessage = root;
+			})
+			.catch((err) => toast.error(err instanceof Error ? err.message : 'Thread not found'));
+		return () => {
+			setThreadOnScreen(null);
+			unsubscribeChannels([id]);
+		};
+	});
 	const channelTopic = $derived(channelInfo?.topic || '');
 	const isVoice = $derived(channelInfo?.type === 'voice');
-	const canSendHere = $derived(perms.canInChannel(channelId, Permissions.SEND_MESSAGES));
+	const canSendHere = $derived(perms.canInChannel(scopeId, Permissions.SEND_MESSAGES));
 
 	let showMembers = $state(true);
 	let showPins = $state(false);
@@ -110,8 +156,8 @@
 		const seconds = channelInfo?.slow_mode_seconds ?? 0;
 		if (
 			!seconds ||
-			perms.canInChannel(channelId, Permissions.MANAGE_MESSAGES) ||
-			perms.canInChannel(channelId, Permissions.MANAGE_CHANNELS)
+			perms.canInChannel(scopeId, Permissions.MANAGE_MESSAGES) ||
+			perms.canInChannel(scopeId, Permissions.MANAGE_CHANNELS)
 		) {
 			return 0;
 		}
@@ -501,7 +547,10 @@
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 		<!-- Channel header -->
 		<div class="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
-			<div class="flex items-center gap-2">
+			{#if thread}
+				<ThreadHeader {thread} {serverId} parentName={channelInfo?.name ?? ''} />
+			{:else}
+			<div class="flex min-w-0 items-center gap-2">
 				<Hash class="h-5 w-5 text-muted-foreground" />
 				<span class="font-semibold text-foreground">{channelName || 'channel'}</span>
 				{#if channelTopic}
@@ -509,7 +558,25 @@
 					<span class="truncate text-xs text-muted-foreground">{channelTopic}</span>
 				{/if}
 			</div>
+			{/if}
 			<div class="flex items-center gap-2">
+				{#if !thread}
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<button
+									{...props}
+									onclick={() => (showThreads = true)}
+									aria-label="Threads"
+									class="flex size-11 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground motion-safe:active:scale-95"
+								>
+									<MessagesSquare class="h-5 w-5" />
+								</button>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content side="bottom">Threads</Tooltip.Content>
+					</Tooltip.Root>
+				{/if}
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props })}
@@ -606,7 +673,18 @@
 				<div class="py-2 text-center text-xs text-muted-foreground">Loading older messages...</div>
 			{/if}
 
-			{#if visibleMessages.length === 0}
+			{#snippet startedFrom()}
+				{#if rootMessage && !hasMoreMessages}
+					<div class="border-b border-border py-3">
+						<MessageItem message={rootMessage} isOwn={false} onReply={() => {}} still />
+					</div>
+				{/if}
+			{/snippet}
+
+			{#if visibleMessages.length === 0 && thread}
+				{@render startedFrom()}
+				<p class="px-4 py-6 text-sm text-muted-foreground">No messages in this thread yet.</p>
+			{:else if visibleMessages.length === 0}
 				<div class="flex h-full flex-col items-center justify-center gap-2">
 					<Hash class="h-10 w-10 text-muted-foreground/30" />
 					<p class="text-sm font-medium text-foreground">Welcome to #{channelName || 'channel'}</p>
@@ -614,6 +692,7 @@
 				</div>
 			{:else}
 				<div bind:this={messagesInner} class="flex min-h-full flex-col justify-end py-4">
+					{@render startedFrom()}
 					{#each groupedMessages as { msg: message, grouped }, idx (message.id)}
 						{@const msgDate = new Date(message.created_at).toDateString()}
 						{@const prevDate = idx > 0 ? new Date(groupedMessages[idx - 1].msg.created_at).toDateString() : null}
@@ -637,6 +716,8 @@
 							onReact={handleReaction}
 							onClearEmbeds={handleClearEmbeds}
 							onTogglePin={handleTogglePin}
+							{threadHref}
+							onStartThread={canStartThreads ? () => (threadFrom = message.id) : undefined}
 							onReport={(messageId) => openReport({ kind: 'message', channelId, messageId })}
 						/>
 					{/each}
@@ -654,7 +735,7 @@
 
 		<MessageInput
 			{channelId}
-			channelName={`#${channelName || 'channel'}`}
+			channelName={thread ? thread.name : `#${channelName || 'channel'}`}
 			{replyTo}
 			onSend={handleSend}
 			onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}
@@ -663,7 +744,7 @@
 				? `A moderator timed you out until ${new Date(timeoutUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. You can still read.`
 				: undefined}
 			waitSeconds={slowMode.seconds}
-			onCreatePoll={perms.canInChannel(channelId, Permissions.CREATE_POLLS)
+			onCreatePoll={perms.canInChannel(scopeId, Permissions.CREATE_POLLS)
 				? () => (showPoll = true)
 				: undefined}
 		/>
@@ -690,6 +771,17 @@
 	onClose={() => (showPins = false)}
 	onJump={ensureAndJump}
 />
+
+{#if threadFrom}
+	<ThreadDialog
+		target={{ messageId: threadFrom, channelId, href: threadHref }}
+		onClose={() => (threadFrom = null)}
+	/>
+{/if}
+
+{#if showThreads}
+	<ThreadsPanel {channelId} href={threadHref} onClose={() => (showThreads = false)} />
+{/if}
 
 {#if showPoll}
 	<PollDialog {channelId} onClose={() => (showPoll = false)} />

@@ -90,6 +90,7 @@ fn main() -> ExitCode {
 	g.add_schema::<CategoryReorderInput>("CategoryReorderInput");
 
 	// Message
+	g.add_schema::<Thread>("Thread");
 	g.add_schema::<Message>("Message");
 	g.add_schema::<MessageType>("MessageType");
 	g.add_schema::<Attachment>("Attachment");

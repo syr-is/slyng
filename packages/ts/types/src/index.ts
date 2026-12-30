@@ -22,4 +22,5 @@ export * from './polls.js';
 export * from './account.js';
 export * from './notifications.js';
 export * from './group.js';
+export * from './thread.js';
 export * from './second-factor.js';

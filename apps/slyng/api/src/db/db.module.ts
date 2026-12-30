@@ -12,7 +12,8 @@ import {
 	ChannelRepository,
 	ChannelParticipantRepository,
 	ChannelCategoryRepository,
-	ChannelReadStateRepository
+	ChannelReadStateRepository,
+	ThreadFollowRepository
 } from '../channel/channel.repository';
 import {
 	MessageRepository,
@@ -76,6 +77,7 @@ const repositories = [
 	ChannelParticipantRepository,
 	ChannelCategoryRepository,
 	ChannelReadStateRepository,
+	ThreadFollowRepository,
 	MessageRepository,
 	MessageReactionRepository,
 	PinnedMessageRepository,

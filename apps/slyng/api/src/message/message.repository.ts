@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { stringToRecordId } from '@slyng/types';
 import { RecordId } from 'surrealdb';
 import type { Attachment, Embed, PollOption } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
@@ -258,6 +259,17 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 			bindings
 		);
 		return result[0] ?? [];
+	}
+
+	/** How many messages each channel holds, not counting deleted ones. */
+	async countByChannel(channels: RecordId[]): Promise<Map<string, number>> {
+		if (!channels.length) return new Map();
+		const [rows] = await this.db.query<[{ channel_id: RecordId; total: number }[]]>(
+			`SELECT channel_id, count() AS total FROM message
+			 WHERE channel_id IN $channels AND deleted != true GROUP BY channel_id`,
+			{ channels }
+		);
+		return new Map(rows.map((r) => [stringToRecordId.encode(r.channel_id), r.total]));
 	}
 
 	/** Count + first/last timestamps for one sender, overall and per channel. */

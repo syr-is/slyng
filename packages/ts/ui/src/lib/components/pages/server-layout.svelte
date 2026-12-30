@@ -23,6 +23,7 @@
 	import { getReports, refreshWaitingReports } from '@slyng/app-core/stores/reports.svelte';
 	import ReportDialog from '@slyng/ui/fragments/report-dialog.svelte';
 	import { setRoles, clearRoles } from '@slyng/app-core/stores/roles.svelte';
+	import { loadFollowedThreads } from '@slyng/app-core/stores/threads.svelte';
 	import { setMembers, clearMembers, getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { clearMessages } from '@slyng/app-core/stores/messages.svelte';
 	import { watchProfiles, unwatchProfiles } from '@slyng/app-core/stores/profiles.svelte';
@@ -133,6 +134,7 @@
 			}
 			setRoles(id, roles);
 			void refreshWaitingReports(id);
+			loadFollowedThreads(id).catch((err) => console.warn('[threads]', err));
 			setMembers(id, members);
 
 			const channelIds = channels.map((c) => String(c.id));

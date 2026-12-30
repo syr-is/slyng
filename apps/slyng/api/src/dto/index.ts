@@ -33,6 +33,8 @@ import {
 	AddGroupMemberSchema,
 	CreateDmInputSchema,
 	CreateGroupSchema,
+	CreateThreadSchema,
+	UpdateThreadSchema,
 	UpdateGroupSchema,
 	CreateInviteInputSchema,
 	CreateRoleInputSchema,
@@ -216,6 +218,11 @@ export class CreateChannelDto extends dto(CreateChannelInputSchema) {}
 export class UpdateChannelDto extends dto(UpdateChannelInputSchema) {}
 export class ChannelReorderDto extends dto(ChannelReorderInputSchema) {}
 export class CreateDmDto extends dto(CreateDmInputSchema) {}
+
+// ── Thread ──────────────────────────────────────────────────────────
+
+export class CreateThreadDto extends dto(CreateThreadSchema) {}
+export class UpdateThreadDto extends dto(UpdateThreadSchema) {}
 
 // ── Group ───────────────────────────────────────────────────────────
 

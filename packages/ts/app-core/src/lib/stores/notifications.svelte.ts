@@ -40,6 +40,9 @@ export function getNotifications() {
 			(channelId ? settings?.levels[channelId] : undefined) ??
 			settings?.levels[serverId] ??
 			DEFAULT_SERVER_LEVEL,
+		/** Following a thread means every message, unless its channel is muted. */
+		threadLevel: (serverId: string, parentId: string): NotificationLevel =>
+			(settings?.levels[parentId] ?? settings?.levels[serverId]) === 'none' ? 'none' : 'all',
 		directLevel: (channelId: string): NotificationLevel =>
 			settings?.levels[channelId] ?? DEFAULT_DM_LEVEL
 	};

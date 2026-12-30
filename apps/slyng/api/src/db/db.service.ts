@@ -51,6 +51,12 @@ export class DbService implements OnModuleDestroy {
 
 			DEFINE TABLE IF NOT EXISTS channel SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_channel_server ON TABLE channel COLUMNS server_id;
+			DEFINE INDEX IF NOT EXISTS idx_channel_parent ON TABLE channel COLUMNS parent_id;
+			DEFINE INDEX IF NOT EXISTS idx_channel_root ON TABLE channel COLUMNS root_message_id;
+
+			DEFINE TABLE IF NOT EXISTS thread_follow SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_thread_follow ON TABLE thread_follow COLUMNS thread_id, user_id UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_thread_follow_user ON TABLE thread_follow COLUMNS user_id;
 
 			DEFINE TABLE IF NOT EXISTS channel_participant SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_participant_channel ON TABLE channel_participant COLUMNS channel_id;

@@ -1,6 +1,7 @@
 import { Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, hasPermission, stringToRecordId, type PollResults, type ReactionSummary } from '@slyng/types';
+import { ThreadService } from '../thread/thread.service';
 import { NotificationService } from '../notification/notification.service';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -49,6 +50,7 @@ export class MessageService {
 		private readonly relations: RelationService,
 		private readonly audit: AuditLogService,
 		private readonly notifications: NotificationService,
+		private readonly threads: ThreadService,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -107,9 +109,11 @@ export class MessageService {
 				.map((u) => [u.did as string, u.syr_instance_url as string])
 		);
 		const votes = await this.votesFor(msgs);
+		const threads = await this.threads.startedFrom(msgs.map((m) => m.id as RecordId));
 		return msgs.map((m) => ({
 			...m,
 			sender_instance_url: m.sender_id ? instanceByDid.get(m.sender_id) : undefined,
+			thread: threads.get(stringToRecordId.encode(m.id as RecordId)),
 			...(m.poll
 				? {
 						poll_results: countVotes(
@@ -279,11 +283,18 @@ export class MessageService {
 
 		// `in:` narrows to a single channel — but only one the actor can read.
 		if (options.channel_id?.trim()) {
-			if (!nameById.has(options.channel_id)) return { items: [], total: 0 };
+			const [row] = await this.channels.findByIds([options.channel_id]);
+			const scope = row?.parent_id ? stringToRecordId.encode(row.parent_id) : options.channel_id;
+			if (!nameById.has(scope) || row?.deleted) return { items: [], total: 0 };
+			nameById.set(options.channel_id, row?.name ?? '');
 			readableIds = [options.channel_id];
 		}
 
 		const channelRefs = readableIds.map((id) => stringToRecordId.decode(id));
+		for (const thread of await this.channels.findThreadsOf(channelRefs)) {
+			nameById.set(stringToRecordId.encode(thread.id), thread.name ?? '');
+			channelRefs.push(thread.id);
+		}
 
 		// SQL-expressible predicates live in the repository; only `has:` (which
 		// needs attachment/embed introspection) is applied here.
@@ -350,6 +361,12 @@ export class MessageService {
 			}
 		}
 		if (!channelRefs.length) return { items: [], total: 0 };
+		for (const thread of await this.channels.findThreadsOf(channelRefs)) {
+			const id = stringToRecordId.encode(thread.id);
+			nameByChannel.set(id, thread.name ?? '');
+			serverByChannel.set(id, stringToRecordId.encode(thread.server_id as RecordId));
+			channelRefs.push(thread.id);
+		}
 
 		const allRows = await this.messages.findMentioning(
 			channelRefs,
@@ -548,6 +565,16 @@ export class MessageService {
 		};
 	}
 
+	/** One message, as this person may see it. */
+	async findOne(channelId: string, messageId: string, actorUserId: string) {
+		const row = await this.messages.findById(messageId);
+		if (!row || row.deleted || stringToRecordId.encode(row.channel_id) !== channelId) {
+			throw new NotFoundException('Message not found');
+		}
+		const [message] = await this.forViewer(await this.enrich([row]), actorUserId);
+		return message;
+	}
+
 	async findByChannel(
 		channelId: string,
 		options: { before?: string; limit?: number; includeDeleted?: boolean } = {},
@@ -658,6 +685,7 @@ export class MessageService {
 		});
 
 		await this.channels.merge(channelRef, { last_message_at: now });
+		if (channel?.type === 'thread') await this.threads.messageSent(channel, senderId, recipients);
 
 		const [enriched] = await this.enrich([message]);
 
@@ -696,7 +724,9 @@ export class MessageService {
 
 	/** Moderators are exempt, so they can still talk people down. */
 	private async enforceSlowMode(channel: ChannelRow | null, channelId: string, senderId: string) {
-		const seconds = channel?.slow_mode_seconds;
+		// A thread is no way around its channel's slow mode.
+		const limited = channel?.parent_id ? await this.channels.findById(channel.parent_id) : channel;
+		const seconds = limited?.slow_mode_seconds;
 		if (!channel?.server_id || !seconds) return;
 		const serverId = stringToRecordId.encode(channel.server_id);
 		const perms = await this.roleService.computePermissions(senderId, serverId, channelId);

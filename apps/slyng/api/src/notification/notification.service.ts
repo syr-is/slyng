@@ -12,7 +12,11 @@ import {
 	type PushSubscribe
 } from '@slyng/types';
 import { UserRepository } from '../auth/user.repository';
-import { ChannelParticipantRepository, type ChannelRow } from '../channel/channel.repository';
+import {
+	ChannelParticipantRepository,
+	ThreadFollowRepository,
+	type ChannelRow
+} from '../channel/channel.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { IdpProfileRepository, LocalAccountRepository } from '../idp/idp.repository';
 import type { MessageRow } from '../message/message.repository';
@@ -40,6 +44,7 @@ export class NotificationService {
 		private readonly servers: ServerRepository,
 		private readonly members: ServerMemberRepository,
 		private readonly participants: ChannelParticipantRepository,
+		private readonly follows: ThreadFollowRepository,
 		private readonly accounts: LocalAccountRepository,
 		private readonly profiles: IdpProfileRepository,
 		private readonly roles: RoleService,
@@ -108,7 +113,7 @@ export class NotificationService {
 		const channelId = stringToRecordId.encode(channel.id);
 		const serverId = channel.server_id ? stringToRecordId.encode(channel.server_id) : null;
 		const reasons = serverId
-			? await this.serverRecipients(channelId, serverId, mentioned)
+			? await this.serverRecipients(channel, channelId, serverId, mentioned)
 			: await this.directRecipients(channel, channelId);
 		reasons.delete(message.sender_id);
 		if (!reasons.size) return;
@@ -149,7 +154,15 @@ export class NotificationService {
 	}
 
 	/** Those mentioned, plus those who asked to hear about everything. */
-	private async serverRecipients(channelId: string, serverId: string, mentioned: string[]) {
+	private async serverRecipients(
+		channel: ChannelRow,
+		channelId: string,
+		serverId: string,
+		mentioned: string[]
+	) {
+		if (channel.parent_id) {
+			return this.threadRecipients(channel, channelId, serverId, mentioned);
+		}
 		const chosen = new Map<string, Map<string, NotificationLevel>>();
 		for (const { did, target, level } of await this.levels.findForTargets([channelId, serverId])) {
 			chosen.set(did, (chosen.get(did) ?? new Map()).set(target, level));
@@ -159,6 +172,32 @@ export class NotificationService {
 		const reasons = new Map<string, Reason>();
 		for (const did of chosen.keys()) if (levelOf(did) === 'all') reasons.set(did, 'message');
 		for (const did of mentioned) if (levelOf(did) !== 'none') reasons.set(did, 'mention');
+		return reasons;
+	}
+
+	/** In a thread, following it means wanting to hear about it. */
+	private async threadRecipients(
+		thread: ChannelRow,
+		threadId: string,
+		serverId: string,
+		mentioned: string[]
+	) {
+		const parentId = stringToRecordId.encode(thread.parent_id as RecordId);
+		const followers = (await this.follows.findMany({ thread_id: thread.id })).map((f) => f.user_id);
+		const people = [...new Set([...followers, ...mentioned])];
+		const chosen = new Map<string, Map<string, NotificationLevel>>();
+		for (const row of await this.levels.findForTargets([threadId, parentId, serverId], people)) {
+			chosen.set(row.did, (chosen.get(row.did) ?? new Map()).set(row.target, row.level));
+		}
+		const reasons = new Map<string, Reason>();
+		for (const did of people) {
+			const levels = chosen.get(did) ?? new Map();
+			const around = effectiveLevel(levels, parentId, serverId, DEFAULT_SERVER_LEVEL);
+			const level = levels.get(threadId) ?? (around === 'none' ? 'none' : 'all');
+			if (level === 'none') continue;
+			if (mentioned.includes(did)) reasons.set(did, 'mention');
+			else if (level === 'all') reasons.set(did, 'message');
+		}
 		return reasons;
 	}
 

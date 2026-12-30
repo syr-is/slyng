@@ -620,11 +620,14 @@ export class RoleService {
 	async computePermissions(userId: string, serverId: string, channelId?: string): Promise<bigint> {
 		const fold = await this.loadPermissionFold(userId, serverId);
 		// No channel asked for, or nothing channel-scoped could move the answer —
-		// don't spend a query resolving the channel's category.
+		// don't spend a query resolving which overrides apply.
 		if (!channelId || !fold.hasChannelScopedOverrides) return fold.serverPermissions;
 
-		const categoryRef = await this.channels.findCategoryId(stringToRecordId.decode(channelId));
-		return fold.forChannel(channelId, categoryRef ? stringToRecordId.encode(categoryRef) : null);
+		const scope = await this.channels.findPermissionScope(stringToRecordId.decode(channelId));
+		return fold.forChannel(
+			stringToRecordId.encode(scope.channel),
+			scope.category ? stringToRecordId.encode(scope.category) : null
+		);
 	}
 
 	/**

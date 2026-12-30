@@ -18,6 +18,28 @@ pub enum ChannelType {
 	Direct,
 	#[serde(rename = "group")]
 	Group,
+	/// Belongs to a channel (`parent_id`) and follows its permissions.
+	#[serde(rename = "thread")]
+	Thread,
+}
+
+/// A side conversation in a channel, usually started from a message.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct Thread {
+	pub id: String,
+	pub parent_id: String,
+	/// Absent when a thread starts on its own, as a forum post would.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub root_message_id: Option<String>,
+	pub name: String,
+	pub created_by: String,
+	pub message_count: u32,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub last_message_at: Option<String>,
+	/// Archived from this moment on. Every message moves it forward.
+	pub active_until: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]

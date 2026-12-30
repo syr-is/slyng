@@ -89,7 +89,23 @@ describe('groupChannelTopicsByServer', () => {
 		const weird = 'channel:a:b';
 		const rows = [{ id: new RecordId('channel', 'a:b'), server_id: S1 }];
 		const { byServer } = groupChannelTopicsByServer([weird], rows);
-		expect(byServer.get('server:s1')).toEqual([{ id: weird, categoryId: null }]);
+		expect(byServer.get('server:s1')).toEqual([
+			{ id: weird, scopeId: weird, categoryId: null }
+		]);
+	});
+
+	it('answers for a thread with its parent, and hides it once the parent is deleted', () => {
+		const thread = {
+			...chan('thread', S1),
+			parent_id: new RecordId('channel', 'a'),
+			parent_category: CAT
+		};
+		const { byServer } = groupChannelTopicsByServer([id('thread')], [thread]);
+		expect(byServer.get('server:s1')).toEqual([
+			{ id: id('thread'), scopeId: id('a'), categoryId: 'channel_category:text' }
+		]);
+		const gone = groupChannelTopicsByServer([id('thread')], [{ ...thread, parent_deleted: true }]);
+		expect(gone.unresolved).toEqual([id('thread')]);
 	});
 
 	it('deduplicates repeated ids', () => {

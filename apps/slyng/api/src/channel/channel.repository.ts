@@ -35,6 +35,15 @@ export interface ChannelRow extends Record<string, unknown> {
 	category_id?: RecordId | null;
 	/** Drives DM list ordering; absent until the first message lands. */
 	last_message_at?: Date | null;
+	/** Threads only: the channel it belongs to, whose permissions it follows. */
+	parent_id?: RecordId;
+	/** The message it was started from. */
+	root_message_id?: RecordId;
+	/** Archived from this moment on. */
+	active_until?: Date;
+	/** Read along with the row by `findByIds`, not stored. */
+	parent_category?: RecordId | null;
+	parent_deleted?: boolean;
 	deleted?: boolean;
 	deleted_at?: Date | null;
 	deleted_by?: string | null;
@@ -82,7 +91,9 @@ export class ChannelRepository extends BaseRepository<ChannelRow> {
 	constructor(db: DbService) { super(db); }
 
 	/**
-	 * Live (non-soft-deleted) channels for a server in sidebar order.
+	 * Live (non-soft-deleted) channels for a server in sidebar order. Threads
+	 * are not in the sidebar's list, and carry their parent's permissions, so
+	 * they are left out: see `findThreadsOf`.
 	 *
 	 * `deleted = NONE OR deleted = false` rather than `deleted = false`: the
 	 * column is absent on rows created before soft-delete existed, and a bare
@@ -91,23 +102,69 @@ export class ChannelRepository extends BaseRepository<ChannelRow> {
 	async findLiveByServer(serverRef: RecordId): Promise<ChannelRow[]> {
 		const result = await this.db.query<[ChannelRow[]]>(
 			`SELECT * FROM ${this.tableName}
-			  WHERE server_id = $ref AND (deleted = NONE OR deleted = false)
+			  WHERE server_id = $ref AND type != 'thread' AND (deleted = NONE OR deleted = false)
 			  ORDER BY position ASC`,
 			{ ref: serverRef }
 		);
 		return result[0] ?? [];
 	}
 
-	/**
-	 * The category a channel belongs to, or null when uncategorised. Narrow
-	 * projection because permission resolution needs only this one column.
-	 */
-	async findCategoryId(channelRef: RecordId): Promise<RecordId | null> {
-		const result = await this.db.query<[{ category_id?: RecordId | null }[]]>(
-			`SELECT category_id FROM ${this.tableName} WHERE id = $id LIMIT 1`,
-			{ id: channelRef }
+	/** With what a thread's permissions depend on: its parent. */
+	async findByIds(ids: (RecordId | string)[]): Promise<ChannelRow[]> {
+		if (!ids.length) return [];
+		const [rows] = await this.db.query<[ChannelRow[]]>(
+			`SELECT *, parent_id.category_id AS parent_category, parent_id.deleted AS parent_deleted
+			 FROM channel WHERE id IN $ids`,
+			{ ids: ids.map((id) => this.toRecordId(id)) }
 		);
-		return result[0]?.[0]?.category_id ?? null;
+		return rows ?? [];
+	}
+
+	/**
+	 * The channel and category whose overrides apply here: its own, or the
+	 * parent's for a thread.
+	 */
+	async findPermissionScope(
+		channelRef: RecordId
+	): Promise<{ channel: RecordId; category: RecordId | null }> {
+		const [row] = await this.findByIds([channelRef]);
+		if (row?.parent_id) return { channel: row.parent_id, category: row.parent_category ?? null };
+		return { channel: channelRef, category: row?.category_id ?? null };
+	}
+
+	/** The live threads of these channels. */
+	async findThreadsOf(parents: RecordId[]): Promise<ChannelRow[]> {
+		if (!parents.length) return [];
+		const [rows] = await this.db.query<[ChannelRow[]]>(
+			`SELECT * FROM channel WHERE parent_id IN $parents AND deleted != true`,
+			{ parents }
+		);
+		return rows ?? [];
+	}
+
+	async findThreadsPage(
+		parent: RecordId,
+		archived: boolean,
+		{ limit = 25, offset = 0 }: { limit?: number; offset?: number }
+	): Promise<{ items: ChannelRow[]; total: number }> {
+		const where = `parent_id = $parent AND deleted != true
+			AND active_until ${archived ? '<=' : '>'} $now`;
+		const [items, count] = await this.db.query<[ChannelRow[], { total: number }[]]>(
+			`SELECT * FROM channel WHERE ${where} ORDER BY active_until DESC LIMIT $limit START $offset;
+			 SELECT count() AS total FROM channel WHERE ${where} GROUP ALL;`,
+			{ parent, now: new Date(), limit: Math.min(limit, 100), offset }
+		);
+		return { items: items ?? [], total: count?.[0]?.total ?? 0 };
+	}
+
+	/** The threads started from any of these messages. */
+	async findThreadsFrom(messages: RecordId[]): Promise<ChannelRow[]> {
+		if (!messages.length) return [];
+		const [rows] = await this.db.query<[ChannelRow[]]>(
+			`SELECT * FROM channel WHERE root_message_id IN $messages AND deleted != true`,
+			{ messages }
+		);
+		return rows ?? [];
 	}
 }
 
@@ -136,4 +193,29 @@ export class ChannelCategoryRepository extends BaseRepository<ChannelCategoryRow
 export class ChannelReadStateRepository extends BaseRepository<ChannelReadStateRow> {
 	protected tableName = 'channel_read_state';
 	constructor(db: DbService) { super(db); }
+}
+
+export interface ThreadFollowRow extends Record<string, unknown> {
+	id: RecordId;
+	thread_id: RecordId;
+	user_id: string;
+	last_read_at: Date;
+}
+
+@Injectable()
+export class ThreadFollowRepository extends BaseRepository<ThreadFollowRow> {
+	protected tableName = 'thread_follow';
+	constructor(db: DbService) {
+		super(db);
+	}
+
+	/** Follow, or with `readAt` also mark as read up to then. */
+	async follow(thread_id: RecordId, user_id: string, readAt?: Date): Promise<void> {
+		await this.db.query(
+			`UPSERT thread_follow SET thread_id = $thread_id, user_id = $user_id,
+				last_read_at = $readAt ?? last_read_at ?? $never
+			 WHERE thread_id = $thread_id AND user_id = $user_id`,
+			{ thread_id, user_id, readAt, never: new Date(0) }
+		);
+	}
 }
