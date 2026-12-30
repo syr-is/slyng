@@ -12,7 +12,7 @@
 		LocalRegisterFormSchema,
 		type RegistrationInfo
 	} from '@slyng/types';
-	import { checkAuth } from '@slyng/app-core/stores/auth.svelte';
+	import { checkAuth, clearAuth } from '@slyng/app-core/stores/auth.svelte';
 	import { api, apiReady } from '@slyng/app-core/api';
 	import { apiUrl } from '@slyng/app-core/host';
 	import { signIn } from '@slyng/app-core/account-security';
@@ -90,6 +90,8 @@
 		rememberAuth('local');
 		await apiReady;
 		await api.auth.exchange(bridge);
+		// The answer from when this page opened no longer holds.
+		clearAuth();
 		if (recovery_code) newRecoveryCode = recovery_code;
 		else await enterApp();
 	}
