@@ -33,7 +33,7 @@ services:
       # happily fell back, so nothing in the env file hinted at the mismatch.
       # Whatever value is used must be >= 8 chars; MinIO rejects shorter.
       - MINIO_ROOT_PASSWORD=${S3_SECRET_ACCESS_KEY:-slyng-secret-key}
-      - MINIO_API_CORS_ALLOW_ORIGIN=${S3_CORS_ORIGINS:-https://app.slyng.gg}
+      - MINIO_API_CORS_ALLOW_ORIGIN=${S3_CORS_ORIGINS:-https://app.slyng.gg,tauri://localhost,http://tauri.localhost,https://tauri.localhost}
     volumes:
       - minio-prod-data:/data
     healthcheck:
@@ -79,7 +79,7 @@ services:
       - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:?required}
       - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:?required}
       - S3_PUBLIC_URL=${S3_PUBLIC_URL:-https://s3.slyng.gg}
-      - S3_CORS_ORIGINS=${S3_CORS_ORIGINS:-https://app.slyng.gg}
+      - S3_CORS_ORIGINS=${S3_CORS_ORIGINS:-https://app.slyng.gg,tauri://localhost,http://tauri.localhost,https://tauri.localhost}
       - PUBLIC_URL=${PUBLIC_URL:-https://app.slyng.gg}
       - LIVEKIT_URL=ws://livekit:7880
       - LIVEKIT_PUBLIC_URL=${LIVEKIT_PUBLIC_URL:-wss://lk.slyng.gg}

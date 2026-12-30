@@ -58,11 +58,16 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 2. **Add this WAF custom rule before the first upload.** A custom domain makes every object in the bucket readable, including private library files. Slyng only means paths containing `/public/` to be public:
    - Expression: `(http.host eq "s3.slyng.gg" and not http.request.uri.path contains "/public/")`
    - Action: Block
-3. Set the bucket's CORS policy, so browsers can upload:
+3. Set the bucket's CORS policy, so the web, desktop and phone apps can upload. Replace the first origin with your own domain and keep the `tauri` ones, which are the addresses the desktop and phone apps send:
    ```json
    [
      {
-       "AllowedOrigins": ["https://app.slyng.gg"],
+       "AllowedOrigins": [
+         "https://app.slyng.gg",
+         "tauri://localhost",
+         "http://tauri.localhost",
+         "https://tauri.localhost"
+       ],
        "AllowedMethods": ["GET", "PUT", "HEAD"],
        "AllowedHeaders": ["*"],
        "ExposeHeaders": ["ETag"],
