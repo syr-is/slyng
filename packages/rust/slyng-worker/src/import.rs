@@ -41,7 +41,14 @@ pub fn run(job: &Job) -> Result<Value> {
     match &job.transfer.did {
         None => describe(&mut bundle),
         Some(did) if *did != bundle.did => refuse("This file belongs to a different account."),
-        Some(did) => store(job, did, &mut bundle),
+        Some(did) => {
+            let mut stored = HashSet::new();
+            store(job, did, &mut bundle, &mut stored).inspect_err(|_| {
+                if let Err(e) = forget(job, did, &stored) {
+                    warn!("{}: files may be left behind: {e:#}", job.transfer.local_id);
+                }
+            })
+        }
     }
 }
 
@@ -88,12 +95,28 @@ fn describe(bundle: &mut Bundle) -> Result<Value> {
     }))
 }
 
-fn store(job: &Job, did: &str, bundle: &mut Bundle) -> Result<Value> {
+/// The account may have been deleted in the meantime, and its files with it.
+/// Then the ones written since have to go too.
+fn forget(job: &Job, did: &str, stored: &HashSet<String>) -> Result<()> {
+    if stored.is_empty() || has_account(job, did)? {
+        return Ok(());
+    }
+    for key in stored {
+        job.wait(job.storage.delete(key))?;
+    }
+    Ok(())
+}
+
+fn has_account(job: &Job, did: &str) -> Result<bool> {
     let account = job.wait(job.db.rows(
         "SELECT id FROM local_account WHERE did = $did LIMIT 1",
         json!({ "did": did }),
     ))?;
-    if account.is_empty() {
+    Ok(!account.is_empty())
+}
+
+fn store(job: &Job, did: &str, bundle: &mut Bundle, stored: &mut HashSet<String>) -> Result<Value> {
+    if !has_account(job, did)? {
         return refuse("This account no longer exists.");
     }
     if job.transfer.token_hash.is_some() {
@@ -101,9 +124,10 @@ fn store(job: &Job, did: &str, bundle: &mut Bundle) -> Result<Value> {
     }
 
     let folder = format!("uploads/{did}/");
+    store_assets(job, &folder, bundle, stored)?;
     let links = Links {
         base: job.storage.public_base.clone(),
-        keys: store_assets(job, &folder, bundle)?,
+        keys: stored.clone(),
         folder,
     };
     let mut imported = json!({ "registries": 0, "assets": links.keys.len() });
@@ -173,8 +197,13 @@ fn store_rotations(job: &Job, did: &str, bundle: &Bundle) -> Result<()> {
     )
 }
 
-/// Returns the keys that were stored.
-fn store_assets(job: &Job, folder: &str, bundle: &mut Bundle) -> Result<HashSet<String>> {
+/// Adds the keys to `stored`, each before it is written.
+fn store_assets(
+    job: &Job,
+    folder: &str,
+    bundle: &mut Bundle,
+    stored: &mut HashSet<String>,
+) -> Result<()> {
     let mut keys = HashSet::new();
     let mut ignored = 0;
     bundle.items("assets.json", |item, _| {
@@ -193,7 +222,6 @@ fn store_assets(job: &Job, folder: &str, bundle: &mut Bundle) -> Result<HashSet<
         );
     }
 
-    let mut stored = HashSet::new();
     for key in keys {
         let Some(mut file) = bundle.file(&format!("assets/{key}"))? else {
             continue;
@@ -204,13 +232,13 @@ fn store_assets(job: &Job, folder: &str, bundle: &mut Bundle) -> Result<HashSet<
         // could act as this site.
         let mime = mime_of(&key).or_else(|| sniff(&head)).unwrap_or(UNKNOWN);
         let mut whole = Cursor::new(head).chain(file);
+        stored.insert(key.clone());
         job.wait(
             job.storage
                 .write(&key, mime, &mut whole, |n| job.advance(n)),
         )?;
-        stored.insert(key);
     }
-    Ok(stored)
+    Ok(())
 }
 
 fn sniff(head: &[u8]) -> Option<&'static str> {

@@ -3,6 +3,7 @@ import type {
 	AegisBundle,
 	IdentityImportResult,
 	IdentityImportVerification,
+	RotationStatement,
 	TransferStatus
 } from '@slyng/types';
 import { RecordId } from 'surrealdb';
@@ -15,7 +16,12 @@ export interface MovedAccount {
 	did: string;
 	verification: IdentityImportVerification;
 	root_key: string;
-	identity: { did: string; public_key: string; aegis?: Omit<AegisBundle, 'pub'> };
+	identity: {
+		did: string;
+		public_key: string;
+		aegis?: Omit<AegisBundle, 'pub'>;
+		rotation_chain?: RotationStatement[];
+	};
 	display_name?: string | null;
 }
 

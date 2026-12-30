@@ -277,6 +277,9 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 		try {
 			const aegisBundle: AegisBundle = { ...identity.aegis, pub: identity.public_key };
 			await this.assertSeedOwnership(aegisBundle, input.password, row.bundle);
+			// The worker went through these. The oldest files have none it could check.
+			const rotations =
+				row.bundle.verification === 'legacy-unverified' ? [] : (identity.rotation_chain ?? []);
 			// Not cleared away while the account is being made.
 			const held = await this.transfers.change(row, { expires_at: later(HOUR) });
 			if (!held) throw this.gone();
@@ -286,6 +289,7 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 				did,
 				publicKey: identity.public_key,
 				aegisBundle,
+				rotations,
 				displayName: display_name ?? undefined,
 				inviteCode: input.invite_code
 			});

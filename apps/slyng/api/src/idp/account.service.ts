@@ -13,8 +13,11 @@ import type {
 	InviteCodeValue,
 	LocalRegisterRequest,
 	RegistrationMode,
+	RotationStatement,
 	SecondFactorProof
 } from '@slyng/types';
+import { rootHistory } from '../auth/identity-proof';
+import { IdentityRotationRepository } from './idp-rotation.repository';
 import { AuthService } from '../auth/auth.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { IdpJwtService } from './idp-jwt.service';
@@ -70,7 +73,8 @@ export class AccountService {
 		private readonly profiles: IdpProfileRepository,
 		private readonly delegatedKeys: DelegatedKeyRepository,
 		private readonly authService: AuthService,
-		private readonly secondFactor: SecondFactorService
+		private readonly secondFactor: SecondFactorService,
+		private readonly rotations: IdentityRotationRepository
 	) {}
 
 	getPublicUrl(): string {
@@ -448,6 +452,7 @@ export class AccountService {
 		did: string;
 		publicKey: string;
 		aegisBundle: AegisBundle;
+		rotations: RotationStatement[];
 		displayName?: string;
 		inviteCode?: string;
 	}): Promise<NewLocalSession> {
@@ -460,6 +465,13 @@ export class AccountService {
 		}
 		if (await this.identities.findByDid(did)) {
 			throw new HttpException('This account is already on this server. Sign in instead.', 409);
+		}
+
+		if (!(await this.authService.isCurrent(did, rootHistory(params.rotations)))) {
+			throw new HttpException(
+				'The key in this file was replaced since. Export your account again and use the new file.',
+				409
+			);
 		}
 
 		let inviteRedeemed: string | null = null;
@@ -489,6 +501,8 @@ export class AccountService {
 				accountId: account.id,
 				now
 			});
+			// Without these the key above would look like somebody else's.
+			await this.rotations.replaceChain(did, params.rotations);
 			await this.accounts.merge(account.id, { did, updated_at: now });
 
 			const identity = await this.identities.findByDid(did);
@@ -518,6 +532,7 @@ export class AccountService {
 			return { did, sessionId, bridge, recovery_code: recovery.code };
 		} catch (err) {
 			await this.identities.deleteByDid(did).catch(() => {});
+			await this.rotations.replaceChain(did, []).catch(() => {});
 			await this.delegatedKeys.deleteByDid(did).catch(() => {});
 			await this.profiles.deleteByAccountId(account.id).catch(() => {});
 			await this.accounts.delete(account.id).catch(() => {});

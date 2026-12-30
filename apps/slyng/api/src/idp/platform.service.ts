@@ -3,10 +3,13 @@ import {
 	generateDeviceKeypair,
 	sign,
 	canonicalize,
+	decodeMultibase,
 	encodeMultibase,
+	verify,
 	ED25519_MULTICODEC_PREFIX
 } from '@slyng/idp-crypto';
 import type { AegisBundle } from '@slyng/types';
+import { RootKeyService } from './root-key.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import {
 	DelegatedKeyRepository,
@@ -30,7 +33,8 @@ export class PlatformService {
 	constructor(
 		private readonly crypto: IdpCryptoService,
 		private readonly identities: IdentityRepository,
-		private readonly delegatedKeys: DelegatedKeyRepository
+		private readonly delegatedKeys: DelegatedKeyRepository,
+		private readonly rootKey: RootKeyService
 	) {}
 
 	/**
@@ -126,7 +130,13 @@ export class PlatformService {
 			params.did,
 			params.platformOrigin
 		);
-		if (existing && !existing.revoked_at && !(existing.expires_at && new Date() > new Date(existing.expires_at))) {
+		// One from before the key was replaced convinces nobody any more.
+		const root = await this.rootKey.getCurrentRootKey(params.did);
+		const stands =
+			existing &&
+			(await verify(existing.canonical_delegation, decodeMultibase(existing.signature), root));
+		if (existing && !stands) await this.delegatedKeys.revoke(existing.id);
+		if (existing && stands) {
 			return {
 				delegatePublicKey: existing.public_key,
 				delegatedKeyId: String(existing.id.id)

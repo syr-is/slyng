@@ -20,13 +20,13 @@ export interface IdentityProof {
 	rotations: RotationStatement[];
 }
 
-/** How often the root key was replaced. Throws if the approval isn't the identity's own. */
+/** Every root key since the first, in order. Throws if the approval isn't the identity's own. */
 export async function checkApproval(
 	did: string,
 	delegate: string,
 	platformOrigin: string,
 	proof: IdentityProof
-): Promise<number> {
+): Promise<string[]> {
 	const said = JSON.parse(proof.statement) as Record<string, unknown>;
 	if (
 		canonicalize(said) !== proof.statement ||
@@ -41,8 +41,17 @@ export async function checkApproval(
 	if (!(await verify(proof.statement, decodeMultibase(proof.signature), root))) {
 		throw new Error("the approval isn't signed by the identity");
 	}
-	return proof.rotations.length;
+	return rootHistory(proof.rotations);
 }
+
+export const rootHistory = (rotations: { newRoot: string }[]) => rotations.map((r) => r.newRoot);
+
+/**
+ * Does `now` go on from what we knew? A replaced key can still sign a history
+ * of its own, so the length says nothing.
+ */
+export const continues = (known: string[], now: string[]) =>
+	known.length <= now.length && known.every((root, i) => root === now[i]);
 
 /** The approval may be an old copy: only the server that holds the key can sign this. */
 export const holdsDelegate = (delegate: string, challenge: string, signature: string) =>

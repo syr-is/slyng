@@ -88,8 +88,8 @@ test('an account moves to another server with its ID, profile and posts', async 
 	await other.getByText("I've saved it somewhere safe").click();
 	await other.getByRole('button', { name: 'Continue' }).click();
 	await other.waitForURL(/\/channels\//);
-	await other.waitForLoadState();
-	await other.goto('/settings?tab=identity');
+	// The app may still be on its way to the channel, which cancels this.
+	await expect(() => other.goto('/settings?tab=identity')).toPass();
 	await expect(other.getByText('Import finished: 1 posts')).toBeVisible({ timeout: 30_000 });
 	await expect(other.getByText('The file is signed with your key')).toBeVisible();
 

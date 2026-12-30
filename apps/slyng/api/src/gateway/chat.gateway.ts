@@ -99,6 +99,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * once, loudly, at boot.
 	 */
 	onModuleInit() {
+		this.authService?.sessionsEnded.subscribe((did) => this.endSessions(did, 'Sign in again.'));
 		if (!this.memberAccess) {
 			this.logger.error(
 				'MemberAccessService was not injected — every SUBSCRIBE will be denied. ' +

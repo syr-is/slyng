@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Browser } from '@playwright/test';
 import { API_URL, OTHER_API_URL, OTHER_WEB_URL, WEB_URL } from '../lib/env';
 import { request, signUp, type Person } from '../lib/people';
 
@@ -83,14 +83,14 @@ test("a server can't sign its people in as somebody else", async () => {
 	expect(JSON.stringify(body)).toContain(WEB_URL);
 });
 
-test('an account on another server signs in here, with proof', async ({ browser }) => {
-	const teo = await signUp('Teo', OTHER_API_URL);
+/** Sign in here in a new browser, approving it with the password at home. Returns the session. */
+async function signInFrom(browser: Browser, who: Person) {
 	const context = await browser.newContext();
 	await context.addInitScript(
 		([home, token]) => {
 			if (location.origin === home) localStorage.setItem('slyng_session', token);
 		},
-		[OTHER_WEB_URL, teo.token]
+		[OTHER_WEB_URL, who.token]
 	);
 	const page = await context.newPage();
 	await page.goto(`${WEB_URL}/login`);
@@ -98,15 +98,39 @@ test('an account on another server signs in here, with proof', async ({ browser 
 	await page.getByPlaceholder('syr.example.com').fill(OTHER_WEB_URL);
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.waitForURL(/platform-consent/);
-	await page.locator('input[type=password]').fill(teo.password);
+	await page.locator('input[type=password]').fill(who.password);
 	await page.getByRole('button', { name: 'Authorize' }).click();
 	await page.waitForURL(new RegExp(`${WEB_URL}/channels/`));
 	const me = await page.evaluate(async () => (await fetch('/api/auth/me')).json());
-	expect(JSON.stringify(me)).toContain(teo.did);
+	expect(JSON.stringify(me)).toContain(who.did);
+}
 
-	// Once proven, a server without proof doesn't get to answer for them.
-	const evil = await hostile(() => forged(teo));
-	const landed = await signInThrough(evil.origin, approve);
-	evil.close();
-	expect(landed.searchParams.get('error')).toMatch(/prove/);
+test('an account on another server signs in here, with proof', async ({ browser }) => {
+	const teo = await signUp('Teo', OTHER_API_URL);
+	const pretend = async () => {
+		const evil = await hostile(() => forged(teo));
+		const landed = await signInThrough(evil.origin, approve);
+		evil.close();
+		return landed.searchParams;
+	};
+
+	// Servers from before proofs existed are still believed about newcomers, but
+	// not for longer than until the person shows up.
+	const code = (await pretend()).get('slyng_bridge');
+	const { session } = (await request('POST', '/auth/exchange', { code })).body;
+	expect((await request('GET', '/auth/me', undefined, session)).status).toBe(200);
+	await signInFrom(browser, teo);
+	expect((await request('GET', '/auth/me', undefined, session)).status).toBe(401);
+	expect((await pretend()).get('error')).toMatch(/prove/);
+
+	// Replacing the key at home doesn't lock them out here.
+	const rotated = await request(
+		'POST',
+		'/identity/rotate',
+		{ mode: 'aegis', password: teo.password },
+		teo.token,
+		OTHER_API_URL
+	);
+	expect(rotated.status).toBeLessThan(300);
+	await signInFrom(browser, teo);
 });
