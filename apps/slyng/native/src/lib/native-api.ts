@@ -311,8 +311,8 @@ export function createNativeApi(apiHost: string): SlyngClient {
 			unignore: (userId) => invoke<SuccessResponse>('unignore', c('unignore', { userId }))
 		},
 		voice: {
-			token: (channelId) =>
-				invoke<VoiceTokenResponse>('voice_token', c('voice_token', { channelId }))
+			token: (channelId, publicKey) =>
+				invoke<VoiceTokenResponse>('voice_token', c('voice_token', { channelId, publicKey }))
 		},
 		categories: {
 			list: (serverId) =>

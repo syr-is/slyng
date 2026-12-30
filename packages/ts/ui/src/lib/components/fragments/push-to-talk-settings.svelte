@@ -7,12 +7,23 @@
 		setPushToTalkReleaseMs
 	} from '@slyng/app-core/stores/media-settings.svelte';
 	import { applyMic } from '@slyng/app-core/voice/livekit-engine';
-	import { stopTalking } from '@slyng/app-core/voice/push-to-talk.svelte';
-	import { keyName } from '@slyng/app-core/voice/talk-key';
+	import {
+		hasSystemKey,
+		refusedSystemKey,
+		stopTalking
+	} from '@slyng/app-core/voice/push-to-talk.svelte';
+	import {
+		isModifier,
+		keyName,
+		systemShortcut,
+		talkKeyFrom
+	} from '@slyng/app-core/voice/talk-key';
 
 	const settings = getMediaSettings();
 	const DELAYS = [0, 100, 200, 500, 1000];
 	let choosing = $state(false);
+	const shortcut = $derived(hasSystemKey() ? systemShortcut(settings.pushToTalkKey) : null);
+	const refused = $derived(shortcut !== null && shortcut === refusedSystemKey());
 
 	function toggle(on: boolean) {
 		setPushToTalk(on);
@@ -24,15 +35,21 @@
 		if (!choosing) return;
 		event.preventDefault();
 		event.stopImmediatePropagation();
+		// A modifier may be the start of a combination. It counts by itself
+		// once it's let go.
+		if (event.type === 'keydown' && isModifier(event.code)) return;
 		choosing = false;
 		if (event.code && event.code !== 'Escape') {
 			stopTalking();
-			setPushToTalkKey(event.code);
+			setPushToTalkKey(talkKeyFrom(event));
 		}
 	}
 </script>
 
-<svelte:window onkeydowncapture={chooseKey} />
+<svelte:window
+	onkeydowncapture={chooseKey}
+	onkeyupcapture={(e) => isModifier(e.code) && chooseKey(e)}
+/>
 
 <section class="mb-6 space-y-3">
 	<label class="flex items-center justify-between gap-4">
@@ -76,8 +93,19 @@
 			</select>
 		</label>
 		<p class="text-xs text-muted-foreground">
-			The key works while Slyng is in front. Letters and symbols type as usual in a text box, so
-			choose something like F8 or Right Shift to talk while you write.
+			{#if refused}
+				Another app is using {keyName(settings.pushToTalkKey)}, so it only works while Slyng is in
+				front.
+			{:else if shortcut}
+				{keyName(settings.pushToTalkKey)} works in every app while you're in a call. Until you leave,
+				other apps won't get it.
+			{:else}
+				The key works while Slyng is in front. Letters and symbols type as usual in a text box, so
+				choose something like F8 or Right Shift to talk while you write.
+				{#if hasSystemKey()}
+					To talk from any app, choose a function key, or a key with Ctrl and Shift.
+				{/if}
+			{/if}
 		</p>
 	{/if}
 </section>

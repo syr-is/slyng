@@ -116,11 +116,34 @@ Point the Vite `server.https` config at the generated `.pem` pair. The API needs
 3. **Video** tab → **Start preview** to confirm the camera.
 4. Join a voice channel → use the camera / screen-share toggles in the bottom-left voice controls.
 
+## Desktop and phone apps
+
+Download them from the [latest release](https://github.com/syr-is/slyng/releases/latest), or use these links:
+
+| System | File |
+|---|---|
+| macOS | [Slyng-macos.dmg](https://github.com/syr-is/slyng/releases/latest/download/Slyng-macos.dmg) |
+| Windows | [Slyng-windows-x64.exe](https://github.com/syr-is/slyng/releases/latest/download/Slyng-windows-x64.exe) |
+| Linux | [AppImage](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.AppImage), [deb](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.deb), [rpm](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.rpm) |
+| Android | [Slyng-android.apk](https://github.com/syr-is/slyng/releases/latest/download/Slyng-android.apk) |
+
+The app asks for the address of your Slyng server when it first opens.
+
+If a release isn't signed, your system warns you first:
+
+- **macOS**: open the app once, then allow it under System Settings → Privacy & Security → Open Anyway.
+- **Windows**: choose More info → Run anyway.
+- **Android**: the file above is missing, because Android doesn't install unsigned apps.
+- **Linux**: nothing to do. Make the AppImage executable with `chmod +x` before opening it.
+
+There is no iPhone app to download yet. [apps/slyng/native](apps/slyng/native/README.md) explains how to build the apps, make a release, and set up signing and automatic updates.
+
 ## Project layout
 
 | Path | What |
 |------|------|
 | `apps/slyng/web` | SvelteKit SPA (web client) |
+| `apps/slyng/native` | Tauri desktop and phone apps |
 | `apps/slyng/api` | NestJS API + WS gateway |
 | `packages/ts/types` | Shared Zod schemas (`@slyng/types`) |
 | `packages/ts/ui` | shadcn-svelte component package (`@slyng/ui`) |

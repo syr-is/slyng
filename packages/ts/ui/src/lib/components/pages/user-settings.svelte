@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import {
@@ -19,6 +19,7 @@
 		Film,
 		SlidersHorizontal,
 		Radar,
+		Download,
 		Bot,
 		LockKeyhole,
 		Fingerprint
@@ -103,7 +104,11 @@
 		| 'discovery'
 		| 'identity'
 		| 'security'
+		| 'updates'
 		| 'instance';
+
+	/** Only the desktop app updates itself, so it brings that tab along. */
+	const { updates }: { updates?: Snippet } = $props();
 
 	const auth = getAuth();
 	const voice = getVoiceState();
@@ -367,6 +372,7 @@
 		{ id: 'video', label: 'Video', icon: Video },
 		{ id: 'notifications', label: 'Notifications', icon: Bell },
 		{ id: 'trusted', label: 'Trusted domains', icon: ShieldCheck },
+		...(updates ? [{ id: 'updates' as Tab, label: 'Updates', icon: Download }] : []),
 		// Instance admin control surface — only for admins on this instance.
 		...(isInstanceAdmin
 			? [{ id: 'instance' as Tab, label: 'Instance', icon: SlidersHorizontal }]
@@ -658,6 +664,11 @@
 
 			{#if activeTab === 'identity'}
 				<IdentityPanel />
+			{/if}
+
+			{#if activeTab === 'updates'}
+				<h1 class="mb-4 text-xl font-semibold">Updates</h1>
+				{@render updates?.()}
 			{/if}
 
 			{#if activeTab === 'security'}

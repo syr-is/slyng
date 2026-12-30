@@ -47,10 +47,10 @@ jobs:
         run: pnpm --filter @slyng/e2e build:deps
 
       - name: Type check
-        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/e2e check
+        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/e2e --filter @slyng/native check
 
       - name: Unit tests
-        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto test
+        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto --filter @slyng/native test
 
       - name: Browser tests
         run: |
