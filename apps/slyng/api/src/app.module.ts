@@ -26,6 +26,8 @@ import { CategoryModule } from './category/category.module';
 import { EncryptionModule } from './encryption/encryption.module';
 import { GroupModule } from './group/group.module';
 import { NotificationModule } from './notification/notification.module';
+import { BotApiModule } from './bot-api/bot-api.module';
+import { InteractionModule } from './interaction/interaction.module';
 import { IntegrationModule } from './integration/integration.module';
 import { AccountDeletionModule } from './account-deletion/account-deletion.module';
 import { IdpModule } from './idp/idp.module';
@@ -70,7 +72,9 @@ import { join } from 'node:path';
 		ReportModule,
 		NotificationModule,
 		GroupModule,
-		EncryptionModule
+		EncryptionModule,
+		InteractionModule,
+		BotApiModule
 	],
 	providers: [
 		{ provide: APP_PIPE, useClass: ZodValidationPipe },

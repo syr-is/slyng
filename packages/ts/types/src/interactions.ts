@@ -179,6 +179,7 @@ export const BotMessagePartsSchema = z.object({
 	embeds: z.array(EmbedInputSchema).max(MAX_EMBEDS).optional(),
 	components: ComponentsInputSchema.optional()
 });
+export type BotMessageParts = z.infer<typeof BotMessagePartsSchema>;
 
 export const FormFieldSchema = z
 	.object({

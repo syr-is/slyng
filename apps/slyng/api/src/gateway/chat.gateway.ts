@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import type { AuthedRequest } from '../auth/authed-request';
 import { Inject, Optional, Logger, forwardRef, type OnModuleInit } from '@nestjs/common';
+import { Subject } from 'rxjs';
 import { Server, WebSocket } from 'ws';
 import {
 	WsOp,
@@ -66,6 +67,9 @@ interface PresenceRecord {
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit {
 	@WebSocketServer()
 	server!: Server;
+
+	/** Whatever a server's members are told, to notice who came and went. */
+	readonly serverEvents = new Subject<{ serverId: string; event: { op: number; d: unknown } }>();
 
 	private readonly logger = new Logger(ChatGateway.name);
 	private clients = new Map<GatewayClient, ClientState>();
@@ -787,6 +791,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 */
 	emitToServer(serverId: string, event: { op: number; d: unknown }) {
 		this.broadcastToChannel(serverId, event);
+		this.serverEvents.next({ serverId, event });
+	}
+
+	/** Whether anything this account is signed in with is connected right now. */
+	isOnline(userId: string): boolean {
+		return [...(this.userSockets.get(userId) ?? [])].some((client) =>
+			'deliver' in client ? client.open && !client.waiting : client.readyState === WebSocket.OPEN
+		);
 	}
 
 	/**

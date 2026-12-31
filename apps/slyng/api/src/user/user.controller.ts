@@ -1,6 +1,6 @@
 import { Controller, Get, Patch, Query, Body, Req, UseGuards, HttpException, Inject, Optional, Logger } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
-import { SkipServerAccess } from '../auth/server-access.decorator';
+import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { UserRepository } from '../auth/user.repository';
 import { WsOp, type AllowDms, type AllowFriendRequests } from '@slyng/types';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -37,6 +37,7 @@ export class UserController {
 
 	@Get('resolve')
 	@SkipServerAccess()
+	@AllowBots()
 	async resolve(@Query('q') q: string, @Req() req: AuthedRequest) {
 		if (!req.user?.id) throw new HttpException('Unauthorized', 401);
 		if (!q?.trim()) throw new HttpException('q parameter required', 400);

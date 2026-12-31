@@ -208,6 +208,7 @@ export class ChannelController {
 
 	@Get('users/@me/channels')
 	@SkipServerAccess()
+	@AllowBots()
 	@ApiOperation({ summary: 'List DM channels for current user' })
 	async listDMs(@Req() req: AuthedRequest) {
 		const userId = req.user?.id;
