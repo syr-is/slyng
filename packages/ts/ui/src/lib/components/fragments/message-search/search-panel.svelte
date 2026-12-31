@@ -38,8 +38,8 @@
 	let input = $state<HTMLInputElement | null>(null);
 	let choosing = $state(false);
 	const chosen = $derived(countFilters(search.filters));
-	const busy = $derived(search.searching || search.searchingDevice);
-	const found = $derived(search.results.length + search.onDevice.length);
+	const busy = $derived(search.searching);
+	const found = $derived(search.results.length);
 
 	// Coming back to results on a phone shouldn't bring up the keyboard.
 	onMount(() => {
@@ -54,7 +54,7 @@
 		if (!search.searched) return '';
 		if (!found) return busy ? 'Searching…' : 'Nothing found';
 		const count = `${found} ${found === 1 ? 'result' : 'results'}`;
-		return busy || search.hasMore ? `${count} so far` : count;
+		return busy || search.hasMore || search.full ? `${count} so far` : count;
 	});
 </script>
 
@@ -65,17 +65,6 @@
 		if ((event.target as Element | null)?.closest?.('[data-search-panel]')) closeSearch();
 	}}
 />
-
-{#snippet onServer()}
-	{#each search.results as message (message.id)}
-		<SearchResult {message} words={search.text} onOpen={() => onOpen(message)} />
-	{/each}
-{/snippet}
-{#snippet fromDevice()}
-	{#each search.onDevice as message (message.id)}
-		<SearchResult {message} words={search.text} onOpen={() => onOpen(message)} />
-	{/each}
-{/snippet}
 
 <section
 	data-search-panel
@@ -117,42 +106,27 @@
 					Look for words, or parts of them, in every channel and thread that you can read. You can
 					type filters too, such as from: or in: with a name.
 				{:else if encrypted}
-					Encrypted messages are searched on your device, so that can take a moment. The site
-					searches messages from before you turned encryption on.
+					Your device opens the messages to look into them, so this can take a moment. What you look
+					for isn't sent to the site.
 				{:else}
 					Look for words, or parts of them, in this conversation.
 				{/if}
 			</p>
 		{:else}
-			{#if encrypted}
-				<!-- Encryption can't be turned off, so all of one kind are newer than the other. -->
-				<div class="flex flex-col {search.order === 'oldest' ? 'flex-col-reverse' : ''}">
-					<div>
-						{#if search.onDevice.length || search.searchingDevice}
-							<h3 class="px-2 pt-2 text-xs font-medium text-muted-foreground">
-								Encrypted, searched on this device
-							</h3>
-						{/if}
-						<ul aria-label="Results">{@render fromDevice()}</ul>
-						{#if search.searchingDevice}
-							<p class="px-2 py-2 text-sm text-muted-foreground">Opening messages…</p>
-						{:else if search.onDevice.length >= MAX_ON_DEVICE}
-							<p class="px-2 py-2 text-sm text-muted-foreground">
-								These are the newest {MAX_ON_DEVICE}. Add words to find older ones.
-							</p>
-						{/if}
-					</div>
-					{#if search.results.length}
-						<div>
-							<h3 class="px-2 pt-2 text-xs font-medium text-muted-foreground">
-								Not encrypted, searched by the site
-							</h3>
-							<ul aria-label="Results that aren't encrypted">{@render onServer()}</ul>
-						</div>
-					{/if}
-				</div>
-			{:else}
-				<ul aria-label="Results">{@render onServer()}</ul>
+			<ul aria-label="Results">
+				{#each search.results as message (message.id)}
+					<SearchResult
+						{message}
+						words={search.text}
+						plain={encrypted && !message.encrypted}
+						onOpen={() => onOpen(message)}
+					/>
+				{/each}
+			</ul>
+			{#if search.full}
+				<p class="px-2 py-2 text-sm text-muted-foreground">
+					These are the newest {MAX_ON_DEVICE}. Add words to find older ones.
+				</p>
 			{/if}
 
 			{#if search.error}
@@ -165,7 +139,9 @@
 					<Loader2 class="h-4 w-4 animate-spin motion-reduce:hidden" />
 					{search.reached
 						? `Searched ${search.order === 'newest' ? 'back' : 'up'} to ${day(search.reached)}…`
-						: 'Searching…'}
+						: encrypted
+							? 'Opening messages…'
+							: 'Searching…'}
 				</p>
 			{:else if search.hasMore}
 				<div class="flex justify-center py-3">

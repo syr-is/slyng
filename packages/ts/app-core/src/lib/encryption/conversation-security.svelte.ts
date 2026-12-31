@@ -370,7 +370,7 @@ const PAGE = 50;
 
 /**
  * Goes back through the history, handing over each page's matches, newest
- * first. Only encrypted messages: the server searches the others itself.
+ * first. Those from before encryption was turned on count as well.
  */
 export async function searchOnDevice(
 	channel: string,
@@ -381,7 +381,7 @@ export async function searchOnDevice(
 	let before: string | undefined;
 	while (!signal.aborted) {
 		const page = await api.channels.messages(channel, { before, limit: PAGE });
-		const opened = await openMessageRows(page.filter((m) => m.encrypted && !m.deleted));
+		const opened = await openMessageRows(page.filter((m) => !m.deleted));
 		if (signal.aborted) return;
 		found(opened.filter(matches).reverse());
 		if (page.length < PAGE) return;

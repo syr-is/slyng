@@ -147,6 +147,10 @@ await client.login(process.env.SLYNG_TOKEN!);
 
 One request gives up to 100 messages. For more, pass the oldest one you have as `before`. `server.searchMessages()` searches a server.
 
+::: planned 1.4
+Searches get [more filters, an order and pages](/reference/bot-library#searching-messages).
+:::
+
 ## Threads
 
 ```typescript file=index.ts

@@ -9,8 +9,18 @@
 	import BotBadge from '../bot-badge.svelte';
 	import SafeMedia from '../safe-media.svelte';
 
-	const { message, words, onOpen }: { message: SearchMessage; words: string; onOpen: () => void } =
-		$props();
+	const {
+		message,
+		words,
+		plain = false,
+		onOpen
+	}: {
+		message: SearchMessage;
+		words: string;
+		/** The others here are encrypted, and this one isn't. */
+		plain?: boolean;
+		onOpen: () => void;
+	} = $props();
 
 	const MAX_FILES = 4;
 	const relations = getRelations();
@@ -81,6 +91,10 @@
 						<span aria-hidden="true">·</span>
 					{/if}
 					<span class="shrink-0">{time}</span>
+					{#if plain}
+						<span aria-hidden="true">·</span>
+						<span class="shrink-0">Not encrypted</span>
+					{/if}
 				</span>
 				{#if blocked}
 					<span class="mt-1 block text-sm text-muted-foreground italic">

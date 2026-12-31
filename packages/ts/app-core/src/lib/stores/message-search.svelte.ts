@@ -4,7 +4,6 @@
  * page, so results stay while you move between channels.
  */
 
-import { SvelteMap } from 'svelte/reactivity';
 import {
 	NO_MESSAGE_FILTERS,
 	WsOp,
@@ -52,10 +51,6 @@ let searching = $state(false);
 let searched = $state(false);
 let error = $state<string | null>(null);
 
-/** From encrypted messages, by id. */
-const onDevice = new SvelteMap<string, SearchMessage>();
-let searchingDevice = $state(false);
-
 /** Counts up with every new search, so that a late answer to an older one is dropped. */
 let run = 0;
 let device: AbortController | undefined;
@@ -64,6 +59,11 @@ let gone = new Set<string>();
 /** Threads that only the results need to hear from. */
 const listening = new Set<string>();
 
+/**
+ * In an encrypted conversation the device looks through everything, older plain
+ * messages too: what somebody looks for there is not for the server to know.
+ */
+const onDevice = () => !!scope && 'conversation' in scope && scope.encrypted;
 const canSearch = () => !!text.trim() || isNarrowed(filters);
 const same = (a: SearchScope | null, b: SearchScope) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -84,20 +84,18 @@ export function getMessageSearch() {
 		get results() {
 			return results;
 		},
-		get onDevice() {
-			return [...onDevice.values()].sort(compareResults(order));
-		},
 		get hasMore() {
 			return !!next;
+		},
+		/** The device stopped looking, and there may be older ones. */
+		get full() {
+			return onDevice() && !searching && results.length >= MAX_ON_DEVICE;
 		},
 		get reached() {
 			return reached;
 		},
 		get searching() {
 			return searching;
-		},
-		get searchingDevice() {
-			return searchingDevice;
 		},
 		/** Something was asked for, so an empty list means that nothing was found. */
 		get searched() {
@@ -150,9 +148,8 @@ function clearResults() {
 	run++;
 	device?.abort();
 	results = [];
-	onDevice.clear();
 	next = reached = undefined;
-	searching = searchingDevice = searched = false;
+	searching = searched = false;
 	error = null;
 	stopListening();
 }
@@ -161,12 +158,13 @@ async function search(): Promise<void> {
 	clearResults();
 	if (!scope || !canSearch()) return;
 	searched = true;
-	await Promise.all([more(), searchDevice()]);
+	await (onDevice() ? searchDevice() : more());
 }
 
 /** Up to one more page. Long searches come in parts, so this may ask several times. */
 export async function more(): Promise<void> {
 	if (searching) return;
+	if (onDevice()) return search();
 	const mine = run;
 	searching = true;
 	error = null;
@@ -212,25 +210,23 @@ function stopListening() {
 }
 
 async function searchDevice(): Promise<void> {
-	if (!scope || !('conversation' in scope) || !scope.encrypted) return;
+	if (!scope || !('conversation' in scope)) return;
 	const search = (device = new AbortController());
-	searchingDevice = true;
+	searching = true;
 	try {
 		await searchOnDevice(
 			scope.conversation,
 			matches,
 			(found) => {
-				for (const message of found) {
-					if (onDevice.size < MAX_ON_DEVICE) onDevice.set(message.id, message);
-				}
-				if (onDevice.size === MAX_ON_DEVICE) search.abort();
+				add(found.slice(0, Math.max(MAX_ON_DEVICE - results.length, 0)));
+				if (results.length >= MAX_ON_DEVICE) search.abort();
 			},
 			search.signal
 		);
 	} catch (err) {
 		if (!search.signal.aborted) error = err instanceof Error ? err.message : 'Search failed';
 	}
-	if (device === search) searchingDevice = false;
+	if (device === search) searching = false;
 }
 
 // ── Live ────────────────────────────────────────────────────────────────────
@@ -241,7 +237,7 @@ const matches = (message: MessageData) =>
 
 /** Whether the results already go as far as this message. Otherwise it comes with a later page. */
 function isCovered(message: MessageData): boolean {
-	if (!next || !reached) return !searching || order === 'newest';
+	if (!next || !reached) return !searching || order === 'newest' || onDevice();
 	const [at, end] = [Date.parse(message.created_at), Date.parse(reached)];
 	return order === 'newest' ? at >= end : at <= end;
 }
@@ -261,17 +257,12 @@ export function setSearchChannels(names: typeof nameOf): void {
 async function changed(row: MessageData) {
 	if (!searched || !row.sender_id) return;
 	if (row.deleted) return remove(row.id);
-	if (row.encrypted) {
+	if (onDevice()) {
 		const mine = run;
-		if (!scope || !('conversation' in scope) || row.channel_id !== scope.conversation) return;
-		const message = await openMessageRow(row);
+		if (!isHere(row, nameOf)) return;
+		row = await openMessageRow(row);
 		if (mine !== run) return;
-		// It may have been readable for the server until just now.
-		results = results.filter((m) => m.id !== row.id);
-		if (!matches(message)) onDevice.delete(row.id);
-		else if (onDevice.has(row.id) || onDevice.size < MAX_ON_DEVICE) onDevice.set(row.id, message);
-		return;
-	}
+	} else if (row.encrypted) return;
 	const before = results.find((m) => m.id === row.id);
 	if (!before && !isHere(row, nameOf)) return;
 	const message: SearchMessage = {
@@ -290,7 +281,6 @@ async function changed(row: MessageData) {
 function remove(id: string, forGood = true) {
 	if (forGood) gone.add(id);
 	if (results.some((m) => m.id === id)) results = results.filter((m) => m.id !== id);
-	onDevice.delete(id);
 }
 
 const onChange = (data: unknown) => void changed(data as MessageData);
@@ -316,6 +306,7 @@ function refreshSoon() {
 /** The same search again, without emptying the list in the meantime. */
 async function refresh(): Promise<void> {
 	if (!searched || searching) return;
+	if (onDevice()) return search();
 	const mine = run;
 	try {
 		const page = await fetchPage(Math.min(Math.max(results.length, PAGE), 50));

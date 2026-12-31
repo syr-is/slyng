@@ -432,7 +432,7 @@ test('on a phone, results take the whole page and are there again afterwards', a
 	await expect(results(page)).toHaveCount(1);
 });
 
-test('a conversation shows what the server found and what the device found', async ({
+test("an encrypted conversation is searched on the device, and the server isn't told for what", async ({
 	browser
 }) => {
 	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
@@ -452,19 +452,20 @@ test('a conversation shows what the server found and what the device found', asy
 	await send(theirs, 'a secret needle');
 	await expect(row(page, 'a secret needle')).toBeVisible();
 
-	await expect(results(page)).toHaveText([/a secret needle/]);
-	await expect(page.getByText('Encrypted, searched on this device')).toBeVisible();
-	const open = results(page, "Results that aren't encrypted");
-	await expect(open).toHaveText([/a needle in the open/]);
+	const both = [/a secret needle/, /Not encrypted\s+a needle in the open/];
+	await expect(results(page)).toHaveText(both);
+	await expect(results(page).first()).not.toContainText('Not encrypted');
 	await shot(page, 'both');
 
-	// The same from the start, and gone when deleted.
+	// The same from the start, without a word of it to the server, and gone when deleted.
+	const asked: string[] = [];
+	page.on('request', (request) => asked.push(request.url()));
 	await box(page).fill('haystack');
 	await expect(page.getByText('Nothing found').first()).toBeVisible();
 	await box(page).fill('needl');
-	await expect(open).toHaveCount(1);
-	await expect(results(page)).toHaveCount(1);
+	await expect(results(page)).toHaveText(both);
+	expect(asked.length).toBeGreaterThan(0);
+	expect(asked.filter((url) => /search|haystack|needl/.test(url))).toEqual([]);
 	await teo.ok('DELETE', `/channels/${dm}/messages/${early.id}`);
-	await expect(open).toHaveCount(0);
-	await expect(results(page)).toHaveCount(1);
+	await expect(results(page)).toHaveText([/a secret needle/]);
 });
