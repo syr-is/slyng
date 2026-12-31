@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toggleMode } from 'mode-watcher';
 	import { onDestroy, onMount } from 'svelte';
-	import { Lock, MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox } from '@lucide/svelte';
+	import { Lock, MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox, MailQuestion } from '@lucide/svelte';
 	import { Separator } from '@slyng/ui/separator';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { toast } from 'svelte-sonner';
@@ -77,7 +77,9 @@
 
 	// Main list: all NON-ignored DMs. Ignored DMs live in the dedicated
 	// /channels/@me/ignored tab.
-	const visibleDms = $derived(conversations.list.filter((c) => !c.is_ignored));
+	const visibleDms = $derived(
+		conversations.list.filter((c) => !c.is_ignored && c.state === 'accepted')
+	);
 
 	async function openFriendDm(did: string) {
 		try {
@@ -117,12 +119,14 @@
 					{ href: '/channels/@me/library', label: 'Files', icon: HardDrive, match: (p: string) => p.startsWith('/channels/@me/library') }
 				]
 			: []),
-		{ href: '/channels/@me', label: 'Direct Messages', icon: MessagesSquare, match: (p: string) => p === '/channels/@me' || /^\/channels\/@me\/(?!friends|requests|ignored|posts|library|inbox)/.test(p) },
+		{ href: '/channels/@me', label: 'Direct Messages', icon: MessagesSquare, match: (p: string) => p === '/channels/@me' || /^\/channels\/@me\/(?!friends|requests|message-requests|ignored|posts|library|inbox)/.test(p) },
 		// `/mentions` is global across every server the caller belongs to, so the
 		// inbox is an @me-scoped destination, not a per-channel header affordance.
 		{ href: '/channels/@me/inbox', label: 'Inbox', icon: Inbox, badge: mentionCount, match: (p: string) => p.startsWith('/channels/@me/inbox') },
 		{ href: '/channels/@me/friends', label: 'Friends', icon: Users, match: (p: string) => p.startsWith('/channels/@me/friends') },
-		{ href: '/channels/@me/requests', label: 'Requests', icon: UserPlus, badge: incomingCount, match: (p: string) => p.startsWith('/channels/@me/requests') },
+		// `quiet`: strangers can't make anything light up.
+		{ href: '/channels/@me/message-requests', label: 'Message requests', icon: MailQuestion, badge: conversations.requests.length, quiet: true, match: (p: string) => p.startsWith('/channels/@me/message-requests') },
+		{ href: '/channels/@me/requests', label: 'Friend requests', icon: UserPlus, badge: incomingCount, match: (p: string) => p.startsWith('/channels/@me/requests') },
 		{ href: '/channels/@me/ignored', label: 'Ignored', icon: EyeOff, match: (p: string) => p.startsWith('/channels/@me/ignored') }
 	]);
 </script>
@@ -160,7 +164,11 @@
 						{tab.label}
 					</span>
 					{#if tab.badge && tab.badge > 0}
-						<span class="rounded-full bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+						<span
+							class={tab.quiet
+								? 'px-1.5 text-xs text-sidebar-foreground/50'
+								: 'rounded-full bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary'}
+						>
 							{tab.badge}
 						</span>
 					{/if}

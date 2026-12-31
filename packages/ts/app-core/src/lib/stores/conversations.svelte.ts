@@ -1,11 +1,18 @@
 /** Your direct and group messages, kept current while the app is open. */
 
-import { WsOp, type CreateGroup, type UpdateGroup } from '@slyng/types';
-import { api } from '../api';
+import {
+	WsOp,
+	type CreateGroup,
+	type DmRequestAnswer,
+	type DmRequestContext,
+	type DmRequestUpdate,
+	type DmState,
+	type UpdateGroup
+} from '@slyng/types';
 import { idpJson } from '../idp-fetch.js';
 import { setChannelUsers, type ChannelUser } from '../voice/voice-state.svelte';
 import { getAuth } from './auth.svelte';
-import { normalizeDmChannel, type DmChannelView } from './normalize';
+import { normalizeDmChannel, type DmChannelRow, type DmChannelView } from './normalize';
 import { displayName, resolveProfile } from './profiles.svelte';
 import { getRelations } from './relations.svelte';
 import { onWsEvent } from './ws.svelte';
@@ -21,6 +28,10 @@ export function getConversations() {
 		get list() {
 			return list;
 		},
+		/** Message requests waiting for an answer. */
+		get requests() {
+			return list.filter((c) => c.state === 'request' && !c.is_ignored);
+		},
 		get loaded() {
 			return loaded;
 		},
@@ -29,7 +40,7 @@ export function getConversations() {
 }
 
 export async function loadConversations(): Promise<void> {
-	list = (await api.users.dmChannels()).map(normalizeDmChannel);
+	list = (await idpJson<DmChannelRow[]>('/users/@me/channels')).map(normalizeDmChannel);
 	loaded = true;
 }
 
@@ -53,6 +64,29 @@ export function conversationName(c: DmChannelView): string {
 	return others
 		.map((p) => displayName(resolveProfile(p.user_id, p.instance_url), p.user_id))
 		.join(', ');
+}
+
+const request = (id: string) => `/channels/${encodeURIComponent(id)}/request`;
+
+export const loadRequestContext = (id: string) => idpJson<DmRequestContext>(request(id));
+
+export async function answerRequest(id: string, action: DmRequestAnswer['action']): Promise<void> {
+	const { state } = await idpJson<{ state: DmState }>(request(id), {
+		method: 'POST',
+		body: JSON.stringify({ action })
+	});
+	applyState({ channel_id: id, state });
+}
+
+function applyState({ channel_id, state }: DmRequestUpdate): void {
+	if (state === 'declined') {
+		list = list.filter((c) => c.id !== channel_id);
+		return;
+	}
+	const known = list.find((c) => c.id === channel_id);
+	if (!known) return refresh();
+	known.state = state;
+	if (state === 'accepted') known.awaiting = false;
 }
 
 const group = (id: string) => `/groups/${encodeURIComponent(id)}`;
@@ -82,6 +116,7 @@ onWsEvent(WsOp.READY, () => {
 	if (loaded) refresh();
 });
 onWsEvent(WsOp.DM_CHANNEL_CREATE, refresh);
+onWsEvent(WsOp.DM_REQUEST_UPDATE, (data) => applyState(data as DmRequestUpdate));
 onWsEvent(WsOp.BLOCK_UPDATE, refresh);
 onWsEvent(WsOp.IGNORE_UPDATE, refresh);
 onWsEvent(WsOp.ENCRYPTION_UPDATE, (data) => {
