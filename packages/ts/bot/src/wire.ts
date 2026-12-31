@@ -63,6 +63,7 @@ export interface ServerFrame {
 	emojisUpdate?: ServerRef;
 	overridesUpdate?: ServerRef;
 	voiceStateUpdate?: VoiceStateEvent;
+	userIdChange?: UserIdChange;
 	interactionCreate?: Interaction;
 }
 export interface Ready {
@@ -74,6 +75,10 @@ export interface Ready {
 	voiceStates: VoiceState[];
 }
 export interface Resumed {}
+export interface UserIdChange {
+	from: string;
+	to: string;
+}
 export interface Disconnected {
 	reason: string;
 	reconnect: boolean;

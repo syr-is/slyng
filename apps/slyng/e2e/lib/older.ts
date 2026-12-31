@@ -1,7 +1,7 @@
 import { request, signUp, type Person } from './people';
 import { Person as Someone } from './people';
 import { sql } from './server';
-import { API_URL } from './env';
+import { API_URL, apiEnv, OTHER_API_URL, otherApiEnv } from './env';
 
 /** Sign in with the password, as the login page does. */
 export async function signIn(
@@ -23,18 +23,20 @@ export async function signIn(
  * this takes a fresh one back: the ID is its first key again, and signing in
  * makes the rest.
  */
-export async function signUpBefore(name: string): Promise<Person> {
-	const { username, password, did } = await signUp(name);
+export async function signUpBefore(name: string, api = API_URL): Promise<Person> {
+	const env = api === OTHER_API_URL ? otherApiEnv : apiEnv;
+	const { username, password, did } = await signUp(name, api);
 	const now = JSON.stringify(did);
-	const [[identity]] = await sql(`SELECT genesis FROM identity WHERE did = ${now}`);
+	const [[identity]] = await sql(`SELECT genesis FROM identity WHERE did = ${now}`, env);
 	const before = `did:syr:${identity.genesis.root}`;
-	await sql(`
+	const back = `
 		UPDATE identity SET did = '${before}', genesis = NONE WHERE did = ${now};
 		UPDATE local_account SET did = '${before}' WHERE did = ${now};
 		DELETE user, platform_session, delegated_key, idp_audit_log, device_log
 			WHERE did = ${now} OR actor_did = ${now};
-	`);
-	const signedIn = await signIn(username, password);
+	`;
+	await sql(back, env);
+	const signedIn = await signIn(username, password, undefined, api);
 	if (signedIn.did !== before) throw new Error('should still have the older ID');
 	return new Someone(name, username, password, before, signedIn.token);
 }

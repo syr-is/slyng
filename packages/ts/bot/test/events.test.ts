@@ -241,6 +241,17 @@ describe('servers', () => {
 		expect((await changed).map((u) => u?.name)).toEqual(['ann', 'Ann Lee']);
 	});
 
+	it('goes on with the new ID of someone who moved', async () => {
+		const { fake, client } = await connected();
+		const NEW = 'did:syr:zQmNew';
+		fake.on.GetUser = ({ userId }) => user(userId, { displayName: 'Ann' });
+		await client.users.fetch(ANN);
+		const changed = next(client, 'userIdChange');
+		fake.send({ userIdChange: { from: ANN, to: NEW } });
+		expect((await changed)[0]).toMatchObject({ from: ANN, user: { id: NEW, name: 'Ann' } });
+		expect(client.users.cache.has(ANN)).toBe(false);
+	});
+
 	it('hands an error in an async listener to the error event', async () => {
 		const { fake, client } = await connected();
 		client.on('messageCreate', async () => {

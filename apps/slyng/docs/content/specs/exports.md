@@ -84,6 +84,10 @@ If the root key is on the person's own device, `aegis` is missing.
 - `signing_key` is the root key at the time of the export.
 - The manifest may end in spaces. The worker leaves room for the signature, because it never sees the password. The API adds the signature when the file is downloaded.
 
+::: planned 1.4
+In a file of an account with a [new ID](/specs/post-quantum), `identity.json` also has the record as `genesis`, and `signature` has a `pq_signature` over the same text. Both signatures have to be good. If the account had an older ID before, `former_did` names it.
+:::
+
 A file from an account whose key is on the person's device has `"unsigned": true` and no `signature`.
 
 ## Checking a file

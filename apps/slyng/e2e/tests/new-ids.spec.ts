@@ -1,11 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import {
-	COLUMNS,
-	KEPT,
-	OWNED,
-	SHORT_LIVED
-} from '../../api/src/idp/where-ids-are';
+import { COLUMNS, KEPT, OWNED, SHORT_LIVED } from '../../api/src/idp/where-ids-are';
 import { API_URL, OTHER_API_URL, OTHER_WEB_URL, WEB_URL } from '../lib/env';
 import { GrpcBot, makeGrpcBot } from '../lib/bot';
 import { allowMoves, makeAdmin, move, signIn, signUpBefore } from '../lib/older';
@@ -13,7 +8,15 @@ import { makeServer, openDm, request, say, signUp, type Person } from '../lib/pe
 import { sql } from '../lib/server';
 import { appCode } from '../lib/totp';
 import { makeExport, openZip, saveExport } from '../lib/transfers';
-import { row, send } from '../lib/ui';
+import {
+	fakePasskeys,
+	givePassword,
+	openSecurity,
+	row,
+	saveCodes,
+	send,
+	typeLogin
+} from '../lib/ui';
 
 // One switch for the whole server decides who may move, so these take turns.
 test.describe.configure({ mode: 'default' });
@@ -37,17 +40,17 @@ const devices = (page: Page) =>
 		// Opening it would make an empty one.
 		if (!(await indexedDB.databases()).some((db) => db.name === 'slyng-encryption')) return [];
 		return new Promise<string[]>((resolve, reject) => {
-				const open = indexedDB.open('slyng-encryption');
-				open.onerror = () => reject(open.error);
-				open.onsuccess = () => {
-					const db = open.result;
-					const keys = db.transaction('devices').objectStore('devices').getAllKeys();
-					keys.onsuccess = () => {
-						db.close();
-						resolve(keys.result.map(String));
-					};
+			const open = indexedDB.open('slyng-encryption');
+			open.onerror = () => reject(open.error);
+			open.onsuccess = () => {
+				const db = open.result;
+				const keys = db.transaction('devices').objectStore('devices').getAllKeys();
+				keys.onsuccess = () => {
+					db.close();
+					resolve(keys.result.map(String));
 				};
-			});
+			};
+		});
 	});
 
 const text = 'a file';
@@ -77,7 +80,9 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 		anonymous: false,
 		hours: 1
 	});
-	await who.ok('PUT', `/channels/${lounge}/polls/${poll.id}/vote`, { options: [poll.poll.options[0].id] });
+	await who.ok('PUT', `/channels/${lounge}/polls/${poll.id}/vote`, {
+		options: [poll.poll.options[0].id]
+	});
 	const thread = await who.ok('POST', `/channels/${lounge}/threads`, {
 		name: 'Belts',
 		message_id: first.id
@@ -172,7 +177,10 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 	await friend.ok('POST', '/reactions', { ...react, kind: 'unicode', value: '🌿' });
 	await who.ok('POST', '/follows', { followed_did: friend.did });
 	await friend.ok('POST', '/follows', { followed_did: who.did });
-	const { data: emoji } = await who.ok('POST', '/emojis/presign', { ...picture, shortcode: 'fern' });
+	const { data: emoji } = await who.ok('POST', '/emojis/presign', {
+		...picture,
+		shortcode: 'fern'
+	});
 	await put(emoji.signed_url, picture.mime_type);
 	const gif = { ...picture, filename: 'fern.gif', mime_type: 'image/gif' };
 	const { data: moving } = await who.ok('POST', '/gifs/presign', gif);
@@ -215,7 +223,10 @@ async function everywhere(did: string): Promise<string[]> {
 const MAY_STAY: [RegExp, string][] = [
 	[new RegExp(`^(${Object.keys(KEPT).join('|')})\\.`), 'see where-ids-are.ts'],
 	[/^message\.(content|embeds|attachments)/, 'what someone wrote, and where the file is'],
-	[/\.(url|key|media_urls\[\]|avatar_url|banner_url|image_url|thumbnail_url)$/, 'where the file is'],
+	[
+		/\.(url|key|media_urls\[\]|avatar_url|banner_url|image_url|thumbnail_url)$/,
+		'where the file is'
+	],
 	[/^(post|comment|reaction)\.(content|signed_payload_json|canonical\w*)$/, 'signed']
 ];
 
@@ -257,9 +268,7 @@ test('after moving, nothing says the older ID that has no reason to', async () =
 	const moved = await move(maren);
 	expect(moved.did).toMatch(/^did:syr:zQm/);
 	const [left, after] = [await everywhere(maren.did), await everywhere(moved.did)];
-	await sql(
-		synthetic.map((s) => s.replace(/^UPSERT (\S+) .*/, 'DELETE $1')).join(';')
-	);
+	await sql(synthetic.map((s) => s.replace(/^UPSERT (\S+) .*/, 'DELETE $1')).join(';'));
 	expect(left.filter((place) => !MAY_STAY.some(([allowed]) => allowed.test(place)))).toEqual([]);
 	const rewritten = columns.filter((c) => !Object.keys(SHORT_LIVED).includes(c.split('.')[0]));
 	expect(rewritten.filter((column) => !after.includes(column))).toEqual([]);
@@ -347,10 +356,9 @@ test('password, recovery code, second step and a replaced key all outlast the mo
 	expect((await maren.ok('GET', '/auth/me')).did).toBe(maren.did);
 	const moved = await move(maren, proof(0));
 
-	const { data: chain } = await request(
-		'GET',
-		`/identity/${enc(maren.did)}/rotations`
-	).then((r) => r.body);
+	const { data: chain } = await request('GET', `/identity/${enc(maren.did)}/rotations`).then(
+		(r) => r.body
+	);
 	expect(chain.current_root).toBe((first.data ?? first).new_root);
 	const { data: statement } = (await request('GET', `/identity/${enc(maren.did)}/moved`)).body;
 	expect(statement).toMatchObject({ did: maren.did, to: moved.did });
@@ -511,7 +519,9 @@ test('the switch decides who may move, and wants a backup first', async ({ brows
 		(await maren.call('PATCH', '/instance/identities', { mode: 'off', backup_confirmed: true }))
 			.status
 	).toBe(403);
-	expect((await admin.call('PATCH', '/instance/identities', { mode: 'everyone' })).status).toBe(400);
+	expect((await admin.call('PATCH', '/instance/identities', { mode: 'everyone' })).status).toBe(
+		400
+	);
 
 	await makeAdmin(before);
 	const page = await before.open(browser, '/settings');
@@ -578,7 +588,10 @@ test('the app asks first, and everyone sees the same person go on', async ({ bro
 	await expect(row(theirs, 'Thanks')).toContainText('@Maren');
 
 	const mine = await maren.open(browser, space.url('lounge'), { colorScheme: 'dark' });
-	await mine.evaluate((did) => localStorage.setItem(`slyng:first-run:${did}`, 'dismissed'), maren.did);
+	await mine.evaluate(
+		(did) => localStorage.setItem(`slyng:first-run:${did}`, 'dismissed'),
+		maren.did
+	);
 	await expect(row(mine, 'See you Tuesday')).toBeVisible();
 	const keys = await devices(mine);
 	expect(keys).toEqual([maren.did]);
@@ -615,9 +628,9 @@ test('the app asks first, and everyone sees the same person go on', async ({ bro
 	const { did } = await maren.ok('GET', '/auth/me');
 	expect(did).toMatch(/^did:syr:zQm/);
 	await expect.poll(() => devices(mine)).toEqual([did]);
-	expect(
-		await mine.evaluate((id) => localStorage.getItem(`slyng:first-run:${id}`), did)
-	).toBe('dismissed');
+	expect(await mine.evaluate((id) => localStorage.getItem(`slyng:first-run:${id}`), did)).toBe(
+		'dismissed'
+	);
 
 	// The other one's app carries on: name, mention, and what comes next.
 	await say(maren, space.channels.lounge, 'New ID, same me');
@@ -648,7 +661,28 @@ test('an app that was closed goes on with the new ID and its keys', async ({ bro
 	const moved = await move(maren);
 	await page.goto('/channels/@me');
 	await expect.poll(() => devices(page)).toEqual([moved.did]);
-	expect(await page.evaluate(() => Object.keys(localStorage))).toContain(
-		`slyng:push:${moved.did}`
-	);
+	expect(await page.evaluate(() => Object.keys(localStorage))).toContain(`slyng:push:${moved.did}`);
+});
+
+test('signing in is enough to move, and a passkey goes on working', async ({ browser }) => {
+	const maren = await signUpBefore('Maren');
+	const page = await maren.open(browser, '/settings');
+	await fakePasskeys(page);
+	await openSecurity(page);
+	await page.getByRole('button', { name: 'Add passkey' }).click();
+	await givePassword(page, maren.password);
+	await saveCodes(page);
+	await allowMoves(admin, 'everyone');
+	const ids = [];
+	for (let n = 0; n < 2; n++) {
+		await page.context().clearCookies();
+		await page.evaluate(() => localStorage.clear());
+		await typeLogin(page, maren.username, maren.password);
+		await page.getByRole('button', { name: 'Continue with your passkey' }).click();
+		await expect(page).toHaveURL(/\/channels\/@me/);
+		ids.push((await maren.ok('GET', '/auth/me')).did);
+	}
+	expect(ids[0]).toMatch(/^did:syr:zQm/);
+	expect(ids[1]).toBe(ids[0]);
+	await expect.poll(() => devices(page)).toEqual([ids[0]]);
 });

@@ -110,7 +110,9 @@ export class IdentityUpgradeService implements OnApplicationBootstrap {
 	/** While signing in, with a password that was checked. Never gets in the way of it. */
 	async atSignIn(did: string, password: string): Promise<string> {
 		try {
-			return (await this.isOffered(did)) ? await this.move(did, password) : did;
+			return (await this.isOffered(did)) && !(await this.isBusy(did))
+				? await this.move(did, password)
+				: did;
 		} catch (err) {
 			this.logger.warn(`${did.slice(0, 24)}… keeps the older ID for now: ${describeError(err)}`);
 			return this.aliases.current(did);
@@ -122,13 +124,19 @@ export class IdentityUpgradeService implements OnApplicationBootstrap {
 		if (!(await this.isOffered(did))) {
 			throw new HttpException("There's no new ID for this account right now", 409);
 		}
-		if ((await this.transfers.findByDid(did)).some((t) => ['queued', 'working'].includes(t.status))) {
+		if (await this.isBusy(did)) {
 			throw new HttpException('An export or import is running. Try again when it has finished.', 409);
 		}
 		return this.move(did, password).catch((err) => {
 			this.logger.error(`Moving ${did.slice(0, 24)}… failed: ${describeError(err)}`);
 			throw new HttpException("That didn't work, and nothing was changed. Try again later.", 500);
 		});
+	}
+
+	/** An export or import works through the account's records one after the other. */
+	private async isBusy(did: string): Promise<boolean> {
+		const transfers = await this.transfers.findByDid(did);
+		return transfers.some((t) => ['queued', 'working'].includes(t.status));
 	}
 
 	private move(did: string, password: string): Promise<string> {
