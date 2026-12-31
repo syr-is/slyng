@@ -13,6 +13,30 @@ export const CONTENT_KINDS = [
 export const ContentKindSchema = z.enum(CONTENT_KINDS);
 export type ContentKind = z.infer<typeof ContentKindSchema>;
 
+const URL_RE = /https?:\/\/\S+/i;
+
+/** What a message has in it. One that is still encrypted says nothing. */
+export function contentKinds(message: {
+	content?: string;
+	attachments?: { mime_type?: string }[];
+	embeds?: unknown[];
+	poll?: unknown;
+}): ContentKind[] {
+	const files = message.attachments ?? [];
+	const embeds = !!message.embeds?.length;
+	const some = (type: string) => files.some((file) => file.mime_type?.startsWith(`${type}/`));
+	const has: Record<ContentKind, boolean> = {
+		link: embeds || URL_RE.test(message.content ?? ''),
+		image: some('image'),
+		video: some('video'),
+		audio: some('audio'),
+		file: files.length > 0,
+		embed: embeds,
+		poll: !!message.poll
+	};
+	return CONTENT_KINDS.filter((kind) => has[kind]);
+}
+
 const day = z
 	.string()
 	.refine((text) => !text || /^\d{4}-\d{2}-\d{2}$/.test(text), 'Use a date like 2026-05-31');

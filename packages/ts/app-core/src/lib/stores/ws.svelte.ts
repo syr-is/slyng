@@ -107,6 +107,8 @@ export function subscribeChannels(channelIds: string[]): void {
 	if (rt) void rt.subscribeChannels(channelIds);
 }
 
+export const isSubscribed = (channelId: string): boolean => subscribedChannels.has(channelId);
+
 export function unsubscribeChannels(channelIds: string[]): void {
 	const rt = getRealtime();
 	for (const id of channelIds) subscribedChannels.delete(id);

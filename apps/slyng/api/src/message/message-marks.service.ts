@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { contentKinds } from '@slyng/types';
 import type { RecordId } from 'surrealdb';
 import { DmRequestService } from '../relation/dm-request.service';
 import { MessageRepository, type MessageRow } from './message.repository';
-import { contentKinds } from './message-search';
 
 /** Small, and with a pause after each, so that nobody else has to wait for long. */
 const BATCH = 50;
@@ -20,10 +20,13 @@ export class MessageMarksService implements OnApplicationBootstrap, OnModuleDest
 	) {}
 
 	async of(
-		row: Parameters<typeof contentKinds>[0] & Pick<MessageRow, 'sender_id' | 'from_bot'>
+		row: Pick<
+			MessageRow,
+			'content' | 'encrypted' | 'attachments' | 'embeds' | 'poll' | 'sender_id' | 'from_bot'
+		>
 	): Promise<Required<Pick<MessageRow, 'kinds' | 'from_bot'>>> {
 		return {
-			kinds: contentKinds(row),
+			kinds: row.encrypted ? [] : contentKinds(row),
 			from_bot:
 				row.from_bot ??
 				(row.sender_id.startsWith('webhook:') || (await this.requests.isBot(row.sender_id)))

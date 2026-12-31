@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { contentKinds } from '@slyng/types';
 import { RecordId } from 'surrealdb';
 import {
-	contentKinds,
 	cursorToPlace,
 	placeToCursor,
 	searchPage,
 	type SearchPage,
 	type Stretch
 } from './message-search';
-import type { MessageRow } from './message.repository';
+import type { DmRequestService } from '../relation/dm-request.service';
+import { MessageMarksService } from './message-marks.service';
+import type { MessageRepository, MessageRow } from './message.repository';
 
 const START = Date.UTC(2026, 0, 1);
 const HOUR = 3600_000;
@@ -158,7 +160,35 @@ describe('what a message has in it', () => {
 		]);
 		expect(kinds({ poll: { question: 'Tea?' } as MessageRow['poll'] })).toEqual(['poll']);
 	});
-	it('says nothing about encrypted ones', () => {
-		expect(kinds({ encrypted: {} as MessageRow['encrypted'], content: 'https://a.b' })).toEqual([]);
+});
+
+describe('marking messages from before 1.4', () => {
+	it('goes through all of them once, and tells bots from people', async () => {
+		const rows = Array.from({ length: 120 }, (_, i) =>
+			row(String(i).padStart(3, '0'), START, {
+				sender_id: ['did:syr:maren', 'did:syr:bot', 'webhook:x'][i % 3],
+				content: i === 4 ? 'https://a.example' : 'text',
+				...(i === 5 ? { encrypted: {} as MessageRow['encrypted'], content: 'https://a.b' } : {})
+			})
+		);
+		const marked = new Map<string, Pick<MessageRow, 'kinds' | 'from_bot'>>();
+		const isBot = vi.fn(async (did: string) => did === 'did:syr:bot');
+		const repository = {
+			findUnmarked: async (after: RecordId | undefined, limit: number) =>
+				rows.filter((r) => !after || String(r.id.id) > String(after.id)).slice(0, limit),
+			mark: async (marks: Pick<MessageRow, 'id' | 'kinds' | 'from_bot'>[]) => {
+				for (const { id, ...mark } of marks) marked.set(String(id.id), mark);
+			}
+		};
+		const service = new MessageMarksService(
+			repository as unknown as MessageRepository,
+			{ isBot } as unknown as DmRequestService
+		);
+		service.onApplicationBootstrap();
+		await vi.waitFor(() => expect(marked.size).toBe(120), 5000);
+		expect(marked.get('004')).toEqual({ kinds: ['link'], from_bot: true });
+		expect(marked.get('005')).toEqual({ kinds: [], from_bot: true });
+		expect(marked.get('000')).toEqual({ kinds: [], from_bot: false });
+		expect(isBot).toHaveBeenCalledTimes(2);
 	});
 });

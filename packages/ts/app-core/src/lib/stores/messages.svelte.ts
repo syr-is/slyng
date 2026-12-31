@@ -1,6 +1,7 @@
 import { PRIVATE_MESSAGE, WsOp, type Thread, type Poll, type PollResults } from '@slyng/types';
 import type { EncryptedContent, Message } from '@slyng/client';
 import { api } from '../api';
+import { idpJson, RequestError } from '../idp-fetch.js';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { getPerms } from './perms.svelte';
@@ -8,6 +9,7 @@ import { normalizeMessage } from './normalize';
 import {
 	onSecurityChange,
 	openMessageRow,
+	openMessageRows,
 	type Unreadable
 } from '../encryption/conversation-security.svelte';
 
@@ -82,6 +84,12 @@ const channelMessages = new Map<string, MessageData[]>();
 let currentChannelId = $state<string | null>(null);
 let messages = $state<MessageData[]>([]);
 
+/**
+ * What's on screen is an older part of the channel, with a gap up to now. New
+ * messages wait for the reader to get there, or they'd look like the next ones.
+ */
+let behind = $state(false);
+
 /** Private answers from bots by channel. Kept apart, so they never count as history. */
 const privateMessages = new Map<string, MessageData[]>();
 const MAX_PRIVATE = 50;
@@ -124,6 +132,10 @@ export function getMessages() {
 		get channelId() {
 			return currentChannelId;
 		},
+		/** Newer messages than these are left out. */
+		get behind() {
+			return behind;
+		},
 		/** Look up a message by id in the currently-loaded channel. */
 		find(id: string): MessageData | undefined {
 			return messages.find((m) => m.id === id);
@@ -135,8 +147,11 @@ export function setCurrentChannel(
 	channelId: string,
 	initial: (Message | MessageData)[] = [],
 	/** False while the first page is still on its way, so an empty one says nothing yet. */
-	loaded = true
+	loaded = true,
+	/** True when there are newer messages that aren't in here. */
+	gap = false
 ) {
+	behind = gap;
 	currentChannelId = channelId;
 	// Normalize at the boundary: `initial` may be raw tsify `Message[]` from
 	// the API or already-normalized `MessageData[]` (the pagination merge).
@@ -165,7 +180,7 @@ export function clearMessages() {
 export function addMessage(msg: Message | MessageData) {
 	const m = normalizeMessage(msg);
 	const channelMsgs = channelMessages.get(m.channel_id);
-	if (!channelMsgs) return;
+	if (!channelMsgs || (behind && m.channel_id === currentChannelId)) return;
 	// Dedupe — sender adds locally then WS broadcast also fires
 	if (channelMsgs.some((x) => x.id === m.id)) return;
 	const newest = channelMsgs.at(-1);
@@ -219,9 +234,64 @@ async function catchUp(channelId: string) {
 
 onWsEvent(WsOp.SUBSCRIBED, (data) => {
 	const { channel_ids } = data as { channel_ids: string[] };
-	if (!currentChannelId || !channel_ids.includes(currentChannelId)) return;
+	if (!currentChannelId || behind || !channel_ids.includes(currentChannelId)) return;
 	catchUp(currentChannelId).catch((err) => console.warn('[messages]', err));
 });
+
+/** A page on one side of a message or time, oldest first. */
+function fetchBeside(channelId: string, side: 'before' | 'after', at: string, limit: number) {
+	const query = new URLSearchParams({ [side]: at, limit: String(limit) });
+	if (getPerms().canViewRemovedMessages) query.set('include_deleted', 'true');
+	return idpJson<Message[]>(`/channels/${encodeURIComponent(channelId)}/messages?${query}`);
+}
+
+/**
+ * Shows the part of the channel around this message. Null if the message is
+ * gone; otherwise whether there are older ones than those on screen.
+ */
+export async function showAround(
+	channelId: string,
+	id: string
+): Promise<{ older: boolean } | null> {
+	const half = PAGE / 2;
+	const before = await fetchBeside(channelId, 'before', id, half).catch((err) => {
+		if (err instanceof RequestError && err.status === 404) return null;
+		throw err;
+	});
+	if (!before) return null;
+	// From the one before it on, so that the message itself is in there too.
+	const from = before.at(-1)?.id ?? new Date(0).toISOString();
+	const after = await fetchBeside(channelId, 'after', from, half);
+	if (!after.some((m) => m.id === id)) return null;
+	const list = await openMessageRows([...before, ...after]);
+	const older = before.length === half;
+	if (channelId !== currentChannelId) return { older };
+	const gap = after.length === half;
+	setCurrentChannel(channelId, list, true, gap);
+	atStart = !older;
+	show(channelId);
+	if (!gap) await catchUp(channelId);
+	return { older };
+}
+
+/** The page after the last message on screen. */
+export async function loadNewer(channelId: string): Promise<void> {
+	const last = channelMessages.get(channelId)?.at(-1);
+	if (!last || !behind) return;
+	const page = await openMessageRows(await fetchBeside(channelId, 'after', last.id, PAGE));
+	if (channelId !== currentChannelId || !behind) return;
+	const now = channelMessages.get(channelId) ?? [];
+	const known = new Set(now.map((m) => m.id));
+	// Something else took the place of what this page belongs after.
+	if (!known.has(last.id)) return;
+	const start = atStart;
+	const gap = page.length === PAGE;
+	setCurrentChannel(channelId, [...now, ...page.filter((m) => !known.has(m.id))], true, gap);
+	atStart = start;
+	show(channelId);
+	// What was sent while that page was on its way.
+	if (!gap) await catchUp(channelId);
+}
 
 onSecurityChange((channelId) => {
 	for (const message of channelMessages.get(channelId) ?? []) {

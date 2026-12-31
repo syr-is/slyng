@@ -1,4 +1,4 @@
-import { ContentKindSchema, stringToRecordId, type ContentKind, type Embed, type MessageOrder } from '@slyng/types';
+import { ContentKindSchema, stringToRecordId, type ContentKind, type MessageOrder } from '@slyng/types';
 import { parseDate, parseIntOr } from '../common/pagination';
 import type { MessageSearchDto } from '../dto';
 import type { MessageRow } from './message.repository';
@@ -31,28 +31,6 @@ export function toMessageSearch(query: MessageSearchDto): MessageSearch {
 		offset: parseIntOr(query.offset, 0),
 		partial: isOn(query.partial)
 	};
-}
-
-const URL_RE = /https?:\/\/\S+/i;
-
-/** What a message has in it. Encrypted ones say nothing. */
-export function contentKinds(
-	row: Pick<MessageRow, 'content' | 'encrypted' | 'attachments' | 'embeds' | 'poll'>
-): ContentKind[] {
-	if (row.encrypted) return [];
-	const files = row.attachments ?? [];
-	const embeds: Embed[] = row.embeds ?? [];
-	const some = (type: string) => files.some((file) => file.mime_type?.startsWith(`${type}/`));
-	const has: Record<ContentKind, boolean> = {
-		link: embeds.length > 0 || URL_RE.test(row.content ?? ''),
-		image: some('image'),
-		video: some('video'),
-		audio: some('audio'),
-		file: files.length > 0,
-		embed: embeds.length > 0,
-		poll: !!row.poll
-	};
-	return (Object.keys(has) as ContentKind[]).filter((kind) => has[kind]);
 }
 
 // ── Pages ───────────────────────────────────────────────────────────────────

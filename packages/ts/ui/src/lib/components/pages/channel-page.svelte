@@ -4,13 +4,14 @@
 	import { Hash, MessagesSquare, Users, Pin, ScrollText, Eye, EyeOff, Search } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
+	import { Button } from '@slyng/ui/button';
 	import * as Tooltip from '@slyng/ui/tooltip';
 	import MessageItem from '@slyng/ui/fragments/message-item.svelte';
 	import PollDialog from '@slyng/ui/fragments/poll-dialog.svelte';
 	import MessageInput from '@slyng/ui/fragments/message-input.svelte';
 	import MemberList from '@slyng/ui/fragments/member-list.svelte';
 	import PinsPanel from '@slyng/ui/fragments/pins-panel.svelte';
-	import SearchDialog from '../fragments/message-search/search-dialog.svelte';
+	import SearchPanel from '../fragments/message-search/search-panel.svelte';
 	import VoiceRoomView from '@slyng/ui/fragments/voice-room-view.svelte';
 	import { Permissions } from '@slyng/types';
 	import { setPageMembers, setPane } from '@slyng/ui/fragments/swipe-layout';
@@ -30,9 +31,24 @@
 	import ThreadHeader from '../fragments/thread-header.svelte';
 	import ThreadsPanel from '../fragments/threads-panel.svelte';
 	import { subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
-	import { setCurrentChannel, getMessages, addMessage, type MessageData } from '@slyng/app-core/stores/messages.svelte';
+	import {
+		setCurrentChannel,
+		getMessages,
+		addMessage,
+		loadNewer,
+		showAround,
+		type MessageData
+	} from '@slyng/app-core/stores/messages.svelte';
+	import {
+		closeSearch,
+		getMessageSearch,
+		openSearch,
+		setSearchChannels,
+		setSearchScope,
+		type SearchMessage
+	} from '@slyng/app-core/stores/message-search.svelte';
 	import { setTypingChannel, getTyping } from '@slyng/app-core/stores/typing.svelte';
-	import { getProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
+	import { getProfile, displayName, resolveProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { setActiveChannelForUnread } from '@slyng/app-core/stores/unread.svelte';
 	import { getServerState } from '@slyng/app-core/stores/servers.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
@@ -48,6 +64,7 @@
 
 	// Derive channel info from the store
 	const threads = getThreads();
+	const members = getMembers();
 	const thread = $derived(threads.get(channelId));
 	/** The channel whose settings and permissions apply: a thread's parent. */
 	const scopeId = $derived(thread?.parent_id ?? channelId);
@@ -92,7 +109,6 @@
 
 	let showMembers = $state(true);
 	let showPins = $state(false);
-	let showSearch = $state(false);
 	let showPoll = $state(false);
 	/**
 	 * Channel-scoped "show removed messages" toggle. Ephemeral — resets on
@@ -121,12 +137,42 @@
 	const messageStore = getMessages();
 	const typingStore = getTyping();
 	const isMobile = new IsMobile();
+	/** Too narrow for the chat and a column of results next to each other. */
+	const isNarrow = new IsMobile(1024);
+
+	const search = getMessageSearch();
+	$effect(() => {
+		if (serverId) setSearchScope({ server: serverId });
+	});
+	setSearchChannels(
+		(id) => (serverState.channels.find((c) => c.id === id) ?? threads.get(id))?.name
+	);
+	const searchable = $derived(
+		serverState.channels
+			.filter((c) => c.type !== 'voice')
+			.map((c) => ({ id: c.id, name: c.name ?? '' }))
+	);
+	const people = $derived(
+		members.list.map((m) => ({
+			did: m.user_id,
+			name:
+				(m.nickname as string | undefined) ||
+				displayName(resolveProfile(m.user_id, m.syr_instance_url), m.user_id)
+		}))
+	);
+
+	function openResult(message: SearchMessage) {
+		if (isNarrow.current) closeSearch();
+		if (message.channel_id === channelId) void ensureAndJump(message.id);
+		else void goto(`${threadHref(message.channel_id)}?jump=${encodeURIComponent(message.id)}`);
+	}
 
 	// Members panel: always register on mobile so the swipe / button can
 	// always reveal it; on desktop the existing `showMembers` toggle
 	// continues to hide / show the right column.
 	$effect(() => {
-		if (isMobile.current || showMembers) {
+		// Results take the column of the members.
+		if (isMobile.current || (showMembers && !search.open)) {
 			setPageMembers(membersDrawer);
 		} else {
 			setPageMembers(undefined);
@@ -139,12 +185,14 @@
 			// On mobile the panel is always registered — the button just
 			// opens the SwipeLayout drawer.
 			setPane('right');
+		} else if (search.open) {
+			closeSearch();
+			showMembers = true;
 		} else {
 			showMembers = !showMembers;
 		}
 	}
 
-	const members = getMembers();
 	const timeoutUntil = $derived(
 		members.list.find((m) => m.user_id === auth.identity?.did)?.timeout_until
 	);
@@ -166,6 +214,8 @@
 	});
 
 	let loadedChannelId: string | null = null;
+	/** The channel's first page, which a jump has to wait for. */
+	let loading: Promise<void> | undefined;
 
 	async function loadChannel(chId: string) {
 		if (loadedChannelId === chId) return;
@@ -241,7 +291,7 @@
 	});
 
 	$effect(() => {
-		if (channelId) loadChannel(channelId);
+		if (channelId) loading = loadChannel(channelId);
 	});
 
 	/**
@@ -332,12 +382,21 @@
 		return () => ro.disconnect();
 	});
 
+	let loadingNewer = false;
+	async function showNewer() {
+		if (loadingNewer) return;
+		loadingNewer = true;
+		await loadNewer(channelId).catch(() => toast.error('Failed to load newer messages'));
+		loadingNewer = false;
+	}
+
 	// Scroll handler: update stick-to-bottom state + trigger older-page load
 	async function handleScroll() {
 		if (!messagesContainer) return;
 		const distFromBottom =
 			messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight;
-		stickToBottom = distFromBottom <= STICK_SLOP_PX;
+		stickToBottom = distFromBottom <= STICK_SLOP_PX && !messageStore.behind;
+		if (messageStore.behind && distFromBottom < 100) await showNewer();
 
 		if (loadingOlder || !hasMoreMessages) return;
 		if (messagesContainer.scrollTop < 100) {
@@ -363,7 +422,7 @@
 							const prevHeight = messagesContainer.scrollHeight;
 							// Prepend older messages
 							const current = messageStore.list;
-							setCurrentChannel(reqChannelId, [...older, ...current]);
+							setCurrentChannel(reqChannelId, [...older, ...current], true, messageStore.behind);
 							// Maintain scroll position
 							requestAnimationFrame(() => {
 								if (messagesContainer) {
@@ -404,7 +463,8 @@
 				attachments
 			});
 			if (loadedChannelId !== reqChannelId) return;
-			addMessage(msg);
+			if (messageStore.behind) await backToNewest();
+			else addMessage(msg);
 			replyTo = [];
 		} catch (err) {
 			if (loadedChannelId === reqChannelId) {
@@ -492,48 +552,34 @@
 	}
 
 	/**
-	 * Jump that works even for a message that isn't loaded yet (the common
-	 * case for a search hit deeper in history). If it's already on screen we
-	 * scroll straight to it; otherwise we page older — reusing the same
-	 * older-page fetch as infinite scroll — until the target lands in the
-	 * store, then scroll to it. Paging from the present keeps the timeline
-	 * contiguous (no gap), so WS appends and scroll-up stay correct. Capped so
-	 * a target thousands of messages back gives up gracefully rather than
-	 * hammering the API.
+	 * Jump that also works for a message that isn't loaded: then the part of the
+	 * history around it takes the place of what's on screen.
 	 */
 	async function ensureAndJump(id: string) {
-		if (document.querySelector(`[data-message-id="${CSS.escape(id)}"]`)) {
-			jumpToMessage(id);
-			return;
-		}
 		const chId = channelId;
-		stickToBottom = false; // paging older — don't let auto-scroll fight us
-		const MAX_PAGES = 10;
-		for (let i = 0; i < MAX_PAGES && !messageStore.find(id); i++) {
-			if (loadedChannelId !== chId) return;
-			const oldest = messageStore.list[0];
-			if (!oldest) break;
-			let older;
+		await loading;
+		if (chId !== channelId) return;
+		if (!messageStore.find(id)) {
 			try {
-				older = await api.channels.messages(chId, {
-					before: oldest.created_at,
-					limit: 50,
-					include_deleted: perms.canViewRemovedMessages
-				});
-			} catch {
-				break;
-			}
-			if (loadedChannelId !== chId) return;
-			if (older.length) setCurrentChannel(chId, [...older, ...messageStore.list]);
-			if (older.length < 50) {
-				hasMoreMessages = false;
-				break;
+				stickToBottom = false;
+				const around = await showAround(chId, id);
+				if (loadedChannelId !== chId) return;
+				if (!around) return void toast.error('This message was deleted');
+				hasMoreMessages = around.older;
+			} catch (err) {
+				toast.error(err instanceof Error ? err.message : "Couldn't open the message");
+				return;
 			}
 		}
-		if (messageStore.find(id)) {
-			// Two frames: one for the prepended rows to render, one to settle.
-			requestAnimationFrame(() => requestAnimationFrame(() => jumpToMessage(id)));
-		}
+		stickToBottom = false;
+		// Two frames: one for the new rows to render, one to settle.
+		requestAnimationFrame(() => requestAnimationFrame(() => jumpToMessage(id)));
+	}
+
+	/** Leave the older part of the history for the newest messages. */
+	async function backToNewest() {
+		loadedChannelId = null;
+		await (loading = loadChannel(channelId));
 	}
 
 	// The channel-header icon opens the log over the conversation rather than
@@ -542,11 +588,11 @@
 	let auditSheetOpen = $state(false);
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1">
+<div class="relative flex min-h-0 min-w-0 flex-1">
 	{#if isVoice}
 		<VoiceRoomView {channelId} {channelName} />
 	{:else}
-	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+	<div class="flex min-h-0 min-w-0 flex-1 flex-col" inert={search.open && isNarrow.current}>
 		<!-- Channel header -->
 		<div class="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
 			{#if thread}
@@ -584,7 +630,8 @@
 						{#snippet child({ props })}
 							<button
 								{...props}
-								onclick={() => (showSearch = true)}
+								onclick={() => (search.open ? closeSearch() : openSearch())}
+								aria-expanded={search.open}
 								aria-label="Search messages"
 								class="flex size-11 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground motion-safe:active:scale-95"
 							>
@@ -728,6 +775,13 @@
 
 		</div>
 
+		{#if messageStore.behind}
+			<div class="flex items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-1.5 text-sm">
+				<span class="text-muted-foreground">You're looking at older messages</span>
+				<Button size="sm" variant="outline" onclick={backToNewest}>Go to newest</Button>
+			</div>
+		{/if}
+
 		{#if typingStore.users.length > 0}
 			{@const names = typingStore.users.map((did) => displayName(getProfile(did), did))}
 			<div class="px-4 py-1 text-xs text-muted-foreground">
@@ -751,6 +805,10 @@
 				: undefined}
 		/>
 	</div>
+	{/if}
+
+	{#if search.open && !isVoice}
+		<SearchPanel label="Search messages" {people} channels={searchable} onOpen={openResult} />
 	{/if}
 
 	<!-- Members panel is rendered in SwipeLayout's right pane (drawer on
@@ -788,14 +846,6 @@
 {#if showPoll}
 	<PollDialog {channelId} onClose={() => (showPoll = false)} />
 {/if}
-
-<SearchDialog
-	open={showSearch}
-	{serverId}
-	currentChannelId={channelId}
-	onClose={() => (showSearch = false)}
-	onJump={ensureAndJump}
-/>
 
 {#if auditSheetOpen}
 	<AuditLogSheet {serverId} {channelId} onClose={() => (auditSheetOpen = false)} />
