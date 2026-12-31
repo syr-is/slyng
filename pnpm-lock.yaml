@@ -214,6 +214,9 @@ importers:
       '@playwright/test':
         specifier: ^1.57.0
         version: 1.66.1
+      '@slyng/bot':
+        specifier: workspace:*
+        version: link:../../../packages/ts/bot
       '@slyng/types':
         specifier: workspace:*
         version: link:../../../packages/ts/types
