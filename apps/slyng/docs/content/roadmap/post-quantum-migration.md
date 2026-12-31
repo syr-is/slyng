@@ -29,7 +29,7 @@ Accounts whose key is kept by the site move when the person types their password
 | -------------------------------- | ------------------------------------------------------------------------------------------- |
 | Made on this site                | With the password, as above                                                                 |
 | New, made after the update       | Gets a new ID from the start                                                                |
-| Bot                              | By itself. Its tokens keep working                                                          |
+| Bot                              | The site moves it, without a signed statement. Its tokens keep working                      |
 | Key on a device with Syner       | Not yet. Syner has to learn the new IDs first. The account keeps the older one and works on |
 | From another home                | Not here. It's up to that home                                                              |
 | Hasn't been here for a long time | Nothing happens until the person comes back. Their password still works then                |
