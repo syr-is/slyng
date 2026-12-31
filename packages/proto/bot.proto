@@ -480,6 +480,7 @@ message Reaction {
 message ListMessagesRequest {
   string channel_id = 1;
   optional uint32 limit = 2;
+  // A message id or a time.
   optional string before = 3;
   optional string after = 4;
 }
@@ -499,6 +500,9 @@ message MessageBody {
   repeated Attachment attachments = 3;
   repeated Embed embeds = 4;
   repeated ComponentRow components = 5;
+  // Only when changing a message: without these, what's left out stays.
+  bool clear_embeds = 6;
+  bool clear_components = 7;
 }
 // Sets every part it has. Clear embeds or buttons with the two flags.
 message EditMessageRequest {
