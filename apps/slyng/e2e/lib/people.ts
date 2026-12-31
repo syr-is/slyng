@@ -42,6 +42,8 @@ export class Person {
 		const context = await browser.newContext({ baseURL: WEB_URL, ...options });
 		await context.addInitScript(
 			([token]) => {
+				// Not in frames of other websites, which wouldn't have it.
+				if (window.top !== window) return;
 				if (!sessionStorage.getItem('e2e_seeded')) {
 					sessionStorage.setItem('e2e_seeded', '1');
 					localStorage.setItem('slyng_session', token);
