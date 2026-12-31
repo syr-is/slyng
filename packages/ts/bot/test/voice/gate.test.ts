@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { createServer, request, type RequestListener } from 'node:http';
+import { createServer, request, type IncomingMessage, type RequestListener } from 'node:http';
 import { createServer as createSocketServer, type AddressInfo, type Server } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,6 +53,31 @@ describe('the gate', () => {
 		await new Promise<void>((done) => execFile('ffmpeg', args, { env }, () => done()));
 		expect(asked).toContain('/list.m3u8');
 		expect(dialled).toBe(0);
+	});
+
+	it('reads ahead of ffmpeg, but not without end', async () => {
+		const MB = 2 ** 20;
+		let sent = 0;
+		const port = await serve((_, to) => {
+			const more = () => {
+				while (sent < 64 * MB) {
+					sent += MB;
+					if (!to.write(Buffer.alloc(MB))) return void to.once('drain', more);
+				}
+				to.end();
+			};
+			more();
+		});
+		const { hostname: host, port: gate } = new URL(await gateAddress());
+		const asking = request({ host, port: gate, path: `http://tv.example:${port}/film.ts` });
+		// Takes nothing after the first bit, like an ffmpeg that is told to wait.
+		const answer = await new Promise<IncomingMessage>((done) =>
+			asking.once('response', done).end()
+		);
+		await expect.poll(() => sent, { timeout: 3000 }).toBeGreaterThan(12 * MB);
+		await new Promise((done) => setTimeout(done, 300));
+		expect(sent).toBeLessThan(40 * MB);
+		answer.destroy();
 	});
 
 	it('marks https addresses in playlists and redirects, and leaves the rest alone', async () => {
