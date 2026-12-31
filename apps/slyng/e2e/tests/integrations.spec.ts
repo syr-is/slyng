@@ -4,6 +4,9 @@ import { makeServer, openDm, request, say, signUp, type Person } from '../lib/pe
 import { sql } from '../lib/server';
 import { row, send } from '../lib/ui';
 
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const enc = encodeURIComponent;
+
 /** Call the API as a bot does. */
 async function asBot(token: string, method: string, path: string, body?: unknown) {
 	const res = await fetch(`${API_URL}/api${path}`, {
@@ -17,13 +20,14 @@ async function asBot(token: string, method: string, path: string, body?: unknown
 const makeBot = (owner: Person, username = `helper_${Date.now().toString(36)}`) =>
 	owner.ok('POST', '/bots', { username, display_name: 'Helper' });
 
-test('a bot is made in settings, joins a server and answers messages', async ({ browser }) => {
+test('a bot is made in the portal, joins a server and answers messages', async ({ browser }) => {
 	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
 	const space = await makeServer(maren, [teo]);
 	const { lounge } = space.channels;
 
 	const page = await maren.open(browser, '/settings');
 	await page.getByRole('button', { name: 'Bots', exact: true }).click();
+	await page.getByRole('link', { name: 'Open the developer portal' }).click();
 	await page.getByRole('button', { name: 'New bot' }).click();
 	await page.getByLabel('Name', { exact: true }).fill('Pinger');
 	await page.getByLabel('Username').fill(`pinger_${Date.now().toString(36)}`);
@@ -32,12 +36,18 @@ test('a bot is made in settings, joins a server and answers messages', async ({ 
 	await page.screenshot({ path: test.info().outputPath('token.png') });
 	await page.getByRole('checkbox').last().check();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByRole('heading', { name: 'Quick start' })).toBeVisible();
+	await expect(
+		page.getByText(`new Client({ url: '${new URL(page.url()).origin}' })`)
+	).toBeVisible();
+	await page.screenshot({ path: test.info().outputPath('start.png') });
+	await page.getByRole('button', { name: 'Servers', exact: true }).click();
 	await expect(page.getByText('Not in a server yet')).toBeVisible();
-	await page.getByRole('button', { name: 'Options for Pinger' }).click();
-	await page.getByRole('menuitem', { name: 'Add to server' }).click();
-	await page.getByRole('menuitem', { name: 'Tuesday Repair Club' }).click();
-	await expect(page.getByText(/· Tuesday Repair Club/)).toBeVisible();
-	await page.screenshot({ path: test.info().outputPath('bots.png') });
+	await page.getByRole('link', { name: 'Add to a server' }).click();
+	await page.getByRole('button', { name: 'Add bot' }).click();
+	await expect(page.getByText('Pinger is now in Tuesday Repair Club.')).toBeVisible();
+	const [bot] = await maren.ok('GET', '/bots');
+	expect(bot.server_count).toBe(1);
 
 	// The program from the README.
 	const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);
@@ -67,11 +77,20 @@ test('a bot is made in settings, joins a server and answers messages', async ({ 
 	await expect(theirs.getByText('Bot', { exact: true })).toHaveCount(2);
 	await theirs.screenshot({ path: test.info().outputPath('pong.png') });
 
-	// A new token cuts off the old one.
-	const [bot] = await maren.ok('GET', '/bots');
-	await maren.ok('POST', `/bots/${encodeURIComponent(bot.did)}/token`);
+	// Revoking its token cuts it off, and leaves the other one alone.
+	const { token: second } = await maren.ok('POST', `/bots/${enc(bot.did)}/tokens`, {
+		name: 'Laptop'
+	});
+	await page.goto(`/developers/${enc(bot.did)}?tab=tokens`);
+	await expect(page.getByText(/Last used/)).toBeVisible();
+	await expect(page.getByText(/Never used/)).toBeVisible();
+	await page.screenshot({ path: test.info().outputPath('tokens.png') });
+	await page.getByRole('button', { name: 'Revoke First token' }).click();
+	await page.getByRole('button', { name: 'Revoke token' }).click();
 	expect(await closed).toBe(4001);
+	await expect(page.getByText('First token')).toHaveCount(0);
 	expect((await asBot(token, 'GET', '/servers/@me')).status).toBe(403);
+	expect((await asBot(second, 'GET', '/servers/@me')).status).toBe(200);
 	expect((await maren.call('GET', `/channels/${lounge}/messages`)).body).toHaveLength(2);
 });
 
@@ -124,6 +143,233 @@ test('a bot is held to its roles, and to servers', async () => {
 	expect((await asBot(token, 'GET', '/servers/@me')).status).toBe(403);
 	const members = await maren.ok('GET', `/servers/${space.id}/members`);
 	expect(members.map((m: { user_id: string }) => m.user_id)).not.toContain(bot.did);
+});
+
+test('tokens: five at most, shown once, and only for the owner', async () => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	const { bot } = await makeBot(maren);
+	const { bot: other } = await makeBot(teo);
+	const path = `/bots/${enc(bot.did)}/tokens`;
+	for (const name of ['Two', 'Three', 'Four', 'Five']) await maren.ok('POST', path, { name });
+	expect((await maren.call('POST', path, { name: 'Six' })).status).toBe(409);
+	expect((await maren.call('POST', path, { name: ' ' })).status).toBe(400);
+
+	const listed = await maren.ok('GET', path);
+	expect(listed).toHaveLength(5);
+	expect(Object.keys(listed[0]).sort()).toEqual(['created_at', 'id', 'last_used_at', 'name']);
+	const theirs = `/bots/${enc(other.did)}/tokens/${enc(listed[0].id)}`;
+	expect((await teo.call('DELETE', theirs)).status).toBe(404);
+	for (const [method, where] of [
+		['GET', path],
+		['POST', path],
+		['DELETE', `${path}/${enc(listed[0].id)}`],
+		['GET', `/bots/${enc(bot.did)}/commands`],
+		['GET', `/bots/${enc(bot.did)}/servers`],
+		['PATCH', `/bots/${enc(bot.did)}`]
+	]) {
+		const body = method === 'GET' ? undefined : { name: 'Mine' };
+		expect((await teo.call(method, where, body)).status, `${method} ${where}`).toBe(404);
+	}
+	await maren.ok('DELETE', `${path}/${enc(listed[0].id)}`);
+	expect(await maren.ok('GET', path)).toHaveLength(4);
+});
+
+test('a public bot is added with only what its installer allows and has', async ({ browser }) => {
+	const [maren, teo, wick] = await Promise.all([signUp('Maren'), signUp('Teo'), signUp('Wick')]);
+	const space = await makeServer(teo, [wick]);
+	const { bot, token } = await makeBot(maren);
+	const install = `/bots/${enc(bot.did)}/install`;
+	const servers = `/servers/${space.id}`;
+
+	// Manage messages, kick members and manage server.
+	const asks = (4n | (1n << 24n) | (1n << 22n)).toString();
+	expect((await teo.call('GET', install)).status).toBe(404);
+	expect((await teo.call('POST', `${servers}/bots`, { did: bot.did })).status).toBe(404);
+	const edit = (body: unknown) => maren.call('PATCH', `/bots/${enc(bot.did)}`, body);
+	expect((await edit({ install_permissions: (1n << 40n).toString() })).status).toBe(400);
+	expect((await edit({ install_permissions: 'all' })).status).toBe(400);
+	expect((await edit({ is_public: true, install_permissions: asks })).status).toBe(200);
+	expect((await wick.ok('GET', install)).servers).toEqual([]);
+
+	// Wick manages the server and nothing else, so that's all a bot can get from them.
+	const role = await teo.ok('POST', `${servers}/roles`, {
+		name: 'Helpers',
+		permissions: (1n << 22n).toString()
+	});
+	await teo.ok('POST', `${servers}/members/${enc(wick.did)}/roles/${role.id}`);
+	const tooMuch = { did: bot.did, permissions: asks };
+	expect((await wick.call('POST', `${servers}/bots`, tooMuch)).status).toBe(403);
+	expect((await teo.ok('GET', `${servers}/members`)).length).toBe(2);
+
+	const page = await wick.open(browser, install, phone);
+	await expect(page.getByRole('heading', { name: 'Helper' })).toBeVisible();
+	const toggle = (name: string) => page.getByRole('switch', { name });
+	await expect(toggle('Manage the server')).toBeChecked();
+	await expect(toggle('Kick members')).toBeDisabled();
+	await expect(toggle('Kick members')).not.toBeChecked();
+	await page.screenshot({ path: test.info().outputPath('install-phone.png'), fullPage: true });
+	await page.getByRole('button', { name: 'Add bot' }).tap();
+	await expect(page.getByText('Helper is now in Tuesday Repair Club.')).toBeVisible();
+
+	const find = async () => {
+		const roles = await teo.ok('GET', `${servers}/roles`);
+		return roles.filter((r: { name: string }) => r.name === 'Helper');
+	};
+	const [made] = await find();
+	expect(made.permissions_allow).toBe((1n << 22n).toString());
+	const helpers = (await teo.ok('GET', `${servers}/roles`)).find(
+		(r: { id: string }) => r.id === role.id
+	);
+	expect(made.position).toBeLessThan(helpers.position);
+	const log = await teo.ok('GET', `${servers}/audit-log?limit=20`);
+	const actions = log.items.filter((e: { actor_id: string }) => e.actor_id === wick.did);
+	expect(actions.map((e: { action: string }) => e.action).sort()).toEqual([
+		'bot_add',
+		'member_role_add',
+		'role_create'
+	]);
+
+	// A bot that manages a server still can't bring in others.
+	const { bot: friend } = await makeBot(maren, `friend_${Date.now().toString(36)}`);
+	await maren.ok('PATCH', `/bots/${enc(friend.did)}`, { is_public: true });
+	const byBot = await asBot(token, 'POST', `${servers}/bots`, { did: friend.did });
+	expect(byBot.status).toBe(403);
+
+	// Its owner isn't on that server, and can still take it out.
+	const leave = `/bots/${enc(bot.did)}${servers}`;
+	expect((await teo.call('DELETE', leave)).status).toBe(404);
+	await maren.ok('DELETE', leave);
+	expect((await maren.call('DELETE', leave)).status).toBe(404);
+	expect((await asBot(token, 'GET', servers)).status).toBe(403);
+
+	// The owner of the server switches one off, and then all of them: no role.
+	const owners = await teo.open(browser, install);
+	await owners.getByRole('switch', { name: 'Kick members' }).uncheck();
+	await owners.screenshot({ path: test.info().outputPath('install.png') });
+	await owners.getByRole('button', { name: 'Add bot' }).click();
+	await expect(owners.getByText(/is now in/)).toBeVisible();
+	expect((await find()).map((r: { permissions_allow: string }) => r.permissions_allow)).toContain(
+		(4n | (1n << 22n)).toString()
+	);
+	await maren.ok('DELETE', leave);
+	const before = (await find()).length;
+	await teo.ok('POST', `${servers}/bots`, { did: bot.did, permissions: '0' });
+	expect(await find()).toHaveLength(before);
+});
+
+test('someone without a role cannot give a bot one', async () => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	const space = await makeServer(maren, [teo]);
+	const roles = await maren.ok('GET', `/servers/${space.id}/roles`);
+	const everyone = roles.find((r: { is_default: boolean }) => r.is_default);
+	await maren.ok('PATCH', `/roles/${everyone.id}`, {
+		permissions_allow: ((1n << 22n) | 3n).toString()
+	});
+	const { bot } = await makeBot(teo);
+	const add = (permissions?: string) =>
+		teo.call('POST', `/servers/${space.id}/bots`, { did: bot.did, permissions });
+	expect((await add('1')).status).toBe(403);
+	expect((await add()).status).toBe(201);
+});
+
+test('the whole portal works on a phone', async ({ browser }) => {
+	const maren = await signUp('Maren');
+	const space = await makeServer(maren);
+	const { bot } = await makeBot(maren);
+	await maren.ok('POST', `/servers/${space.id}/bots`, { did: bot.did });
+	const command = `bot_did = '${bot.did}', options = [], direct_messages = true, created_at = time::now()`;
+	await sql(
+		`CREATE bot_command SET name = 'play', description = 'Play a channel', ${command};
+		 CREATE bot_command SET name = 'stop', description = 'Stop it', server_id = ${space.id}, ${command};`
+	);
+
+	const page = await maren.open(browser, '/developers', phone);
+	await page.getByRole('link', { name: /Helper/ }).tap();
+	const shot = async (name: string) => {
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+		expect(wide, name).toBeLessThanOrEqual(390);
+		await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+	};
+	const open = async (section: string) => {
+		const nav = page.getByRole('navigation', { name: 'Helper' });
+		await expect(async () => {
+			await page.getByRole('button', { name: 'All settings' }).tap({ timeout: 1000 });
+			await expect(nav).toBeInViewport({ timeout: 1000 });
+		}).toPass();
+		await nav.getByRole('button', { name: section, exact: true }).tap();
+		await expect(nav).not.toBeInViewport();
+		await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
+		await page.waitForTimeout(400);
+	};
+
+	await page.getByLabel('Name', { exact: true }).fill('Projector');
+	await page.getByLabel('Description').fill('Plays films on Fridays.');
+	await page.getByRole('button', { name: 'Save' }).tap();
+	await expect
+		.poll(async () => (await maren.ok('GET', '/bots'))[0].description)
+		.toBe('Plays films on Fridays.');
+	const profile = await maren.ok('GET', `/public/profile/${enc(bot.did)}`);
+	expect(profile.data).toMatchObject({ display_name: 'Projector', bio: 'Plays films on Fridays.' });
+	await maren.ok('PATCH', `/bots/${enc(bot.did)}`, { display_name: 'Helper' });
+	await expect(page.getByRole('banner').getByText('Helper')).toBeVisible();
+	await shot('profile');
+
+	await open('Tokens');
+	await page.getByLabel('New token').fill('Kitchen');
+	await page.getByRole('button', { name: 'Create token' }).tap();
+	await expect(page.getByTestId('codes')).toBeVisible();
+	await shot('token-made');
+	await page.getByRole('checkbox').last().check();
+	await page.getByRole('button', { name: 'Continue' }).tap();
+	await expect(page.getByText('Kitchen')).toBeVisible();
+	await shot('tokens');
+
+	await open('Commands');
+	await expect(page.getByText('/play')).toBeVisible();
+	await expect(page.getByText('Everywhere')).toBeVisible();
+	await expect(page.getByRole('cell', { name: 'Tuesday Repair Club' })).toBeVisible();
+	await shot('commands');
+
+	await open('Install');
+	await page.getByRole('switch', { name: 'Public' }).tap();
+	await expect(page.getByText(/Anyone with the link/)).toBeVisible();
+	await page.getByRole('switch', { name: 'Send messages' }).tap();
+	await page.getByRole('button', { name: 'Save permissions' }).tap();
+	await expect
+		.poll(async () => (await maren.ok('GET', '/bots'))[0])
+		.toMatchObject({ is_public: true, install_permissions: '1' });
+	await page.getByRole('heading', { name: 'Install', level: 1 }).scrollIntoViewIfNeeded();
+	await shot('install');
+
+	await open('Servers');
+	await page.getByRole('button', { name: 'Remove from Tuesday Repair Club' }).tap();
+	await page.getByRole('button', { name: 'Remove', exact: true }).tap();
+	await expect(page.getByText('Not in a server yet')).toBeVisible();
+	await shot('servers');
+
+	await open('Quick start');
+	await shot('start');
+	await open('Profile');
+	await page.getByRole('button', { name: 'Delete bot' }).tap();
+	await page.getByRole('button', { name: 'Delete', exact: true }).tap();
+	await expect(page.getByText('You have no bots.')).toBeVisible();
+});
+
+test('an install link survives signing in', async ({ browser }) => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	await makeServer(teo);
+	const { bot } = await makeBot(maren);
+	await maren.ok('PATCH', `/bots/${enc(bot.did)}`, { is_public: true });
+	const page = await (await browser.newContext()).newPage();
+	await page.goto(`/bots/${bot.did}/install`);
+	await page.waitForURL(/\/login\?redirect=/);
+	await page.getByRole('button', { name: 'Local account' }).click();
+	await page.getByLabel('Username').fill(teo.username);
+	await page.getByLabel('Password').fill(teo.password);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
+	await expect(page.getByRole('heading', { name: 'Helper' })).toBeVisible();
+	await page.getByRole('button', { name: 'Add bot' }).click();
+	await expect(page.getByText('Helper is now in Tuesday Repair Club.')).toBeVisible();
 });
 
 test('deleting an account deletes its bots', async () => {

@@ -37,6 +37,7 @@ import {
 	CreateThreadSchema,
 	AddBotSchema,
 	CreateBotSchema,
+	CreateBotTokenSchema,
 	DeviceApproveSchema,
 	DeviceRemoveSchema,
 	DeviceRequestCreateSchema,
@@ -243,6 +244,7 @@ export class DmRequestAnswerDto extends dto(DmRequestAnswerSchema) {}
 
 export class AddBotDto extends dto(AddBotSchema) {}
 export class CreateBotDto extends dto(CreateBotSchema) {}
+export class CreateBotTokenDto extends dto(CreateBotTokenSchema) {}
 export class UpdateBotDto extends dto(UpdateBotSchema) {}
 export class CreateWebhookDto extends dto(CreateWebhookSchema) {}
 export class UpdateWebhookDto extends dto(UpdateWebhookSchema) {}
