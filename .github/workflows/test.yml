@@ -49,6 +49,9 @@ jobs:
       - name: Type check
         run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/e2e --filter @slyng/native check
 
+      - name: Bot API definition is up to date
+        run: node scripts/generate-bot-proto.mjs --check
+
       - name: Unit tests
         run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto --filter @slyng/native test
 
