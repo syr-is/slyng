@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, hasPermission, stringToRecordId, type Encrypted, type MessageEdit, type PollResults, type ReactionSummary } from '@slyng/types';
+import { Permissions, WsOp, hasPermission, stringToRecordId, type ComponentRow, type Embed, type Encrypted, type MessageEdit, type MessageInteraction, type PollResults, type ReactionSummary } from '@slyng/types';
 import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
 import { NotificationService } from '../notification/notification.service';
@@ -72,6 +72,7 @@ export class MessageService {
 			encrypted: undefined,
 			attachments: [],
 			embeds: [],
+			components: undefined,
 			reactions: [],
 			poll: undefined,
 			poll_results: undefined
@@ -578,9 +579,24 @@ export class MessageService {
 		return message;
 	}
 
+	/** A place in a channel's history: a time, or one of its messages. */
+	private async moment(channelId: string, at?: string): Promise<Date | undefined> {
+		if (!at) return undefined;
+		if (!at.startsWith('message:')) {
+			const date = new Date(at);
+			if (isNaN(date.getTime())) throw new BadRequestException('Use a message id or a time');
+			return date;
+		}
+		const message = await this.messages.findById(at);
+		if (!message || stringToRecordId.encode(message.channel_id) !== channelId) {
+			throw new NotFoundException('Message not found');
+		}
+		return new Date(message.created_at);
+	}
+
 	async findByChannel(
 		channelId: string,
-		options: { before?: string; limit?: number; includeDeleted?: boolean } = {},
+		options: { before?: string; after?: string; limit?: number; includeDeleted?: boolean } = {},
 		actorUserId?: string
 	) {
 		const limit = Math.min(options.limit || 50, 100);
@@ -592,7 +608,8 @@ export class MessageService {
 		// scroll-up page because the in-memory filter ran on the
 		// already-trimmed top-N set.
 		const all = await this.messages.findByChannelBefore(channelRef, {
-			before: options.before ? new Date(options.before) : undefined,
+			before: await this.moment(channelId, options.before),
+			after: await this.moment(channelId, options.after),
 			limit
 		});
 
@@ -630,7 +647,17 @@ export class MessageService {
 			width?: number;
 			height?: number;
 		}> = [],
-		{ fromWebhook = false, ...extra }: { poll?: PollRow; encrypted?: Encrypted; fromWebhook?: boolean } = {}
+		{
+			fromWebhook = false,
+			...extra
+		}: {
+			poll?: PollRow;
+			encrypted?: Encrypted;
+			fromWebhook?: boolean;
+			embeds?: Embed[];
+			components?: ComponentRow[];
+			interaction?: MessageInteraction;
+		} = {}
 	) {
 		const now = new Date();
 		const channelRef = stringToRecordId.decode(channelId);
@@ -654,7 +681,9 @@ export class MessageService {
 			throw new BadRequestException('This is an edit, not a message');
 		}
 
-		if (!fromWebhook) await this.enforceSlowMode(channel, channelId, senderId);
+		// Someone asked for an answer, so a bot doesn't have to wait with it.
+		if (!fromWebhook && !extra.interaction)
+			await this.enforceSlowMode(channel, channelId, senderId);
 
 		// Dedupe, cap at 5, decode each into a RecordId reference
 		const seen = new Set<string>();
@@ -684,7 +713,7 @@ export class MessageService {
 			content,
 			attachments,
 			...extra,
-			embeds: [],
+			embeds: extra.embeds ?? [],
 			mentions,
 			pinned: false,
 			reply_to: replyRefs,
@@ -714,9 +743,11 @@ export class MessageService {
 
 		if (channel) this.notifications.messageSent(message, channel, recipients);
 
-		if (this.embedService) {
+		if (this.embedService && !extra.embeds?.length) {
 			this.embedService.resolveFromContent(content).then(async (embeds) => {
-				if (embeds.length > 0 && message.id) {
+				// Meanwhile a bot may have put its own there.
+				const now = embeds.length > 0 ? await this.messages.findById(message.id) : null;
+				if (now && !now.deleted && !now.embeds?.length) {
 					const updated = await this.messages.merge(message.id as RecordId, {
 						embeds,
 						updated_at: new Date()
@@ -762,7 +793,12 @@ export class MessageService {
 	async update(
 		messageId: string,
 		senderId: string,
-		{ content, encrypted }: MessageEdit
+		{
+			content,
+			encrypted,
+			embeds,
+			components
+		}: MessageEdit & { embeds?: Embed[]; components?: ComponentRow[] }
 	) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
@@ -777,12 +813,26 @@ export class MessageService {
 			throw new Error('This is not an edit of that message');
 		}
 
+		if (
+			embeds &&
+			!embeds.length &&
+			!existing.attachments?.length &&
+			!(content ?? existing.content).trim()
+		) {
+			throw new BadRequestException('That would leave the message empty');
+		}
+
 		const updated = await this.messages.merge(messageId, {
 			// Encrypting an older message takes all of it out of reach.
 			...(encrypted
 				? { content: '', encrypted, attachments: [], embeds: [], reply_to: [] }
-				: { content }),
-			edited_at: new Date(),
+				: {
+						...(content === undefined ? {} : { content }),
+						...(embeds ? { embeds } : {}),
+						...(components ? { components } : {})
+					}),
+			// A bot switching off its buttons is nothing to point out.
+			...(content === undefined && !encrypted ? {} : { edited_at: new Date() }),
 			updated_at: new Date()
 		});
 		const [enriched] = await this.enrich([updated]);

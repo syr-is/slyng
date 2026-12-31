@@ -42,7 +42,7 @@ import {
 	DeviceStartSchema,
 	EncryptedSchema,
 	EpochCreateSchema,
-	MessageEditSchema,
+	BotMessagePartsSchema,
 	CreateWebhookSchema,
 	UpdateBotSchema,
 	UpdateWebhookSchema,
@@ -134,7 +134,7 @@ import {
 	TimeoutMemberSchema
 } from '@slyng/types';
 
-function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
+export function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
 	return createZodDto(schema as never) as unknown as new () => z.infer<S>;
 }
 
@@ -303,11 +303,20 @@ const SendMessageSchema = z.object({
 			})
 		)
 		.max(10)
-		.optional()
+		.optional(),
+	...BotMessagePartsSchema.shape
 });
 export class SendMessageDto extends dto(SendMessageSchema) {}
 
-export class EditMessageDto extends dto(MessageEditSchema) {}
+const EditMessageSchema = BotMessagePartsSchema.extend({
+	content: z.string().optional(),
+	encrypted: EncryptedSchema.optional()
+}).refine(
+	({ encrypted, ...open }) =>
+		Object.values(open).some((part) => part !== undefined) !== !!encrypted,
+	'Send either an encrypted edit or an open one'
+);
+export class EditMessageDto extends dto(EditMessageSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}
