@@ -99,3 +99,26 @@ describe('parsePlaylist', () => {
 		).rejects.toThrow('web page');
 	});
 });
+
+describe('lists that are a little odd', () => {
+	it('takes single quotes around values, and apostrophes in names', async () => {
+		const [news, kids] = await parsePlaylist(
+			"#EXTM3U\n#EXTINF:-1 group-title='News, local',Channel\nhttp://a.example/1\n#EXTINF:-1,Kid's TV, HD\nhttp://a.example/2"
+		);
+		expect(news).toMatchObject({ name: 'Channel', group: 'News, local' });
+		expect(kids.name).toBe("Kid's TV, HD");
+	});
+
+	it('never makes a name out of a login or a token', async () => {
+		const list = ['http://user:pw@host.example', 'http://user:pw@host.example/', '?token=secret'];
+		const entries = await parsePlaylist(`#EXTM3U\n${list.join('\n')}`);
+		expect(entries.map((e) => e.name)).toEqual(Array(3).fill('Unnamed channel'));
+	});
+
+	it('looks for relative addresses where a redirect led', async () => {
+		const answer = new Response('#EXTM3U\n#EXTINF:-1,One\nchannel.ts');
+		Object.defineProperty(answer, 'url', { value: 'http://a.example/lists/tv.m3u' });
+		const [one] = await parsePlaylist('http://a.example/alias.m3u', { fetch: async () => answer });
+		expect(one.url).toBe('http://a.example/lists/channel.ts');
+	});
+});

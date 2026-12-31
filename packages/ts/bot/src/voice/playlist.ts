@@ -5,6 +5,8 @@ import type { ReadableStream } from 'node:stream/web';
 import { ask } from './gate';
 
 interface Answer {
+	/** After any redirects. */
+	url: string;
 	status: number;
 	body: Readable;
 }
@@ -51,8 +53,14 @@ function splitInfo(line: string): [attributes: string, name: string] {
 		const char = line[at];
 		if (quote) {
 			if (char === quote) quote = '';
-		} else if (char === '"') quote = char;
-		else if (char === ',') return [line.slice(0, at), line.slice(at + 1)];
+		} else if (
+			char === '"' ||
+			(char === "'" && /=\s*$/.test(line.slice(Math.max(0, at - 9), at)))
+		) {
+			// Only as the start of a value, since names have apostrophes.
+			quote = char;
+		}
+		if (!quote && char === ',') return [line.slice(0, at), line.slice(at + 1)];
 	}
 	// A quote that never ends: the name is after the last comma, most likely.
 	const at = line.lastIndexOf(',');
@@ -67,8 +75,9 @@ function attributesOf(text: string): Record<string, string> {
 	return found;
 }
 
+/** Never anything but the path, as the rest can have passwords in it. */
 function lastPart(url: string): string {
-	const [path] = url.split(/[?#]/);
+	const [path] = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[?#]/);
 	const part = path.replace(/\/+$/, '').split('/').pop()!;
 	try {
 		return decodeURIComponent(part);
@@ -99,7 +108,7 @@ function parse(text: string, base?: string): PlaylistEntry[] {
 		} else if (!line.startsWith('#')) {
 			const url = base && URL.canParse(line, base) ? new URL(line, base).href : line;
 			entries.push({
-				name: info.name || lastPart(line) || line,
+				name: info.name || lastPart(line) || 'Unnamed channel',
 				url,
 				group: info.group || group,
 				logo: info.logo || '',
@@ -127,20 +136,26 @@ async function open(address: string, signal: AbortSignal): Promise<Answer> {
 		});
 		signal.addEventListener('abort', () => answer.destroy(signal.reason as Error));
 		const { statusCode: status = 0 } = answer;
-		if (status < 300 || status >= 400 || !answer.headers.location) return { status, body: answer };
+		if (status < 300 || status >= 400 || !answer.headers.location) {
+			return { url: url.href, status, body: answer };
+		}
 		answer.destroy();
 		url = new URL(answer.headers.location, url);
 	}
 	throw new Error('The playlist could not be loaded: too many redirects');
 }
 
-async function download(url: string, options: PlaylistOptions): Promise<string> {
+async function download(url: string, options: PlaylistOptions): Promise<[string, string]> {
 	const { maxBytes = 64 * 1024 * 1024, timeoutMs = 60_000, allowLocal } = options;
 	const signal = AbortSignal.timeout(timeoutMs);
 	let answer: Answer;
 	if (options.fetch || allowLocal) {
-		const { status, body } = await (options.fetch ?? fetch)(url, { signal });
-		answer = { status, body: body ? Readable.fromWeb(body as ReadableStream) : Readable.from([]) };
+		const { status, body, url: final } = await (options.fetch ?? fetch)(url, { signal });
+		answer = {
+			url: final || url,
+			status,
+			body: body ? Readable.fromWeb(body as ReadableStream) : Readable.from([])
+		};
 	} else answer = await open(url, signal);
 	if (answer.status < 200 || answer.status > 299) {
 		answer.body.destroy();
@@ -153,7 +168,7 @@ async function download(url: string, options: PlaylistOptions): Promise<string> 
 		if (size > maxBytes) throw new Error(`The playlist is bigger than ${maxBytes} bytes`);
 		chunks.push(chunk);
 	}
-	return new TextDecoder().decode(Buffer.concat(chunks));
+	return [new TextDecoder().decode(Buffer.concat(chunks)), answer.url];
 }
 
 /**
@@ -169,8 +184,9 @@ export async function parsePlaylist(
 	options: PlaylistOptions = {}
 ): Promise<PlaylistEntry[]> {
 	const address = source instanceof URL || /^\s*https?:\/\/\S+\s*$/i.test(source);
-	const url = address ? String(source).trim() : undefined;
-	const text = url ? await download(url, options) : String(source);
+	const [text, url] = address
+		? await download(String(source).trim(), options)
+		: [String(source), undefined];
 	if (isHls(text))
 		throw new Error('This is a single stream, not a list of channels. Play it as it is');
 	if (url && /^\s*(<!doctype|<html)/i.test(text)) {
