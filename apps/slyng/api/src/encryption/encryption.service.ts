@@ -11,7 +11,10 @@ import {
 	EPOCH_LABEL,
 	EpochSchema,
 	WsOp,
+	continues,
 	deviceId,
+	isCurrent,
+	isSealedNow,
 	parseSigned,
 	readDeviceLog,
 	stringToRecordId,
@@ -19,12 +22,15 @@ import {
 	verifyText,
 	type ConversationEncryption,
 	type DeviceApprove,
+	type DeviceKeys,
 	type DeviceLog,
 	type DeviceRequestCreate,
 	type DeviceStart,
 	type DevicesView,
 	type Encrypted,
 	type EpochCreate,
+	type HeldKey,
+	type PassedKeys,
 	type Signed
 } from '@slyng/types';
 import {
@@ -33,6 +39,7 @@ import {
 	type ChannelRow
 } from '../channel/channel.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { IdpAuditService, type IdpAuditAction } from '../idp/idp-audit.service';
 import { DmPolicyService, dmRefusal } from '../relation/dm-policy.service';
 import { DmRequestService } from '../relation/dm-request.service';
@@ -41,6 +48,7 @@ import {
 	ConversationKeyRepository,
 	DeviceLogRepository,
 	DeviceRequestRepository,
+	type ConversationKeyRow,
 	type DeviceLogRow
 } from './encryption.repository';
 
@@ -48,6 +56,8 @@ import {
 const MAX_REQUESTS = 10;
 
 const DEVICES_CHANGED = 'Your devices changed in the meantime. Try again.';
+/** What an app from before version 2 of the device log is told, whatever it tries. */
+const UPDATE = 'Update Slyng to use encrypted messages. In a browser, reload the page.';
 const KEYS_CHANGED = 'The keys of this conversation changed in the meantime. Try again.';
 
 /**
@@ -66,6 +76,7 @@ export class EncryptionService {
 		private readonly keys: ConversationKeyRepository,
 		private readonly channels: ChannelRepository,
 		private readonly participants: ChannelParticipantRepository,
+		private readonly aliases: IdentityAliasRepository,
 		private readonly policy: DmPolicyService,
 		private readonly dmRequests: DmRequestService,
 		private readonly audit: IdpAuditService,
@@ -82,13 +93,15 @@ export class EncryptionService {
 	// ── Devices ──
 
 	async devices(did: string, device?: string): Promise<DevicesView> {
-		const [rows, requests, used] = await Promise.all([
+		const [former, rows, requests, used] = await Promise.all([
+			this.aliases.former(did),
 			this.logs.findLogs(did),
 			this.requests.findMany({ did }, { sort: { field: 'created_at' } }),
 			this.keys.inEncrypted(did)
 		]);
 		const mine = rows.filter((r) => device && r.device === device && r.handover).at(-1);
 		return {
+			former,
 			logs: this.byGeneration(rows),
 			names: Object.fromEntries(
 				rows.flatMap((r) =>
@@ -97,12 +110,13 @@ export class EncryptionService {
 						: []
 				)
 			),
-			requests: requests.map(({ id, seal_key, sign_key, name, created_at }) => ({
+			requests: requests.filter(isCurrent).map(({ id, ...request }) => ({
 				id: stringToRecordId.encode(id),
-				seal_key,
-				sign_key,
-				name,
-				created_at: new Date(created_at).toISOString()
+				seal_key: request.seal_key,
+				sign_key: request.sign_key,
+				kem_key: request.kem_key,
+				name: request.name,
+				created_at: new Date(request.created_at).toISOString()
 			})),
 			in_use: used,
 			handover:
@@ -112,30 +126,101 @@ export class EncryptionService {
 		};
 	}
 
-	/** The account's first device, or its first one after a reset. */
-	start(did: string, { entry, name, reset }: DeviceStart): Promise<void> {
+	/** With all it takes to open them and seal them for another device. */
+	async heldKeys(did: string, device: string): Promise<HeldKey[]> {
+		const rows = await this.keys.findMany({ did, device });
+		const [added, epochs] = await Promise.all([
+			this.logs.findAdded([...new Set(rows.map((r) => r.by))]),
+			this.epochs.findIn([...new Set(rows.map((r) => stringToRecordId.encode(r.channel_id)))])
+		]);
+		const place = (r: { channel_id: RecordId; epoch: number }) =>
+			`${stringToRecordId.encode(r.channel_id)} ${r.epoch}`;
+		const statements = new Map(epochs.map((e) => [place(e), e]));
+		const makers = new Map<string, DeviceKeys>();
+		for (const row of added) {
+			const keys = parseSigned(DeviceEntrySchema, row)?.add;
+			if (row.device && keys) makers.set(row.device, keys);
+		}
+		return rows.map((row) => {
+			const epoch = statements.get(place(row));
+			return {
+				channel_id: stringToRecordId.encode(row.channel_id),
+				epoch: epoch ? { body: epoch.body, signature: epoch.signature } : null,
+				by: makers.get(row.by) ?? null,
+				sealed: row.sealed
+			};
+		});
+	}
+
+	/**
+	 * The account's first device, its first one after a reset, or one that takes
+	 * over from an older log and brings along what it could read.
+	 */
+	start(did: string, { entry, name, reset, passed }: DeviceStart): Promise<void> {
 		return this.exclusive(async () => {
 			const rows = await this.logs.findLogs(did);
-			if (rows.length && !reset) throw new ConflictException(DEVICES_CHANGED);
-			const log = await readDeviceLog(did, [entry]);
+			const change = parseSigned(DeviceEntrySchema, entry);
+			if (change?.add && !isCurrent(change.add)) throw new BadRequestException(UPDATE);
+			const log = await readDeviceLog([did], [entry]);
 			if (!log) throw new BadRequestException('This is not a valid first device');
 			const device = [...trustedNow(log)][0];
+
+			let keys: Omit<ConversationKeyRow, 'id'>[] = [];
+			if (change?.follows) {
+				const known = await this.current(did, rows);
+				if (!known || !(await continues(log, known))) {
+					throw new ConflictException(DEVICES_CHANGED);
+				}
+				keys = await this.passOn(did, change.follows.by, device, passed);
+			} else if (rows.length && !reset) {
+				throw new ConflictException(DEVICES_CHANGED);
+			}
 			const generation = (rows.at(-1)?.generation ?? 0) + 1;
 			await this.logs.append(
 				{ did, generation, seq: 0, ...entry, device, name },
-				{ dropKeysOf: 'all' }
+				{ dropKeysOf: 'all', keys }
 			);
 			await this.forgetRequest(did, device);
-			await this.devicesChanged(did, rows.length ? 'encryption_reset' : 'device_add', device);
+			const startsOver = rows.length && !change?.follows;
+			await this.devicesChanged(did, startsOver ? 'encryption_reset' : 'device_add', device);
 		});
+	}
+
+	/** Keys that one device sealed for another, if that's all it had and nothing else. */
+	private async passOn(
+		did: string,
+		by: string,
+		device: string,
+		passed?: PassedKeys
+	): Promise<Omit<ConversationKeyRow, 'id'>[]> {
+		if (!passed?.keys.every((k) => isSealedNow(k.sealed))) throw new BadRequestException(UPDATE);
+		const { keys, held } = passed;
+		const place = (channel: string, epoch: number) => `${channel} ${epoch}`;
+		const holding = await this.keys.findMany({ did, device: by });
+		if (holding.length !== held) throw new ConflictException(KEYS_CHANGED);
+		const readable = new Set(
+			holding.map((k) => place(stringToRecordId.encode(k.channel_id), k.epoch))
+		);
+		const given = new Set(keys.map((k) => place(k.channel_id, k.epoch)));
+		if (given.size !== keys.length || ![...given].every((p) => readable.has(p))) {
+			throw new BadRequestException('A device can only pass on keys it has');
+		}
+		return keys.map((k) => ({
+			channel_id: stringToRecordId.decode(k.channel_id),
+			epoch: k.epoch,
+			did,
+			device,
+			by,
+			sealed: k.sealed
+		}));
 	}
 
 	ask(did: string, input: DeviceRequestCreate): Promise<void> {
 		return this.exclusive(async () => {
+			if (!isCurrent(input)) throw new BadRequestException(UPDATE);
 			const waiting = await this.requests.findMany({ did });
-			if (waiting.some((r) => r.seal_key === input.seal_key && r.sign_key === input.sign_key)) {
-				return;
-			}
+			const device = await deviceId(input);
+			if ((await Promise.all(waiting.map(deviceId))).includes(device)) return;
 			if (waiting.length >= MAX_REQUESTS) {
 				throw new BadRequestException('Too many devices are waiting. Refuse some of them first.');
 			}
@@ -153,45 +238,18 @@ export class EncryptionService {
 		this.tell([did], { did });
 	}
 
-	approve(did: string, { entry, keys, held, handover }: DeviceApprove): Promise<void> {
+	approve(did: string, { entry, handover, ...passed }: DeviceApprove): Promise<void> {
 		return this.exclusive(async () => {
 			const { change, position } = await this.extend(did, entry);
 			if (!change.add) throw new BadRequestException('This does not add a device');
 			const device = await deviceId(change.add);
-			const { seal_key } = change.add;
-			const request = await this.requests.findOne({ did, seal_key });
-			if (!request) throw new NotFoundException('This device is no longer waiting');
-
-			const place = (channel: string, epoch: number) => `${channel} ${epoch}`;
-			const holding = await this.keys.findMany({ did, device: change.by });
-			if (holding.length !== held) throw new ConflictException(KEYS_CHANGED);
-			const readable = new Set(
-				holding.map((k) => place(stringToRecordId.encode(k.channel_id), k.epoch))
-			);
-			const given = new Set(keys.map((k) => place(k.channel_id, k.epoch)));
-			if (given.size !== keys.length || ![...given].every((p) => readable.has(p))) {
-				throw new BadRequestException('A device can only pass on keys it has');
-			}
+			const waiting = await this.requests.findMany({ did });
+			const at = (await Promise.all(waiting.map(deviceId))).indexOf(device);
+			if (at < 0) throw new NotFoundException('This device is no longer waiting');
+			const { name } = waiting[at];
 			await this.logs.append(
-				{
-					did,
-					...position,
-					...entry,
-					device,
-					name: request.name,
-					handover,
-					handover_by: change.by
-				},
-				{
-					keys: keys.map((k) => ({
-						channel_id: stringToRecordId.decode(k.channel_id),
-						epoch: k.epoch,
-						did,
-						device,
-						by: change.by,
-						sealed: k.sealed
-					}))
-				}
+				{ did, ...position, ...entry, device, name, handover, handover_by: change.by },
+				{ keys: await this.passOn(did, change.by, device, passed) }
 			);
 			await this.forgetRequest(did, device);
 			await this.devicesChanged(did, 'device_add', device);
@@ -209,9 +267,10 @@ export class EncryptionService {
 
 	private async extend(did: string, entry: Signed) {
 		const rows = await this.logs.findLogs(did);
-		const log = await this.current(did, rows);
-		const next = log && (await readDeviceLog(did, [...log.entries, entry]));
 		const change = parseSigned(DeviceEntrySchema, entry);
+		if (change) this.refuseOld(rows, change.by);
+		const log = await this.current(did, rows);
+		const next = log && (await readDeviceLog([log.did], [...log.entries, entry]));
 		if (!log || !change || next?.entries.length !== log.entries.length + 1) {
 			throw new ConflictException(DEVICES_CHANGED);
 		}
@@ -219,22 +278,36 @@ export class EncryptionService {
 		return { change, position };
 	}
 
+	/** A device from before version 2 starts a new log before it does anything else. */
+	private refuseOld(mine: DeviceLogRow[], device: string): void {
+		const added = mine.find((row) => row.device === device);
+		const keys = added && parseSigned(DeviceEntrySchema, added)?.add;
+		if (keys && !isCurrent(keys)) throw new BadRequestException(UPDATE);
+	}
+
 	private byGeneration(rows: DeviceLogRow[]): Signed[][] {
 		const logs = new Map<number, Signed[]>();
-		for (const { generation, body, signature } of rows) {
-			logs.set(generation, [...(logs.get(generation) ?? []), { body, signature }]);
+		for (const { generation, body, signature, follows_signature } of rows) {
+			const entry = { body, signature, ...(follows_signature ? { follows_signature } : {}) };
+			logs.set(generation, [...(logs.get(generation) ?? []), entry]);
 		}
 		return [...logs.values()];
 	}
 
 	private async current(did: string, rows?: DeviceLogRow[]): Promise<DeviceLog | null> {
-		const entries = this.byGeneration(rows ?? (await this.logs.findLogs(did))).at(-1);
-		return entries ? readDeviceLog(did, entries) : null;
+		const [former, found] = await Promise.all([
+			this.aliases.former(did),
+			rows ?? this.logs.findLogs(did)
+		]);
+		const entries = this.byGeneration(found).at(-1);
+		return entries ? readDeviceLog(former ? [did, former] : [did], entries) : null;
 	}
 
 	private async forgetRequest(did: string, device: string): Promise<void> {
 		for (const request of await this.requests.findMany({ did })) {
-			if ((await deviceId(request)) === device) await this.requests.delete(request.id);
+			// Older devices ask again, with their new keys.
+			const over = !isCurrent(request) || (await deviceId(request)) === device;
+			if (over) await this.requests.delete(request.id);
 		}
 	}
 
@@ -256,6 +329,7 @@ export class EncryptionService {
 			Promise.all(
 				people.map(async (person) => ({
 					did: person,
+					former: await this.aliases.former(person),
 					logs: this.byGeneration(await this.logs.findLogs(person))
 				}))
 			),
@@ -290,8 +364,13 @@ export class EncryptionService {
 
 			const statement = parseSigned(EpochSchema, input);
 			if (statement?.channel !== channelId) throw new BadRequestException('This is not a valid key');
+			this.refuseOld(await this.logs.findLogs(did), statement.by);
 			const latest = await this.epochs.findLatest(channel.id);
 			const [mine, theirs] = await this.logsOf(did, other);
+			if (theirs.version < 2) {
+				throw new BadRequestException('They have to open the new version of Slyng first');
+			}
+			if (!input.keys.every((k) => isSealedNow(k.sealed))) throw new BadRequestException(UPDATE);
 			if (
 				statement.epoch !== (latest?.epoch ?? 0) + 1 ||
 				!this.upToDate(statement.heads, mine, theirs)
@@ -307,7 +386,12 @@ export class EncryptionService {
 				throw new BadRequestException('This is not a valid key');
 			}
 			const owner = new Map(
-				[mine, theirs].flatMap((log) => [...trustedNow(log)].map((id) => [id, log.did] as const))
+				(
+					[
+						[did, mine],
+						[other, theirs]
+					] as const
+				).flatMap(([who, log]) => [...trustedNow(log)].map((id) => [id, who] as const))
 			);
 			const sealedFor = new Set(input.keys.map((k) => k.device));
 			if (
@@ -343,6 +427,7 @@ export class EncryptionService {
 		if (!encrypted) {
 			throw new BadRequestException('This conversation only takes encrypted messages');
 		}
+		this.refuseOld(await this.logs.findLogs(did), encrypted.device);
 		const other = (await this.peopleIn(channel)).find((p) => p !== did);
 		const latest = await this.epochs.findLatest(channel.id);
 		const heads = latest && parseSigned(EpochSchema, latest)?.heads;

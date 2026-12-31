@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { DeviceKeysSchema, SignedSchema, type Signed } from './device-log';
+import {
+	DeviceKeysSchema,
+	SignedSchema,
+	type CurrentKeys,
+	type DeviceKeys,
+	type Signed
+} from './device-log';
 
 /** Encrypted files are opened through the media proxy, which stops at 100 MB. */
 export const MAX_ENCRYPTED_FILE = 100 * 1024 * 1024 - 1024;
@@ -62,27 +68,38 @@ const deviceName = z.string().trim().min(1).max(60);
 export const DeviceRequestCreateSchema = DeviceKeysSchema.extend({ name: deviceName });
 export type DeviceRequestCreate = z.infer<typeof DeviceRequestCreateSchema>;
 
-export const DeviceStartSchema = z.object({
-	entry: SignedSchema,
-	name: deviceName,
-	/** Leave the earlier devices behind, and with them what they could read. */
-	reset: z.boolean()
-});
-export type DeviceStart = z.infer<typeof DeviceStartSchema>;
+/** Lets in what older apps send, so the API can tell them what's wrong instead of "invalid". */
+const sealed = base64url.max(1531);
+/** With the ML-KEM ciphertext in front, a sealed key is exactly this long. */
+export const isSealedNow = (text: string) => text.length === 1531;
 
 /** A conversation's key, sealed by one device for another. */
 export const SealedKeySchema = z.object({
 	channel_id: z.string().startsWith('channel:'),
 	epoch: z.number().int().min(1),
-	sealed: base64url.max(200)
+	sealed
 });
 export type SealedKey = z.infer<typeof SealedKeySchema>;
 
-export const DeviceApproveSchema = z.object({
-	entry: SignedSchema,
+const PassedKeysSchema = z.object({
 	keys: z.array(SealedKeySchema),
-	/** How many keys the approving device had, so none gets lost to bad timing. */
-	held: z.number().int(),
+	/** How many keys the sealing device had, so none gets lost to bad timing. */
+	held: z.number().int()
+});
+export type PassedKeys = z.infer<typeof PassedKeysSchema>;
+
+export const DeviceStartSchema = z.object({
+	entry: SignedSchema,
+	name: deviceName,
+	/** Leave the earlier devices behind, and with them what they could read. */
+	reset: z.boolean(),
+	/** With an entry that follows an older log: what that device could read, sealed again. */
+	passed: PassedKeysSchema.optional()
+});
+export type DeviceStart = z.infer<typeof DeviceStartSchema>;
+
+export const DeviceApproveSchema = PassedKeysSchema.extend({
+	entry: SignedSchema,
 	/** Whom the approving device trusts, sealed for the new one. */
 	handover: base64url
 });
@@ -91,7 +108,7 @@ export type DeviceApprove = z.infer<typeof DeviceApproveSchema>;
 export const DeviceRemoveSchema = z.object({ entry: SignedSchema });
 
 export const EpochCreateSchema = SignedSchema.extend({
-	keys: z.array(z.object({ device: id, sealed: base64url.max(200) })).max(200)
+	keys: z.array(z.object({ device: id, sealed })).max(200)
 });
 export type EpochCreate = z.infer<typeof EpochCreateSchema>;
 
@@ -103,14 +120,17 @@ export const MessageEditSchema = z
 	.refine((edit) => (edit.content === undefined) !== !edit.encrypted, 'Send one of the two');
 export type MessageEdit = z.infer<typeof MessageEditSchema>;
 
-export interface DeviceRequest extends DeviceRequestCreate {
+export interface DeviceRequest extends CurrentKeys {
+	name: string;
 	id: string;
 	created_at: string;
 }
 
 /** Your own devices. */
 export interface DevicesView {
-	/** One log per reset, oldest first. */
+	/** Your ID before it changed, if it did. */
+	former: string | null;
+	/** One log per start, oldest first. */
 	logs: Signed[][];
 	/** Names are for you only, so they are not part of the signed log. */
 	names: Record<string, { name: string; added_at: string }>;
@@ -121,10 +141,27 @@ export interface DevicesView {
 	handover: { by: string; sealed: string } | null;
 }
 
+/** A conversation key as one of your devices holds it, with all it takes to pass it on. */
+export interface HeldKey {
+	channel_id: string;
+	epoch: Signed | null;
+	/** The device that sealed it. Null when its account is gone. */
+	by: DeviceKeys | null;
+	sealed: string;
+}
+
+/** Someone's device logs as the server has them. Nothing here is verified. */
+export interface ServedPerson {
+	did: string;
+	/** Their ID before it changed, if it did. */
+	former: string | null;
+	logs: Signed[][];
+}
+
 /** What a device needs to read one conversation. */
 export interface ConversationEncryption {
 	encrypted: boolean;
-	people: { did: string; logs: Signed[][] }[];
+	people: ServedPerson[];
 	epochs: Signed[];
 	/** Only those sealed for the asking device. */
 	keys: { epoch: number; by: string; sealed: string }[];

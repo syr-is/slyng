@@ -40,8 +40,16 @@ export class DeviceController {
 		return this.encryption.devices(didOf(req), device);
 	}
 
+	@Get('keys')
+	@ApiOperation({ summary: 'Every conversation key one of your devices was given' })
+	keys(@Req() req: AuthedRequest, @Query('device') device: string) {
+		return this.encryption.heldKeys(didOf(req), device);
+	}
+
 	@Post()
-	@ApiOperation({ summary: 'Register your first device, or start over with this one' })
+	@ApiOperation({
+		summary: 'Register your first device, start over with this one, or take over from an older log'
+	})
 	async start(@Req() req: AuthedRequest, @Body() body: DeviceStartDto) {
 		await this.encryption.start(didOf(req), body);
 		return { success: true };

@@ -87,6 +87,7 @@ export class DbService implements OnModuleDestroy {
 			-- Encrypted direct messages: public keys and sealed keys only.
 			DEFINE TABLE IF NOT EXISTS device_log SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_device_log ON TABLE device_log COLUMNS did, generation, seq UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_device_log_device ON TABLE device_log COLUMNS device;
 			DEFINE TABLE IF NOT EXISTS device_request SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_device_request ON TABLE device_request COLUMNS did;
 			DEFINE TABLE IF NOT EXISTS conversation_epoch SCHEMALESS;
