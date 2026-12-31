@@ -6,6 +6,7 @@
 	import CallMemberMenu from './call-member-menu.svelte';
 	import CallMemberStatus from './call-member-status.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
+	import StreamMenu from './stream-menu.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import * as Avatar from '@slyng/ui/avatar';
@@ -16,6 +17,7 @@
 		getLocalCameraStream, getLocalScreenStream,
 		type VideoSource, type VideoStreamKey
 	} from '@slyng/app-core/voice/livekit-engine';
+	import { getFit, getStream, type ViewedStream } from '@slyng/app-core/voice/stream-viewer.svelte';
 	import { attachStream } from '@slyng/app-core/utils/attach-stream';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
@@ -77,7 +79,9 @@
 			const isSelf = u.is_self ?? false;
 
 			const hasCam = isSelf ? !!localCamera : remoteVideos.has(`${uid}:camera` as VideoStreamKey);
-			const hasScreen = isSelf ? !!localScreen : remoteVideos.has(`${uid}:screen` as VideoStreamKey);
+			const hasScreen = isSelf
+				? !!localScreen
+				: remoteVideos.has(`${uid}:screen` as VideoStreamKey) || !!getStream(uid)?.manifest?.video.length;
 
 			if (!hasCam && !hasScreen) {
 				result.push({ id: `${uid}:avatar`, userId: uid, kind: 'avatar', stream: null, isSelf, user: u });
@@ -94,6 +98,23 @@
 		}
 		return result;
 	});
+
+	const ON_HOVER = 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 tap:opacity-100';
+	const FITS = { contain: 'object-contain', cover: 'object-cover', fill: 'object-fill' };
+
+	/** Tells the stream how big it is shown, so that it doesn't send more. */
+	function measure(el: HTMLElement, stream: ViewedStream | null) {
+		let placed = stream?.place(el);
+		return {
+			update(next: ViewedStream | null) {
+				if (next === stream) return;
+				placed?.destroy();
+				stream = next;
+				placed = stream?.place(el);
+			},
+			destroy: () => placed?.destroy()
+		};
+	}
 
 	let expandedTileId = $state<string | null>(null);
 	let fullscreenTileId = $state<string | null>(null);
@@ -128,7 +149,7 @@
 	}
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-background" data-call-view={joined || undefined}>
 	{#if !embedded}
 	<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
 		<Volume2 class="h-5 w-5 text-muted-foreground" />
@@ -167,16 +188,17 @@
 			<!-- Fullscreen overlay -->
 			{#if fullscreenTileId}
 				{@const ft = tiles.find((t) => t.id === fullscreenTileId)}
-				{#if ft?.stream}
+				{#if ft && (ft.stream || getStream(ft.userId))}
 					{@const profile = resolveProfile(ft.userId, undefined)}
 					{@const name = displayName(profile, ft.userId)}
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div class="fixed inset-0 z-50 flex items-center justify-center bg-black" onclick={exitFullscreen}>
-						<video autoplay playsinline muted={ft.isSelf} class="max-h-full max-w-full object-contain" use:attachStream={ft.stream}></video>
-						<button type="button" onclick={(e) => { e.stopPropagation(); exitFullscreen(); }} class="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80">
+						{@render video(ft)}
+						<button type="button" onclick={(e) => { e.stopPropagation(); exitFullscreen(); }} class="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80" title="Leave fullscreen">
 							<Minimize2 class="h-5 w-5" />
 						</button>
+						{@render menu(ft, 'absolute right-16 top-4 rounded-full bg-black/60 p-2')}
 						<div class="absolute bottom-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm text-white">
 							<Avatar.Root class="h-6 w-6">
 								{#if profile.avatar_url}<Avatar.Image src={proxied(profile.avatar_url)} alt="" />{/if}
@@ -195,8 +217,8 @@
 				{@const expName = displayName(expProfile, expandedTile.userId)}
 				<div class="flex h-full gap-3">
 					<div class="group relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
-						{#if expandedTile.stream}
-							<video autoplay playsinline muted={expandedTile.isSelf} class="h-full w-full object-contain" use:attachStream={expandedTile.stream}></video>
+						{#if expandedTile.kind !== 'avatar'}
+							{@render video(expandedTile)}
 						{:else}
 							<Avatar.Root class="h-24 w-24">
 								{#if expProfile.avatar_url}<Avatar.Image src={proxied(expProfile.avatar_url)} alt={expName} />{/if}
@@ -206,6 +228,7 @@
 						<button type="button" onclick={() => handleExpand(expandedTile.id)} class="absolute right-2 top-2 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100" title="Fullscreen">
 							<Maximize2 class="h-4 w-4" />
 						</button>
+						{@render menu(expandedTile, `absolute right-10 top-2 ${ON_HOVER}`)}
 						<div class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 py-2">
 							<Avatar.Root class="h-6 w-6">
 								{#if expProfile.avatar_url}<Avatar.Image src={proxied(expProfile.avatar_url)} alt={expName} />{/if}
@@ -240,6 +263,40 @@
 	{/if}
 </div>
 
+{#snippet menu(tile: Tile, className: string)}
+	{@const stream = tile.kind === 'camera' ? null : getStream(tile.userId)}
+	{#if !tile.isSelf && (stream || tile.kind === 'screen')}
+		<!-- Taps on it, and on what it opens, aren't meant for what is behind. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="contents" onclick={(e) => e.stopPropagation()}>
+			<StreamMenu did={tile.userId} {stream} class={className} />
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet video(tile: Tile)}
+	{@const stream = tile.kind === 'screen' && !tile.isSelf ? getStream(tile.userId) : null}
+	{@const fit = tile.kind === 'screen' && !tile.isSelf ? FITS[getFit()] : 'object-contain'}
+	<div class="@container relative h-full w-full" use:measure={stream}>
+		{#if tile.stream}
+			<video autoplay playsinline muted={tile.isSelf} class="absolute inset-0 h-full w-full {fit}" use:attachStream={tile.stream}></video>
+		{:else if stream}
+			<p class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted-foreground" role="status">
+				{#if stream.cannotPlay}
+					Your app can't play any of the formats of this stream: {stream.formats.map((f) => f.name).join(', ')}.
+				{:else}
+					Waiting for the picture...
+				{/if}
+			</p>
+		{/if}
+		{#if stream?.text}
+			<p class="pointer-events-none absolute inset-x-2 bottom-9 text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
+				<span class="whitespace-pre-line rounded bg-black/75 box-decoration-clone px-2 py-0.5">{stream.text}</span>
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet tileCard(tile: Tile, compact: boolean)}
 	{@const profile = resolveProfile(tile.userId, undefined)}
 	{@const name = displayName(profile, tile.userId)}
@@ -249,12 +306,13 @@
 			{compact ? '' : 'aspect-video'}
 			{speaking ? 'border-green-500 ring-2 ring-green-500/60' : 'border-border'}"
 	>
-		{#if tile.kind !== 'avatar' && tile.stream}
-			<video autoplay playsinline muted={tile.isSelf} class="h-full w-full object-contain" use:attachStream={tile.stream}></video>
+		{#if tile.kind !== 'avatar'}
+			{@render video(tile)}
 			<button type="button" onclick={() => handleExpand(tile.id)} class="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100" title="Expand">
 				<Maximize2 class="h-3.5 w-3.5" />
 			</button>
 			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute left-1 top-1 bg-black/50 text-white" />
+			{@render menu(tile, `absolute right-8 top-1.5 ${ON_HOVER}`)}
 			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-[11px] text-white">
 				<span class="flex items-center gap-1.5 truncate">
 					<Avatar.Root class="h-5 w-5 shrink-0">
@@ -277,7 +335,8 @@
 				</Avatar.Root>
 				{#if !compact}<span class="text-xs text-muted-foreground">{name}</span>{/if}
 			</div>
-			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute right-1 top-1" />
+			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute left-1 top-1" />
+			{@render menu(tile, `absolute right-1.5 top-1.5 ${ON_HOVER}`)}
 			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between px-2 py-1.5 text-[11px] text-muted-foreground">
 				<span class="truncate">{name}{#if tile.isSelf} (you){/if}</span>
 				<div class="flex shrink-0 gap-1">

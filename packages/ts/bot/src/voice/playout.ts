@@ -3,19 +3,25 @@
  * The clock stands still while something is missing, so they stay together.
  */
 
-import { isKeyframe, type Kind } from './frame-crypto';
 import type { Encoded } from './containers';
 
 /** So much has to be there before starting, so that it doesn't stop at once. */
 const HEAD_START_MS = { recorded: 300, live: 1000 };
 /** So much is read ahead. Live streams come in bursts of several seconds. */
 const READ_AHEAD_MS = { recorded: 3500, live: 30_000 };
+/**
+ * And so much of bare pictures, which are big. What comes after is held back in
+ * `gate.ts`, where it is still small.
+ */
+const BULKY_AHEAD_MS = { recorded: 700, live: 1200 };
 /** If one track is this far ahead, the other has a gap: go on without it. */
 const GAP_MS = 2500;
 /** Older sound than this is of no use anymore. */
 const LATE_MS = 500;
 /** Being further behind a live stream than before is fine up to here. */
 const BEHIND_MS = 3000;
+/** Skipping goes in steps of this, for as long as the source has more. */
+const SKIP_MS = 500;
 const TICK_MS = 50;
 
 class Track {
@@ -46,13 +52,12 @@ class Track {
 		}
 		return item;
 	}
-	lastKeyframe(from: number, to: number): number | undefined {
-		for (let i = this.items.length - 1; i >= this.at; i--) {
-			const { time, data } = this.items[i];
-			if (time < from) return undefined;
-			if (time <= to && isKeyframe(data)) return time;
-		}
-		return undefined;
+	drop(from: number, to: number): void {
+		this.items = this.queued.filter(({ time }) => time < from || time >= to);
+		this.at = 0;
+	}
+	get queued(): Encoded[] {
+		return this.items.slice(this.at);
 	}
 }
 
@@ -61,16 +66,18 @@ export interface PlayoutOptions {
 	start: number;
 	live: boolean;
 	/** How long one frame of each track is. */
-	tracks: Partial<Record<Kind, number>>;
+	tracks: Record<string, number>;
+	/** The one that takes a lot of memory. */
+	bulky?: string;
 	/** `at` is by the clock on the wall, and only goes up. */
-	send(kind: Kind, data: Buffer, at: number): void;
+	send(track: string, item: Encoded, at: number): void;
 	now?(): number;
 }
 
 export type Tick = 'ended' | 'waiting' | number;
 
 export class Playout {
-	private readonly tracks = new Map<Kind, Track>();
+	private readonly tracks = new Map<string, Track>();
 	private readonly holds = new Set<string>();
 	private readonly now: () => number;
 	private readonly mode: 'live' | 'recorded';
@@ -81,13 +88,15 @@ export class Playout {
 	private stalledAt?: number;
 	/** How much later than at first we play a live stream. */
 	private behind = 0;
+	/** What we leave out to catch up. Over once we have `jumped` it. */
+	private skip?: { from: number; to: number; jumped: boolean };
 
 	constructor(private readonly options: PlayoutOptions) {
 		this.now = options.now ?? (() => performance.now());
 		this.mode = options.live ? 'live' : 'recorded';
 		this.base = options.start;
-		for (const [kind, length] of Object.entries(options.tracks)) {
-			this.tracks.set(kind as Kind, new Track(options.start, length));
+		for (const [name, length] of Object.entries(options.tracks)) {
+			this.tracks.set(name, new Track(options.start, length));
 		}
 	}
 
@@ -115,17 +124,47 @@ export class Playout {
 		this.holds.delete(reason);
 	}
 
-	push(kind: Kind, item: Encoded): void {
-		this.tracks.get(kind)!.push(item);
+	/** False if this is left out. */
+	push(name: string, item: Encoded): boolean {
+		const { skip } = this;
+		const track = this.tracks.get(name)!;
+		if (skip && item.time >= skip.from && item.time < skip.to) {
+			track.end = Math.max(track.end, item.time);
+			return false;
+		}
+		track.push(item);
+		return true;
+	}
+
+	/** What has arrived and isn't due yet. */
+	queued(name: string): Encoded[] {
+		return this.tracks.get(name)!.queued;
 	}
 
 	/** Nothing more will come. */
-	finish(kind: Kind): void {
-		this.tracks.get(kind)!.done = true;
+	finish(name: string): void {
+		this.tracks.get(name)!.done = true;
 	}
 
-	hasRoom(kind: Kind): boolean {
-		return this.tracks.get(kind)!.end - this.position < READ_AHEAD_MS[this.mode];
+	hasRoom(name: string): boolean {
+		const track = this.tracks.get(name)!;
+		const { skip } = this;
+		if (skip && !skip.jumped && track.end < skip.to) return true;
+		const ahead = this.ahead(track);
+		if (name !== this.options.bulky) return ahead < READ_AHEAD_MS[this.mode];
+		if (ahead < BULKY_AHEAD_MS[this.mode]) return true;
+		// Both come out of one file, so the other may be further back in it.
+		const waiting = [...this.tracks.values()].some(
+			(t) => this.needs(t) && this.ahead(t) < HEAD_START_MS[this.mode]
+		);
+		return waiting && ahead < GAP_MS + LATE_MS;
+	}
+
+	/** How much of a track there is to play. */
+	private ahead({ end }: Track): number {
+		const { skip } = this;
+		const skipped = skip && !skip.jumped ? Math.max(0, Math.min(end, skip.to) - skip.from) : 0;
+		return end - this.position - skipped;
 	}
 
 	/** Sends what is due. Returns when to come back. */
@@ -139,14 +178,14 @@ export class Playout {
 		const lost = now - this.lastTick - TICK_MS;
 		if (lost > LATE_MS) this.startedAt! += lost;
 		this.lastTick = now;
-		if (this.behind > BEHIND_MS) this.catchUp();
+		this.catchUp();
+		this.jump();
 
 		const position = this.position;
-		for (const [kind, track] of this.tracks) {
+		for (const [name, track] of this.tracks) {
 			while (track.first && track.first.time <= position) {
-				const { data, time } = track.shift();
-				if (kind === 'audio' && position - time > LATE_MS) continue;
-				this.options.send(kind, data, this.startedAt! + time - this.base);
+				const item = track.shift();
+				this.options.send(name, item, this.startedAt! + item.time - this.base);
 			}
 		}
 
@@ -182,20 +221,31 @@ export class Playout {
 		this.startedAt = undefined;
 	}
 
-	/** Skip what piled up while a live stream stood still, to a keyframe. */
+	/**
+	 * Skip some of what piled up while a live stream stood still. Only while
+	 * there is enough to go on with, so not more than the source has.
+	 */
 	private catchUp(): void {
-		const position = this.position;
-		const spare =
-			Math.min(...[...this.tracks.values()].map((t) => t.end)) - position - 2 * HEAD_START_MS.live;
-		const target = position + Math.min(this.behind, spare);
-		const video = this.tracks.get('video');
-		const to = video ? video.lastKeyframe(position, target) : target;
-		if (to === undefined || to - position < 1000) return;
-		for (const track of this.tracks.values()) {
-			while (track.first && track.first.time < to) track.shift();
-		}
-		this.behind -= to - position;
-		this.stop(to);
+		const ongoing = this.skip && !this.skip.jumped;
+		if (this.behind <= (ongoing ? 0 : BEHIND_MS)) return;
+		const going = [...this.tracks.values()].filter((t) => !t.done);
+		if (!going.length || going.some((t) => this.ahead(t) < BULKY_AHEAD_MS.live)) return;
+		// Pictures that are here already have gone to the encoders.
+		const pictures = this.tracks.get(this.options.bulky ?? '')?.end;
+		const start = pictures ?? Math.min(...going.map(({ end }) => end));
+		const from = ongoing ? this.skip!.from : start;
+		const to = (ongoing ? this.skip!.to : from) + SKIP_MS;
+		this.skip = { from, to, jumped: false };
+		for (const track of this.tracks.values()) track.drop(from, to);
+		this.behind -= SKIP_MS;
+	}
+
+	private jump(): void {
+		const { skip } = this;
+		if (!skip || skip.jumped || this.position < skip.from) return;
+		skip.jumped = true;
+		for (const track of this.tracks.values()) track.end = Math.max(track.end, skip.to);
+		this.stop(skip.to);
 		this.startedAt = this.lastTick;
 	}
 }

@@ -1,14 +1,15 @@
 /**
  * A bot in a call, run as a program of its own. It plays a test picture and a
  * tone, or SOURCE, and prints a line of JSON about what it sees and hears every
- * half second. It takes `pause` and `resume` on its input, and leaves when that
- * is closed.
+ * half second. With VERSIONS it offers those of the picture, and every sound
+ * track and subtitle that SOURCE has. It takes `pause`, `resume` and
+ * `seek <ms>` on its input, and leaves when that is closed.
  */
 
 import { spawn } from 'node:child_process';
-import { Call, createAudioDecoder, Player } from '@slyng/bot/voice';
+import { Call, createAudioDecoder, Player, probe } from '@slyng/bot/voice';
 
-const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, SOURCE, TONE = '440' } = process.env;
+const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, SOURCE, VERSIONS, TONE = '440' } = process.env;
 const authorization = `Bot ${TOKEN}`;
 const WIDTH = 64;
 const HEIGHT = 36;
@@ -114,7 +115,13 @@ const testCard = {
 		...['-f', 'lavfi', '-i', `sine=frequency=${TONE}:sample_rate=48000`]
 	]
 };
-await player.play(SOURCE ?? testCard, { allowLocal: true });
+if (VERSIONS) {
+	const files = { allowFiles: true };
+	const { audio, subtitles } = await probe(SOURCE, files);
+	await player.play(SOURCE, { ...files, video: JSON.parse(VERSIONS), audio, subtitles });
+} else {
+	await player.play(SOURCE ?? testCard, { allowLocal: true });
+}
 send(7, { channel_id: CHANNEL_ID, has_camera: false, has_screen: true });
 
 let cpu = process.cpuUsage();
@@ -135,7 +142,10 @@ const report = setInterval(() => {
 }, 500);
 
 process.stdin.setEncoding('utf8').on('data', (text) => {
-	for (const command of text.trim().split('\n')) player[command]();
+	for (const line of text.trim().split('\n')) {
+		const [command, position] = line.split(' ');
+		player[command](Number(position));
+	}
 });
 process.stdin.on('end', async () => {
 	clearInterval(report);

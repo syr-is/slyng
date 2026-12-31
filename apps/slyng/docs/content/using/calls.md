@@ -27,6 +27,9 @@ Moderators with the permission Mute Members or Deafen Members can open the menu 
 - **Deafen** cuts them off from the sound and the picture of everyone else. They can still be heard.
 
 Both count for every call of the server until a moderator ends them, also after joining again or coming back to the server. Everyone in the call can see it, and the person is told. It is LiveKit, the server that passes calls on, that holds people to it, not the app.
+The button is called **Share**. Choose the quality and the frame rate, then share your screen or a video file from your computer. The others see and hear the file while it plays, and you can pause it and jump in it. Sharing a file works in Chrome, Edge and other browsers of that family.
+
+When somebody shares something, **Picture and sound** on their picture has the volume and how the picture fits. When a bot plays something, you can also choose the quality, the format, the sound track and the subtitles, if it offers them. Your choices count until you leave the call.
 :::
 
 ## Push to talk

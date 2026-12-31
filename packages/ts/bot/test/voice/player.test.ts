@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAudioDecoder } from '../../src/voice/audio';
-import type { Call } from '../../src/voice/call';
+import type { Call, VideoOptions } from '../../src/voice/call';
 import { Player } from '../../src/voice/player';
 
 /** Notes what would have been sent. ffmpeg is the real one. */
@@ -15,16 +15,27 @@ class FakeCall extends EventEmitter {
 	isConnected = true;
 	sent = { video: [] as Sent[], audio: [] as Sent[] };
 	open: string[] = [];
-	private output(kind: 'video' | 'audio') {
+	viewers = new EventEmitter();
+	told: { to: string | null; topic: string; message: Record<string, unknown> }[] = [];
+	pictures: (VideoOptions & { frames: Sent[] })[] = [];
+	tell = (to: string | null, topic: string, message: object) =>
+		void this.told.push({ to, topic, message: message as Record<string, unknown> });
+	private output(kind: 'video' | 'audio', frames?: Sent[]) {
 		this.open.push(kind);
 		return Promise.resolve({
 			write: (data: Uint8Array, at: number) => {
-				this.sent[kind].push({ data, at, clock: performance.now() });
+				const sent = { data, at, clock: performance.now() };
+				this.sent[kind].push(sent);
+				frames?.push(sent);
 			},
 			close: async () => void this.open.splice(this.open.indexOf(kind), 1)
 		});
 	}
-	publishVideo = () => this.output('video');
+	publishVideo = (options: VideoOptions) => {
+		const picture = { ...options, frames: [] as Sent[] };
+		this.pictures.push(picture);
+		return this.output('video', picture.frames);
+	};
 	publishAudio = () => this.output('audio');
 }
 interface Sent {

@@ -35,19 +35,24 @@ import {
 	type TrackInfo
 } from '@livekit/protocol';
 import {
+	MediaStream,
 	MediaStreamTrack,
 	RTCPeerConnection,
 	useNACK,
 	useOPUS,
 	useSdesMid,
 	useTransportWideCC,
+	useH264,
 	useVP8,
+	useVP9,
 	type RTCDataChannel,
+	type RTCRtpCodecParameters,
 	type RTCRtpReceiver,
 	type RTCRtpSender,
 	type RtpPacket
 } from 'werift';
-import type { Kind } from './frame-crypto';
+import { STREAM_TRACK } from '@slyng/call-keys';
+import type { Kind, VideoCodec } from './frame-crypto';
 
 const PROTOCOL = 15;
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -69,9 +74,14 @@ const REASONS: Partial<Record<DisconnectReason, string>> = {
 };
 const reasonOf = (reason: DisconnectReason) => REASONS[reason] ?? 'the server ended the call';
 
+const CODECS = { vp8: useVP8, vp9: useVP9, h264: useH264 };
+const offeredCodecs = () => Object.values(CODECS).map((use) => use());
+
 export interface OutgoingTrack {
 	source: TrackSource;
 	name: string;
+	/** For pictures. */
+	codec?: VideoCodec;
 	width?: number;
 	height?: number;
 	bitrate?: number;
@@ -93,6 +103,8 @@ interface Events {
 	reachable: [];
 	/** Back with the server after a moment without it. The media went on. */
 	resumed: [];
+	/** Whether anyone is watching this picture of ours. */
+	watched: [sid: string, watched: boolean];
 	/** This connection is done for. `final` when joining again won't be allowed. */
 	closed: [reason: string, final: boolean];
 }
@@ -160,6 +172,13 @@ export function isFinal(error: unknown): error is Error {
 	return error instanceof Error && FINAL_CODES.includes((error as { code?: string }).code ?? '');
 }
 
+/**
+ * Other bots' streams come in many versions, and each that we took would be
+ * encoded just for us. The first of each is enough to see and hear them.
+ */
+const isWorthHaving = (name: string) =>
+	!name.startsWith(STREAM_TRACK) || /^(v|a)1$/.test(name.slice(STREAM_TRACK.length));
+
 /** The server answered, and the answer was no. */
 class Refused extends Error {}
 
@@ -171,7 +190,7 @@ function open(
 ): Promise<{ ws: WebSocket; first: SignalResponse; rest: SignalResponse[] }> {
 	const query = new URLSearchParams({
 		access_token: token,
-		auto_subscribe: '1',
+		auto_subscribe: '0',
 		sdk: 'node',
 		protocol: String(PROTOCOL),
 		...(sid ? { reconnect: '1', sid } : {})
@@ -219,6 +238,10 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	private readonly outgoing = new Map<RTCRtpSender, TrackPublishedResponse>();
 	private readonly listening = new WeakSet<MediaStreamTrack>();
 	private readonly keyframeAsked = new Map<string, number>();
+	/** Pictures of ours that the server says nobody watches. */
+	private readonly unwatched = new Set<string>();
+	/** The tracks of others that we asked for. */
+	private readonly subscribed = new Set<string>();
 	private pingTimer?: ReturnType<typeof setInterval>;
 	private closed = false;
 	private lastHeard = Date.now();
@@ -311,10 +334,12 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		const { publisher, subscriber } = this;
 		const describe = (d: { type: string; sdp: string } | null) =>
 			d ? new SessionDescription({ type: d.type, sdp: d.sdp }) : undefined;
+		const here = [...this.people.values()].flatMap(({ tracks }) => tracks.map(({ sid }) => sid));
+		const trackSids = here.filter((sid) => this.subscribed.has(sid));
 		return new SyncState({
 			answer: describe(subscriber.pc.localDescription),
 			offer: describe(publisher.pc.localDescription),
-			subscription: new UpdateSubscription({ subscribe: false }),
+			subscription: new UpdateSubscription({ trackSids, subscribe: true }),
 			publishTracks: [...this.outgoing.values()]
 		});
 	}
@@ -341,26 +366,35 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		this.emit('closed', reason, final);
 	}
 
-	async sendData(to: string, topic: string, payload: Uint8Array): Promise<void> {
+	/** To one person, or to everyone. */
+	async sendData(to: string | null, topic: string, payload: Uint8Array): Promise<void> {
 		await this.reliableOpen;
+		const destinationIdentities = to === null ? [] : [to];
 		const packet = new DataPacket({
 			kind: DataPacket_Kind.RELIABLE,
-			destinationIdentities: [to],
+			destinationIdentities,
 			sequence: this.sequence++,
 			value: {
 				case: 'user',
-				value: new UserPacket({ payload, topic, destinationIdentities: [to] })
+				value: new UserPacket({ payload, topic, destinationIdentities })
 			}
 		});
 		this.reliable.send(Buffer.from(packet.toBinary()));
 	}
 
 	async publish(kind: Kind, options: OutgoingTrack): Promise<RTCRtpSender> {
-		const { sender } = this.publisher.pc.addTransceiver(new MediaStreamTrack({ kind }), {
-			direction: 'sendonly'
+		const transceiver = this.publisher.pc.addTransceiver(new MediaStreamTrack({ kind }), {
+			direction: 'sendonly',
+			// Without one the offer doesn't say which track is which, and the server guesses.
+			streams: [new MediaStream()]
 		});
+		const { sender } = transceiver;
 		const cid = sender.trackId;
-		const { width = 0, height = 0, bitrate = 0, source, name } = options;
+		const { codec = 'vp8', width = 0, height = 0, bitrate = 0, source, name } = options;
+		if (kind === 'video') {
+			// All of them, as the server only looks at the first track's. The first one is used.
+			transceiver.setCodecPreferences([CODECS[codec](), ...offeredCodecs()]);
+		}
 		const accepted = new Promise<TrackInfo>((resolve) => this.published.set(cid, resolve));
 		this.send({
 			case: 'addTrack',
@@ -385,6 +419,15 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		return sender;
 	}
 
+	/** What the server calls a track of ours. */
+	sidOf(sender: RTCRtpSender): string | undefined {
+		return this.outgoing.get(sender)?.track?.sid;
+	}
+
+	isWatched(sender: RTCRtpSender): boolean {
+		return !this.unwatched.has(this.sidOf(sender) ?? '');
+	}
+
 	async unpublish(sender: RTCRtpSender): Promise<void> {
 		if (this.closed) return;
 		this.outgoing.delete(sender);
@@ -407,9 +450,9 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		for (const person of join.otherParticipants) this.people.set(person.sid, person);
 
 		const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(this.base).hostname);
-		const connect = () =>
+		const connect = (...video: RTCRtpCodecParameters[]) =>
 			new RTCPeerConnection({
-				codecs: { audio: [useOPUS({ rtcpFeedback: [useNACK()] })], video: [useVP8()] },
+				codecs: { audio: [useOPUS({ rtcpFeedback: [useNACK()] })], video },
 				headerExtensions: {
 					audio: [useSdesMid(), useTransportWideCC()],
 					video: [useSdesMid(), useTransportWideCC()]
@@ -426,13 +469,14 @@ export class LiveKitConnection extends EventEmitter<Events> {
 				retransmissionHistory: { maxPackets: 2048, minRetransmitIntervalMs: 20 }
 			});
 		const send = (message: SignalRequest['message']) => this.send(message);
+		for (const person of join.otherParticipants) this.subscribe(person);
 		// When the server removes someone, this goes first and the reason follows.
 		const lost = (pc: RTCPeerConnection) =>
 			setTimeout(() => {
 				if (pc.connectionState !== 'connected') this.close('the connection was lost', false);
 			}, REASON_WAIT_MS);
-		this.publisher = new Peer(connect(), SignalTarget.PUBLISHER, send, lost);
-		this.subscriber = new Peer(connect(), SignalTarget.SUBSCRIBER, send, lost);
+		this.publisher = new Peer(connect(...offeredCodecs()), SignalTarget.PUBLISHER, send, lost);
+		this.subscriber = new Peer(connect(useVP8()), SignalTarget.SUBSCRIBER, send, lost);
 
 		this.subscriber.pc.onDataChannel.subscribe((channel) => {
 			channel.onMessage.subscribe((data) => this.receiveData(data));
@@ -486,6 +530,13 @@ export class LiveKitConnection extends EventEmitter<Events> {
 			case 'update':
 				for (const person of message.value.participants) this.update(person);
 				break;
+			case 'subscribedQualityUpdate': {
+				const { trackSid, subscribedCodecs } = message.value;
+				const watched = subscribedCodecs.some((c) => c.qualities.some((q) => q.enabled));
+				this.unwatched[watched ? 'delete' : 'add'](trackSid);
+				this.emit('watched', trackSid, watched);
+				break;
+			}
 			case 'refreshToken':
 				this.token = message.value;
 				break;
@@ -550,13 +601,25 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	}
 
 	private update(person: ParticipantInfo): void {
-		const known = this.people.has(person.sid);
+		const known = this.people.get(person.sid);
 		if (person.state === ParticipantInfo_State.DISCONNECTED) {
 			if (this.people.delete(person.sid)) this.emit('left', person);
 			return;
 		}
 		this.people.set(person.sid, person);
+		this.subscribe(person);
 		if (!known) this.emit('joined', person);
+	}
+
+	private subscribe({ sid, tracks }: ParticipantInfo): void {
+		if (sid === this.sid) return;
+		const trackSids = tracks
+			.filter(({ sid, name }) => !this.subscribed.has(sid) && isWorthHaving(name))
+			.map(({ sid }) => sid);
+		if (!trackSids.length) return;
+		for (const sid of trackSids) this.subscribed.add(sid);
+		const value = new UpdateSubscription({ trackSids, subscribe: true });
+		this.send({ case: 'subscription', value });
 	}
 
 	private receiveData(data: string | Buffer): void {

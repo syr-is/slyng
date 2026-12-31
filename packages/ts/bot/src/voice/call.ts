@@ -4,12 +4,22 @@ import { EventEmitter } from 'node:events';
 import {
 	CallKeyExchange,
 	createCallKeyPair,
+	STREAM_TOPICS,
+	StreamBox,
 	type CallKeyPair,
 	type CallMember
 } from '@slyng/call-keys';
 import { TrackSource } from '@livekit/protocol';
-import { OpusRtpPayload, RtpHeader, RtpPacket, Vp8Packetizer, type RTCRtpSender } from 'werift';
-import { FrameCrypto, isKeyframe, type Kind } from './frame-crypto';
+import {
+	H264Packetizer,
+	OpusRtpPayload,
+	RtpHeader,
+	RtpPacket,
+	Vp8Packetizer,
+	Vp9Packetizer,
+	type RTCRtpSender
+} from 'werift';
+import { FrameCrypto, h264Units, isKeyframe, type Kind, type VideoCodec } from './frame-crypto';
 import {
 	claimsOf,
 	isFinal,
@@ -76,6 +86,12 @@ export interface VideoOptions {
 	height: number;
 	/** Bits per second, as a hint for the server. */
 	bitrate?: number;
+	/** What the frames are. Default `vp8`. */
+	codec?: VideoCodec;
+	/** @internal */
+	name?: string;
+	/** Whether anyone in the call is watching. If not, there is no need to send. */
+	onWatched?(watched: boolean): void;
 	/** Someone can't show anything until the next keyframe. */
 	onKeyframeNeeded?(): void;
 }
@@ -92,6 +108,33 @@ interface Outgoing {
 	track: OutgoingTrack;
 	sender?: RTCRtpSender;
 	onKeyframeNeeded?(): void;
+	onWatched?(watched: boolean): void;
+}
+
+/** H.264 with a length in front of each unit, as its packetizer can take it. */
+function withLengths(frame: Buffer): Buffer {
+	return Buffer.concat(
+		h264Units(frame).flatMap((unit) => {
+			const length = Buffer.alloc(4);
+			length.writeUInt32BE(unit.length);
+			return [length, unit];
+		})
+	);
+}
+
+/** What cuts up encrypted frames. Only the first bytes of those can still be read. */
+function packetizerFor(codec: VideoCodec) {
+	if (codec === 'vp8') {
+		const packets = new Vp8Packetizer();
+		return (data: Buffer, time: number) => packets.packetize(data, time);
+	}
+	if (codec === 'vp9') {
+		const packets = new Vp9Packetizer();
+		return (data: Buffer, time: number, keyframe: boolean) =>
+			packets.packetize(data, time, { isKeyframe: keyframe });
+	}
+	const packets = new H264Packetizer({ inputFormat: 'length-prefixed', naluLengthSize: 4 });
+	return (data: Buffer, time: number) => packets.packetize(withLengths(data), time);
 }
 
 /** Waiting times between attempts to get back in, the last one over and over. */
@@ -103,9 +146,19 @@ export class Call extends EventEmitter<CallEvents> {
 	undecryptable = 0;
 	private currentMembers: CallMember[] = [];
 	private currentCode: string[] = [];
-	private readonly video = new Map<string, { did: string; frames: Vp8Assembler; broken: boolean }>();
+	private readonly video = new Map<
+		string,
+		{ did: string; frames: Vp8Assembler; broken: boolean }
+	>();
 
 	private readonly crypto = new FrameCrypto();
+	private box!: StreamBox;
+	private telling: Promise<unknown> = Promise.resolve();
+	/** @internal What viewers say about a stream of ours, and when they are gone. */
+	readonly viewers = new EventEmitter<{
+		message: [from: string, topic: string, message: unknown];
+		left: [did: string];
+	}>();
 	private readonly outgoing = new Set<Outgoing>();
 	private livekit!: LiveKitConnection;
 	private keys!: CallKeyExchange;
@@ -138,9 +191,14 @@ export class Call extends EventEmitter<CallEvents> {
 			return;
 		}
 		this.livekit = livekit;
+		const box = (this.box = new StreamBox(this.channelId, this.did));
 		const keys = (this.keys = new CallKeyExchange(this.channelId, this.did, this.pair, {
 			send: (to, topic, data) => livekit.sendData(to, topic, data),
-			setKey: (of, key, own) => (own ? this.crypto.setOwnKey(key) : this.crypto.setKey(of, key)),
+			setKey: (of, key, own) => {
+				box.setKey(of, key);
+				if (own) this.crypto.setOwnKey(key);
+				else this.crypto.setKey(of, key);
+			},
 			onMembers: (members) => {
 				this.currentMembers = members;
 				this.emit('members', members);
@@ -154,9 +212,19 @@ export class Call extends EventEmitter<CallEvents> {
 			.on('joined', (person) => keys.joined(person))
 			.on('left', (person) => {
 				keys.left(person);
-				for (const [sid, { did }] of this.video) if (did === person.identity) this.video.delete(sid);
+				this.viewers.emit('left', person.identity);
+				for (const [sid, { did }] of this.video)
+					if (did === person.identity) this.video.delete(sid);
 			})
-			.on('data', (from, topic, payload) => keys.receive(from, topic, payload))
+			.on('data', (from, topic, payload) => {
+				keys.receive(from, topic, payload);
+				void this.hear(from, topic, payload);
+			})
+			.on('watched', (sid, watched) => {
+				for (const { sender, onWatched } of this.outgoing) {
+					if (sender && livekit.sidOf(sender) === sid) onWatched?.(watched);
+				}
+			})
 			// What was sent to us before this is gone.
 			.on('reachable', () => keys.reconnected())
 			.on('resumed', () => keys.reconnected())
@@ -237,18 +305,33 @@ export class Call extends EventEmitter<CallEvents> {
 		this.end(reason);
 	}
 
-	/** Share a picture, the way people share their screen. Takes VP8 frames. */
-	publishVideo({ onKeyframeNeeded, ...options }: VideoOptions): Promise<Output> {
-		const track = { source: TrackSource.SCREEN_SHARE, name: 'video', ...options };
-		const packets = new Vp8Packetizer();
-		return this.output({ kind: 'video', track, onKeyframeNeeded }, 90, (data, time) =>
-			packets.packetize(data, time)
-		);
+	/** @internal Something about a stream of ours, to one viewer or all of them. In order. */
+	tell(to: string | null, topic: string, message: object): void {
+		const { box, livekit } = this;
+		this.telling = this.telling
+			.then(async () => livekit.sendData(to, topic, await box.seal(topic, message)))
+			// Whoever misses the manifest asks for it.
+			.catch(() => {});
+	}
+
+	private async hear(from: string, topic: string | undefined, payload: Uint8Array): Promise<void> {
+		if (topic === STREAM_TOPICS.ask) this.viewers.emit('message', from, topic, null);
+		if (topic !== STREAM_TOPICS.want) return;
+		const message = await this.box.open(from, topic, payload);
+		if (message) this.viewers.emit('message', from, topic, message);
+	}
+
+	/** Share a picture, the way people share their screen. Takes encoded frames. */
+	publishVideo({ onKeyframeNeeded, onWatched, ...options }: VideoOptions): Promise<Output> {
+		const { codec = 'vp8', name = 'video' } = options;
+		const track = { source: TrackSource.SCREEN_SHARE, ...options, name };
+		const out = { kind: 'video' as const, track, onKeyframeNeeded, onWatched };
+		return this.output(out, 90, packetizerFor(codec));
 	}
 
 	/** The sound that goes with it. Takes Opus packets. */
-	publishAudio(): Promise<Output> {
-		const track = { source: TrackSource.SCREEN_SHARE_AUDIO, name: 'audio' };
+	publishAudio({ name = 'audio' }: { /** @internal */ name?: string } = {}): Promise<Output> {
+		const track = { source: TrackSource.SCREEN_SHARE_AUDIO, name };
 		let sequenceNumber = 0;
 		return this.output({ kind: 'audio', track }, 48, (data, timestamp) => {
 			sequenceNumber = (sequenceNumber + 1) & 0xffff;
@@ -263,6 +346,7 @@ export class Call extends EventEmitter<CallEvents> {
 		if (!this.outgoing.has(out)) return livekit.unpublish(sender);
 		if (livekit !== this.livekit) return;
 		out.sender = sender;
+		out.onWatched?.(livekit.isWatched(sender));
 		const { onKeyframeNeeded } = out;
 		if (onKeyframeNeeded) sender.onKeyFrameRequest.subscribe(() => onKeyframeNeeded());
 	}
@@ -270,7 +354,7 @@ export class Call extends EventEmitter<CallEvents> {
 	private async output(
 		out: Outgoing,
 		ticksPerMs: number,
-		packetize: (data: Buffer, timestamp: number) => RtpPacket[]
+		packetize: (data: Buffer, timestamp: number, keyframe: boolean) => RtpPacket[]
 	): Promise<Output> {
 		if (this.state === 'closed') throw new Error('Not in the call anymore');
 		this.outgoing.add(out);
@@ -285,7 +369,10 @@ export class Call extends EventEmitter<CallEvents> {
 				const { sender } = out;
 				if (!sender || !frame.length) return;
 				const timestamp = Math.round(time * ticksPerMs) >>> 0;
-				for (const packet of packetize(this.crypto.encrypt(out.kind, frame), timestamp)) {
+				const { codec } = out.track;
+				const keyframe = out.kind === 'video' && isKeyframe(frame, codec);
+				const sealed = this.crypto.encrypt(out.kind, frame, codec);
+				for (const packet of packetize(sealed, timestamp, keyframe)) {
 					void sender.sendRtp(packet).catch(() => {});
 				}
 			},

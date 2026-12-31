@@ -11,6 +11,7 @@
  */
 
 import {
+	AudioPresets,
 	Room,
 	RoomEvent,
 	Track,
@@ -18,6 +19,7 @@ import {
 	RemoteTrackPublication,
 	RemoteParticipant,
 	Participant,
+	type LocalTrackPublication,
 	type TrackPublication
 } from 'livekit-client';
 import { SvelteMap } from 'svelte/reactivity';
@@ -28,7 +30,8 @@ import { listenForTalkKey, isTalking } from './push-to-talk.svelte';
 import { audioConstraints, getMediaSettings, videoConstraints } from '../stores/media-settings.svelte';
 import { getAuth } from '../stores/auth.svelte';
 import { api } from '../api';
-import { CallEncryption } from './call-encryption.svelte';
+import { CallEncryption, getCallSecurity } from './call-encryption.svelte';
+import { forgetStream, forgetStreams, isStreamTrack, receiveForStream, syncStream, watchStreams } from './stream-viewer.svelte';
 
 // ── State ──
 
@@ -38,6 +41,7 @@ let currentChannelId: string | null = null;
 let muted = false;
 let deafened = false;
 let stopTalkKey: (() => void) | null = null;
+/** By track, as the same person can send their microphone and their screen's sound. */
 const audioElements = new Map<string, HTMLMediaElement>();
 
 function selfDid(): string {
@@ -90,9 +94,17 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	await encryption.attach(room);
 
 	wireRoomEvents(room);
+	watchStreams({
+		room,
+		box: securing.box,
+		show: (did, stream) => dispatchRemoteVideo(did, 'screen', stream),
+		hasKey: (did) => getCallSecurity().members.some((m) => m.did === did && m.ready)
+	});
 
 	try {
-		await room.connect(url, token);
+		// We ask for each track ourselves: a stream has more than we want.
+		await room.connect(url, token, { autoSubscribe: false });
+		for (const participant of room.remoteParticipants.values()) take(participant);
 	} catch (err) {
 		room = null;
 		stopEncryption();
@@ -165,17 +177,18 @@ export async function leaveVoiceChannel(): Promise<void> {
 	const leaving = room;
 	room = null;
 	void leaving?.disconnect();
+	fileStopped();
 	stopEncryption();
 
 	// Clear all remote streams + audio elements + speaking state
 	for (const [, el] of audioElements) { el.pause(); el.remove(); }
 	audioElements.clear();
+	forgetStreams();
 	speakingMap.clear();
 	for (const key of [...activeRemoteVideos.keys()]) {
 		const [uid, src] = key.split(':') as [string, VideoSource];
 		dispatchRemoteVideo(uid, src, null);
 	}
-	for (const uid of [...activeRemoteAudios.keys()]) dispatchRemoteAudio(uid, null);
 
 	dispatchLocalStream(null);
 	dispatchLocalVideo();
@@ -209,6 +222,21 @@ export function applyMic() {
 function setDeafened(next: boolean) {
 	deafened = next;
 	for (const [, el] of audioElements) el.muted = next;
+}
+
+/** How loud someone's shared screen, file or stream is, from 0 to 1. Not their voice. */
+const sharedVolumes = new SvelteMap<string, number>();
+
+export function getSharedVolume(did: string): number {
+	return sharedVolumes.get(did) ?? 1;
+}
+
+export function setSharedVolume(did: string, volume: number) {
+	sharedVolumes.set(did, volume);
+	for (const pub of room?.remoteParticipants.get(did)?.trackPublications.values() ?? []) {
+		const el = audioElements.get(pub.trackSid);
+		if (el && pub.source === Track.Source.ScreenShareAudio) el.volume = volume;
+	}
 }
 
 export function toggleMute(): boolean {
@@ -277,11 +305,45 @@ export function isCameraOn(): boolean {
 	return !!pub && !pub.isMuted;
 }
 
-export async function startScreenShare(): Promise<void> {
+export interface ShareQuality {
+	/** Of the picture, in lines. */
+	height: number;
+	/** Pictures a second. */
+	fps: number;
+}
+
+/** Bits per second, at 30 pictures a second. */
+const SHARE_BITRATES: Record<number, number> = { 480: 1_000_000, 720: 2_000_000, 1080: 5_000_000 };
+
+const shareEncoding = ({ height, fps }: ShareQuality) => ({
+	// Twice the pictures don't need twice the data, as they differ less.
+	maxBitrate: Math.round(SHARE_BITRATES[height] * Math.sqrt(fps / 30)),
+	maxFramerate: fps
+});
+
+/** While a file is shared: how big, and what to do when that is over. */
+let sharedFile: { height: number; onStop(): void } | null = null;
+
+function fileStopped() {
+	const file = sharedFile;
+	sharedFile = null;
+	file?.onStop();
+}
+
+export async function startScreenShare(quality: ShareQuality): Promise<void> {
 	if (!room || !currentChannelId) throw new Error('Not in a voice channel');
 	if (isScreenSharing()) return;
+	const resolution = {
+		width: Math.round((quality.height * 16) / 9),
+		height: quality.height,
+		frameRate: quality.fps
+	};
 	try {
-		await room.localParticipant.setScreenShareEnabled(true, { audio: true });
+		await room.localParticipant.setScreenShareEnabled(
+			true,
+			{ audio: true, resolution },
+			{ screenShareEncoding: shareEncoding(quality) }
+		);
 	} catch (err) {
 		const e = err as DOMException;
 		if (e.name === 'NotAllowedError') throw new ScreenSharePermissionError('denied', 'Permission denied');
@@ -291,9 +353,55 @@ export async function startScreenShare(): Promise<void> {
 	dispatchLocalVideo();
 }
 
+/** Shares what a file plays, where others see and hear a shared screen. */
+export async function shareStream(
+	stream: MediaStream,
+	quality: ShareQuality,
+	onStop: () => void
+): Promise<void> {
+	if (!room || !currentChannelId) throw new Error('Not in a voice channel');
+	const { localParticipant } = room;
+	const [picture] = stream.getVideoTracks();
+	const [sound] = stream.getAudioTracks();
+	sharedFile = { height: quality.height, onStop };
+	try {
+		await localParticipant.publishTrack(picture, {
+			source: Track.Source.ScreenShare,
+			simulcast: false,
+			screenShareEncoding: shareEncoding(quality)
+		});
+		if (sound) {
+			await localParticipant.publishTrack(sound, {
+				source: Track.Source.ScreenShareAudio,
+				// It is not a voice, so silence and stereo matter.
+				dtx: false,
+				forceStereo: true,
+				audioPreset: AudioPresets.musicStereo
+			});
+		}
+	} catch (err) {
+		await stopScreenShare();
+		throw err;
+	}
+	notifyVideoState();
+	dispatchLocalVideo();
+}
+
+/** A file can't be asked for a smaller picture, as a screen can. */
+async function shrinkFile({ source, track }: LocalTrackPublication): Promise<void> {
+	if (!sharedFile || source !== Track.Source.ScreenShare || !track?.sender) return;
+	const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings();
+	const parameters = track.sender.getParameters();
+	for (const encoding of parameters.encodings) {
+		encoding.scaleResolutionDownBy = Math.max(1, Math.min(width, height) / sharedFile.height);
+	}
+	await track.sender.setParameters(parameters);
+}
+
 export async function stopScreenShare(): Promise<void> {
 	if (!room) return;
 	await room.localParticipant.setScreenShareEnabled(false);
+	fileStopped();
 	notifyVideoState();
 	dispatchLocalVideo();
 }
@@ -340,13 +448,10 @@ export async function setCameraDevice(): Promise<void> {
 export type VideoSource = 'camera' | 'screen';
 export type VideoStreamKey = `${string}:${VideoSource}`;
 type VideoListener = (key: VideoStreamKey, userId: string, source: VideoSource, stream: MediaStream | null) => void;
-type AudioListener = (userId: string, stream: MediaStream | null) => void;
 type LocalStreamListener = (stream: MediaStream | null) => void;
 
 const videoListeners = new Set<VideoListener>();
 const activeRemoteVideos = new Map<VideoStreamKey, MediaStream>();
-const activeRemoteAudios = new Map<string, MediaStream>();
-const remoteAudioListeners = new Set<AudioListener>();
 const localStreamListeners = new Set<LocalStreamListener>();
 const localVideoListeners = new Set<LocalStreamListener>();
 
@@ -357,12 +462,6 @@ export function onRemoteVideo(fn: VideoListener): () => void {
 		fn(key, uid, src, stream);
 	}
 	return () => videoListeners.delete(fn);
-}
-
-export function onRemoteAudio(fn: AudioListener): () => void {
-	remoteAudioListeners.add(fn);
-	for (const [userId, stream] of activeRemoteAudios) fn(userId, stream);
-	return () => remoteAudioListeners.delete(fn);
 }
 
 export function onLocalStream(fn: LocalStreamListener): () => void {
@@ -379,7 +478,6 @@ export function onLocalVideo(fn: LocalStreamListener): () => void {
 }
 
 export function getRemoteVideoStreams(): Map<VideoStreamKey, MediaStream> { return new Map(activeRemoteVideos); }
-export function getRemoteAudioElement(_userId: string): HTMLAudioElement | undefined { return undefined; }
 
 function getLocalVideoStream(): MediaStream | null {
 	if (!room) return null;
@@ -415,12 +513,6 @@ function dispatchRemoteVideo(userId: string, source: VideoSource, stream: MediaS
 	for (const fn of videoListeners) fn(key, userId, source, stream);
 }
 
-function dispatchRemoteAudio(userId: string, stream: MediaStream | null) {
-	if (stream) activeRemoteAudios.set(userId, stream);
-	else activeRemoteAudios.delete(userId);
-	for (const fn of remoteAudioListeners) fn(userId, stream);
-}
-
 function dispatchLocalStream(stream: MediaStream | null) {
 	for (const fn of localStreamListeners) fn(stream);
 }
@@ -432,7 +524,22 @@ function dispatchLocalVideo() {
 
 // ── LiveKit room event wiring ──
 
+/** Everything someone sends, except that a stream first says what it has. */
+function take(participant: RemoteParticipant) {
+	for (const pub of participant.trackPublications.values()) {
+		if (!isStreamTrack(pub) && !pub.isSubscribed) pub.setSubscribed(true);
+	}
+	syncStream(participant);
+}
+
 function wireRoomEvents(r: Room) {
+	r.on(RoomEvent.TrackPublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => take(participant));
+	r.on(RoomEvent.Reconnected, () => r.remoteParticipants.forEach(take));
+	r.on(RoomEvent.TrackUnpublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => syncStream(participant));
+	r.on(RoomEvent.DataReceived, (data: Uint8Array, participant?: RemoteParticipant, _kind?: unknown, topic?: string) => {
+		if (participant) receiveForStream(participant.identity, topic, data);
+	});
+
 	r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		if (track.kind === Track.Kind.Audio) {
@@ -443,10 +550,10 @@ function wireRoomEvents(r: Room) {
 			const el = track.attach();
 			el.style.display = 'none';
 			document.body.appendChild(el);
-			audioElements.set(uid, el);
+			audioElements.set(pub.trackSid, el);
 			if (deafened) el.muted = true;
-			dispatchRemoteAudio(uid, track.mediaStream ?? null);
-		} else if (track.kind === Track.Kind.Video) {
+			if (pub.source === Track.Source.ScreenShareAudio) el.volume = getSharedVolume(uid);
+		} else if (track.kind === Track.Kind.Video && !isStreamTrack(pub)) {
 			const source: VideoSource = pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, track.mediaStream ?? null);
 		}
@@ -455,10 +562,9 @@ function wireRoomEvents(r: Room) {
 	r.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		if (track.kind === Track.Kind.Audio) {
-			const el = audioElements.get(uid);
-			if (el) { el.pause(); el.remove(); audioElements.delete(uid); }
-			dispatchRemoteAudio(uid, null);
-		} else if (track.kind === Track.Kind.Video) {
+			const el = audioElements.get(_pub.trackSid);
+			if (el) { el.pause(); el.remove(); audioElements.delete(_pub.trackSid); }
+		} else if (track.kind === Track.Kind.Video && !isStreamTrack(_pub)) {
 			const source: VideoSource = _pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, null);
 		}
@@ -466,9 +572,9 @@ function wireRoomEvents(r: Room) {
 
 	r.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
 		const uid = participant.identity;
+		forgetStream(uid);
 		dispatchRemoteVideo(uid, 'camera', null);
 		dispatchRemoteVideo(uid, 'screen', null);
-		dispatchRemoteAudio(uid, null);
 	});
 
 	r.on(RoomEvent.Disconnected, () => {
@@ -482,18 +588,19 @@ function wireRoomEvents(r: Room) {
 			const [uid, src] = key.split(':') as [string, VideoSource];
 			dispatchRemoteVideo(uid, src, null);
 		}
-		for (const uid of [...activeRemoteAudios.keys()]) dispatchRemoteAudio(uid, null);
 		dispatchLocalStream(null);
 		dispatchLocalVideo();
 	});
 
-	r.on(RoomEvent.LocalTrackPublished, () => {
+	r.on(RoomEvent.LocalTrackPublished, (pub) => {
+		void shrinkFile(pub).catch(() => {});
 		dispatchLocalVideo();
 		const micPub = r.localParticipant.getTrackPublication(Track.Source.Microphone);
 		dispatchLocalStream(micPub?.track?.mediaStream ?? null);
 	});
 
-	r.on(RoomEvent.LocalTrackUnpublished, () => {
+	r.on(RoomEvent.LocalTrackUnpublished, ({ source }) => {
+		if (source === Track.Source.ScreenShare) fileStopped();
 		dispatchLocalVideo();
 		// Also when the server ended it, because of a role or a moderator.
 		if (r === room) notifyVideoState();
@@ -503,6 +610,8 @@ function wireRoomEvents(r: Room) {
 		if (!participant.isLocal || r !== room) return;
 		readRights(r);
 		applyMic();
+		// Being deafened ended what we had asked for.
+		if (!getVoiceState().rights.deafened) r.remoteParticipants.forEach(take);
 	});
 
 	// `setCameraEnabled(false)` (and the equivalent for screen share)
@@ -517,6 +626,7 @@ function wireRoomEvents(r: Room) {
 			dispatchLocalVideo();
 			return;
 		}
+		if (isStreamTrack(publication)) return;
 		const source: VideoSource = publication.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 		dispatchRemoteVideo(participant.identity, source, null);
 	});
@@ -527,6 +637,7 @@ function wireRoomEvents(r: Room) {
 			dispatchLocalVideo();
 			return;
 		}
+		if (isStreamTrack(publication)) return;
 		const source: VideoSource = publication.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 		const stream = publication.track?.mediaStream ?? null;
 		dispatchRemoteVideo(participant.identity, source, stream);

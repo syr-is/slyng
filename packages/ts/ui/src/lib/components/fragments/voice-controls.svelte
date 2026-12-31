@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { Mic, MicOff, Headphones, HeadphoneOff, PhoneOff, Monitor, MonitorOff, Video, VideoOff } from '@lucide/svelte';
+	import { Mic, MicOff, Headphones, HeadphoneOff, PhoneOff, Video, VideoOff } from '@lucide/svelte';
 	import CallEncryption from './call-encryption.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
+	import ShareMenu from './share-menu.svelte';
+	import SharedFileBar from './shared-file-bar.svelte';
 	import { getMediaSettings } from '@slyng/app-core/stores/media-settings.svelte';
 	import { isTalking } from '@slyng/app-core/voice/push-to-talk.svelte';
 	import { keyName } from '@slyng/app-core/voice/talk-key';
@@ -12,15 +14,11 @@
 		toggleMute,
 		toggleDeafen,
 		leaveVoiceChannel,
-		startScreenShare,
-		stopScreenShare,
 		isScreenSharing,
-		isScreenShareSupported,
 		startCamera,
 		stopCamera,
 		isCameraOn,
 		onLocalVideo,
-		ScreenSharePermissionError,
 		CameraPermissionError
 	} from '@slyng/app-core/voice/livekit-engine';
 
@@ -30,7 +28,7 @@
 
 	let sharing = $state(false);
 	let cameraOn = $state(false);
-	// The server can end them too, when a role changes.
+	// The browser's own button can end them too, and the server when a role changes.
 	onDestroy(
 		onLocalVideo(() => {
 			sharing = isScreenSharing();
@@ -61,36 +59,13 @@
 		setSelfMute(deaf); // deafen forces mute
 	}
 
-	async function handleScreenShare() {
-		if (sharing) {
-			await stopScreenShare();
-			sharing = false;
-			return;
-		}
-		try {
-			await startScreenShare();
-			sharing = isScreenSharing();
-			cameraOn = isCameraOn();
-		} catch (err) {
-			if (err instanceof ScreenSharePermissionError) {
-				if (err.reason === 'denied') toast.info('Screen share cancelled');
-				else toast.error(err.message);
-			} else {
-				toast.error('Screen share failed');
-			}
-		}
-	}
-
 	async function handleCamera() {
 		if (cameraOn) {
 			await stopCamera();
-			cameraOn = false;
 			return;
 		}
 		try {
 			await startCamera();
-			cameraOn = isCameraOn();
-			sharing = isScreenSharing();
 		} catch (err) {
 			if (err instanceof CameraPermissionError) {
 				if (err.reason === 'denied') toast.error('Camera access denied');
@@ -103,8 +78,6 @@
 	}
 
 	async function handleDisconnect() {
-		sharing = false;
-		cameraOn = false;
 		await leaveVoiceChannel();
 	}
 </script>
@@ -133,6 +106,7 @@
 		{#if !micBlocked}
 			<PushToTalkButton class="mb-2" />
 		{/if}
+		<SharedFileBar />
 
 		<div class="flex items-center justify-center gap-1">
 			<button
@@ -177,21 +151,7 @@
 				{/if}
 			</button>
 
-			{#if isScreenShareSupported()}
-				<button
-					onclick={handleScreenShare}
-					disabled={!voice.rights.speak}
-					class="rounded-full p-2 transition-colors disabled:pointer-events-none disabled:opacity-50
-						{sharing ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-					title={sharing ? 'Stop sharing' : 'Share screen'}
-				>
-					{#if sharing}
-						<Monitor class="h-4 w-4" />
-					{:else}
-						<MonitorOff class="h-4 w-4" />
-					{/if}
-				</button>
-			{/if}
+			<ShareMenu {sharing} disabled={!voice.rights.speak} />
 
 			<button
 				onclick={handleDisconnect}

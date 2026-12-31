@@ -1,6 +1,7 @@
 /** Reads the encoded frames out of what ffmpeg writes. */
 
 import type { Readable } from 'node:stream';
+import { h264Units } from './frame-crypto';
 
 export interface Encoded {
 	data: Buffer;
@@ -37,6 +38,59 @@ export async function* readIvf(stream: Readable): AsyncGenerator<Encoded> {
 		if (!data) return;
 		yield { data, time: Number(head.readBigUInt64LE(4)) * msPerTick };
 	}
+}
+
+/**
+ * Bare pictures, each with a line of text in front. `header` is the line at the
+ * start, which an encoder needs as well.
+ */
+export async function* readRaw(
+	stream: Readable,
+	onHeader: (picture: { width: number; height: number; header: Buffer }) => void
+): AsyncGenerator<Encoded> {
+	const read = reader(stream);
+	const start: Buffer[] = [];
+	for (let byte = await read(1); byte && byte[0] !== 10; byte = await read(1)) start.push(byte);
+	const header = Buffer.concat([...start, Buffer.from('\n')]);
+	const [, width, height, fps, per] =
+		/ W(\d+) H(\d+) F(\d+):(\d+)/.exec(header.toString('latin1')) ?? [];
+	if (!width) return;
+	onHeader({ width: +width, height: +height, header });
+	const [w, h] = [+width, +height];
+	const size = w * h + 2 * Math.ceil(w / 2) * Math.ceil(h / 2);
+	for (let count = 0; ; count++) {
+		// With its line, which is always the same, so it can go on as it is.
+		const data = await read('FRAME\n'.length + size);
+		if (!data) return;
+		yield { data, time: (count * 1000 * +per) / +fps };
+	}
+}
+
+const DELIMITER = 9;
+const EXTRA = 6;
+
+/**
+ * H.264 as it comes out of an encoder that marks where each picture starts.
+ * There are no times in it, so `time` only counts.
+ */
+export async function* readH264(stream: Readable): AsyncGenerator<Encoded> {
+	const mark = Buffer.from([0, 0, 0, 1, DELIMITER]);
+	const picture = (data: Buffer) => {
+		const kept = h264Units(data).filter((unit) => ![DELIMITER, EXTRA].includes(unit[0] & 0x1f));
+		return Buffer.concat(kept.flatMap((unit) => [mark.subarray(0, 4), unit]));
+	};
+	let held: Buffer = Buffer.alloc(0);
+	let time = 0;
+	for await (const chunk of stream as AsyncIterable<Buffer>) {
+		let searched = Math.max(1, held.length - mark.length);
+		held = held.length ? Buffer.concat([held, chunk]) : chunk;
+		for (let at = held.indexOf(mark, searched); at > 0; at = held.indexOf(mark, searched)) {
+			yield { data: picture(held.subarray(0, at)), time: time++ };
+			held = held.subarray(at);
+			searched = 1;
+		}
+	}
+	if (held.length) yield { data: picture(held), time };
 }
 
 const PACKET_MS = 20;
