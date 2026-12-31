@@ -11,7 +11,10 @@ it('sees through the ways to write a private address', () => {
 		'http://[::ffff:127.0.0.1]/',
 		'http://[fd00::1]/',
 		'http://169.254.169.254/',
-		'http://localhost/'
+		'http://localhost/',
+		'http://localhost./',
+		'http://surrealdb:8000/',
+		'http://minio./'
 	]) {
 		expect(isPublicHost(new URL(url).hostname, false), url).toBe(false);
 	}

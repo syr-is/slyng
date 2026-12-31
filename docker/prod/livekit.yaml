@@ -4,9 +4,6 @@ rtc:
   port_range_start: 50000
   port_range_end: 50100
   use_external_ip: true
-keys:
-  # Override via LIVEKIT_KEYS env var at runtime
-  # Format:  api_key: api_secret
-  devkey: devsecret
+# The key comes from LIVEKIT_KEYS (LIVEKIT_API_KEY and LIVEKIT_API_SECRET in .env).
 logging:
   level: info

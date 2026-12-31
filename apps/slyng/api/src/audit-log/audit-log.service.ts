@@ -63,10 +63,18 @@ export class AuditLogService {
 			// Live-update subscribers to the audit-log page / moderation sheet.
 			// No content in the payload for removed-message actions — privileged
 			// clients must re-fetch via HTTP to get masked details.
-			this.gateway?.emitToServer(params.serverId, {
-				op: WsOp.AUDIT_LOG_APPEND,
-				d: this.serialize(row)
-			});
+			const event = { op: WsOp.AUDIT_LOG_APPEND, d: this.serialize(row) };
+			const watching = this.gateway?.getChannelSubscribers(params.serverId) ?? [];
+			await Promise.all(
+				[...watching].map(async (did) => {
+					const allowed = await this.roleService.hasPermission(
+						did,
+						params.serverId,
+						Permissions.VIEW_AUDIT_LOG
+					);
+					if (allowed) this.gateway?.emitToUser(did, event);
+				})
+			);
 		} catch (err) {
 			this.logger.warn(
 				`audit write failed action=${params.action} actor=${params.actorId} target=${params.targetId}: ${(err as Error).message}`
