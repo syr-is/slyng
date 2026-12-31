@@ -6,7 +6,8 @@ import {
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerBanRepository,
-	ServerTimeoutRepository
+	ServerTimeoutRepository,
+	ServerVoiceLimitRepository
 } from '../server/server.repository';
 import { ChannelRepository, ChannelReadStateRepository } from '../channel/channel.repository';
 import { MessageRepository } from '../message/message.repository';
@@ -46,6 +47,7 @@ export class MemberService {
 		private readonly servers: ServerRepository,
 		private readonly bans: ServerBanRepository,
 		private readonly timeouts: ServerTimeoutRepository,
+		private readonly voiceLimits: ServerVoiceLimitRepository,
 		private readonly channels: ChannelRepository,
 		private readonly messages: MessageRepository,
 		private readonly roleService: RoleService,
@@ -265,6 +267,53 @@ export class MemberService {
 			serverId,
 			actorId: actorUserId,
 			action: 'member_timeout_end',
+			targetKind: 'member',
+			targetId: targetUserId,
+			targetUserId
+		});
+	}
+
+	/**
+	 * Mute or deafen a member in every call of the server, or undo it. LiveKit
+	 * does the enforcing, whether they are in a call now or join one later.
+	 */
+	async setVoiceLimit(
+		serverId: string,
+		targetUserId: string,
+		actorUserId: string,
+		limit: 'voice_muted' | 'voice_deafened',
+		on: boolean
+	) {
+		const verb = limit === 'voice_muted' ? 'mute' : 'deafen';
+		if (targetUserId === actorUserId) throw new Error(`You cannot ${verb} or un${verb} yourself`);
+		if (!(await this.roleService.canActorManageMember(actorUserId, serverId, targetUserId))) {
+			throw new Error(`You cannot ${verb} a member at or above your highest role`);
+		}
+		const key = { server_id: stringToRecordId.decode(serverId), user_id: targetUserId };
+		const member = await this.members.findOne(key);
+		if (!member) throw new Error('Member not found');
+		if (!!member[limit] === on) return;
+
+		const now = new Date();
+		const limits = {
+			voice_muted: !!member.voice_muted,
+			voice_deafened: !!member.voice_deafened,
+			[limit]: on
+		};
+		await this.members.merge(member.id, { ...limits, updated_at: now });
+		await this.voiceLimits.deleteWhere(key);
+		if (limits.voice_muted || limits.voice_deafened) {
+			await this.voiceLimits.create({ ...key, ...limits, updated_at: now });
+		}
+		this.gateway?.emitToServer(serverId, {
+			op: WsOp.MEMBER_UPDATE,
+			d: { server_id: serverId, user_id: targetUserId, ...limits }
+		});
+		await this.gateway?.moderateCall(targetUserId, serverId);
+		await this.audit.record({
+			serverId,
+			actorId: actorUserId,
+			action: on ? `member_${verb}` : `member_un${verb}`,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId

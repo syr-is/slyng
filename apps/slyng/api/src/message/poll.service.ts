@@ -81,15 +81,15 @@ export class PollService {
 		const poll = await this.pollIn(messageId);
 		if (message?.sender_id !== userId) {
 			const channel = await this.channels.findById(channelId);
-			const allowed =
-				!!channel?.server_id &&
-				(await this.roles.hasPermission(
-					userId,
-					stringToRecordId.encode(channel.server_id),
-					Permissions.MANAGE_MESSAGES,
-					channelId
-				));
-			if (!allowed) throw new ForbiddenException('Only its author or a moderator can end a poll');
+			const refusal = 'Only its author or a moderator can end a poll';
+			if (!channel?.server_id) throw new ForbiddenException(refusal);
+			await this.roles.requirePermission(
+				userId,
+				stringToRecordId.encode(channel.server_id),
+				'MANAGE_MESSAGES',
+				channelId,
+				refusal
+			);
 		}
 		const now = new Date();
 		if (new Date(poll.ends_at) <= now) throw new BadRequestException('This poll has ended');

@@ -9,6 +9,9 @@ export interface VoiceState {
 	server_id: string;
 	self_mute: boolean;
 	self_deaf: boolean;
+	/** By a moderator. */
+	server_mute: boolean;
+	server_deaf: boolean;
 	has_camera: boolean;
 	has_screen: boolean;
 	joined_at: Date;
@@ -24,7 +27,12 @@ export class VoiceService {
 		private readonly channels: ChannelRepository
 	) {}
 
-	async join(userId: string, channelId: string, serverId: string): Promise<VoiceState> {
+	async join(
+		userId: string,
+		channelId: string,
+		serverId: string,
+		moderated: Pick<VoiceState, 'server_mute' | 'server_deaf'>
+	): Promise<VoiceState> {
 		if (!serverId) {
 			const channel = await this.channels.findById(channelId);
 			// A missing channel and a DM channel both used to collapse to '',
@@ -41,6 +49,7 @@ export class VoiceService {
 			server_id: serverId,
 			self_mute: false,
 			self_deaf: false,
+			...moderated,
 			has_camera: false,
 			has_screen: false,
 			joined_at: new Date()
@@ -58,6 +67,7 @@ export class VoiceService {
 				server_id: dbServerId,
 				self_mute: false,
 				self_deaf: false,
+				...moderated,
 				has_camera: false,
 				has_screen: false,
 				joined_at: state.joined_at,
@@ -103,6 +113,15 @@ export class VoiceService {
 		}
 
 		return state;
+	}
+
+	/** A moderator muted or deafened them, or undid it. */
+	setModerated(
+		userId: string,
+		moderated: Pick<VoiceState, 'server_mute' | 'server_deaf'>
+	): VoiceState | null {
+		const state = this.states.get(userId);
+		return state ? Object.assign(state, moderated) : null;
 	}
 
 	updateVideoState(userId: string, hasCamera: boolean, hasScreen: boolean): VoiceState | null {
@@ -165,6 +184,8 @@ export class VoiceService {
 				server_id: row.server_id ? stringToRecordId.encode(row.server_id) : '',
 				self_mute: row.self_mute ?? false,
 				self_deaf: row.self_deaf ?? false,
+				server_mute: row.server_mute ?? false,
+				server_deaf: row.server_deaf ?? false,
 				has_camera: false,
 				has_screen: false,
 				joined_at: row.joined_at ?? new Date()

@@ -119,5 +119,8 @@ export const WsOp = {
 	COMMANDS_UPDATE: 75,
 
 	/** Someone has a new ID, an `IdentityChanged`. Goes to everyone who is connected. */
-	IDENTITY_CHANGED: 76
+	IDENTITY_CHANGED: 76,
+
+	/** The site's list of bots changed: fetch it again. Goes to everyone who is connected. */
+	BOT_LIST_UPDATE: 77
 } as const;

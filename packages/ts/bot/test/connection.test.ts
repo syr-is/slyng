@@ -235,7 +235,12 @@ describe('calls', () => {
 	it('says what the server said', async () => {
 		const { fake, client } = await connected();
 		fake.on.DeleteMessage = () => {
-			throw new Refusal(status.PERMISSION_DENIED, 'You need MANAGE_MESSAGES');
+			throw new Refusal(
+				status.PERMISSION_DENIED,
+				'You need MANAGE_MESSAGES',
+				undefined,
+				'MANAGE_MESSAGES'
+			);
 		};
 		const error = await client.channels.cache
 			.get('channel:general')!
@@ -244,7 +249,8 @@ describe('calls', () => {
 		expect(error).toMatchObject({
 			name: 'SlyngError',
 			code: 'forbidden',
-			message: 'You need MANAGE_MESSAGES'
+			message: 'You need MANAGE_MESSAGES',
+			missing: 'MANAGE_MESSAGES'
 		});
 		expect((error as Error).stack).toContain('ChannelMessages.delete');
 	});

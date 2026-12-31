@@ -20,13 +20,15 @@ export class Refusal extends Error {
 	constructor(
 		readonly code: status,
 		message = 'No',
-		readonly retryAfterMs?: number
+		readonly retryAfterMs?: number,
+		readonly missing?: string
 	) {
 		super(message);
 	}
 	toStatus() {
 		const metadata = new Metadata();
 		if (this.retryAfterMs !== undefined) metadata.set('retry-after-ms', String(this.retryAfterMs));
+		if (this.missing) metadata.set('missing-permission', this.missing);
 		return { code: this.code, details: this.message, metadata };
 	}
 }

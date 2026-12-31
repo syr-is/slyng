@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { ALL_PERMISSIONS, Permissions } from '@slyng/types';
-	import { PERMISSION_LABELS } from './permission-labels.js';
+	import { ALL_PERMISSIONS, PERMISSION_LABELS, Permissions } from '@slyng/types';
 	import SwitchRow from './switch-row.svelte';
 
 	const {

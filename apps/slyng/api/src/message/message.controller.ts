@@ -126,6 +126,7 @@ export class MessageController {
 			await this.messageService.delete(messageId, userId);
 			return { success: true };
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}

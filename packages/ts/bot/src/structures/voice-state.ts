@@ -13,6 +13,9 @@ export class VoiceState extends Structure {
 	readonly serverId: string | null;
 	readonly selfMute: boolean;
 	readonly selfDeaf: boolean;
+	/** By a moderator. */
+	readonly serverMute: boolean;
+	readonly serverDeaf: boolean;
 	readonly hasCamera: boolean;
 	readonly hasScreen: boolean;
 
@@ -24,6 +27,8 @@ export class VoiceState extends Structure {
 		this.serverId = data.serverId || null;
 		this.selfMute = data.selfMute;
 		this.selfDeaf = data.selfDeaf;
+		this.serverMute = data.serverMute;
+		this.serverDeaf = data.serverDeaf;
 		this.hasCamera = data.hasCamera;
 		this.hasScreen = data.hasScreen;
 	}

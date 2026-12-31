@@ -7,7 +7,8 @@ import {
 	ServerRoleRepository,
 	ServerInviteRepository,
 	ServerBanRepository,
-	ServerTimeoutRepository
+	ServerTimeoutRepository,
+	ServerVoiceLimitRepository
 } from '../server/server.repository';
 import {
 	ChannelRepository,
@@ -81,6 +82,7 @@ const repositories = [
 	ServerInviteRepository,
 	ServerBanRepository,
 	ServerTimeoutRepository,
+	ServerVoiceLimitRepository,
 	ReportRepository,
 	ChannelRepository,
 	ChannelParticipantRepository,

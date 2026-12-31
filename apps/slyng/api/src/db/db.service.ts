@@ -139,6 +139,8 @@ export class DbService implements OnModuleDestroy {
 
 			DEFINE TABLE IF NOT EXISTS server_timeout SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_timeout_member ON TABLE server_timeout COLUMNS server_id, user_id UNIQUE;
+			DEFINE TABLE IF NOT EXISTS server_voice_limit SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_voice_limit_member ON TABLE server_voice_limit COLUMNS server_id, user_id UNIQUE;
 
 			DEFINE TABLE IF NOT EXISTS report SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_report_server ON TABLE report COLUMNS server_id, status;

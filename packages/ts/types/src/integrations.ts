@@ -35,6 +35,8 @@ export const UpdateBotSchema = z.object({
 	description: z.string().trim().max(500).optional(),
 	avatar_url: picture,
 	is_public: z.boolean().optional(),
+	/** On the site's list of bots. Needs to be public and to have a description. */
+	listed: z.boolean().optional(),
 	/** What the install link asks for. */
 	install_permissions: PermissionBitsSchema.optional()
 });
@@ -53,6 +55,9 @@ export interface BotView {
 	description: string;
 	avatar_url: string | null;
 	is_public: boolean;
+	listed: boolean;
+	/** An admin of the site took it off the list, and only an admin can lift that. */
+	list_blocked: boolean;
 	install_permissions: string;
 	server_count: number;
 }
@@ -80,6 +85,18 @@ export interface BotServerView {
 	joined_at: string;
 }
 
+/** A row of `GET /bots/listed`. */
+export interface ListedBotView {
+	did: string;
+	name: string;
+	description: string;
+	avatar_url: string | null;
+	owner_did: string;
+	/** Where the owner's profile is. */
+	owner_instance_url?: string;
+	server_count: number;
+}
+
 /** `GET /bots/:did/install`: the bot, and where this person could add it. */
 export interface BotInstallView {
 	did: string;
@@ -89,12 +106,16 @@ export interface BotInstallView {
 	avatar_url: string | null;
 	/** What it asks for. */
 	permissions: string;
+	/** Its commands that need the bot to have certain permissions. */
+	commands: { name: string; bot_permissions: string }[];
 	servers: {
 		id: string;
 		name: string;
 		icon_url: string | null;
 		/** What this person can give it there. */
 		grantable: string;
+		/** What everyone there may do, and so the bot as well. */
+		everyone: string;
 		installed: boolean;
 	}[];
 }

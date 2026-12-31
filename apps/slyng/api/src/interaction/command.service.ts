@@ -24,6 +24,7 @@ function view(row: BotCommandRow): Command {
 		description: row.description,
 		options: row.options,
 		...(row.required_permissions ? { required_permissions: row.required_permissions } : {}),
+		...(row.bot_permissions ? { bot_permissions: row.bot_permissions } : {}),
 		direct_messages: row.direct_messages
 	};
 }

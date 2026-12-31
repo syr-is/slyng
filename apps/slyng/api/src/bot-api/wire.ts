@@ -72,6 +72,7 @@ export const fromCommand = (command: Fields): Fields => ({
 	description: command.description,
 	options: list(command.options).map(fromOption),
 	required_permissions: command.required_permissions,
+	bot_permissions: command.bot_permissions,
 	direct_messages: !!command.direct_messages
 });
 

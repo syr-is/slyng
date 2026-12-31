@@ -26,6 +26,14 @@ pub enum AuditAction {
 	MemberTimeout,
 	#[serde(rename = "member_timeout_end")]
 	MemberTimeoutEnd,
+	#[serde(rename = "member_mute")]
+	MemberMute,
+	#[serde(rename = "member_unmute")]
+	MemberUnmute,
+	#[serde(rename = "member_deafen")]
+	MemberDeafen,
+	#[serde(rename = "member_undeafen")]
+	MemberUndeafen,
 	#[serde(rename = "report_close")]
 	ReportClose,
 	#[serde(rename = "member_role_add")]

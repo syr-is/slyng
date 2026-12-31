@@ -7,7 +7,8 @@ import {
 	ServerRoleRepository,
 	ServerInviteRepository,
 	ServerBanRepository,
-	ServerTimeoutRepository
+	ServerTimeoutRepository,
+	ServerVoiceLimitRepository
 } from './server.repository';
 import { ReportRepository } from '../report/report.repository';
 import { ChannelRepository } from '../channel/channel.repository';
@@ -29,6 +30,7 @@ export class ServerService {
 		private readonly invites: ServerInviteRepository,
 		private readonly bans: ServerBanRepository,
 		private readonly timeouts: ServerTimeoutRepository,
+		private readonly voiceLimits: ServerVoiceLimitRepository,
 		private readonly reports: ReportRepository,
 		private readonly channels: ChannelRepository,
 		private readonly webhooks: WebhookRepository,
@@ -311,6 +313,7 @@ export class ServerService {
 			this.invites.deleteWhere({ server_id: id }),
 			this.bans.deleteWhere({ server_id: id }),
 			this.timeouts.deleteWhere({ server_id: id }),
+			this.voiceLimits.deleteWhere({ server_id: id }),
 			this.reports.deleteWhere({ server_id: id }),
 			this.webhooks.deleteWhere({ server_id: id })
 		]);
@@ -471,12 +474,7 @@ export class ServerService {
 		}
 		const isCreator = inv.created_by === actorUserId;
 		if (!isCreator) {
-			const ok = await this.roleService.hasPermission(
-				actorUserId,
-				serverId,
-				Permissions.MANAGE_INVITES
-			);
-			if (!ok) throw new Error('MANAGE_INVITES required to edit this invite');
+			await this.roleService.requirePermission(actorUserId, serverId, 'MANAGE_INVITES');
 		}
 
 		const merge: Record<string, unknown> = { updated_at: new Date() };
@@ -517,12 +515,7 @@ export class ServerService {
 		// route, so we enforce at the service.
 		const isCreator = inv.created_by === actorUserId;
 		if (!isCreator) {
-			const ok = await this.roleService.hasPermission(
-				actorUserId,
-				serverId,
-				Permissions.MANAGE_INVITES
-			);
-			if (!ok) throw new Error('MANAGE_INVITES required to revoke this invite');
+			await this.roleService.requirePermission(actorUserId, serverId, 'MANAGE_INVITES');
 		}
 		await this.invites.delete(inv.id);
 		await this.audit.record({
@@ -697,12 +690,18 @@ export class ServerService {
 		const now = new Date();
 		const timeout = await this.timeouts.findOne({ server_id, user_id });
 		const timeout_until = timeout?.until ?? null;
+		const limit = await this.voiceLimits.findOne({ server_id, user_id });
+		const voice = {
+			voice_muted: !!limit?.voice_muted,
+			voice_deafened: !!limit?.voice_deafened
+		};
 		await this.members.create({
 			server_id,
 			user_id,
 			nickname: null,
 			role_ids: [],
 			timeout_until,
+			...voice,
 			joined_at: now,
 			created_at: now,
 			updated_at: now
@@ -719,6 +718,7 @@ export class ServerService {
 				user_id,
 				role_ids: [],
 				timeout_until,
+				...voice,
 				joined_at: now.toISOString()
 			}
 		});

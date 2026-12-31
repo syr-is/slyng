@@ -8,7 +8,14 @@ import {
 	forwardRef
 } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, hasPermission, stringToRecordId } from '@slyng/types';
+import {
+	Permissions,
+	WsOp,
+	hasPermission,
+	stringToRecordId,
+	type PermissionName
+} from '@slyng/types';
+import { MissingPermission } from '../auth/missing-permission';
 import { ServerRepository, ServerMemberRepository, ServerRoleRepository } from '../server/server.repository';
 import { PermissionOverrideRepository } from '../permission-override/override.repository';
 import {
@@ -671,9 +678,19 @@ export class RoleService {
 		return hasPermission(perms, flag);
 	}
 
-	async requirePermission(userId: string, serverId: string, flag: bigint, channelId?: string): Promise<void> {
-		const ok = await this.hasPermission(userId, serverId, flag, channelId);
-		if (!ok) throw new Error('Insufficient permissions');
+	/** For what a route can't check by itself. Says nothing else about a channel they can't see. */
+	async requirePermission(
+		userId: string,
+		serverId: string,
+		name: PermissionName,
+		channelId?: string,
+		message?: string
+	): Promise<void> {
+		const held = await this.computePermissions(userId, serverId, channelId);
+		if (channelId && !hasPermission(held, Permissions.READ_MESSAGES)) {
+			throw new MissingPermission('READ_MESSAGES');
+		}
+		if (!hasPermission(held, Permissions[name])) throw new MissingPermission(name, message);
 	}
 
 	// ── Block 11: hierarchy primitives ──
@@ -705,6 +722,15 @@ export class RoleService {
 			(max, r) => Math.max(max, (r.position as number) ?? 0),
 			0
 		);
+	}
+
+	/** What the default role gives, as a decimal string. */
+	async everyonePermissions(serverId: string): Promise<string> {
+		const role = await this.roles.findOne({
+			server_id: stringToRecordId.decode(serverId),
+			is_default: true
+		});
+		return role?.permissions_allow ?? role?.permissions ?? '0';
 	}
 
 	async isOwner(userId: string, serverId: string): Promise<boolean> {

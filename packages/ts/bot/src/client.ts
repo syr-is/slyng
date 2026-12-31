@@ -615,8 +615,8 @@ export class Client extends EventEmitter<ClientEvents> {
 			}
 			case 'memberRemove': {
 				const { userId, serverId } = frame.memberRemove!;
-				const member =
-					server.members.cache.get(userId) ?? new Member(this, { serverId, userId, roleIds: [] });
+				const unknown = { serverId, userId, roleIds: [], voiceMuted: false, voiceDeafened: false };
+				const member = server.members.cache.get(userId) ?? new Member(this, unknown);
 				server.members.cache.delete(userId);
 				this.emit('memberLeave', member);
 				return;
