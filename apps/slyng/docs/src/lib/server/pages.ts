@@ -22,10 +22,13 @@ const FrontMatter = z.strictObject({
 	title: z.string().min(2).max(70),
 	/** One sentence. Search results and AI tools choose pages by it. */
 	description: z.string().min(30).max(220),
-	/** `planned` pages describe something that can't be used yet. */
-	status: z.enum(['available', 'planned']),
-	/** The release it came with, or is planned for. */
-	since: z.string().regex(/^\d+\.\d+$/),
+	/** `planned` pages describe something that can't be used yet, `draft` pages an idea without a date. */
+	status: z.enum(['available', 'planned', 'draft']),
+	/** The release it came with, or is planned for. Drafts have none. */
+	since: z
+		.string()
+		.regex(/^\d+\.\d+$/)
+		.optional(),
 	/** Place in its section, from the top. */
 	order: z.number().int(),
 	/** Only for specifications: the version of the text. */
@@ -60,9 +63,14 @@ export function readPage(path: string, raw: string): Page {
 		throw new Error(`${path} has a "# " heading, but the title is one already`);
 	}
 	const { status, since } = checked.data;
-	const newer = Number(since.split('.')[1]) > Number(RELEASE.split('.')[1]);
-	if ((status === 'planned') !== newer) {
-		throw new Error(`${path} is ${status} since ${since}, but this is ${RELEASE}`);
+	if ((status === 'draft') !== !since) {
+		throw new Error(`${path} is ${status}: drafts have no "since", and all others need one`);
+	}
+	if (since) {
+		const newer = Number(since.split('.')[1]) > Number(RELEASE.split('.')[1]);
+		if ((status === 'planned') !== newer) {
+			throw new Error(`${path} is ${status} since ${since}, but this is ${RELEASE}`);
+		}
 	}
 	return { ...checked.data, slug, section, body: body.trim() };
 }
@@ -87,4 +95,11 @@ export const pages: Page[] = Object.entries(files)
 
 export const findPage = (slug: string) => pages.find((p) => p.slug === slug);
 
-export const plannedNote = (since: string) => `Planned for ${since}, may change`;
+export const DRAFT_NOTE = 'Draft, not scheduled';
+/** What to say about a page that describes something nobody can use yet. */
+export const futureNote = ({ status, since }: Pick<Page, 'status' | 'since'>) =>
+	status === 'draft'
+		? DRAFT_NOTE
+		: status === 'planned'
+			? `Planned for ${since}, may change`
+			: null;

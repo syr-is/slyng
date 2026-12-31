@@ -1,8 +1,7 @@
 ---
 title: Key status and verification
 description: How a key is ended, what that means for older signatures, and how anyone can check a signature up to the root key.
-status: planned
-since: '1.4'
+status: draft
 order: 2
 spec: '0.1'
 ---

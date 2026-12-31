@@ -23,45 +23,28 @@ It builds on what came before: servers and roles, threads and polls, group messa
 
 ## Planned for 1.4
 
-The next release is about **who may do what for whom**. A bot will be able to act for you if you allow it, for as long as you allow it, and everyone can check afterwards who did something.
+The next release has two halves: keys that a quantum computer can't break, and a better chat app.
 
-| Part                                            | What it's for                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Key trees](/specs/key-trees)                   | Your root key gives limited powers to other keys, and can stay out of daily use |
-| [Key status](/specs/key-status)                 | Ending a key, and checking a signature up to the root                           |
-| [Bot grants](/specs/bot-grants)                 | A bot asks to know who you are or to act for you, on a clear permission screen  |
-| [Signed actions](/specs/signed-actions)         | Every message shows who signed it                                               |
-| [Dashboards](/specs/dashboards)                 | A bot's own website, opened inside Slyng                                        |
-| [Sign in with Slyng](/specs/sign-in-with-slyng) | The same identity on websites outside Slyng                                     |
-| [Credentials](/specs/credentials)               | Proofs about you that you can show elsewhere                                    |
-| [Streams](/specs/streams)                       | Several video formats, sound tracks and subtitles, and each viewer picks        |
+| Part                                                    | What it's for                                                                                   |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Post-quantum keys](/specs/post-quantum)                | New IDs with two root keys, and calls and encrypted messages that can't be opened later         |
+| [Search](#better-message-search)                        | Faster, beside the chat, with more filters                                                      |
+| [Streams](/specs/streams)                               | Several video formats, sound tracks and subtitles, and each viewer picks                        |
+| [Dashboards](/specs/dashboards)                         | A bot's own website, opened from Slyng                                                          |
+| [Bot permissions and a list](#bot-permissions-and-list) | Errors that say what is missing, permissions that all have an effect, and a list of public bots |
 
-### Planned order
+Existing accounts move to the new IDs too. The [migration plan](/roadmap/post-quantum-migration) says what people keep and what changes for them.
 
-An arrow means that the second part needs the first.
+### Bot permissions and list
 
-```mermaid
-flowchart TD
-    T["Key trees"] --> K["Key status"]
-    K --> G["Bot grants"]
-    K --> A["Signed actions"]
-    G --> D["Dashboards"]
-    G --> W["Sign in with Slyng"]
-    T --> C["Credentials"]
-    K --> C
-    C -.->|"only for proofs from the root key"| W
-    X["Safe frames in the desktop and phone apps"] --> D
-    S["Streams"]
-```
-
-- Key trees come first. Nearly everything else checks keys the way they describe.
-- Dashboards also need work on the desktop and phone apps, so that a foreign page can never reach the app itself.
-- Sign in with Slyng can start without credentials. Only its strongest proof needs them.
-- Streams depend on none of this and can be built alongside.
+- An error says which permission is missing, so that a bot can tell people.
+- Permissions that had no effect until now get one: embedding links, attaching files, speaking, and muting or deafening others in a call.
+- The install page warns which commands won't work without a permission.
+- Every site gets a list of public bots that people can search. A bot is only in it if its owner says so.
 
 ### Better message search
 
-[Search](/using/messages#search-a-server) works today, and is planned to get faster and do more. It needs none of the parts above. In this order:
+[Search](/using/messages#search-a-server) works today, and is planned to get faster and do more. In this order:
 
 1. **Speed.** A text index, and loading one page of results at a time. Today the site reads every matching message for each page, which gets slow on a server with a lot of them.
 2. **A better view.** Results beside the chat instead of over it, with pictures, a window for the filters, and a choice of order.
@@ -72,10 +55,22 @@ Encrypted conversations go on being searched on your own device, because the sit
 ### What isn't known yet about the planned parts
 
 - **The specifications are untested.** They were written before the code. Building them will show mistakes, and each one lists its open questions.
-- **Bots need a key of their own.** Today the site throws away a bot's private key when it makes the bot. Asking for a grant needs a signature from the bot, so existing bots will need some way to get a new key.
-- **People will have to approve again.** The keys that sites hold today were approved before anyone could pass them on. Whether everyone has to sign in once more isn't decided.
-- **The work of checking.** A signature on every message and reaction costs space and time. Nobody has measured it on a large server.
 - **What browsers can play.** Support for H.265 differs a lot between browsers and computers, and AV1 has to wait for LiveKit's encryption.
+
+## Drafts
+
+These are ideas about **who may do what for whom**. They aren't scheduled, because some questions have to be answered first: how someone gets back an identity whose key is lost, and how an identity moves to another home. The texts are here so that people can comment on them.
+
+| Draft                                           | What it's for                                                                   |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Key trees](/specs/key-trees)                   | Your root key gives limited powers to other keys, and can stay out of daily use |
+| [Key status](/specs/key-status)                 | Ending a key, and checking a signature up to the root                           |
+| [Bot grants](/specs/bot-grants)                 | A bot asks to know who you are or to act for you, on a clear permission screen  |
+| [Signed actions](/specs/signed-actions)         | Every message shows who signed it                                               |
+| [Sign in with Slyng](/specs/sign-in-with-slyng) | The same identity on websites outside Slyng                                     |
+| [Credentials](/specs/credentials)               | Proofs about you that you can show elsewhere                                    |
+
+A backup key for a lost root key belongs here as well. It has no text yet.
 
 ## Not planned
 

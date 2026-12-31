@@ -135,6 +135,10 @@ Everyone gets the same digits only if everyone sees the same people with the sam
 - **A bot in a call** can hear and see everything, like anyone else there. It shows up in the list of people.
 - Browsers that can't encrypt calls can't join them.
 
+::: planned 1.4
+Calls are planned to use ML-KEM-768 together with P-256, so that a recording can't be opened by a quantum computer later. See [Post-quantum keys](/specs/post-quantum#calls).
+:::
+
 ## Changes
 
 - **0.1**: first written version. It describes what Slyng has done since 1.1.

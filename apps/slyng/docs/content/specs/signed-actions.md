@@ -1,8 +1,7 @@
 ---
 title: Signed actions
 description: How messages and other actions are signed, how sites check them, and what "Who signed this" shows in the app.
-status: planned
-since: '1.4'
+status: draft
 order: 4
 spec: '0.1'
 ---
@@ -72,7 +71,7 @@ People don't approve each message. Their app does it for them:
 
 If the app can't keep a key, the site signs with its own key. That is shown as "Signed by chat.example for Ines", since it proves less.
 
-Messages from before 1.4 have no signature that others can check, except [encrypted direct messages](/specs/encrypted-messages), which the devices of both people check. The rest are shown as "Not signed", without any alarm.
+Messages from before this have no signature that others can check, except [encrypted direct messages](/specs/encrypted-messages), which the devices of both people check. The rest are shown as "Not signed", without any alarm.
 
 ## Bots are always recognisable
 

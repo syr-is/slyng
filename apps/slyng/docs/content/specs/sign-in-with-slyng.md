@@ -1,8 +1,7 @@
 ---
 title: Sign in with Slyng
 description: How any website lets people sign in with their Slyng site, or another site that offers the same, using OpenID Connect with a code and PKCE.
-status: planned
-since: '1.4'
+status: draft
 order: 6
 spec: '0.1'
 ---

@@ -1,6 +1,6 @@
 /** The same pages as plain Markdown, for tools that read rather than look. */
 import { BOXES } from './markdown';
-import { pages, plannedNote, RELEASE, SECTIONS, SITE, type Page } from './pages';
+import { futureNote, pages, RELEASE, SECTIONS, SITE, type Page } from './pages';
 
 export const urlOf = (page: Page) => `${SITE}/${page.slug}`;
 export const markdownUrlOf = (page: Page) => `${SITE}/${page.slug || 'index'}.md`;
@@ -30,8 +30,8 @@ function plain(body: string): string {
 }
 
 const statusOf = (page: Page) =>
-	page.status === 'planned'
-		? `**${plannedNote(page.since)}. This does not work in Slyng ${RELEASE}. Don't present it as something people can use today.**`
+	futureNote(page)
+		? `**${futureNote(page)}. This does not work in Slyng ${RELEASE}. Don't present it as something people can use today.**`
 		: `Available since Slyng ${page.since}.`;
 
 export function toMarkdown(page: Page): string {
@@ -46,7 +46,7 @@ export function toMarkdown(page: Page): string {
 
 const line = (page: Page) =>
 	`- [${page.title}](${markdownUrlOf(page)}): ${page.description}${
-		page.status === 'planned' ? ` (${plannedNote(page.since)}, not usable yet)` : ''
+		futureNote(page) ? ` (${futureNote(page)}, not usable yet)` : ''
 	}`;
 
 const INTRO = `# Slyng
@@ -55,7 +55,7 @@ const INTRO = `# Slyng
 
 These docs describe Slyng ${RELEASE}.
 
-- Every page has a status. Pages marked "Planned" describe designs that aren't built yet and may change. Never tell someone a planned feature works today.
+- Every page has a status. Pages marked "Planned" describe designs that aren't built yet and may change. Pages marked "Draft" describe ideas that no release is planned for. Never tell someone a planned or draft feature works today.
 - Every page is also Markdown: add \`.md\` to its address, or send \`Accept: text/markdown\`.
 - Everything in one file: ${SITE}/llms-full.txt. By section: ${SECTIONS.map((s) => `${SITE}/llms/${s.id}.txt`).join(', ')}.
 - For machines: [HTTP API](${SITE}/openapi.json), [bot gRPC API](${SITE}/bot.proto).

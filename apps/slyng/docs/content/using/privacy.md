@@ -56,8 +56,8 @@ Moderators of a server have nothing to do with this list. They see what their [r
 
 In 1.3, messages in servers, groups and ordinary direct messages aren't signed. That someone wrote something is the word of the site. Encrypted direct messages are signed by the device that sent them, and the other person's app checks that.
 
-::: planned 1.4
-[Signed actions](/specs/signed-actions) let anyone check who wrote a message.
+::: draft
+[Signed actions](/specs/signed-actions) would let anyone check who wrote a message.
 :::
 
 ## What other websites can see

@@ -34,7 +34,8 @@ const highlighter = await createHighlighter({
 export const BOXES = {
 	note: () => 'Good to know',
 	warning: () => 'Careful',
-	planned: (since: string) => `Planned for ${since || 'a later release'}, may change`
+	planned: (since: string) => `Planned for ${since || 'a later release'}, may change`,
+	draft: () => 'Draft, not scheduled'
 };
 
 export const slugify = (text: string) =>

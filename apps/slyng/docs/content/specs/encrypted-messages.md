@@ -158,6 +158,10 @@ Messages go through the normal message endpoints, with the object above as `encr
 - **The web app comes from the server.** Whoever runs it could send altered code. See [Trust](/identity/trust).
 - Older messages stay as they were when encryption is turned on.
 
+::: planned 1.4
+Conversation keys are planned to be sealed with ML-KEM-768 together with P-256. See [Post-quantum keys](/specs/post-quantum#encrypted-messages).
+:::
+
 ## Changes
 
 - **0.1**: first written version. It describes what Slyng has done since 1.1.

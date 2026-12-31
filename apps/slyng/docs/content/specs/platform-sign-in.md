@@ -244,6 +244,6 @@ Homes answer with `{ "error": "…", "error_description": "…" }` in these case
 - **Old keys.** Whoever has a replaced root key can write a different continuation. Check 5 catches that on sites that have seen the real one.
 - **Addresses from strangers.** The manifest is written by the home. A site SHOULD limit time and size when it follows its addresses, and refuse private networks.
 
-::: planned 1.4
-[Key trees](/specs/key-trees) are planned to replace this approval by a grant with limits and an end date, and to make the list of approvals private.
+::: draft
+[Key trees](/specs/key-trees) could replace this approval by a grant with limits and an end date, and make the list of approvals private.
 :::
