@@ -247,4 +247,6 @@ A bot has its own DID, hosted on the server it was made on. Its signing key is t
 
 Slyng is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You can run, change and share it. If you change it and let other people use your version over a network, you have to offer them its source code.
 
+`packages/ts/bot` and `packages/ts/call-keys` are under MIT, so a bot can have any licence.
+
 The crates that come from syr stay under MIT, as marked in their `Cargo.toml`: `syr-crypto-core`, `syr-crypto-aegis`, `syr-crypto-sigil`, `syr-did` and `slyng-idp-crypto` in `packages/rust`.
