@@ -4,6 +4,7 @@
 	import { Maximize2, Minimize2, X } from '@lucide/svelte';
 	import { onRemoteVideo, type VideoStreamKey, type VideoSource } from '@slyng/app-core/voice/livekit-engine';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
+	import { getStream } from '@slyng/app-core/voice/stream-viewer.svelte';
 	import { attachStream } from '@slyng/app-core/utils/attach-stream';
 
 	/**
@@ -26,6 +27,9 @@
 
 	onDestroy(() => unsub());
 
+	/** Small, so a stream needn't send its biggest picture for it. */
+	const measure = (el: HTMLElement, userId: string) => getStream(userId)?.place(el);
+
 	function close(userId: string) {
 		// Ignore the track locally but don't teardown peer — sender owns its lifecycle
 		streams.delete(userId);
@@ -38,7 +42,7 @@
 		{@const stream = streams.get(expandedUser)!}
 		{@const profile = resolveProfile(expandedUser, undefined)}
 		<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4">
-			<div class="relative h-full w-full max-w-[90vw]">
+			<div class="relative h-full w-full max-w-[90vw]" use:measure={expandedUser}>
 				<div class="absolute left-0 right-0 top-0 flex items-center justify-between gap-2 p-3 text-sm text-white">
 					<span class="rounded-md bg-black/60 px-2 py-1">
 						{displayName(profile, expandedUser)}'s video
@@ -73,6 +77,7 @@
 			{#each streams as [userId, stream] (userId)}
 				{@const profile = resolveProfile(userId, undefined)}
 				<div
+					use:measure={userId}
 					class="group pointer-events-auto relative h-40 w-64 overflow-hidden rounded-lg border border-border bg-black shadow-lg"
 				>
 					<video

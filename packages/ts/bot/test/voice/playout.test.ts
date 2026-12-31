@@ -1,35 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import type { Kind } from '../../src/voice/frame-crypto';
 import { Playout } from '../../src/voice/playout';
 
-/** A keyframe every second, told by the lowest bit. */
-const frame = (time: number) => Buffer.from([time % 1000 ? 1 : 0]);
+type Kind = 'video' | 'audio';
+const frame = () => Buffer.alloc(1);
 
 function setUp(live = false) {
 	let clock = 5000;
-	const sent: { kind: Kind; at: number; clock: number }[] = [];
+	const sent: { kind: Kind; time: number; at: number; clock: number }[] = [];
 	const playout = new Playout({
 		start: 0,
 		live,
 		tracks: { video: 50, audio: 50 },
+		bulky: 'video',
 		now: () => clock,
-		send: (kind, _, at) => sent.push({ kind, at, clock })
+		send: (kind, { time }, at) => sent.push({ kind: kind as Kind, time, at, clock })
 	});
 	const fill = (kinds: Kind[], from: number, to: number) => {
 		for (let time = from; time < to; time += 50) {
-			for (const kind of kinds) playout.push(kind, { data: frame(time), time });
+			for (const kind of kinds) playout.push(kind, { data: frame(), time });
 		}
 	};
-	const run = (ms: number) => {
+	const at = { video: 0, audio: 0 };
+	/** The way the player does it: not more than there is room for. */
+	const read = (to: number) => {
+		for (const kind of ['video', 'audio'] as const) {
+			for (; at[kind] < to && playout.hasRoom(kind); at[kind] += 50) {
+				playout.push(kind, { data: frame(), time: at[kind] });
+			}
+		}
+	};
+	const run = (ms: number, meanwhile = () => {}) => {
 		let last = playout.tick();
 		for (const end = clock + ms; clock < end; ) {
 			clock += 10;
+			meanwhile();
 			last = playout.tick();
 		}
 		return last;
 	};
 	const count = (kind: Kind) => sent.filter((s) => s.kind === kind).length;
-	return { playout, sent, fill, run, count, sleep: (ms: number) => (clock += ms) };
+	return { playout, sent, fill, read, run, count, sleep: (ms: number) => (clock += ms) };
 }
 const BOTH: Kind[] = ['video', 'audio'];
 
@@ -91,18 +101,45 @@ describe('Playout', () => {
 		expect(playout.position).toBeLessThan(700);
 	});
 
-	it('gets back near live after a stall, on a keyframe', () => {
-		const { playout, fill, run, sent } = setUp(true);
-		fill(BOTH, 0, 4000);
-		run(4100);
+	it('gets back near live after a stall, in one jump and with both tracks', () => {
+		const { playout, read, run, sent } = setUp(true);
+		read(4000);
+		run(4100, () => read(4000));
 		// Ten seconds of nothing, then all of it at once.
 		expect(run(10_000)).toBe('waiting');
-		fill(BOTH, 4000, 16_000);
-		run(100);
-		expect(playout.position).toBeGreaterThan(13_000);
-		expect(playout.position % 1000).toBeLessThan(200);
-		const ats = sent.map((s) => s.at);
-		expect(ats).toEqual([...ats].sort((a, b) => a - b));
+		let there = 16_000;
+		run(4000, () => read((there += 10)));
+		expect(there - playout.position).toBeLessThan(3000);
+		for (const kind of BOTH) {
+			const track = sent.filter((s) => s.kind === kind);
+			const jumps = track.filter(({ time }, i) => i && time - track[i - 1].time > 50);
+			expect(jumps).toHaveLength(1);
+			const ats = track.map((s) => s.at);
+			expect(ats).toEqual([...ats].sort((a, b) => a - b));
+		}
+		const [video, audio] = BOTH.map((kind) => sent.filter((s) => s.kind === kind).at(-1)!);
+		expect(video.time).toBe(audio.time);
+	});
+
+	it("doesn't skip what the source doesn't have yet", () => {
+		const { playout, read, run } = setUp(true);
+		read(4000);
+		run(4100, () => read(4000));
+		run(10_000);
+		// It goes on from where it was, and never has more than a second.
+		let there = 5000;
+		run(5000, () => read((there += 10)));
+		expect(playout.position).toBeGreaterThan(7500);
+		expect(playout.position).toBeLessThan(9600);
+	});
+
+	it('reads one track further when the other is late in the file', () => {
+		const { playout, fill } = setUp();
+		fill(['video'], 0, 1000);
+		expect(playout.hasRoom('video')).toBe(true);
+		fill(['audio'], 0, 400);
+		expect(playout.hasRoom('video')).toBe(false);
+		expect(playout.hasRoom('audio')).toBe(true);
 	});
 
 	it("doesn't skip anything of a recording", () => {

@@ -18,13 +18,56 @@ const NONCE_BYTES = 12;
 const TRAILER_BYTES = NONCE_BYTES + 2;
 
 export type Kind = 'audio' | 'video';
+export type VideoCodec = 'vp8' | 'vp9' | 'h264';
 
-/** VP8 marks a keyframe in the lowest bit of its first byte. */
-export const isKeyframe = (frame: Uint8Array) => (frame[0] & 1) === 0;
+const KEY_SLICE = 5;
+const START_CODE = Buffer.from([0, 0, 0, 1]);
+const typeOf = (unit: Uint8Array) => unit[0] & 0x1f;
+/** A piece of the picture itself, and not something about it. */
+const isSlice = (unit: Uint8Array) => typeOf(unit) === 1 || typeOf(unit) === KEY_SLICE;
+
+/** The units of an H.264 frame, without the codes that each starts with. */
+export function h264Units(frame: Uint8Array): Buffer[] {
+	const data = Buffer.from(frame.buffer, frame.byteOffset, frame.length);
+	const units: Buffer[] = [];
+	let from = -1;
+	for (let at = data.indexOf(START_CODE.subarray(1)); at >= 0; ) {
+		// Some codes have one more zero in front.
+		if (from >= 0) units.push(data.subarray(from, data[at - 1] === 0 ? at - 1 : at));
+		from = at + 3;
+		at = data.indexOf(START_CODE.subarray(1), from);
+	}
+	if (from >= 0) units.push(data.subarray(from));
+	return units.filter((unit) => unit.length);
+}
+
+/** Whether a picture can be shown without the ones before it. */
+export function isKeyframe(frame: Uint8Array, codec: VideoCodec = 'vp8'): boolean {
+	if (codec === 'vp8') return (frame[0] & 1) === 0;
+	// Neither a repeated picture nor one that builds on others.
+	if (codec === 'vp9') return (frame[0] & 0x0c) === 0;
+	return h264Units(frame).some((unit) => typeOf(unit) === KEY_SLICE);
+}
 
 /** The start of a frame stays readable, so the server can tell keyframes. */
 const clearBytes = (kind: Kind, frame: Uint8Array) =>
 	kind === 'audio' ? 1 : isKeyframe(frame) ? 10 : 3;
+
+/** Nothing in a unit may look like the start of another. */
+function escapeUnit(data: Buffer): Buffer {
+	const out = Buffer.allocUnsafe(Math.ceil(data.length * 1.5));
+	let length = 0;
+	let zeros = 0;
+	for (const byte of data) {
+		if (zeros === 2 && byte <= 3) {
+			out[length++] = 3;
+			zeros = 0;
+		}
+		out[length++] = byte;
+		zeros = byte === 0 ? zeros + 1 : 0;
+	}
+	return out.subarray(0, length);
+}
 
 export function deriveFrameKey(key: Uint8Array): Buffer {
 	return Buffer.from(hkdfSync('sha256', key, SALT, INFO, 32));
@@ -47,9 +90,22 @@ export class FrameCrypto {
 		this.theirs.set(did, ring);
 	}
 
-	encrypt(kind: Kind, frame: Uint8Array): Buffer {
+	encrypt(kind: Kind, frame: Uint8Array, codec: VideoCodec = 'vp8'): Buffer {
+		if (kind === 'audio' || codec === 'vp8') return this.seal(frame, clearBytes(kind, frame));
+		if (codec === 'vp9') return this.seal(frame, 0);
+		// Apps put four byte codes in front of every unit, and what isn't
+		// encrypted has to be the same there.
+		const units = h264Units(frame).flatMap((unit) => [START_CODE, unit]);
+		const slice = units.findIndex((unit) => unit !== START_CODE && isSlice(unit));
+		if (slice < 0) throw new Error('This is not an H.264 frame with start codes');
+		const clear = units.slice(0, slice).reduce((sum, { length }) => sum + length, 2);
+		const sealed = this.seal(Buffer.concat(units), clear);
+		return Buffer.concat([sealed.subarray(0, clear), escapeUnit(sealed.subarray(clear))]);
+	}
+
+	private seal(frame: Uint8Array, clearLength: number): Buffer {
 		if (!this.own) throw new Error('No key to encrypt with');
-		const clear = frame.subarray(0, clearBytes(kind, frame));
+		const clear = frame.subarray(0, clearLength);
 		const nonce = Buffer.alloc(NONCE_BYTES);
 		this.noncePrefix.copy(nonce);
 		nonce.writeBigUInt64BE(this.sent++, 4);

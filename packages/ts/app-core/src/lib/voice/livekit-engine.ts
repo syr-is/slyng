@@ -28,7 +28,8 @@ import { listenForTalkKey, isTalking } from './push-to-talk.svelte';
 import { audioConstraints, getMediaSettings, videoConstraints } from '../stores/media-settings.svelte';
 import { getAuth } from '../stores/auth.svelte';
 import { api } from '../api';
-import { CallEncryption } from './call-encryption.svelte';
+import { CallEncryption, getCallSecurity } from './call-encryption.svelte';
+import { forgetStream, forgetStreams, isStreamTrack, receiveForStream, syncStream, watchStreams } from './stream-viewer.svelte';
 
 // ── State ──
 
@@ -91,9 +92,17 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	await encryption.attach(room);
 
 	wireRoomEvents(room);
+	watchStreams({
+		room,
+		box: securing.box,
+		show: (did, stream) => dispatchRemoteVideo(did, 'screen', stream),
+		hasKey: (did) => getCallSecurity().members.some((m) => m.did === did && m.ready)
+	});
 
 	try {
-		await room.connect(url, token);
+		// We ask for each track ourselves: a stream has more than we want.
+		await room.connect(url, token, { autoSubscribe: false });
+		for (const participant of room.remoteParticipants.values()) take(participant);
 	} catch (err) {
 		room = null;
 		stopEncryption();
@@ -152,6 +161,7 @@ export async function leaveVoiceChannel(): Promise<void> {
 	// Clear all remote streams + audio elements + speaking state
 	for (const [, el] of audioElements) { el.pause(); el.remove(); }
 	audioElements.clear();
+	forgetStreams();
 	speakingMap.clear();
 	for (const key of [...activeRemoteVideos.keys()]) {
 		const [uid, src] = key.split(':') as [string, VideoSource];
@@ -186,6 +196,21 @@ export function applyMic() {
 function setDeafened(next: boolean) {
 	deafened = next;
 	for (const [, el] of audioElements) el.muted = next;
+}
+
+/** How loud someone's shared screen, file or stream is, from 0 to 1. Not their voice. */
+const sharedVolumes = new SvelteMap<string, number>();
+
+export function getSharedVolume(did: string): number {
+	return sharedVolumes.get(did) ?? 1;
+}
+
+export function setSharedVolume(did: string, volume: number) {
+	sharedVolumes.set(did, volume);
+	for (const pub of room?.remoteParticipants.get(did)?.trackPublications.values() ?? []) {
+		const el = audioElements.get(pub.trackSid);
+		if (el && pub.source === Track.Source.ScreenShareAudio) el.volume = volume;
+	}
 }
 
 export function toggleMute(): boolean {
@@ -393,7 +418,22 @@ function dispatchLocalVideo() {
 
 // ── LiveKit room event wiring ──
 
+/** Everything someone sends, except that a stream first says what it has. */
+function take(participant: RemoteParticipant) {
+	for (const pub of participant.trackPublications.values()) {
+		if (!isStreamTrack(pub) && !pub.isSubscribed) pub.setSubscribed(true);
+	}
+	syncStream(participant);
+}
+
 function wireRoomEvents(r: Room) {
+	r.on(RoomEvent.TrackPublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => take(participant));
+	r.on(RoomEvent.Reconnected, () => r.remoteParticipants.forEach(take));
+	r.on(RoomEvent.TrackUnpublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => syncStream(participant));
+	r.on(RoomEvent.DataReceived, (data: Uint8Array, participant?: RemoteParticipant, _kind?: unknown, topic?: string) => {
+		if (participant) receiveForStream(participant.identity, topic, data);
+	});
+
 	r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		if (track.kind === Track.Kind.Audio) {
@@ -403,7 +443,8 @@ function wireRoomEvents(r: Room) {
 			document.body.appendChild(el);
 			audioElements.set(pub.trackSid, el);
 			if (deafened) el.muted = true;
-		} else if (track.kind === Track.Kind.Video) {
+			if (pub.source === Track.Source.ScreenShareAudio) el.volume = getSharedVolume(uid);
+		} else if (track.kind === Track.Kind.Video && !isStreamTrack(pub)) {
 			const source: VideoSource = pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, track.mediaStream ?? null);
 		}
@@ -414,7 +455,7 @@ function wireRoomEvents(r: Room) {
 		if (track.kind === Track.Kind.Audio) {
 			const el = audioElements.get(_pub.trackSid);
 			if (el) { el.pause(); el.remove(); audioElements.delete(_pub.trackSid); }
-		} else if (track.kind === Track.Kind.Video) {
+		} else if (track.kind === Track.Kind.Video && !isStreamTrack(_pub)) {
 			const source: VideoSource = _pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, null);
 		}
@@ -422,6 +463,7 @@ function wireRoomEvents(r: Room) {
 
 	r.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
 		const uid = participant.identity;
+		forgetStream(uid);
 		dispatchRemoteVideo(uid, 'camera', null);
 		dispatchRemoteVideo(uid, 'screen', null);
 	});
@@ -463,6 +505,7 @@ function wireRoomEvents(r: Room) {
 			dispatchLocalVideo();
 			return;
 		}
+		if (isStreamTrack(publication)) return;
 		const source: VideoSource = publication.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 		dispatchRemoteVideo(participant.identity, source, null);
 	});
@@ -473,6 +516,7 @@ function wireRoomEvents(r: Room) {
 			dispatchLocalVideo();
 			return;
 		}
+		if (isStreamTrack(publication)) return;
 		const source: VideoSource = publication.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 		const stream = publication.track?.mediaStream ?? null;
 		dispatchRemoteVideo(participant.identity, source, stream);
