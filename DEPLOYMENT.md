@@ -14,6 +14,7 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 |-----------|------|--------|
 | slyng (SPA, sirv) | 5174 | app.slyng.gg |
 | slyng-api (NestJS) | 5175 | app.slyng.gg/api, app.slyng.gg/ws |
+| slyng-api (bots over gRPC) | 5179 | app.slyng.gg/slyng.bot.v1.Bot |
 | slyng-worker (exports and imports) | none | calls slyng-api on 5178, internal only |
 | slyng-landing (public site, optional) | 5176 | slyng.gg |
 | surrealdb | 8000 | internal only |
@@ -48,6 +49,10 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
   - Name: `Allow platform APIs`
   - Expression: `(http.request.uri.path contains "/api/platform/")`
   - Action: Skip all WAF components
+
+### gRPC
+
+Turn on **Network → gRPC** for the domain. Bots connect over gRPC, and without this Cloudflare answers them with an error. The app itself works either way.
 
 ### LiveKit
 
@@ -126,6 +131,24 @@ manifests, DID documents) served by the API at the site root — required for
 slyng's local identity provider. They must route to slyng-api, not the SPA.
 Do NOT route all of `/.well-known` — ACME HTTP-01 challenges and other
 well-known consumers may need the default handling.
+
+**Bots over gRPC**: bots connect to `app.slyng.gg` on port 443, and Traefik
+passes `/slyng.bot.v1.Bot` on to port 5179 of slyng-api. That needs HTTP/2
+without TLS (`h2c`) behind Traefik, which a domain in Dokploy can't be set to,
+so the route is in the labels of `docker-compose.prod.yml`. Don't add it as a
+domain. Dokploy's own domains for slyng-api keep working next to it.
+
+- Set `BOT_GRPC_HOST` if your app isn't at `app.slyng.gg`.
+- Set `BOT_GRPC_ROUTER` to another name if two Slyngs share one Traefik.
+- The certificate is the one Traefik already has for the app's domain.
+- slyng-api has to be on Dokploy's network, which it is as soon as it has a domain.
+
+To check it, `curl` should print `grpc-status: 16`, which means no token was sent:
+
+```
+printf '\0\0\0\0\0' | curl -sS --http2 -D - -o /dev/null --data-binary @- \
+  -H 'content-type: application/grpc' -H 'te: trailers' https://app.slyng.gg/slyng.bot.v1.Bot/GetMe
+```
 
 ---
 

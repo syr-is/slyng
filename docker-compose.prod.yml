@@ -90,6 +90,8 @@ services:
       - ACCOUNT_FILE_MAX_BYTES=${ACCOUNT_FILE_MAX_BYTES:-2147483648}
       # Where slyng-worker calls in. For the internal network only, so never publish it.
       - WORKER_GRPC_PORT=5178
+      # Where bots connect. Traefik passes them on (see the labels below).
+      - BOT_GRPC_PORT=5179
       - PROXY_MAX_BYTES=${PROXY_MAX_BYTES:-104857600}
       - PROXY_TIMEOUT_MS=${PROXY_TIMEOUT_MS:-10000}
       # ── Identity secrets — required ──────────────────────────────────
@@ -149,6 +151,16 @@ services:
       # a real default: empty here means every Twitch embed asks Twitch to
       # render for `parent=`, which it refuses.
       - PUBLIC_HOSTNAME=${PUBLIC_HOSTNAME:-app.slyng.gg}
+    # Bots over gRPC. Dokploy's own domains can't say h2c, so this one is here.
+    # Dokploy adds its labels to these, under names of its own.
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}.rule=Host(`${BOT_GRPC_HOST:-app.slyng.gg}`) && PathPrefix(`/slyng.bot.v1.Bot`)
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}.entrypoints=websecure
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}.tls=true
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}.service=${BOT_GRPC_ROUTER:-slyng-bots}
+      - traefik.http.services.${BOT_GRPC_ROUTER:-slyng-bots}.loadbalancer.server.port=5179
+      - traefik.http.services.${BOT_GRPC_ROUTER:-slyng-bots}.loadbalancer.server.scheme=h2c
     depends_on:
       surrealdb:
         condition: service_healthy
