@@ -25,7 +25,16 @@ flowchart LR
 
 ## How Slyng and syr belong together
 
-[syr](https://github.com/syr-is/syr) is a separate open source project: a home for identities, with profiles, posts and files. It defined the kind of ID that Slyng uses and the way sites sign people in.
+[syr](https://github.com/syr-is/syr) is a separate project: a home for identities, with profiles, posts and files. The name stands for **Self Yield Identity Representation**. You make the representation of yourself, from your own key, and nobody issues it to you or can take it back. syr defined the kind of ID that Slyng uses and the way sites sign people in.
+
+```mermaid
+flowchart TD
+    K["Your root key<br/>at your home or on your device"] -->|"makes"| D["Your DID"]
+    D -.->|"listed, if you want"| R["Registry"]
+    R -.->|"points to"| H
+    H["Your home<br/>Slyng, syr or other software"] -->|"keeps"| P["Profile, posts and files"]
+    H -->|"signs you in, with your approval"| S["Other sites"]
+```
 
 Slyng speaks the same language, in both directions:
 

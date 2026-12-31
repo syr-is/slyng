@@ -41,7 +41,7 @@ The bot makes a new key pair for this person, and signs a request with its [own 
 
 ```json
 {
-	"type": "slyng.grant-request/0.1",
+	"type": "syr.grant-request/0.1",
 	"bot": "did:syr:z6Mk…",
 	"key": "z6Mk…",
 	"site": "https://chat.example",

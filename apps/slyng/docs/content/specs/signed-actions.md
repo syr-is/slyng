@@ -13,7 +13,7 @@ Every message, reaction or ban gets a signature by the key that did it. Anyone c
 
 ```json
 {
-	"type": "slyng.action/0.1",
+	"type": "syr.action/0.1",
 	"did": "did:syr:z6Mk…",
 	"key": "z6Mk…",
 	"grant": "sha256-…",
@@ -112,7 +112,7 @@ The three-dot menu of every message has it, and so do entries in the audit log. 
 ## Over the API
 
 - **gRPC**: calls that act for someone carry the action in the metadata `slyng-action-bin`, as canonical JSON. The normal request is unchanged.
-- **HTTP**: the same in the header `Slyng-Action`, as base64url.
+- **HTTP**: the same in the header `Syr-Action`, as base64url.
 - `@slyng/bot` signs by itself: `client.as(grant).channels.send(…)`.
 - A bot acting as itself signs with its [own key](/specs/bot-grants#a-key-for-the-bot-itself). `did` is the bot, and `grant` is the entry in the bot's own key tree. It needs no grant from a person.
 

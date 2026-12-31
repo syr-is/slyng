@@ -21,7 +21,7 @@ Ending a key also ends every key below it.
 
 ```json
 {
-	"type": "slyng.revocation/0.1",
+	"type": "syr.revocation/0.1",
 	"did": "did:syr:z6Mk…",
 	"grant": "sha256-…",
 	"issuer": "z6Mk…",
@@ -48,7 +48,7 @@ Someone with an expired key could sign a message and write last week's date in i
 
 ```json
 {
-	"type": "slyng.receipt/0.1",
+	"type": "syr.receipt/0.1",
 	"action": "sha256-…",
 	"site": "https://chat.example",
 	"site_key": "z6Mk…",
@@ -69,7 +69,7 @@ A receipt is the word of that site. A dishonest site could put wrong times on th
 
 ```json
 {
-	"type": "slyng.status/0.1",
+	"type": "syr.status/0.1",
 	"grant": "sha256-…",
 	"state": "active",
 	"host": "https://chat.example",
@@ -101,6 +101,21 @@ That site gets addresses out of grants that strangers wrote, so it MUST:
 ## Checking a signature
 
 You need the action, its grants from the key up to the root, the rotation chain, the revocations and, unless the action is arriving right now, the receipt. Do these in order, and stop at the first that fails:
+
+```mermaid
+flowchart TD
+    A["Action, grants, receipt"] --> B{"Statements belong together?<br/>Time, branch and root right?<br/>Action allowed?"}
+    B -->|no| X["invalid"]
+    B -->|yes| C{"Revoked by then?"}
+    C -->|yes| R["revoked"]
+    C -->|no| D{"Expired by then?"}
+    D -->|yes| X
+    D -->|no| E{"Every host answered?"}
+    E -->|no| U["verified_up_to"]
+    E -->|yes| F{"Has a key<br/>run out since?"}
+    F -->|yes| O["expired"]
+    F -->|no| V["verified"]
+```
 
 1. **Belongs together.** Every statement has the `type` and members of its [schema](/schemas/key-trees.json). The action's `did`, `key` and `grant` match the first grant, and the action's signature is good.
 2. **Time.** With a receipt, check that it's for this action and site and signed by one of the site's keys. The time is its `received_at`. Without one, the time is now. The action's `issued_at` MUST be within 5 minutes of that time.

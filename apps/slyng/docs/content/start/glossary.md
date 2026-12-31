@@ -38,7 +38,7 @@ order: 3
 
 **Recovery code.** The code you get when you make a local account. It lets you set a new password.
 
-**Registry.** A service that helps other sites find which site an identity lives on.
+**Registry.** A service that helps others find which home an identity lives on. See [Registry](/specs/registry).
 
 **Role.** A named set of permissions in a server. See [Roles and permissions](/using/roles).
 
@@ -46,7 +46,7 @@ order: 3
 
 **Site.** One installation of any software that follows the [specifications](/specs), at its own address. Slyng and syr are two examples.
 
-**syr.** The identity system Slyng is built on. A Slyng site is also a full syr site.
+**syr.** Self Yield Identity Representation, the identity system Slyng is built on. A Slyng site is also a full syr site.
 
 **Thread.** A side conversation that starts from one message.
 

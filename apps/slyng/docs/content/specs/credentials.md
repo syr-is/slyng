@@ -148,7 +148,7 @@ Whoever wants to see something signs a request with its own identity. A bot uses
 
 ```json
 {
-	"type": "slyng.presentation-request/0.1",
+	"type": "syr.presentation-request/0.1",
 	"from": "did:syr:z6Mk…",
 	"domain": "https://careers.example",
 	"challenge": "c2l4dGVlbi1ieXRlcy1vci1tb3Jl",

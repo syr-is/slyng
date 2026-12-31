@@ -30,7 +30,7 @@ Slyng already makes the first level when you [sign in to a site](/specs/platform
 
 ```json
 {
-	"type": "slyng.grant/0.1",
+	"type": "syr.grant/0.1",
 	"did": "did:syr:z6Mk…",
 	"issuer": "z6Mk…",
 	"parent": "sha256-…",
@@ -110,7 +110,7 @@ A home publishes a signed **head**, so that two people can tell whether they wer
 
 ```json
 {
-	"type": "slyng.tree-head/0.1",
+	"type": "syr.tree-head/0.1",
 	"did": "did:syr:z6Mk…",
 	"seq": 42,
 	"digest": "sha256-…",
