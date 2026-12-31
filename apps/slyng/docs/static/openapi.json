@@ -5629,6 +5629,130 @@
 				]
 			}
 		},
+		"/api/servers/{serverId}/members/{userId}/mute": {
+			"put": {
+				"operationId": "MemberController_mute",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "userId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Mute a member in the calls of a server",
+				"tags": [
+					"members"
+				]
+			},
+			"delete": {
+				"operationId": "MemberController_unmute",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "userId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Let a muted member speak again",
+				"tags": [
+					"members"
+				]
+			}
+		},
+		"/api/servers/{serverId}/members/{userId}/deafen": {
+			"put": {
+				"operationId": "MemberController_deafen",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "userId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Cut a member off from the sound and video of others",
+				"tags": [
+					"members"
+				]
+			},
+			"delete": {
+				"operationId": "MemberController_undeafen",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "userId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Let a deafened member hear and see again",
+				"tags": [
+					"members"
+				]
+			}
+		},
 		"/api/channels/{channelId}/read": {
 			"post": {
 				"operationId": "MemberController_markRead",
@@ -6169,6 +6293,30 @@
 				]
 			}
 		},
+		"/api/servers/{serverId}/members/@me/permissions": {
+			"get": {
+				"operationId": "RoleController_myPermissions",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Get current user effective permissions",
+				"tags": [
+					"roles"
+				]
+			}
+		},
 		"/api/servers/{serverId}/members/{userId}/permissions": {
 			"get": {
 				"operationId": "RoleController_memberPermissions",
@@ -6196,30 +6344,6 @@
 					}
 				},
 				"summary": "Get another member effective permissions (requires MANAGE_ROLES + hierarchy)",
-				"tags": [
-					"roles"
-				]
-			}
-		},
-		"/api/servers/{serverId}/members/@me/permissions": {
-			"get": {
-				"operationId": "RoleController_myPermissions",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Get current user effective permissions",
 				"tags": [
 					"roles"
 				]
@@ -7310,6 +7434,76 @@
 					}
 				},
 				"summary": "Create a bot and its first token, which is only in this response",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/listed": {
+			"get": {
+				"operationId": "BotController_listed",
+				"parameters": [
+					{
+						"name": "blocked",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The site's public bots (paginated, `q` searches name and description)",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/listing": {
+			"delete": {
+				"operationId": "BotController_unlist",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Take a bot off the public list (admins of the site)",
+				"tags": [
+					"bots"
+				]
+			},
+			"post": {
+				"operationId": "BotController_allowListing",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Let its owner list a bot again (admins of the site)",
 				"tags": [
 					"bots"
 				]
@@ -12129,6 +12323,9 @@
 					"is_public": {
 						"type": "boolean"
 					},
+					"listed": {
+						"type": "boolean"
+					},
 					"install_permissions": {
 						"type": "string"
 					}
@@ -12472,6 +12669,9 @@
 									}
 								},
 								"required_permissions": {
+									"type": "string"
+								},
+								"bot_permissions": {
 									"type": "string"
 								},
 								"direct_messages": {

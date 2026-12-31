@@ -266,7 +266,7 @@
 					{#if tile.kind === 'screen'}<span class="rounded bg-white/20 px-1 py-0.5 text-[9px] uppercase">Screen</span>{/if}
 				</span>
 				<div class="flex shrink-0 gap-1">
-					<CallMemberStatus user={tile.user} />
+					<CallMemberStatus user={tile.user} class="text-red-400" />
 				</div>
 			</div>
 		{:else}
@@ -281,7 +281,7 @@
 			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between px-2 py-1.5 text-[11px] text-muted-foreground">
 				<span class="truncate">{name}{#if tile.isSelf} (you){/if}</span>
 				<div class="flex shrink-0 gap-1">
-					<CallMemberStatus user={tile.user} />
+					<CallMemberStatus user={tile.user} class="text-red-400" />
 				</div>
 			</div>
 		{/if}

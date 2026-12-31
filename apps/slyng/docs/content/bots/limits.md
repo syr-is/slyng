@@ -111,6 +111,10 @@ client.on('error', console.error);
 await client.login(process.env.SLYNG_TOKEN!);
 ```
 
+::: planned 1.4
+When a permission is missing, `error.missing` has its name, such as `MANAGE_MESSAGES`. It is `READ_MESSAGES` when the bot can't see the channel, whatever else it lacks there. A message that mentions everyone without the permission for it is still sent, and the message you get back has `missing` set to `MENTION_EVERYONE`: nobody was notified.
+:::
+
 | Code                | What it means                                                  |
 | ------------------- | -------------------------------------------------------------- |
 | `bad_token`         | The token is wrong or was revoked                              |

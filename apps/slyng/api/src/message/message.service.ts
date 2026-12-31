@@ -446,7 +446,9 @@ export class MessageService {
 		channelId: string
 	): Promise<{ mentions: string[]; recipients: string[]; missing?: PermissionName }> {
 		const raw = this.parseRawMentions(content);
-		if (!raw.dids.length && !raw.everyone) return { mentions: [], recipients: [] };
+		// Written out it notifies nobody, but whoever may not do it won't know why.
+		const asksEveryone = raw.everyone || /(^|\s)@everyone\b/.test(content);
+		if (!raw.dids.length && !asksEveryone) return { mentions: [], recipients: [] };
 
 		const members = await this.members.findMany({ server_id: stringToRecordId.decode(serverId) });
 		const memberDids = new Set(members.map((mm) => mm.user_id as string));
@@ -461,7 +463,7 @@ export class MessageService {
 		}
 
 		let everyoneOk = false;
-		if (raw.everyone) {
+		if (asksEveryone) {
 			everyoneOk = await this.roleService.hasPermission(
 				senderId,
 				serverId,
@@ -471,10 +473,10 @@ export class MessageService {
 		}
 
 		const mentions = [...explicit];
-		if (everyoneOk) mentions.push('everyone');
+		if (raw.everyone && everyoneOk) mentions.push('everyone');
 
 		const recipients = new Set(explicit);
-		if (everyoneOk) {
+		if (raw.everyone && everyoneOk) {
 			for (const mm of members) {
 				const did = mm.user_id as string;
 				if (did === senderId) continue;
@@ -484,7 +486,7 @@ export class MessageService {
 		return {
 			mentions,
 			recipients: [...recipients],
-			missing: raw.everyone && !everyoneOk ? 'MENTION_EVERYONE' : undefined
+			missing: asksEveryone && !everyoneOk ? 'MENTION_EVERYONE' : undefined
 		};
 	}
 
@@ -680,14 +682,14 @@ export class MessageService {
 			throw new BadRequestException('This is an edit, not a message');
 		}
 
-		// Someone asked for an answer, so a bot doesn't have to wait with it.
-		if (!fromWebhook && !extra.interaction)
-			await this.enforceSlowMode(channel, channelId, senderId);
-
 		const { previews } = await this.checkParts(fromWebhook ? null : channel, senderId, {
 			attachments,
 			embeds: extra.embeds
 		});
+
+		// Someone asked for an answer, so a bot doesn't have to wait with it.
+		if (!fromWebhook && !extra.interaction)
+			await this.enforceSlowMode(channel, channelId, senderId);
 
 		// Dedupe, cap at 5, decode each into a RecordId reference
 		const seen = new Set<string>();

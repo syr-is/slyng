@@ -157,6 +157,8 @@
 						user_id: u.user_id,
 						self_mute: u.self_mute ?? false,
 						self_deaf: u.self_deaf ?? false,
+						server_mute: u.server_mute ?? false,
+						server_deaf: u.server_deaf ?? false,
 						has_camera: u.has_camera ?? false,
 						has_screen: u.has_screen ?? false
 					})));
@@ -258,6 +260,10 @@
 				if (user_id === auth.identity?.did && server_id === serverId) void refreshChannels();
 			}),
 			onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, () => void refreshChannels()),
+			...[WsOp.ROLE_CREATE, WsOp.ROLE_UPDATE, WsOp.ROLE_DELETE].map((op) =>
+				onWsEvent(op, refreshSoon)
+			),
+			() => clearTimeout(refreshTimer),
 			onWsEvent(WsOp.SERVER_DELETE, (data) => {
 				const { id } = data as { id?: string };
 				if (id && String(id) === serverId) {
@@ -278,6 +284,13 @@
 			})
 		);
 	});
+
+	/** Moving a role up or down sends one event for each role. */
+	let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+	function refreshSoon() {
+		clearTimeout(refreshTimer);
+		refreshTimer = setTimeout(refreshChannels, 150);
+	}
 
 	/** Channels, and what we may do in each, after our access changed. */
 	async function refreshChannels() {

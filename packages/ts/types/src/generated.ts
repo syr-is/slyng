@@ -1282,6 +1282,8 @@ export const VoiceStateSchema = z.object({
   server_id: z.string(),
   self_mute: z.boolean(),
   self_deaf: z.boolean(),
+  server_mute: z.boolean(),
+  server_deaf: z.boolean(),
   has_camera: z.boolean(),
   has_screen: z.boolean()
 });

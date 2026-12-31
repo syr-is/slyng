@@ -39,7 +39,7 @@ Existing accounts move to the new IDs too. The [migration plan](/roadmap/post-qu
 
 - An error says which permission is missing, so that a bot can tell people.
 - Permissions that had no effect until now get one: embedding links, attaching files, speaking, and muting or deafening others in a call.
-- The install page warns which commands won't work without a permission.
+- A bot can say which permissions a command needs. The install page warns which ones won't work, and using one where the bot lacks a permission says so.
 - Every site gets a list of public bots that people can search. A bot is only in it if its owner says so.
 
 ### Better message search

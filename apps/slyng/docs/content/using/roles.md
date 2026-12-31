@@ -47,6 +47,20 @@ The last column says whether `everyone` has the permission in a new server.
 You can set Embed Links, Attach Files, Speak, Mute Members and Deafen Members, but Slyng 1.3 doesn't check them. Denying Attach Files doesn't stop files, and denying Speak doesn't silence anyone. To keep people from talking in a voice channel, deny Connect to Voice. To keep files out of a channel, deny Send Messages.
 :::
 
+::: planned 1.4
+These five get an effect. All of them are only about servers, not about direct messages and groups. What `everyone` has at the start stays the same, so nothing changes in a server that never touched them.
+
+| Permission     | What it allows                                                               |
+| -------------- | ---------------------------------------------------------------------------- |
+| Embed Links    | Links get a preview, and bots can send embeds                                |
+| Attach Files   | Send files, pictures and GIFs                                                |
+| Speak          | Use the microphone and camera and share a screen. Others can join and listen |
+| Mute Members   | Take away someone's sound in every call of the server                        |
+| Deafen Members | Take away what someone hears and sees in every call of the server            |
+
+If you denied one of them before, that starts to count now. Look through your roles after the update.
+:::
+
 ## Who can change what
 
 The owner can do everything. Everybody else is limited by their highest role in the list.

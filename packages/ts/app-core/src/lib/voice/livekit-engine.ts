@@ -436,6 +436,9 @@ function wireRoomEvents(r: Room) {
 	r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		if (track.kind === Track.Kind.Audio) {
+			// LiveKit goes by the name of a track, so whoever is muted could send
+			// sound and call it a picture.
+			if (pub.source === Track.Source.Camera || pub.source === Track.Source.ScreenShare) return;
 			// Attach creates a DOM <audio> element and starts playback
 			const el = track.attach();
 			el.style.display = 'none';
