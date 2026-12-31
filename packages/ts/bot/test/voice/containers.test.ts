@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { readIvf, readPcm, type Encoded } from './containers';
+import { readIvf, readPcm, type Encoded } from '../../src/voice/containers';
 
 /** In pieces of seven bytes, so nothing arrives whole. */
 const slowly = (bytes: Buffer) =>

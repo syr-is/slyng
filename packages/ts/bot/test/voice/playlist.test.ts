@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isHls, parsePlaylist } from './playlist';
+import { isHls, parsePlaylist } from '../../src/voice/playlist';
 
 const list = (...lines: string[]) => parsePlaylist(lines.join('\n'));
 

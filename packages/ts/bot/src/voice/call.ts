@@ -10,7 +10,13 @@ import {
 import { TrackSource } from '@livekit/protocol';
 import { OpusRtpPayload, RtpHeader, RtpPacket, Vp8Packetizer, type RTCRtpSender } from 'werift';
 import { FrameCrypto, isKeyframe, type Kind } from './frame-crypto';
-import { LiveKitConnection, type OutgoingTrack, type RemoteTrack } from './livekit';
+import {
+	claimsOf,
+	isFinal,
+	LiveKitConnection,
+	type OutgoingTrack,
+	type RemoteTrack
+} from './livekit';
 import { Vp8Assembler } from './vp8';
 
 export type { CallMember };
@@ -91,12 +97,6 @@ interface Outgoing {
 const RETRY_MS = [0, 1000, 2000, 4000, 5000];
 /** After this long without getting back in, give up. */
 const GIVE_UP_MS = 5 * 60_000;
-/** Errors from `getAccess` that trying again won't change. */
-const FINAL_CODES = ['bad_token', 'destroyed', 'forbidden', 'not_found', 'no_bot_api'];
-
-const didIn = (token: string): string =>
-	JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
-
 export class Call extends EventEmitter<CallEvents> {
 	/** Frames that arrived but that we had no key for. */
 	undecryptable = 0;
@@ -128,8 +128,9 @@ export class Call extends EventEmitter<CallEvents> {
 	/** With the same key pair each time, so the code to compare stays the same. */
 	private async connect(): Promise<void> {
 		const { url, token } = await this.getAccess(this.pair.publicKey);
-		this.ownDid = didIn(token);
-		const livekit = await LiveKitConnection.connect(url, token);
+		this.ownDid = claimsOf(token).sub;
+		const renew = async () => (await this.getAccess(this.pair.publicKey)).token;
+		const livekit = await LiveKitConnection.connect(url, token, renew);
 		if (this.state === 'closed') {
 			livekit.close();
 			return;
@@ -182,10 +183,9 @@ export class Call extends EventEmitter<CallEvents> {
 			try {
 				await this.connect();
 			} catch (error) {
-				const { code, message } = error as { code?: string; message: string };
-				if (FINAL_CODES.includes(code ?? '') || Date.now() - since > GIVE_UP_MS) {
+				if (isFinal(error) || Date.now() - since > GIVE_UP_MS) {
 					this.livekit.close();
-					this.end(`${reason}, and there was no way back: ${message}`);
+					this.end(`${reason}, and there was no way back: ${(error as Error).message}`);
 				}
 			}
 		}

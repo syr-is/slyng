@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { picture, soundDelay, startCallBot, tones } from '../lib/bot';
+import { picture, soundDelay, startCallBot, tones } from '../lib/call-bot';
 import { eavesdrop, framesShown, received } from '../lib/call';
 import { makeServer, signUp, type Person } from '../lib/people';
 import { startStation } from '../lib/station';
@@ -112,7 +112,9 @@ test('a bot plays a live stream, with sound and picture together', async ({ brow
 		// New timings take a moment to reach her browser.
 		await hers.waitForTimeout(6000);
 		const delay = await soundDelay(hers);
-		test.info().annotations.push({ type: `sound after picture, ${when}`, description: `${delay} ms` });
+		test
+			.info()
+			.annotations.push({ type: `sound after picture, ${when}`, description: `${delay} ms` });
 		expect(Math.abs(delay), when).toBeLessThan(150);
 	};
 	const state = (name: string) =>

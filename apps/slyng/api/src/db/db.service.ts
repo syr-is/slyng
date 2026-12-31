@@ -53,6 +53,7 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_channel_server ON TABLE channel COLUMNS server_id;
 			DEFINE INDEX IF NOT EXISTS idx_channel_parent ON TABLE channel COLUMNS parent_id;
 			DEFINE INDEX IF NOT EXISTS idx_channel_root ON TABLE channel COLUMNS root_message_id;
+			DEFINE INDEX IF NOT EXISTS idx_channel_dm_pair ON TABLE channel COLUMNS dm_pair UNIQUE;
 
 			DEFINE TABLE IF NOT EXISTS thread_follow SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_thread_follow ON TABLE thread_follow COLUMNS thread_id, user_id UNIQUE;
@@ -77,6 +78,7 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS channel_participant SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_participant_channel ON TABLE channel_participant COLUMNS channel_id;
 			DEFINE INDEX IF NOT EXISTS idx_participant_user ON TABLE channel_participant COLUMNS user_id;
+			DEFINE INDEX IF NOT EXISTS idx_participant_requested ON TABLE channel_participant COLUMNS requested_by;
 
 			DEFINE TABLE IF NOT EXISTS message SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_message_channel ON TABLE message COLUMNS channel_id;
@@ -319,6 +321,11 @@ export class DbService implements OnModuleDestroy {
 		);
 		// Relations: default DM + friend-request policies to 'open' for existing users.
 		await this.db.query(`UPDATE user SET allow_dms = 'open' WHERE allow_dms = NONE;`);
+		// Bots used to be closed to direct messages, and can't choose for themselves.
+		await this.db.query(
+			`UPDATE user SET allow_dms = 'open'
+			 WHERE allow_dms = 'closed' AND did IN (SELECT VALUE did FROM bot);`
+		);
 		await this.db.query(
 			`UPDATE user SET allow_friend_requests = 'open' WHERE allow_friend_requests = NONE;`
 		);

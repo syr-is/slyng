@@ -12,6 +12,7 @@ import {
 	AddTrackRequest,
 	DataPacket,
 	DataPacket_Kind,
+	DisconnectReason,
 	Encryption_Type,
 	LeaveRequest,
 	LeaveRequest_Action,
@@ -56,6 +57,16 @@ const LOST_AFTER_MS = 4000;
 /** The server keeps our place for about this long. The media goes on meanwhile. */
 const RESUME_FOR_MS = 15_000;
 const RESUME_EVERY_MS = 1000;
+/** A token that lasts no longer than this is as good as expired. */
+const SPARE_MS = 5000;
+
+const REASONS: Partial<Record<DisconnectReason, string>> = {
+	[DisconnectReason.PARTICIPANT_REMOVED]: 'removed from the call',
+	[DisconnectReason.DUPLICATE_IDENTITY]: 'joined from somewhere else',
+	[DisconnectReason.ROOM_DELETED]: 'the call was ended',
+	[DisconnectReason.SERVER_SHUTDOWN]: 'the call server is restarting'
+};
+const reasonOf = (reason: DisconnectReason) => REASONS[reason] ?? 'the server ended the call';
 
 export interface OutgoingTrack {
 	source: TrackSource;
@@ -126,6 +137,18 @@ class Peer {
 	is(target: SignalTarget): boolean {
 		return this.target === target;
 	}
+}
+
+/** What a token says about its owner, unchecked. */
+export function claimsOf(token: string): { sub: string; exp?: number } {
+	return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+}
+
+/** Errors from asking for a token that trying again won't change. */
+const FINAL_CODES = ['bad_token', 'destroyed', 'forbidden', 'invalid', 'not_found', 'no_bot_api'];
+
+export function isFinal(error: unknown): error is Error {
+	return error instanceof Error && FINAL_CODES.includes((error as { code?: string }).code ?? '');
 }
 
 /** The server answered, and the answer was no. */
@@ -199,16 +222,22 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	private constructor(
 		private ws: WebSocket,
 		private readonly base: string,
-		private token: string
+		private token: string,
+		private readonly renew: () => Promise<string>
 	) {
 		super();
 	}
 
-	static async connect(url: string, token: string): Promise<LiveKitConnection> {
+	/** `renew` gets another token when this one is too old for coming back. */
+	static async connect(
+		url: string,
+		token: string,
+		renew: () => Promise<string>
+	): Promise<LiveKitConnection> {
 		if (typeof WebSocket === 'undefined') throw new Error('Calls need Node.js 22 or newer');
 		const base = url.replace(/^http/, 'ws').replace(/\/$/, '');
 		const { ws, first, rest } = await open(base, token);
-		const connection = new LiveKitConnection(ws, base, token);
+		const connection = new LiveKitConnection(ws, base, token, renew);
 		if (first.message.case !== 'join') {
 			ws.close();
 			throw new Error('Could not join the call: unexpected answer');
@@ -241,7 +270,10 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		for (let first = true; Date.now() - since < RESUME_FOR_MS; first = false) {
 			if (!first) await new Promise((done) => setTimeout(done, RESUME_EVERY_MS));
 			if (this.closed) return;
-			const back = await open(this.base, this.token, this.sid).catch((error: Error) => error);
+			const back = await this.freshToken()
+				.then((token) => open(this.base, token, this.sid))
+				.catch((error: Error) => error);
+			if (isFinal(back)) return this.close(back.message);
 			if (back instanceof Refused) break;
 			if (back instanceof Error) continue;
 			if (this.closed || back.first.message.case !== 'reconnect') {
@@ -258,6 +290,12 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		}
 		this.resuming = false;
 		this.close('the server went away', false);
+	}
+
+	private async freshToken(): Promise<string> {
+		const { exp = 0 } = claimsOf(this.token);
+		if (exp * 1000 < Date.now() + SPARE_MS) this.token = await this.renew();
+		return this.token;
 	}
 
 	private state(): SyncState {
@@ -437,9 +475,9 @@ export class LiveKitConnection extends EventEmitter<Events> {
 				this.token = message.value;
 				break;
 			case 'leave': {
-				const { action } = message.value;
+				const { action, reason } = message.value;
 				if (action === LeaveRequest_Action.RESUME) this.ws.close();
-				else this.close('the server ended the call', action !== LeaveRequest_Action.RECONNECT);
+				else this.close(reasonOf(reason), action !== LeaveRequest_Action.RECONNECT);
 				break;
 			}
 		}

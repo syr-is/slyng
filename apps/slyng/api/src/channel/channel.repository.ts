@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import type { RecordId } from 'surrealdb';
-import type { ChannelType } from '@slyng/types';
+import { randomUUID } from 'node:crypto';
+import { RecordId } from 'surrealdb';
+import type { ChannelType, DmState } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
@@ -37,6 +38,8 @@ export interface ChannelRow extends Record<string, unknown> {
 	last_message_at?: Date | null;
 	/** Direct messages only. Never goes back to false. */
 	encrypted?: boolean;
+	/** Direct messages only: who is in it, so that two people never get two. */
+	dm_pair?: string;
 	/** Threads only: the channel it belongs to, whose permissions it follows. */
 	parent_id?: RecordId;
 	/** The message it was started from. */
@@ -61,10 +64,18 @@ export interface ChannelParticipantRow extends Record<string, unknown> {
 	user_id: string;
 	/** `owner` for whoever runs a group; `member` otherwise. */
 	role?: string;
+	/** Direct messages only; absent means accepted. */
+	state?: DmState;
+	/** Who wrote to this person first, and when, while it was a request. */
+	requested_by?: string;
+	requested_at?: Date;
 	joined_at: Date;
 	created_at: Date;
 	updated_at: Date;
 }
+
+export const isAccepted = (side: Pick<ChannelParticipantRow, 'state'>): boolean =>
+	!side.state || side.state === 'accepted';
 
 export interface ChannelCategoryRow extends Record<string, unknown> {
 	id: RecordId;
@@ -134,6 +145,46 @@ export class ChannelRepository extends BaseRepository<ChannelRow> {
 		return { channel: channelRef, category: row?.category_id ?? null };
 	}
 
+	/** Direct messages between two people, oldest first. Old accounts may have more than one. */
+	async findDirect(a: string, b: string): Promise<ChannelRow[]> {
+		const [, rows] = await this.db.query<[unknown, ChannelRow[]]>(
+			`LET $shared = (SELECT VALUE channel_id FROM channel_participant
+				WHERE user_id = $a AND channel_id IN
+					(SELECT VALUE channel_id FROM channel_participant WHERE user_id = $b));
+			 SELECT * FROM channel WHERE id IN $shared AND type = 'direct' ORDER BY created_at ASC;`,
+			{ a, b }
+		);
+		return rows ?? [];
+	}
+
+	/** Fails if these two already have one that was made this way. */
+	async createDirect(from: string, to: string, state: DmState): Promise<ChannelRow> {
+		const id = new RecordId('channel', randomUUID().replaceAll('-', ''));
+		const now = new Date();
+		const times = { created_at: now, updated_at: now };
+		const side = { channel_id: id, role: 'member', joined_at: now, ...times };
+		await this.db.query(
+			`BEGIN TRANSACTION;
+			 CREATE $id CONTENT $channel RETURN NONE;
+			 INSERT INTO channel_participant $sides RETURN NONE;
+			 COMMIT TRANSACTION;`,
+			{
+				id,
+				channel: {
+					type: 'direct',
+					dm_pair: [from, to].sort().join(' '),
+					created_by: from,
+					...times
+				},
+				sides: [
+					{ ...side, user_id: from },
+					{ ...side, user_id: to, state }
+				]
+			}
+		);
+		return (await this.findById(id)) as ChannelRow;
+	}
+
 	/** The live threads of these channels. */
 	async findThreadsOf(parents: RecordId[]): Promise<ChannelRow[]> {
 		if (!parents.length) return [];
@@ -174,6 +225,26 @@ export class ChannelRepository extends BaseRepository<ChannelRow> {
 export class ChannelParticipantRepository extends BaseRepository<ChannelParticipantRow> {
 	protected tableName = 'channel_participant';
 	constructor(db: DbService) { super(db); }
+
+	/** Whether someone in this direct message has yet to accept it. */
+	async isPending(channel: RecordId): Promise<boolean> {
+		const [rows] = await this.db.query<[unknown[]]>(
+			`SELECT VALUE id FROM channel_participant
+			 WHERE channel_id = $channel AND state IN ['request', 'declined'] LIMIT 1`,
+			{ channel }
+		);
+		return !!rows?.length;
+	}
+
+	/** How many people heard from this one for the first time since then. */
+	async countRequests(requested_by: string, since: Date): Promise<number> {
+		const [rows] = await this.db.query<[{ total: number }[]]>(
+			`SELECT count() AS total FROM channel_participant
+			 WHERE requested_by = $requested_by AND requested_at > $since GROUP ALL`,
+			{ requested_by, since }
+		);
+		return rows?.[0]?.total ?? 0;
+	}
 }
 
 @Injectable()

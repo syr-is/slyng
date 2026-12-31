@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Kind } from './frame-crypto';
-import { Playout } from './playout';
+import type { Kind } from '../../src/voice/frame-crypto';
+import { Playout } from '../../src/voice/playout';
 
 /** A keyframe every second, told by the lowest bit. */
 const frame = (time: number) => Buffer.from([time % 1000 ? 1 : 0]);

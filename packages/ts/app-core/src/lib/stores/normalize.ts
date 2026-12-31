@@ -32,6 +32,7 @@ import type {
 	DmChannelSummary,
 	UserResolveResult
 } from '@slyng/client';
+import type { DmState } from '@slyng/types';
 import type { ServerData, ChannelData, CategoryData } from './servers.svelte';
 import type { RoleData } from './roles.svelte';
 import type { MemberData } from './members.svelte';
@@ -86,19 +87,28 @@ export interface DmChannelView {
 	is_blocked: boolean;
 	is_ignored: boolean;
 	encrypted: boolean;
+	/** Your own side of a direct message. */
+	state: DmState;
+	/** The other person hasn't accepted your message request. */
+	awaiting: boolean;
 	name?: string;
 	icon_url?: string;
 	/** Everyone in a group; empty for a direct message. */
 	participants: { user_id: string; instance_url?: string; is_owner: boolean }[];
 }
 
-export function normalizeDmChannel(c: DmChannelSummary): DmChannelView {
+/** The generated summary, and what it doesn't know of yet. */
+export type DmChannelRow = DmChannelSummary & { state?: DmState; awaiting?: boolean };
+
+export function normalizeDmChannel(c: DmChannelRow): DmChannelView {
 	return {
 		...c,
 		other_user_id: c.other_user_id ?? null,
 		is_blocked: c.is_blocked ?? false,
 		is_ignored: c.is_ignored ?? false,
 		encrypted: c.encrypted ?? false,
+		state: c.state ?? 'accepted',
+		awaiting: c.awaiting ?? false,
 		participants: (c.participants ?? []).map((p) => ({ ...p, is_owner: p.is_owner ?? false }))
 	};
 }

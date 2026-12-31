@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AttachmentSchema, type Message } from './generated.js';
+import { PermissionBitsSchema } from './integrations.js';
 
 /** What a bot can put under a message and what comes back when it's used. */
 
@@ -11,6 +12,13 @@ export const INTERACTION_ANSWER_MS = 3_000;
 export const INTERACTION_LIFE_MS = 15 * 60_000;
 /** Ids of messages only one person sees. They are never stored. */
 export const PRIVATE_MESSAGE = 'private:';
+
+const distinct =
+	<T>(key: (item: T) => string) =>
+	(items: T[]) =>
+		new Set(items.map(key)).size === items.length;
+const byName = distinct((o: { name: string }) => o.name);
+const SAME_NAME = 'Two have the same name';
 
 const customId = z.string().min(1).max(100);
 const commandName = z
@@ -37,40 +45,36 @@ const optionFields = {
 	min: z.number().optional(),
 	max: z.number().optional()
 };
-export const ValueOptionSchema = z.object({
-	type: z.enum(['string', 'integer', 'number', 'boolean', 'user', 'channel', 'role']),
-	...optionFields
-});
+export const ValueOptionSchema = z
+	.object({
+		type: z.enum(['string', 'integer', 'number', 'boolean', 'user', 'channel', 'role']),
+		...optionFields
+	})
+	.refine((o) => (o.min ?? -Infinity) <= (o.max ?? Infinity), 'min is above max');
 export type ValueOption = z.infer<typeof ValueOptionSchema>;
 
 export const SubcommandSchema = z.object({
 	type: z.literal('subcommand'),
 	name: commandName,
 	description,
-	options: z.array(ValueOptionSchema).max(25).default([])
+	options: z.array(ValueOptionSchema).max(25).refine(byName, SAME_NAME).default([])
 });
-export const CommandOptionSchema = z.discriminatedUnion('type', [
-	ValueOptionSchema,
-	SubcommandSchema
-]);
+export const CommandOptionSchema = z.union([ValueOptionSchema, SubcommandSchema]);
 export type CommandOption = z.infer<typeof CommandOptionSchema>;
 
 export const CommandInputSchema = z.object({
 	name: commandName,
 	description,
-	options: z.array(CommandOptionSchema).max(25).default([]),
+	options: z.array(CommandOptionSchema).max(25).refine(byName, SAME_NAME).default([]),
 	/** Permission bitmask someone needs. Absent: everyone. */
-	required_permissions: z.string().regex(/^\d+$/).optional(),
+	required_permissions: PermissionBitsSchema.optional(),
 	direct_messages: z.boolean().default(true)
 });
 export type CommandInput = z.infer<typeof CommandInputSchema>;
 
 /** Body of `PUT /commands` and `PUT /servers/:serverId/commands`. Replaces them all. */
 export const SetCommandsSchema = z.object({
-	commands: z
-		.array(CommandInputSchema)
-		.max(COMMANDS_PER_SCOPE)
-		.refine((all) => new Set(all.map((c) => c.name)).size === all.length, 'Two have the same name')
+	commands: z.array(CommandInputSchema).max(COMMANDS_PER_SCOPE).refine(byName, SAME_NAME)
 });
 
 export type Command = CommandInput & { id: string; server_id?: string };
@@ -102,20 +106,39 @@ export const ComponentInputSchema = z.discriminatedUnion('type', [
 			(b) => (b.style === 'link' ? !!b.url && !b.custom_id : !!b.custom_id && !b.url),
 			'A link button needs a url, any other a custom_id'
 		),
-	z.object({
-		type: z.literal('select'),
-		custom_id: customId,
-		placeholder: z.string().max(150).optional(),
-		options: z.array(SelectOptionInputSchema).min(1).max(25),
-		min_values: z.number().int().min(0).max(25).default(1),
-		max_values: z.number().int().min(1).max(25).default(1),
-		disabled: z.boolean().default(false)
-	})
+	z
+		.object({
+			type: z.literal('select'),
+			custom_id: customId,
+			placeholder: z.string().max(150).optional(),
+			options: z
+				.array(SelectOptionInputSchema)
+				.min(1)
+				.max(25)
+				.refine(
+					distinct((o: { value: string }) => o.value),
+					'Two options have the same value'
+				),
+			min_values: z.number().int().min(0).max(25).default(1),
+			max_values: z.number().int().min(1).max(25).default(1),
+			disabled: z.boolean().default(false)
+		})
+		.refine(
+			(m) => m.min_values <= m.max_values && m.max_values <= m.options.length,
+			'min_values and max_values have to fit the options'
+		)
 ]);
 export type ComponentInput = z.infer<typeof ComponentInputSchema>;
 
 export const ComponentRowInputSchema = z.object({
-	components: z.array(ComponentInputSchema).min(1).max(5)
+	components: z
+		.array(ComponentInputSchema)
+		.min(1)
+		.max(5)
+		.refine(
+			(all) => all.length === 1 || all.every((c) => c.type === 'button'),
+			'A menu needs a row to itself'
+		)
 });
 export const ComponentsInputSchema = z
 	.array(ComponentRowInputSchema)
@@ -157,22 +180,32 @@ export const BotMessagePartsSchema = z.object({
 	embeds: z.array(EmbedInputSchema).max(MAX_EMBEDS).optional(),
 	components: ComponentsInputSchema.optional()
 });
+export type BotMessageParts = z.infer<typeof BotMessagePartsSchema>;
 
-export const FormFieldSchema = z.object({
-	custom_id: customId,
-	label: z.string().trim().min(1).max(45),
-	style: z.enum(['short', 'paragraph']).default('short'),
-	placeholder: z.string().max(100).optional(),
-	value: z.string().max(4000).optional(),
-	required: z.boolean().default(true),
-	min_length: z.number().int().min(0).max(4000).optional(),
-	max_length: z.number().int().min(1).max(4000).optional()
-});
+export const FormFieldSchema = z
+	.object({
+		custom_id: customId,
+		label: z.string().trim().min(1).max(45),
+		style: z.enum(['short', 'paragraph']).default('short'),
+		placeholder: z.string().max(100).optional(),
+		value: z.string().max(4000).optional(),
+		required: z.boolean().default(true),
+		min_length: z.number().int().min(0).max(4000).optional(),
+		max_length: z.number().int().min(1).max(4000).optional()
+	})
+	.refine((f) => (f.min_length ?? 0) <= (f.max_length ?? 4000), 'min_length is above max_length');
 export type FormField = z.infer<typeof FormFieldSchema>;
 export const FormSchema = z.object({
 	custom_id: customId,
 	title: z.string().trim().min(1).max(45),
-	fields: z.array(FormFieldSchema).min(1).max(5)
+	fields: z
+		.array(FormFieldSchema)
+		.min(1)
+		.max(5)
+		.refine(
+			distinct((f: { custom_id: string }) => f.custom_id),
+			'Two have the same custom_id'
+		)
 });
 export type Form = z.infer<typeof FormSchema>;
 
@@ -238,7 +271,11 @@ export type InteractionMessageBody = z.infer<typeof messageBody>;
 
 /** Body of `POST /interactions/:id/respond`, from the bot. Once per interaction. */
 export const InteractionResponseSchema = z.discriminatedUnion('type', [
-	z.object({ type: z.literal('message'), body: messageBody, ephemeral: z.boolean().default(false) }),
+	z.object({
+		type: z.literal('message'),
+		body: messageBody,
+		ephemeral: z.boolean().default(false)
+	}),
 	z.object({ type: z.literal('defer'), ephemeral: z.boolean().default(false) }),
 	z.object({ type: z.literal('update'), body: messageBody }),
 	z.object({ type: z.literal('defer_update') }),

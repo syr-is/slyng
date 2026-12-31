@@ -99,8 +99,14 @@
 				<dt>Run a community</dt>
 				<dd>
 					Roles with permissions per channel and per category, invites limited to one person or one
-					server, timeouts, slow mode, reports and an audit log. Bots and webhooks can do the
-					repetitive parts.
+					server, timeouts, slow mode, reports and an audit log.
+				</dd>
+			</div>
+			<div>
+				<dt>Build a bot</dt>
+				<dd>
+					Slash commands, buttons and pop-up forms, or a bot that plays video in a voice room. Write
+					it in Node and run it on your own computer.
 				</dd>
 			</div>
 			<div>

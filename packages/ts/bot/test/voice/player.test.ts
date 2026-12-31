@@ -6,9 +6,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createAudioDecoder } from './audio';
-import type { Call } from './call';
-import { Player } from './player';
+import { createAudioDecoder } from '../../src/voice/audio';
+import type { Call } from '../../src/voice/call';
+import { Player } from '../../src/voice/player';
 
 /** Notes what would have been sent. ffmpeg is the real one. */
 class FakeCall extends EventEmitter {
@@ -66,7 +66,7 @@ afterEach(async () => {
 
 /** How loud the last packets were. */
 async function loudness(packets: Sent[]) {
-	const decoder = await createAudioDecoder();
+	const decoder = createAudioDecoder();
 	const peaks = packets.map(({ data }) => Math.max(...decoder.decode(data)[0]));
 	decoder.close();
 	return Math.max(...peaks.slice(-3));

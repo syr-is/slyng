@@ -94,6 +94,7 @@ export class AccountDeletionService {
 		const account = await this.accounts.findByDid(did);
 		if (account) await this.erase(did, account.id, [], deleteMessages);
 		this.gateway.endSessions(did, 'This bot was deleted.');
+		await this.gateway.leaveAllCalls(did);
 		this.gateway.broadcastProfileUpdate(did);
 	}
 

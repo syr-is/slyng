@@ -15,8 +15,8 @@ vi.mock('node:dns/promises', () => ({
 		return names[name].map((address) => ({ address, family: 4 }));
 	}
 }));
-const { checkSource, isPublicAddress } = await import('./source');
-const { gateAddress } = await import('./gate');
+const { checkSource, isPublicAddress } = await import('../../src/voice/source');
+const { gateAddress } = await import('../../src/voice/gate');
 
 const refused = { code: 'source_refused' };
 

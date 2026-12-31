@@ -12,9 +12,14 @@
 	import { toggleReaction } from '@slyng/app-core/reactions';
 	import { goto } from '$app/navigation';
 	import { WsOp } from '@slyng/types';
-	import { conversationName, getConversations } from '@slyng/app-core/stores/conversations.svelte';
+	import {
+		conversationName,
+		getConversations,
+		loadConversations
+	} from '@slyng/app-core/stores/conversations.svelte';
 	import { getChannelUsersFor, getVoiceState } from '@slyng/app-core/voice/voice-state.svelte';
 	import { joinVoiceChannel, leaveVoiceChannel } from '@slyng/app-core/voice/livekit-engine';
+	import DmRequest from '../fragments/dm-request.svelte';
 	import GroupAvatar from '../fragments/group-avatar.svelte';
 	import GroupDialog from '../fragments/group-dialog.svelte';
 	import VoiceRoomView from '../fragments/voice-room-view.svelte';
@@ -56,6 +61,36 @@
 			(otherDid ? (relations.instanceFor(otherDid) ?? null) : null)
 	);
 	let groupOpen = $state(false);
+
+	/**
+	 * Nothing is shown until it is known whether this is a request, or a
+	 * stranger's pictures could load first.
+	 */
+	const isRequest = $derived(!!conversation && conversation.state !== 'accepted');
+	let notFound = $state(false);
+	$effect(() => {
+		const id = channelId;
+		notFound = false;
+		if (!id || conversation) return;
+		let left = false;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		const look = () =>
+			loadConversations().then(
+				() => {
+					if (!left && !conversations.find(id)) notFound = true;
+				},
+				() => {
+					if (!left) retry = setTimeout(look, 5000);
+				}
+			);
+		// The sidebar loads the list too, so only step in if that didn't work.
+		if (conversations.loaded) void look();
+		else retry = setTimeout(look, 5000);
+		return () => {
+			left = true;
+			clearTimeout(retry);
+		};
+	});
 
 	const devices = getDevices();
 	const security = $derived(group ? undefined : getSecurity(channelId));
@@ -112,7 +147,7 @@
 	async function loadChannel(chId: string) {
 		if (loadedChannelId === chId) return;
 		loadedChannelId = chId;
-		setCurrentChannel(chId, []);
+		setCurrentChannel(chId, [], false);
 		hasMoreMessages = true;
 		replyTo = [];
 		stickToBottom = true;
@@ -196,6 +231,7 @@
 			if (stickToBottom) messagesContainer.scrollTop = messagesContainer.scrollHeight;
 		});
 		ro.observe(messagesInner);
+		ro.observe(messagesContainer);
 		return () => ro.disconnect();
 	});
 
@@ -365,6 +401,10 @@
 	const inCall = $derived(voice.channelId === channelId);
 	const callers = $derived(getChannelUsersFor(channelId));
 	async function toggleCall() {
+		if (!inCall && conversation?.awaiting) {
+			toast.info(`You can call ${otherName} once they accept your message`);
+			return;
+		}
 		try {
 			await (inCall ? leaveVoiceChannel() : joinVoiceChannel(channelId));
 		} catch (err) {
@@ -379,6 +419,13 @@
 		otherDid ? resolveProfile(otherDid, otherInstance ?? undefined) : null
 	);
 	const otherName = $derived(conversation ? conversationName(conversation) : 'Direct Message');
+	const encryptionBlocker = $derived(
+		otherProfile?.automated === 'bot'
+			? "This is a bot. Bots can't read encrypted messages, so encryption can't be turned on here."
+			: conversation?.awaiting
+				? `You can turn on encryption once ${otherName} accepts your message.`
+				: undefined
+	);
 	const otherHandle = $derived(otherDid && otherProfile ? federatedHandle(otherProfile, otherDid) : '');
 
 	// Warning banners for the DM peer's relation state. Block + ignore are
@@ -437,8 +484,8 @@
 			<span class="font-semibold text-foreground">Direct Message</span>
 		{/if}
 		<div class="ml-auto"></div>
-		{#if security && !group}
-			<ConversationEncryption {channelId} name={otherName} {security} />
+		{#if security && !group && !isRequest}
+			<ConversationEncryption {channelId} name={otherName} {security} blocker={encryptionBlocker} />
 		{/if}
 		{#if encrypted}
 			<Button
@@ -451,6 +498,7 @@
 				<Search class="h-4 w-4" />
 			</Button>
 		{/if}
+		{#if conversation && !isRequest}
 		<Button
 			variant={inCall ? 'destructive' : 'ghost'}
 			size="icon"
@@ -470,6 +518,7 @@
 		>
 			{#if muted}<BellOff class="h-4 w-4" />{:else}<Bell class="h-4 w-4" />{/if}
 		</Button>
+		{/if}
 	</div>
 
 	{#if inCall}
@@ -505,6 +554,13 @@
 		<EncryptionNotice {channelId} name={otherName} {security} />
 	{/if}
 
+	{#if !conversation}
+		<p class="flex flex-1 items-center justify-center p-4 text-sm text-muted-foreground">
+			{notFound ? "This conversation isn't available" : 'Loading…'}
+		</p>
+	{:else if isRequest}
+		{#key channelId}<DmRequest {conversation} messages={visibleMessages} />{/key}
+	{:else}
 	<!-- Messages -->
 	<div class="flex-1 overflow-y-auto" bind:this={messagesContainer} onscroll={handleScroll}>
 		{#if loadingOlder}
@@ -515,7 +571,7 @@
 			<div class="flex h-full flex-col items-center justify-center gap-2">
 				<MessageSquare class="h-10 w-10 text-muted-foreground/30" />
 				<p class="text-sm font-medium text-foreground">
-					{conversation ? `Say hi to ${otherName}` : 'This is the start of your conversation'}
+					Say hi to {otherName}
 				</p>
 				<p class="text-xs text-muted-foreground">No messages yet.</p>
 			</div>
@@ -555,6 +611,12 @@
 		</div>
 	{/if}
 
+	{#if conversation.awaiting && visibleMessages.length}
+		<p class="px-4 py-1 text-xs text-muted-foreground">
+			{otherName} gets this as a message request. You can call them once they accept.
+		</p>
+	{/if}
+
 	<!-- Files picked before encryption was turned on aren't encrypted, so start afresh. -->
 	{#key encrypted}
 		<MessageInput
@@ -568,6 +630,7 @@
 			onRemoveReply={(id) => (replyTo = replyTo.filter((r) => r.id !== id))}
 		/>
 	{/key}
+	{/if}
 </div>
 
 {#if searching}

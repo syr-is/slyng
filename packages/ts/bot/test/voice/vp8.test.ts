@@ -1,6 +1,6 @@
 import { Vp8Packetizer, type RtpPacket } from 'werift';
 import { describe, expect, it, vi } from 'vitest';
-import { Vp8Assembler } from './vp8';
+import { Vp8Assembler } from '../../src/voice/vp8';
 
 const frame = (first: number, size: number) => Buffer.alloc(size, 7).fill(first, 0, 1);
 

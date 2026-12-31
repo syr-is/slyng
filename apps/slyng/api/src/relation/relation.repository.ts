@@ -7,6 +7,15 @@ import type { Friendship, UserBlock, UserIgnore } from '@slyng/types';
 export class FriendshipRepository extends BaseRepository<Friendship> {
 	protected tableName = 'friendship';
 	constructor(db: DbService) { super(db); }
+
+	async friendsOf(did: string): Promise<string[]> {
+		const [rows] = await this.db.query<[Friendship[]]>(
+			`SELECT * FROM friendship
+			 WHERE (user_a_id = $did OR user_b_id = $did) AND status = 'accepted'`,
+			{ did }
+		);
+		return (rows ?? []).map((f) => (f.user_a_id === did ? f.user_b_id : f.user_a_id));
+	}
 }
 
 @Injectable()

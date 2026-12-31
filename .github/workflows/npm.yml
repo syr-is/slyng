@@ -1,0 +1,43 @@
+name: Publish @slyng/bot
+
+# Runs on a release, and can be started by hand for a tag that was missed.
+# npm trusts this workflow directly, so there is no token to keep: in the
+# package's settings on npmjs.com, add this repository and `npm.yml` as a
+# trusted publisher.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile --filter @slyng/bot...
+      - run: pnpm --filter @slyng/bot... build
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg # its tests play videos
+      - run: pnpm --filter @slyng/bot test
+      - name: Publish, unless this version is already there
+        working-directory: packages/ts/bot
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "@slyng/bot@$version" version >/dev/null 2>&1; then
+            echo "$version is already published"
+            exit 0
+          fi
+          # pnpm fills in workspace and catalog versions; npm does the signing in.
+          pnpm pack --out slyng-bot.tgz
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          npm publish slyng-bot.tgz --access public --tag "$tag"

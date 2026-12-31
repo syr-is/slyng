@@ -32,17 +32,19 @@ import {
 	CreateChannelInputSchema,
 	AddGroupMemberSchema,
 	CreateDmInputSchema,
+	DmRequestAnswerSchema,
 	CreateGroupSchema,
 	CreateThreadSchema,
 	AddBotSchema,
 	CreateBotSchema,
+	CreateBotTokenSchema,
 	DeviceApproveSchema,
 	DeviceRemoveSchema,
 	DeviceRequestCreateSchema,
 	DeviceStartSchema,
 	EncryptedSchema,
 	EpochCreateSchema,
-	MessageEditSchema,
+	BotMessagePartsSchema,
 	CreateWebhookSchema,
 	UpdateBotSchema,
 	UpdateWebhookSchema,
@@ -134,7 +136,7 @@ import {
 	TimeoutMemberSchema
 } from '@slyng/types';
 
-function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
+export function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
 	return createZodDto(schema as never) as unknown as new () => z.infer<S>;
 }
 
@@ -236,11 +238,13 @@ export class CreateChannelDto extends dto(CreateChannelInputSchema) {}
 export class UpdateChannelDto extends dto(UpdateChannelInputSchema) {}
 export class ChannelReorderDto extends dto(ChannelReorderInputSchema) {}
 export class CreateDmDto extends dto(CreateDmInputSchema) {}
+export class DmRequestAnswerDto extends dto(DmRequestAnswerSchema) {}
 
 // ── Bots and webhooks ───────────────────────────────────────────────
 
 export class AddBotDto extends dto(AddBotSchema) {}
 export class CreateBotDto extends dto(CreateBotSchema) {}
+export class CreateBotTokenDto extends dto(CreateBotTokenSchema) {}
 export class UpdateBotDto extends dto(UpdateBotSchema) {}
 export class CreateWebhookDto extends dto(CreateWebhookSchema) {}
 export class UpdateWebhookDto extends dto(UpdateWebhookSchema) {}
@@ -303,11 +307,20 @@ const SendMessageSchema = z.object({
 			})
 		)
 		.max(10)
-		.optional()
+		.optional(),
+	...BotMessagePartsSchema.shape
 });
 export class SendMessageDto extends dto(SendMessageSchema) {}
 
-export class EditMessageDto extends dto(MessageEditSchema) {}
+const EditMessageSchema = BotMessagePartsSchema.extend({
+	content: z.string().optional(),
+	encrypted: EncryptedSchema.optional()
+}).refine(
+	({ encrypted, ...open }) =>
+		Object.values(open).some((part) => part !== undefined) !== !!encrypted,
+	'Send either an encrypted edit or an open one'
+);
+export class EditMessageDto extends dto(EditMessageSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}

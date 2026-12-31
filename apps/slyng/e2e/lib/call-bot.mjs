@@ -130,7 +130,9 @@ const report = setInterval(() => {
 	const { members, code, undecryptable } = call;
 	const { state } = player;
 	const load = (used.user + used.system) / 1000 / ms;
-	console.log(JSON.stringify({ members, code: code.join(' '), undecryptable, heard, seen, load, state }));
+	console.log(
+		JSON.stringify({ members, code: code.join(' '), undecryptable, heard, seen, load, state })
+	);
 	heard = {};
 }, 500);
 

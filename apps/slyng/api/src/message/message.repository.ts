@@ -1,7 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { stringToRecordId } from '@slyng/types';
 import { RecordId } from 'surrealdb';
-import type { Attachment, Embed, Encrypted, PollOption } from '@slyng/types';
+import type {
+	Attachment,
+	ComponentRow,
+	Embed,
+	Encrypted,
+	MessageInteraction,
+	PollOption
+} from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
@@ -21,6 +28,10 @@ export interface MessageRow extends Record<string, unknown> {
 	encrypted?: Encrypted;
 	attachments?: Attachment[];
 	embeds?: Embed[];
+	/** Buttons and menus. Only bots can send them. */
+	components?: ComponentRow[];
+	/** The command or button it answers. Only the server sets this. */
+	interaction?: MessageInteraction;
 	/**
 	 * Validated mention set resolved at write time — recipient DIDs plus the
 	 * literal `'everyone'`. Drives the inbox and `mentions:` search, so it is
@@ -126,7 +137,7 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 	 */
 	async findByChannelBefore(
 		channelRef: RecordId,
-		options: { before?: Date; limit?: number } = {}
+		options: { before?: Date; after?: Date; limit?: number } = {}
 	): Promise<MessageRow[]> {
 		const limit = options.limit ?? 50;
 		const bindings: Record<string, unknown> = { channel_id: channelRef };
@@ -135,11 +146,17 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 			bindings.before = options.before;
 			clauses.push('created_at < $before');
 		}
+		if (options.after) {
+			bindings.after = options.after;
+			clauses.push('created_at > $after');
+		}
+		// Reading forwards takes the oldest of what follows, still newest first.
+		const forwards = options.after && !options.before;
 		const sql = `SELECT * FROM ${this.tableName} WHERE ${clauses.join(
 			' AND '
-		)} ORDER BY created_at DESC LIMIT ${limit}`;
-		const result = await this.db.query<[MessageRow[]]>(sql, bindings);
-		return result[0] ?? [];
+		)} ORDER BY created_at ${forwards ? 'ASC' : 'DESC'} LIMIT ${limit}`;
+		const [rows = []] = await this.db.query<[MessageRow[]]>(sql, bindings);
+		return forwards ? rows.reverse() : rows;
 	}
 
 	/**

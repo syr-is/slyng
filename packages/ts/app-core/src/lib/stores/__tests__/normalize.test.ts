@@ -6,7 +6,6 @@ import type {
 	ServerRole,
 	ServerMember,
 	Message,
-	DmChannelSummary,
 	UserResolveResult
 } from '@slyng/client';
 import {
@@ -17,7 +16,8 @@ import {
 	normalizeMember,
 	normalizeMessage,
 	normalizeDmChannel,
-	normalizeResolvedUser
+	normalizeResolvedUser,
+	type DmChannelRow
 } from '../normalize';
 
 /**
@@ -218,7 +218,7 @@ describe('normalizeMessage', () => {
 });
 
 describe('normalizeDmChannel', () => {
-	const fullDm: DmChannelSummary = {
+	const fullDm: DmChannelRow = {
 		id: 'dm:1',
 		type: 'direct',
 		last_message_at: '2026-01-03T00:00:00Z',
@@ -227,6 +227,8 @@ describe('normalizeDmChannel', () => {
 		is_blocked: true,
 		is_ignored: false,
 		encrypted: true,
+		state: 'request',
+		awaiting: false,
 		participants: []
 	};
 
@@ -235,12 +237,22 @@ describe('normalizeDmChannel', () => {
 	});
 
 	it('defaults other_user_id to null and the flags to false when omitted', () => {
-		const { other_user_id: _o, is_blocked: _b, is_ignored: _i, encrypted: _e, ...rest } = fullDm;
-		const out = normalizeDmChannel(rest as DmChannelSummary);
+		const {
+			other_user_id: _o,
+			is_blocked: _b,
+			is_ignored: _i,
+			encrypted: _e,
+			state: _s,
+			awaiting: _a,
+			...rest
+		} = fullDm;
+		const out = normalizeDmChannel(rest);
 		expect(out.other_user_id).toBeNull();
 		expect(out.is_blocked).toBe(false);
 		expect(out.is_ignored).toBe(false);
 		expect(out.encrypted).toBe(false);
+		expect(out.state).toBe('accepted');
+		expect(out.awaiting).toBe(false);
 	});
 });
 

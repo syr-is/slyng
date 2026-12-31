@@ -1,6 +1,9 @@
+import { describeError } from '../common/describe-error';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+
+const ROOM = 'voice:';
 
 @Injectable()
 export class LiveKitService {
@@ -25,7 +28,8 @@ export class LiveKitService {
 	async generateToken(
 		userId: string,
 		roomName: string,
-		metadata?: string
+		metadata?: string,
+		ttl = '10m'
 	): Promise<string> {
 		const at = new AccessToken(this.apiKey, this.apiSecret, {
 			identity: userId,
@@ -33,7 +37,7 @@ export class LiveKitService {
 			// Only read when connecting: LiveKit renews it for people already
 			// in the room. Short, so removing someone can't be undone with a
 			// token they were given earlier.
-			ttl: '10m'
+			ttl
 		});
 		at.addGrant({
 			room: roomName,
@@ -61,7 +65,39 @@ export class LiveKitService {
 		}
 	}
 
+	/** Who is in each of these calls, or in any at all, whether they told us or not. */
+	async peopleIn(channelIds?: string[]): Promise<Map<string, string[]>> {
+		const found = new Map<string, string[]>();
+		if (channelIds && !channelIds.length) return found;
+		try {
+			const client = new RoomServiceClient(
+				this.url.replace(/^ws/, 'http'),
+				this.apiKey,
+				this.apiSecret
+			);
+			const rooms = await client.listRooms(channelIds?.map((id) => this.roomNameForChannel(id)));
+			for (const { name } of rooms) {
+				if (!name.startsWith(ROOM)) continue;
+				const people = await client.listParticipants(name);
+				found.set(
+					name.slice(ROOM.length),
+					people.map((p) => p.identity)
+				);
+			}
+		} catch (err) {
+			this.logger.warn(`Could not check who is in a call: ${describeError(err)}`);
+		}
+		return found;
+	}
+
+	/** Out of whichever of these calls they are in, or all of them. */
+	async removeFromCalls(userId: string, channelIds?: string[]): Promise<void> {
+		for (const [channelId, people] of await this.peopleIn(channelIds)) {
+			if (people.includes(userId)) await this.removeParticipant(channelId, userId);
+		}
+	}
+
 	roomNameForChannel(channelId: string): string {
-		return `voice:${channelId}`;
+		return ROOM + channelId;
 	}
 }

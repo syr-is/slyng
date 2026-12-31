@@ -206,47 +206,45 @@ curl -H 'content-type: application/json' -d '{"content": "Build passed"}' "$WEBH
 
 Each address takes 30 messages a minute.
 
-**A bot** is an account for a program. Create it under Settings → Bots and add it to a server you manage. It has a name, a picture and roles like any member, and a "Bot" label. It can use every endpoint that belongs to a server it is in, limited by its roles, but not direct messages or account settings. Send its token as `Authorization: Bot <token>`:
+**A bot** is an account for a program. Open `/developers` on your Slyng site to make one, copy its token and add it to a server you manage. It has a name, a picture and roles like any member, and a "Bot" label. The bot itself can run anywhere with Node 20 or later, your own computer included, because it only connects out to your site:
 
-```js
-const api = "https://chat.example/api";
-const headers = {
-  authorization: `Bot ${process.env.TOKEN}`,
-  "content-type": "application/json",
-};
-const get = (path) => fetch(api + path, { headers }).then((r) => r.json());
-
-const ws = new WebSocket("wss://chat.example/ws");
-const send = (op, d) =>
-  ws.send(JSON.stringify({ event: "message", data: { op, d } }));
-const subscribe = async () => {
-  const [server] = await get("/servers/@me");
-  const channels = await get(`/servers/${server.id}/channels`);
-  send(3, { channel_ids: channels.map((c) => c.id) });
-};
-ws.onopen = () => send(1, { token: `Bot ${process.env.TOKEN}` });
-ws.onmessage = async ({ data }) => {
-  const { op, d } = JSON.parse(data);
-  if (op === 10) await subscribe();
-  if (op === 20 && d.content === "!ping") {
-    const body = JSON.stringify({ content: "pong" });
-    await fetch(`${api}/channels/${d.channel_id}/messages`, {
-      method: "POST",
-      headers,
-      body,
-    });
-  }
-};
+```sh
+npm install @slyng/bot
 ```
 
-The event numbers are in `packages/ts/types/src/ws.ts`, and the API serves its own reference at `/reference`.
+```js
+import { Client } from "@slyng/bot";
 
-A bot has its own DID, hosted on the server it was made on. Its signing key is thrown away when it is created, so it can't sign in with a password or move to another server.
+const client = new Client({ url: "https://chat.example" });
+
+client.on("messageCreate", async (message) => {
+  if (message.content === "!ping") await message.reply("Pong!");
+});
+
+await client.login(process.env.SLYNG_TOKEN);
+```
+
+[Its own README](packages/ts/bot/README.md) covers slash commands, buttons, menus, forms, embeds, direct messages, and playing sound and video in calls. `examples/iptv-bot` plays streams from an `.m3u` list in a voice channel.
+
+What to know:
+
+- A bot can do what its roles allow in the servers it is in, and nothing in account settings.
+- It can write first only to people it shares a server with, and that arrives under Message requests. Write to a bot first, or use one of its commands in a direct message, and there is no request.
+- Each bot can have five tokens. Revoking one disconnects whatever uses it and leaves the others working.
+- A bot is private until you make it public. Then anyone with its install link can add it to a server they manage, and choose what it may do there, up to what they may do themselves.
+- Conversations with bots can't be end-to-end encrypted. Calls still are, with a bot in them, but a bot in a call can hear and see it like anyone else there.
+- A bot has its own DID, hosted on the server it was made on. Its signing key is thrown away when it is created, so it can't sign in with a password or move to another server.
+
+`@slyng/bot` talks gRPC. The definition is in [`packages/proto/bot.proto`](packages/proto/bot.proto), so you can make a client in another language. [DEPLOYMENT.md](DEPLOYMENT.md) says how to let it through your proxy. Bots can also use the HTTP API, with `Authorization: Bot <token>`. The API serves its reference at `/reference`, and the WebSocket event numbers are in `packages/ts/types/src/ws.ts`.
+
+## Message requests
+
+The first message from someone who isn't your friend goes to Message requests, without a notification. You see its text, but no pictures or link previews, and can accept, decline or block. They aren't told if you decline.
 
 ## Licence
 
 Slyng is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). You can run, change and share it. If you change it and let other people use your version over a network, you have to offer them its source code.
 
-`packages/ts/bot` and `packages/ts/call-keys` are under MIT, so a bot can have any licence.
-
 The crates that come from syr stay under MIT, as marked in their `Cargo.toml`: `syr-crypto-core`, `syr-crypto-aegis`, `syr-crypto-sigil`, `syr-did` and `slyng-idp-crypto` in `packages/rust`.
+
+`packages/proto`, `packages/ts/bot`, `packages/ts/call-keys` and `examples` are under MIT too, so a bot can have any licence you like.

@@ -49,6 +49,12 @@ jobs:
       - name: Type check
         run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/e2e --filter @slyng/native check
 
+      - name: Bot API definition is up to date
+        run: node scripts/generate-bot-proto.mjs --check
+
+      - name: Install ffmpeg, which bots play videos with
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Unit tests
         run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/idp-crypto --filter @slyng/native test
 
@@ -57,7 +63,6 @@ jobs:
 
       - name: Browser tests
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg # for the bot that plays a video
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
           pnpm --filter @slyng/e2e e2e

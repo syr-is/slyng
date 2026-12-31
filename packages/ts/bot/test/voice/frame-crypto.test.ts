@@ -1,6 +1,6 @@
 import { createMediaKey } from '@slyng/call-keys';
 import { describe, expect, it } from 'vitest';
-import { FrameCrypto, type Kind } from './frame-crypto';
+import { FrameCrypto, type Kind } from '../../src/voice/frame-crypto';
 
 /** What livekit-client's worker does with a key, using the browser's own crypto. */
 async function browserKey(bytes: Uint8Array<ArrayBuffer>) {
