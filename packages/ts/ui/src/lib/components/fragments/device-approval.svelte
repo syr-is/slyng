@@ -2,8 +2,11 @@
 	import { Button } from '@slyng/ui/button';
 	import * as Dialog from '@slyng/ui/dialog';
 	import { toast } from 'svelte-sonner';
-	import { approveDevice } from '@slyng/app-core/encryption/conversation-security.svelte';
-	import { refuseDevice, type WaitingDevice } from '@slyng/app-core/encryption/devices.svelte';
+	import {
+		approveDevice,
+		refuseDevice,
+		type WaitingDevice
+	} from '@slyng/app-core/encryption/devices.svelte';
 	import SecurityCode from './security-code.svelte';
 
 	const { device, onClose }: { device: WaitingDevice; onClose: () => void } = $props();

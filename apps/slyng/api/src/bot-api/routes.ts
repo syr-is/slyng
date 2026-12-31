@@ -348,7 +348,11 @@ export const ROUTES: Record<string, Route> = {
 
 	GetVoiceToken: one(
 		() => 'POST /voice/token',
-		(r) => ({ channel_id: r.channel_id ?? '', public_key: r.public_key ?? '' })
+		(r) => ({
+			channel_id: r.channel_id ?? '',
+			public_key: r.public_key ?? '',
+			pq_key_hash: r.pq_key_hash
+		})
 	),
 	ListVoiceStates: async (r, api) => {
 		const calls = (await api.send(`GET /servers/${server(r)}/voice-states`)) as Fields;

@@ -686,6 +686,10 @@ importers:
         version: 4.1.4(@types/node@22.19.17)(happy-dom@20.8.9)(vite@7.3.2(@types/node@22.19.17)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.46.1)(yaml@2.8.3))
 
   packages/ts/call-keys:
+    dependencies:
+      '@noble/post-quantum':
+        specifier: ^0.8.2
+        version: 0.8.2
     devDependencies:
       tsup:
         specifier: ^8.5.1

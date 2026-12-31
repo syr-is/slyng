@@ -325,7 +325,8 @@ export class VoiceChannel extends TextChannel {
 		const connection = await Call.join({
 			channelId,
 			// Asked again on every way back in, since these tokens last a minute.
-			getAccess: (publicKey) => client.rpc.call('GetVoiceToken', { channelId, publicKey })
+			getAccess: (publicKey, pqKeyHash) =>
+				client.rpc.call('GetVoiceToken', { channelId, publicKey, pqKeyHash })
 		}).finally(stopWaiting);
 		if (over) {
 			connection.leave('the bot disconnected');

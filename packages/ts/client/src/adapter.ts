@@ -295,7 +295,7 @@ export interface SlyngClient {
 		unignore(userId: string): Promise<SuccessResponse>;
 	};
 	voice: {
-		token(channelId: string, publicKey: string): Promise<VoiceTokenResponse>;
+		token(channelId: string, publicKey: string, pqKeyHash: string): Promise<VoiceTokenResponse>;
 	};
 	categories: {
 		list(serverId: string): Promise<ChannelCategory[]>;
@@ -599,7 +599,7 @@ function wrap(c: WasmClient): SlyngClient {
 			unignore: (uid) => c.unignore(uid),
 		},
 		voice: {
-			token: (cid, publicKey) => c.voice_token(cid, publicKey),
+			token: (cid, publicKey, pqKeyHash) => c.voice_token(cid, publicKey, pqKeyHash),
 		},
 		categories: {
 			list: (sid) => c.categories_list(sid),

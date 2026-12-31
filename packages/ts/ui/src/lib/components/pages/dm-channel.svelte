@@ -122,7 +122,8 @@
 		if (!security) return securityError ? `Couldn't check encryption: ${securityError}` : 'Loading…';
 		if (!security.encrypted) return null;
 		if (devices.status !== 'ready') return 'This device has to be approved before you can write here.';
-		return security.changed ? `Accept ${otherName}'s new security code to write to them.` : null;
+		if (security.changed) return `Accept ${otherName}'s new security code to write to them.`;
+		return security.peerReady ? null : `${otherName} has to open the new version of Slyng first.`;
 	});
 
 	const MAX_REPLIES = 5;

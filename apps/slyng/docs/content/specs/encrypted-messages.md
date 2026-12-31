@@ -159,7 +159,7 @@ Messages go through the normal message endpoints, with the object above as `encr
 - Older messages stay as they were when encryption is turned on.
 
 ::: planned 1.4
-Conversation keys are planned to be sealed with ML-KEM-768 together with P-256. See [Post-quantum keys](/specs/post-quantum#encrypted-messages).
+Devices get a third key, and conversation keys are sealed with ML-KEM-768 together with P-256. Everyone's device log starts again as version 2, signed by a device from the older one. `GET /encryption/devices/keys` returns all conversation keys of a device, to pass them on. See [Post-quantum keys](/specs/post-quantum#encrypted-messages).
 :::
 
 ## Changes

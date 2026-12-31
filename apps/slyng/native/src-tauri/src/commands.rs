@@ -1114,9 +1114,10 @@ pub async fn voice_token<R: Runtime>(
 	api_host: String,
 	channel_id: String,
 	public_key: String,
+	pq_key_hash: String,
 ) -> Result<VoiceTokenResponse, String> {
 	let c = client(&app, &state, &api_host).await?;
-	c.voice_token(&channel_id, &public_key).await.map_err(err)
+	c.voice_token(&channel_id, &public_key, &pq_key_hash).await.map_err(err)
 }
 
 #[tauri::command]

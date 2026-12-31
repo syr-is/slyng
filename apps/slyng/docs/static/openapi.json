@@ -5272,7 +5272,31 @@
 						"description": ""
 					}
 				},
-				"summary": "Register your first device, or start over with this one",
+				"summary": "Register your first device, start over with this one, or take over from an older log",
+				"tags": [
+					"encryption"
+				]
+			}
+		},
+		"/api/encryption/devices/keys": {
+			"get": {
+				"operationId": "DeviceController_keys",
+				"parameters": [
+					{
+						"name": "device",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Every conversation key one of your devices was given",
 				"tags": [
 					"encryption"
 				]
@@ -11619,9 +11643,13 @@
 						"properties": {
 							"body": {
 								"type": "string",
-								"maxLength": 2000
+								"maxLength": 4000
 							},
 							"signature": {
+								"type": "string",
+								"pattern": "^[\\w-]{86}$"
+							},
+							"follows_signature": {
 								"type": "string",
 								"pattern": "^[\\w-]{86}$"
 							}
@@ -11638,6 +11666,47 @@
 					},
 					"reset": {
 						"type": "boolean"
+					},
+					"passed": {
+						"type": "object",
+						"properties": {
+							"keys": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"channel_id": {
+											"type": "string",
+											"pattern": "^channel:.*"
+										},
+										"epoch": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 9007199254740991
+										},
+										"sealed": {
+											"type": "string",
+											"maxLength": 1531,
+											"pattern": "^[\\w-]+$"
+										}
+									},
+									"required": [
+										"channel_id",
+										"epoch",
+										"sealed"
+									]
+								}
+							},
+							"held": {
+								"type": "integer",
+								"minimum": -9007199254740991,
+								"maximum": 9007199254740991
+							}
+						},
+						"required": [
+							"keys",
+							"held"
+						]
 					}
 				},
 				"required": [
@@ -11657,6 +11726,10 @@
 						"type": "string",
 						"pattern": "^[\\w-]{87}$"
 					},
+					"kem_key": {
+						"type": "string",
+						"pattern": "^[\\w-]{1579}$"
+					},
 					"name": {
 						"type": "string",
 						"minLength": 1,
@@ -11672,23 +11745,6 @@
 			"DeviceApproveDto": {
 				"type": "object",
 				"properties": {
-					"entry": {
-						"type": "object",
-						"properties": {
-							"body": {
-								"type": "string",
-								"maxLength": 2000
-							},
-							"signature": {
-								"type": "string",
-								"pattern": "^[\\w-]{86}$"
-							}
-						},
-						"required": [
-							"body",
-							"signature"
-						]
-					},
 					"keys": {
 						"type": "array",
 						"items": {
@@ -11705,7 +11761,7 @@
 								},
 								"sealed": {
 									"type": "string",
-									"maxLength": 200,
+									"maxLength": 1531,
 									"pattern": "^[\\w-]+$"
 								}
 							},
@@ -11721,15 +11777,36 @@
 						"minimum": -9007199254740991,
 						"maximum": 9007199254740991
 					},
+					"entry": {
+						"type": "object",
+						"properties": {
+							"body": {
+								"type": "string",
+								"maxLength": 4000
+							},
+							"signature": {
+								"type": "string",
+								"pattern": "^[\\w-]{86}$"
+							},
+							"follows_signature": {
+								"type": "string",
+								"pattern": "^[\\w-]{86}$"
+							}
+						},
+						"required": [
+							"body",
+							"signature"
+						]
+					},
 					"handover": {
 						"type": "string",
 						"pattern": "^[\\w-]+$"
 					}
 				},
 				"required": [
-					"entry",
 					"keys",
 					"held",
+					"entry",
 					"handover"
 				]
 			},
@@ -11741,9 +11818,13 @@
 						"properties": {
 							"body": {
 								"type": "string",
-								"maxLength": 2000
+								"maxLength": 4000
 							},
 							"signature": {
+								"type": "string",
+								"pattern": "^[\\w-]{86}$"
+							},
+							"follows_signature": {
 								"type": "string",
 								"pattern": "^[\\w-]{86}$"
 							}
@@ -11763,9 +11844,13 @@
 				"properties": {
 					"body": {
 						"type": "string",
-						"maxLength": 2000
+						"maxLength": 4000
 					},
 					"signature": {
+						"type": "string",
+						"pattern": "^[\\w-]{86}$"
+					},
+					"follows_signature": {
 						"type": "string",
 						"pattern": "^[\\w-]{86}$"
 					},
@@ -11781,7 +11866,7 @@
 								},
 								"sealed": {
 									"type": "string",
-									"maxLength": 200,
+									"maxLength": 1531,
 									"pattern": "^[\\w-]+$"
 								}
 							},
@@ -11805,6 +11890,9 @@
 						"type": "string"
 					},
 					"public_key": {
+						"type": "string"
+					},
+					"pq_key_hash": {
 						"type": "string"
 					}
 				},

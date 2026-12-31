@@ -57,7 +57,7 @@ function watch() {
 
 const call = await Call.join({
 	channelId: CHANNEL_ID,
-	async getAccess(publicKey) {
+	async getAccess(publicKey, pq_key_hash) {
 		// A key nobody has the other half of: what a bot without the right key is.
 		const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
 			'deriveBits'
@@ -67,7 +67,7 @@ const call = await Call.join({
 		const res = await fetch(`${API_URL}/api/voice/token`, {
 			method: 'POST',
 			headers: { authorization, 'content-type': 'application/json' },
-			body: JSON.stringify({ channel_id: CHANNEL_ID, public_key })
+			body: JSON.stringify({ channel_id: CHANNEL_ID, public_key, pq_key_hash })
 		});
 		if (!res.ok) throw new Error(`No way in: ${res.status} ${await res.text()}`);
 		return res.json();

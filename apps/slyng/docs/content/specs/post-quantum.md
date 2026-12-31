@@ -148,7 +148,7 @@ How Slyng does this for the people on a site is in the [migration plan](/roadmap
 
 Everyone makes an ML-KEM-768 key pair for each call, next to the [P-256 one](/specs/call-keys).
 
-1. `POST /api/voice/token` takes `pq_key_hash`, the SHA-256 of the ML-KEM public key in base64url. The server puts it into the metadata of the person. The key itself is sent in the room, on the topic `slyng.call-key.pq`, because it is too long for the connection address. Receivers MUST check it against the hash.
+1. `POST /api/voice/token` takes `pq_key_hash`, the SHA-256 of the ML-KEM public key in base64url. The server puts it into the metadata of the person as `pq_key_hash`. The key itself is sent in the room, on the topic `slyng.call-key.pq`, because it is too long for the connection address. Receivers MUST check it against the hash, and MUST ignore a key that doesn't match.
 2. To send a media key, encapsulate to the receiver's ML-KEM key. That gives a secret of 32 bytes and a ciphertext.
 3. The sealing key is HKDF with SHA-256 over the ECDH secret followed by the ML-KEM secret, with an empty salt and this `info`:
 
@@ -160,17 +160,19 @@ slyng call key v2
 {SHA-256 of the ciphertext}
 ```
 
-4. The message is the ciphertext followed by the sealed media key as today, 1,152 bytes in all, on the topic `slyng.call-key.v2`.
+4. The message is the ciphertext followed by the sealed media key as today, 1,152 bytes in all, on the topic `slyng.call-key.v2`. Every message has a ciphertext of its own, also when the same key is sent again.
 
-There is no mixed mode. If a call had one person with an older app, **the whole call** could be opened later by whoever recorded it. So the site MUST refuse a token without `pq_key_hash`, and older apps and bots say that they need an update.
+Nobody can seal a key for you before they have your ML-KEM key. So you send it to everyone when you join, and to everyone who joins later. A request on `slyng.call-key.ask` says what is missing: the byte `1` asks for the media key, `2` for the ML-KEM key. As long as you have no media key from somebody, send them your ML-KEM key again along with each request, since it could be yours that got lost.
 
-[The comparison code](/specs/call-keys#the-comparison-code) covers the hashes as well. Its first line becomes `slyng call code v2`, and the line for each person is `{did} {P-256 key} {ML-KEM key hash}`, with the hash written as in `pq_key_hash`. Everything else stays the same.
+There is no mixed mode. If a call had one person with an older app, **the whole call** could be opened later by whoever recorded it. So the site MUST refuse a token without `pq_key_hash`, with `400` and a message that says to update. Someone in the room without the hash gets no keys, and is listed as a person who can't hear you.
+
+[The comparison code](/specs/call-keys#the-comparison-code) covers the hashes as well. Its first line is `slyng call code v2`, and each person's line is their DID, their public key and their `pq_key_hash`, with spaces between them.
 
 ## Encrypted messages
 
-Each device gets a third key pair, of the kind ML-KEM-768. The [device log](/specs/encrypted-messages#devices) gets a version 2 in which the keys of a device are `seal_key`, `sign_key` and `kem_key`, and entries are signed with the label `slyng device log v2`.
+Each device gets a third key pair, of the kind ML-KEM-768. The [device log](/specs/encrypted-messages#devices) gets a version 2 in which the keys of a device are `seal_key`, `sign_key` and `kem_key`, and entries are signed with the label `slyng device log v2`. The ID of a device is the hash of all three keys, with dots between them. A log has one version from start to end.
 
-A device that is trusted in the older log starts the new one. Its first entry names the older log and has a second signature, made with the key that the older log knows:
+A device that is trusted in the older log starts the new one. Its first entry names the older log and has a second signature, `follows_signature`, over the same text and label, made with the key that the older log knows:
 
 ```json
 {
@@ -183,12 +185,19 @@ A device that is trusted in the older log starts the new one. Its first entry na
 }
 ```
 
-- An app that knew the older log checks `follows` against it, and accepts the new log without a warning. Anything else is treated as a [reset](/specs/encrypted-messages#devices), with the usual warning.
-- Conversation keys are sealed as in calls, with `slyng message key v2` as the label.
-- The device seals the conversation keys it has once more for itself, and the site then deletes the old copies. Backups keep them until they are deleted too.
-- Other devices of the person are approved again with the 20 digits.
-- An app MUST NOT accept an older log from someone whose newer one it has seen.
+- `did` is the older ID if it changed, and the same one if it didn't. An account whose ID changes later starts another new log in the same way, from version 2 to version 2. Then the device can keep its keys.
+- An app that knew the older log checks `follows` against it: the ID, the root, the hash of its last entry, and the signature of a device that is in it now. Then it accepts the new log without a warning. Anything else is treated as a [reset](/specs/encrypted-messages#devices), with the usual warning.
+- The site says which older ID somebody had, as `former`. An app MUST NOT rely on that alone: it says where to look, and the signature decides.
+- An app that meets somebody for the first time believes the newest log, and older ones as far as they are named by the one after them.
+- Conversation keys are sealed as in calls, with `slyng message key v2` as the label. A sealed key is 1,148 bytes long. The context stays the same.
+- The device seals the conversation keys it has once more for itself, and the site deletes the old copies in the same step. Backups keep them until they are deleted too.
+- Other devices of the person are approved again with the 20 digits. One that knew the older log checks `follows` by itself, so there is nothing to confirm on it.
+- An approval also hands over the older logs of the account, so that the new device can check older messages.
+- An app MUST NOT accept an older log from someone whose newer one it has seen. It MUST NOT seal a conversation key for a device without a `kem_key`, or open one for itself that was sealed only the old way.
+- A conversation gets a new epoch with the next message after both people have version 2. Until then nobody can write in it, and the app says who has to update. Later epochs that go back to a version 1 log are ignored.
+- Messages were signed and sealed under the ID that their writer had then. A reader takes it from the log that the epoch names, not from the site.
 - Browsers can keep a P-256 key so that no script can read it. For ML-KEM most can't yet. The app MUST encrypt the ML-KEM key with an AES key that can't be exported before it stores it.
+- The site refuses devices, keys and messages in the older form with `400` and a message that says to update.
 
 What somebody has already recorded can't be protected afterwards.
 

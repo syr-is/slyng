@@ -126,6 +126,10 @@ export class CallEncryption {
 		return this.pair.publicKey;
 	}
 
+	get pqKeyHash(): string {
+		return this.pair.pqKeyHash;
+	}
+
 	/** Before connecting, so nothing can be sent without a key. */
 	async attach(room: Room): Promise<void> {
 		this.room = room;

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CALL_KEY } from '../lib/call';
+import { CALL_KEYS } from '../lib/call';
 import { makeServer, openDm, say, signUp } from '../lib/people';
 
 test('a direct message is closed to everyone outside it', async () => {
@@ -13,21 +13,21 @@ test('a direct message is closed to everyone outside it', async () => {
 		['GET', `/channels/${dm}/pins`],
 		['POST', `/channels/${dm}/pins`, { message_id: secret.id }],
 		['POST', `/channels/${dm}/messages/${secret.id}/reactions`, { kind: 'unicode', value: '🔑' }],
-		['POST', '/voice/token', { channel_id: dm, public_key: CALL_KEY }]
+		['POST', '/voice/token', { channel_id: dm, ...CALL_KEYS }]
 	];
 	for (const [method, path, body] of attempts) {
 		expect((await wick.call(method, path, body)).status, `${method} ${path}`).toBe(403);
 	}
 	expect((await teo.call('GET', `/channels/${dm}/messages`)).body).toHaveLength(1);
 	expect(
-		(await teo.call('POST', '/voice/token', { channel_id: dm, public_key: CALL_KEY })).status
+		(await teo.call('POST', '/voice/token', { channel_id: dm, ...CALL_KEYS })).status
 	).toBe(201);
 });
 
 test('a voice token needs membership and the Connect permission', async () => {
 	const [maren, teo, wick] = await Promise.all([signUp('Maren'), signUp('Teo'), signUp('Wick')]);
 	const space = await makeServer(maren, [teo], [{ name: 'Workbench', type: 'voice' }]);
-	const body = { channel_id: space.channels.Workbench, public_key: CALL_KEY };
+	const body = { channel_id: space.channels.Workbench, ...CALL_KEYS };
 
 	expect((await wick.call('POST', '/voice/token', body)).status).toBe(403);
 	expect((await teo.call('POST', '/voice/token', body)).status).toBe(201);

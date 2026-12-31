@@ -710,6 +710,7 @@ export interface VoiceStateList {
 export interface VoiceTokenRequest {
 	channelId: string;
 	publicKey: string;
+	pqKeyHash: string;
 }
 export interface VoiceTokenResponse {
 	token: string;

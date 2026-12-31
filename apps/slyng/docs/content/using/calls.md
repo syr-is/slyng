@@ -45,6 +45,10 @@ The host can still see who is in a call, when, and who is speaking. A bot in a c
 
 The [call keys specification](/specs/call-keys) has the details.
 
+::: planned 1.4
+Calls get keys that a quantum computer can't break either, so that nobody can record a call today and open it later. That only works if everyone has them. Apps and bots from before 1.4 can't join calls anymore and have to update. In a browser, reload the page.
+:::
+
 ## Recording
 
 Slyng has no recording, and neither the host nor a moderator can turn one on. As with any call, a person who takes part can still record it with another program.

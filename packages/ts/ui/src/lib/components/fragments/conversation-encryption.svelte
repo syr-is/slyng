@@ -92,7 +92,8 @@
 			</ul>
 			{#if !security.peerReady}
 				<p class="text-sm">
-					{name} has no device for encrypted messages yet. They get one the next time they open Slyng.
+					{name} has no device for encrypted messages yet. They get one the next time they open Slyng,
+					if it's up to date.
 				</p>
 			{:else if devices.status === 'waiting' || devices.status === 'confirm' || devices.status === 'unsupported'}
 				<DeviceSetup />

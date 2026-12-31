@@ -72,7 +72,7 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	const securing = await CallEncryption.create(channelId, selfDid());
 	let access: Awaited<ReturnType<typeof api.voice.token>>;
 	try {
-		access = await api.voice.token(channelId, securing.publicKey);
+		access = await api.voice.token(channelId, securing.publicKey, securing.pqKeyHash);
 	} catch (err) {
 		securing.stop();
 		throw err;

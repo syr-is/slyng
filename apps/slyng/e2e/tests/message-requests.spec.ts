@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CALL_KEY } from '../lib/call';
+import { CALL_KEYS } from '../lib/call';
 import { API_URL, apiEnv } from '../lib/env';
 import { makeServer, say, signUp, type Person } from '../lib/people';
 import { pushService } from '../lib/push';
@@ -128,7 +128,7 @@ test('until it is accepted nothing rings, pushes or types, whatever way is tried
 	await say(teo, dm, 'two');
 	writes.emit(5, { channel_id: dm });
 	writes.emit(7, { channel_id: dm, self_mute: false, self_deaf: false });
-	const call = () => teo.call('POST', '/voice/token', { channel_id: dm, public_key: CALL_KEY });
+	const call = () => teo.call('POST', '/voice/token', { channel_id: dm, ...CALL_KEYS });
 	expect((await call()).status).toBe(403);
 	expect((await teo.call('POST', '/groups', { user_ids: [maren.did] })).status).toBe(403);
 	expect((await teo.call('POST', `/channels/${dm}/request`, { action: 'accept' })).status).toBe(404);
