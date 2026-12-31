@@ -1,4 +1,4 @@
-import { WsOp, type Thread, type Poll, type PollResults } from '@slyng/types';
+import { PRIVATE_MESSAGE, WsOp, type Thread, type Poll, type PollResults } from '@slyng/types';
 import type { EncryptedContent, Message } from '@slyng/client';
 import { api } from '../api';
 import { onWsEvent } from './ws.svelte';
@@ -26,13 +26,9 @@ interface Attachment {
 	height?: number;
 }
 
-interface Embed {
-	title?: string;
-	description?: string;
-	url?: string;
-	thumbnail_url?: string;
-	site_name?: string;
-}
+export type Embed = NonNullable<Message['embeds']>[number];
+export type ComponentRow = NonNullable<Message['components']>[number];
+export type Component = ComponentRow['components'][number];
 
 interface Reaction {
 	value: string;
@@ -64,6 +60,12 @@ export interface MessageData {
 	deleted_by?: string;
 	attachments?: Attachment[];
 	embeds?: Embed[];
+	/** Buttons and menus. Only on messages from bots. */
+	components?: ComponentRow[];
+	/** The command it's the answer to. */
+	interaction?: Message['interaction'];
+	/** Only you can see it. Never stored. */
+	ephemeral?: boolean;
 	reactions?: Reaction[];
 	poll?: Poll;
 	/** The thread that was started from it. */
@@ -79,6 +81,40 @@ export interface MessageData {
 const channelMessages = new Map<string, MessageData[]>();
 let currentChannelId = $state<string | null>(null);
 let messages = $state<MessageData[]>([]);
+
+/** Private answers from bots by channel. Kept apart, so they never count as history. */
+const privateMessages = new Map<string, MessageData[]>();
+const MAX_PRIVATE = 50;
+/** The first message of the channel on screen is loaded, or there is none. */
+let atStart = false;
+
+/** What's on screen: the channel's messages with the private ones in their place. */
+function show(channelId: string) {
+	if (channelId !== currentChannelId) return;
+	const stored = channelMessages.get(channelId) ?? [];
+	const since = atStart ? -Infinity : stored.length ? Date.parse(stored[0].created_at) : Infinity;
+	// Older ones wait for their page: the first message is where that one ends.
+	const mine = (privateMessages.get(channelId) ?? []).filter(
+		(m) => Date.parse(m.created_at) >= since
+	);
+	messages = mine.length
+		? [...stored, ...mine].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+		: [...stored];
+}
+
+export function putPrivateMessage(msg: MessageData) {
+	const before = privateMessages.get(msg.channel_id) ?? [];
+	const known = before.some((m) => m.id === msg.id);
+	const next = known ? before.map((m) => (m.id === msg.id ? msg : m)) : [...before, msg];
+	privateMessages.set(msg.channel_id, next.slice(-MAX_PRIVATE));
+	show(msg.channel_id);
+}
+
+export function removePrivateMessage(channelId: string, id: string) {
+	const left = privateMessages.get(channelId)?.filter((m) => m.id !== id);
+	if (left) privateMessages.set(channelId, left);
+	show(channelId);
+}
 
 export function getMessages() {
 	return {
@@ -99,12 +135,16 @@ export function setCurrentChannel(
 	channelId: string,
 	initial: (Message | MessageData)[] = []
 ) {
+	const fresh = channelId !== currentChannelId || !!channelMessages.get(channelId)?.length;
 	currentChannelId = channelId;
 	// Normalize at the boundary: `initial` may be raw tsify `Message[]` from
 	// the API or already-normalized `MessageData[]` (the pagination merge).
 	// normalizeMessage is idempotent, so both are safe.
-	channelMessages.set(channelId, initial.map(normalizeMessage));
-	messages = channelMessages.get(channelId)!;
+	const stored = initial.filter((m) => !m.id.startsWith(PRIVATE_MESSAGE)).map(normalizeMessage);
+	channelMessages.set(channelId, stored);
+	// Pages empty the view before they load, which says nothing about what there is.
+	atStart = stored.length ? stored.length < PAGE : !fresh;
+	show(channelId);
 }
 
 /**
@@ -133,9 +173,7 @@ export function addMessage(msg: Message | MessageData) {
 	if (newest && Date.parse(newest.created_at) > Date.parse(m.created_at)) {
 		channelMsgs.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 	}
-	if (m.channel_id === currentChannelId) {
-		messages = [...channelMsgs];
-	}
+	show(m.channel_id);
 }
 
 // Listen for WS events
@@ -213,9 +251,7 @@ export function updateMessage(msg: MessageData) {
 		const perms = getPerms();
 		if (!perms.canViewRemovedMessages) {
 			channelMsgs.splice(idx, 1);
-			if (msg.channel_id === currentChannelId) {
-				messages = [...channelMsgs];
-			}
+			show(msg.channel_id);
 			return;
 		}
 		// Privileged path: trust payload content when present (un-masked
@@ -236,11 +272,11 @@ export function updateMessage(msg: MessageData) {
 			};
 		}
 	} else {
-		channelMsgs[idx] = { ...channelMsgs[idx], ...msg };
+		// A whole message without buttons had them taken away.
+		const bare = msg.sender_id ? { components: undefined } : {};
+		channelMsgs[idx] = { ...channelMsgs[idx], ...bare, ...msg };
 	}
-	if (msg.channel_id === currentChannelId) {
-		messages = [...channelMsgs];
-	}
+	show(msg.channel_id);
 }
 
 onWsEvent(WsOp.MESSAGE_DELETE, (data) => {
@@ -250,9 +286,7 @@ onWsEvent(WsOp.MESSAGE_DELETE, (data) => {
 		const idx = channelMsgs.findIndex((m) => m.id === id);
 		if (idx >= 0) {
 			channelMsgs.splice(idx, 1);
-			if (channel_id === currentChannelId) {
-				messages = [...channelMsgs];
-			}
+			show(channel_id);
 		}
 	}
 });
@@ -263,7 +297,7 @@ function patchPinned(channelId: string, messageId: string, pinned: boolean) {
 	const idx = channelMsgs.findIndex((m) => m.id === messageId);
 	if (idx < 0) return;
 	channelMsgs[idx] = { ...channelMsgs[idx], pinned };
-	if (channelId === currentChannelId) messages = [...channelMsgs];
+	show(channelId);
 }
 
 onWsEvent(WsOp.PIN_ADD, (data) => {
@@ -322,7 +356,7 @@ function patchMessage(
 	const idx = channelMsgs?.findIndex((m) => m.id === messageId) ?? -1;
 	if (!channelMsgs || idx < 0) return;
 	channelMsgs[idx] = { ...channelMsgs[idx], ...change(channelMsgs[idx]) };
-	if (channelId === currentChannelId) messages = [...channelMsgs];
+	show(channelId);
 }
 
 onWsEvent(WsOp.THREAD_UPDATE, (data) => {
