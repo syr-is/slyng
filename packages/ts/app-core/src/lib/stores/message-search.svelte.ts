@@ -115,8 +115,14 @@ export function setSearchScope(to: SearchScope): void {
 		'conversation' in scope &&
 		'conversation' in to &&
 		scope.conversation === to.conversation;
+	if (!encryptedNow) forgetSearch();
 	scope = to;
-	if (encryptedNow) return void search();
+	if (encryptedNow) void search();
+}
+
+/** Also when signing out: the next person here may not see the same messages. */
+export function forgetSearch(): void {
+	scope = null;
 	open = false;
 	text = '';
 	filters = NO_MESSAGE_FILTERS;
@@ -305,7 +311,8 @@ function refreshSoon() {
 
 /** The same search again, without emptying the list in the meantime. */
 async function refresh(): Promise<void> {
-	if (!searched || searching) return;
+	if (!searched) return;
+	if (searching) return refreshSoon();
 	if (onDevice()) return search();
 	const mine = run;
 	try {

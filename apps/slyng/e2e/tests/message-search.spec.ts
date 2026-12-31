@@ -363,8 +363,18 @@ test('an old message opens in its place, with the way back to now', async ({ bro
 	const maren = await signUp('Maren');
 	const space = await makeServer(maren);
 	const { lounge } = space.channels;
-	await say(maren, lounge, 'buried treasure');
-	for (let i = 0; i < 130; i++) await say(maren, lounge, `filler ${i}.`);
+	const treasure = await say(maren, lounge, 'buried treasure');
+	// A message a second, an hour ago, which is quicker than sending them.
+	const rows = Array.from(
+		{ length: 129 },
+		(_, i) =>
+			`{ channel_id: ${lounge}, sender_id: '${maren.did}', type: 'text', content: 'filler ${i}.',
+			created_at: time::now() - 1h + ${i + 1}s, updated_at: time::now() }`
+	);
+	await sql(`UPDATE ${lounge} SET created_at = time::now() - 2h;
+		UPDATE ${treasure.id} SET created_at = time::now() - 1h;
+		INSERT INTO message [${rows.join(',')}]`);
+	await say(maren, lounge, 'filler 129.');
 
 	const page = await maren.open(browser, space.url('lounge'));
 	await expect(row(page, 'filler 129.')).toBeInViewport();
