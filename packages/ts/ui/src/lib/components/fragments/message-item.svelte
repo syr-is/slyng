@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
-	import { Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
+	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
 	import PollCard from './poll-card.svelte';
 	import type { Thread, Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
@@ -8,20 +8,23 @@
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { getRoles } from '@slyng/app-core/stores/roles.svelte';
-	import { renderEmojiMap } from '@slyng/app-core/stores/usable-emojis.svelte';
-	import { getMessages } from '@slyng/app-core/stores/messages.svelte';
+	import {
+		getMessages,
+		removePrivateMessage,
+		type ComponentRow,
+		type Embed
+	} from '@slyng/app-core/stores/messages.svelte';
+	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
 	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
-	import { renderEmojis, isStickerOnly, isEmojiOnly } from '@slyng/app-core/utils/emoji-render';
-	import { renderInlineMarkdown } from '../../markdown.js';
 	import { proxied, formatBytes } from '@slyng/app-core/utils/proxy';
 	import ProfileHoverCard from './profile-hover-card.svelte';
-	import EmojiChip from './emoji-chip.svelte';
-	import MentionChip from './mention-chip.svelte';
+	import MessageComponents from './message-components.svelte';
+	import MessageEmbed, { embedShows } from './message-embed.svelte';
+	import MessageText from './message-text.svelte';
 	import SafeMedia from './safe-media.svelte';
 	import { IsMobile } from '../ui/sidebar/is-mobile.svelte.js';
 	import { getActiveMessageRow, setActiveMessageRow } from './active-message-row.svelte.js';
 	import BotBadge from './bot-badge.svelte';
-	import SafeLink from './safe-link.svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		isMisdated,
@@ -34,7 +37,7 @@
 		isOwn,
 		serverOwnerId,
 		canModerate = false,
-		grouped = false,
+		grouped: closeBehind = false,
 		onReply,
 		onEdit,
 		onDelete,
@@ -68,7 +71,10 @@
 			encrypted?: unknown;
 			unreadable?: Unreadable;
 			written_at?: string;
-			embeds?: { title?: string; description?: string; url?: string; thumbnail_url?: string; site_name?: string; embed_url?: string }[];
+			embeds?: Embed[];
+			components?: ComponentRow[];
+			interaction?: { id: string; name: string; user_id: string };
+			ephemeral?: boolean;
 			reactions?: { value: string; count: number; me: boolean; kind?: string; image_url?: string }[];
 		};
 		isOwn: boolean;
@@ -131,14 +137,10 @@
 	// grouped messages — the short "HH:MM" is visible, full context on hover.
 	const fullTime = $derived(new Date(message.created_at).toLocaleString());
 
-	// Inline markdown + emoji/sticker rendering. Emoji resolve against the SENDER's
-	// own hosted set unioned with the viewer's accessible server emoji (so a server
-	// emoji used in a DM still resolves for a fellow member).
-	const renderedContent = $derived(
-		renderEmojis(message.content, renderEmojiMap(message.sender_id, message.sender_instance_url))
-	);
-	const stickerOnly = $derived(isStickerOnly(renderedContent));
-	const emojiOnly = $derived(isEmojiOnly(renderedContent));
+	const embeds = $derived(message.embeds?.filter(embedShows) ?? []);
+	const fromBot = $derived(profile.automated === 'bot' || !!message.interaction);
+	// "Teo used /play" sits above the name, so the name has to be there.
+	const grouped = $derived(closeBehind && !message.interaction);
 
 	// Resolve parent messages so we can render a preview for each.
 	// Server stores `reply_to` as an array; accept legacy single-string too.
@@ -159,6 +161,16 @@
 		const nickname = (member as any)?.nickname as string | undefined;
 		const profile = resolveProfile(senderId, senderInstanceUrl);
 		return nickname || displayName(profile, senderId);
+	}
+
+	const auth = getAuth();
+	function personName(did: string): string {
+		const instance =
+			did === auth.identity?.did
+				? auth.identity.syr_instance_url
+				: (memberStore.list.find((m) => m.user_id === did)?.syr_instance_url ??
+					relations.instanceFor(did));
+		return parentName(did, instance);
 	}
 
 	function scrollToParent(id: string) {
@@ -188,8 +200,15 @@
 			toast.error(err instanceof Error ? err.message : "Couldn't open this file");
 		}
 	}
+	// Pictures from embeds come after the attached ones.
+	const pictures = $derived([
+		...imageAttachments,
+		...embeds.flatMap((e) =>
+			e.image_url ? [{ url: e.image_url, filename: e.title ?? 'Picture', mime_type: 'image/' }] : []
+		)
+	]);
 	function openLightbox(att: { url?: string }) {
-		const idx = imageAttachments.findIndex((a) => a.url === att.url);
+		const idx = pictures.findIndex((a) => a.url === att.url);
 		lightboxIndex = idx >= 0 ? idx : 0;
 		lightboxOpen = true;
 	}
@@ -268,7 +287,7 @@
 
 <div
 	data-message-id={message.id}
-	class="group relative px-4 transition-[box-shadow] hover:bg-accent/30 {grouped ? 'py-0.5 mt-0.5' : 'py-1 mt-2'}"
+	class="group relative px-4 transition-[box-shadow] {message.ephemeral ? 'bg-primary/5' : 'hover:bg-accent/30'} {grouped ? 'py-0.5 mt-0.5' : 'py-1 mt-2'}"
 	onmouseenter={() => { if (!isMobile.current) hovered = true; }}
 	onmouseleave={() => { if (!isMobile.current) { hovered = false; showEmojiPicker = false; confirmDelete = false; } }}
 	onclick={handleRowClick}
@@ -321,6 +340,15 @@
 				</button>
 			{/each}
 		</div>
+	{/if}
+	{#if message.interaction && !(senderBlocked && !revealedBlocked)}
+		<p class="mb-0.5 ml-10 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+			<Bot class="h-3 w-3 shrink-0" aria-hidden="true" />
+			<span class="truncate">
+				<span class="font-medium">{personName(message.interaction.user_id)}</span>
+				used /{message.interaction.name}
+			</span>
+		</p>
 	{/if}
 	{#if senderBlocked && !revealedBlocked}
 		<!-- Blocked placeholder: replace the entire row with a single muted line
@@ -477,47 +505,17 @@
 				mine={message.poll_mine}
 				canEnd={(isOwn || canModerate) && !message.deleted}
 			/>
-		{:else if renderedContent.length > 0}
-			<p
-				class="whitespace-pre-wrap {stickerOnly
-					? 'flex flex-wrap gap-1'
-					: 'text-sm text-foreground/90'}"
-			>
-				{#each renderedContent as token, i (i)}
-					{#if token.kind === 'text'}
-						<!-- Inline markdown (bold/italic/code/strike/links). Emoji + bare
-						     URLs are already carved into their own tokens; only prose reaches
-						     here. Sanitized in renderInlineMarkdown. -->
-						<span>{@html renderInlineMarkdown(token.value)}</span>
-					{:else if token.kind === 'link'}
-						<SafeLink href={token.url} class="text-primary hover:underline">{token.url}</SafeLink>
-					{:else if token.kind === 'mention'}
-						<MentionChip did={token.did} />
-					{:else if token.kind === 'emoji'}
-						<EmojiChip
-							shortcode={token.shortcode}
-							url={token.entry.url}
-							size={emojiOnly ? 'big' : 'inline'}
-							allowAdd={!isOwn}
-						/>
-					{:else if token.kind === 'sticker'}
-						<EmojiChip
-							shortcode={token.shortcode}
-							url={token.entry.url}
-							size="sticker"
-							allowAdd={!isOwn}
-						/>
-					{:else}
-						<span class="text-muted-foreground">
-							{token.sticker ? '::' : ':'}{token.shortcode}{token.sticker ? '::' : ':'}
-						</span>
-					{/if}
-				{/each}
-			</p>
+		{:else if message.content}
+			<MessageText
+				content={message.content}
+				senderId={message.sender_id}
+				instanceUrl={message.sender_instance_url}
+				allowAdd={!isOwn}
+			/>
 		{/if}
 
 		{#if !message.deleted || message.content}
-		{@const attachmentsCount = (message.attachments?.length ?? 0) + (message.embeds?.filter((e) => e.title || e.description).length ?? 0)}
+		{@const attachmentsCount = (message.attachments?.length ?? 0) + embeds.length}
 		{#if senderIgnored && !expandedIgnored && attachmentsCount > 0}
 			<!-- Ignored: collapse attachments + embeds behind a single pill so the
 				row stays compact. Expanded state is per-message + local only. -->
@@ -593,55 +591,30 @@
 		{/if}
 
 		<!-- Embeds -->
-		{#if message.embeds?.length}
+		{#if embeds.length}
 			<div class="mt-1 space-y-1">
-				{#each message.embeds as embed}
-					{#if embed.title || embed.description}
-						<div class="relative max-w-md rounded-md border-l-4 border-primary bg-muted/30 p-3">
-							{#if isOwn && onClearEmbeds}
-								<button
-									onclick={() => onClearEmbeds?.(message.id)}
-									class="absolute right-1 top-1 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-destructive group-hover:opacity-100 tap:opacity-100"
-									title="Remove embed"
-								>
-									<X class="h-3.5 w-3.5" />
-								</button>
-							{/if}
-							{#if embed.site_name}
-								<div class="text-[11px] text-muted-foreground">{embed.site_name}</div>
-							{/if}
-							{#if embed.title}
-								{#if embed.url}
-									<SafeLink href={embed.url} class="text-sm font-medium text-primary hover:underline">
-										{embed.title}
-									</SafeLink>
-								{:else}
-									<span class="text-sm font-medium text-foreground">{embed.title}</span>
-								{/if}
-							{/if}
-							{#if embed.description}
-								<p class="mt-0.5 line-clamp-3 text-xs text-muted-foreground">{embed.description}</p>
-							{/if}
-							{#if embed.embed_url}
-								<div class="mt-2 aspect-video max-w-md overflow-hidden rounded">
-									<iframe
-										src={embed.embed_url}
-										title={embed.title ?? 'Video'}
-										class="h-full w-full"
-										frameborder="0"
-										allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-										allowfullscreen
-									></iframe>
-								</div>
-							{:else if embed.thumbnail_url}
-								<img src={proxied(embed.thumbnail_url)} alt="" class="mt-2 max-h-40 rounded" />
-							{/if}
-						</div>
-					{/if}
+				{#each embeds as embed, i (i)}
+					<MessageEmbed
+						{embed}
+						{fromBot}
+						senderId={message.sender_id}
+						instanceUrl={message.sender_instance_url}
+						onClear={isOwn && onClearEmbeds ? () => onClearEmbeds(message.id) : undefined}
+						onOpenImage={(url) => openLightbox({ url })}
+					/>
 				{/each}
 			</div>
 		{/if}
 
+		{/if}
+
+		{#if message.components?.length && message.channel_id}
+			<MessageComponents
+				channelId={message.channel_id}
+				messageId={message.id}
+				rows={message.components}
+				disabled={message.deleted || still}
+			/>
 		{/if}
 
 		<!-- Reactions -->
@@ -683,10 +656,24 @@
 			</a>
 		{/if}
 		{/if}
+		{#if message.ephemeral && message.channel_id}
+			{@const channelId = message.channel_id}
+			<p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+				<EyeOff class="h-3 w-3 shrink-0" aria-hidden="true" />
+				Only you can see this
+				<button
+					type="button"
+					onclick={() => removePrivateMessage(channelId, message.id)}
+					class="rounded px-1 text-primary underline-offset-2 hover:underline tap:min-h-11 tap:px-2"
+				>
+					Dismiss
+				</button>
+			</p>
+		{/if}
 	</div>
 
 	<!-- Hover actions — hidden once a message is removed (can't react to or re-delete) -->
-	{#if showActions && !editing && !message.deleted && !still}
+	{#if showActions && !editing && !message.deleted && !message.ephemeral && !still}
 		<div class="absolute -top-3 right-4 flex items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-sm">
 			{#if !message.unreadable}
 			<button onclick={() => (showEmojiPicker = !showEmojiPicker)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="React">
@@ -753,10 +740,10 @@
 	{/if}
 </div>
 
-{#if lightboxOpen && imageAttachments.length > 0}
+{#if lightboxOpen && pictures.length > 0}
 	<ImageLightbox
 		open={true}
-		items={imageAttachments}
+		items={pictures}
 		startIndex={lightboxIndex}
 		onClose={() => (lightboxOpen = false)}
 	/>

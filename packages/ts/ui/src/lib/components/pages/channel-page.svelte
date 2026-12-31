@@ -327,6 +327,8 @@
 			if (stickToBottom) messagesContainer.scrollTop = messagesContainer.scrollHeight;
 		});
 		ro.observe(messagesInner);
+		// A taller composer leaves less room for them.
+		ro.observe(messagesContainer);
 		return () => ro.disconnect();
 	});
 
