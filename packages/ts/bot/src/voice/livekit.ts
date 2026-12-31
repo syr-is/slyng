@@ -35,6 +35,7 @@ import {
 	type TrackInfo
 } from '@livekit/protocol';
 import {
+	MediaStream,
 	MediaStreamTrack,
 	RTCPeerConnection,
 	useNACK,
@@ -72,6 +73,9 @@ const REASONS: Partial<Record<DisconnectReason, string>> = {
 	[DisconnectReason.SERVER_SHUTDOWN]: 'the call server is restarting'
 };
 const reasonOf = (reason: DisconnectReason) => REASONS[reason] ?? 'the server ended the call';
+
+const CODECS = { vp8: useVP8, vp9: useVP9, h264: useH264 };
+const offeredCodecs = () => Object.values(CODECS).map((use) => use());
 
 export interface OutgoingTrack {
 	source: TrackSource;
@@ -380,15 +384,16 @@ export class LiveKitConnection extends EventEmitter<Events> {
 
 	async publish(kind: Kind, options: OutgoingTrack): Promise<RTCRtpSender> {
 		const transceiver = this.publisher.pc.addTransceiver(new MediaStreamTrack({ kind }), {
-			direction: 'sendonly'
+			direction: 'sendonly',
+			// Without one the offer doesn't say which track is which, and the server guesses.
+			streams: [new MediaStream()]
 		});
 		const { sender } = transceiver;
 		const cid = sender.trackId;
 		const { codec = 'vp8', width = 0, height = 0, bitrate = 0, source, name } = options;
 		if (kind === 'video') {
-			// Offer nothing else, or the server may pick another.
-			const mime = `video/${codec}`;
-			transceiver.codecs = transceiver.codecs.filter((c) => c.mimeType.toLowerCase() === mime);
+			// All of them, as the server only looks at the first track's. The first one is used.
+			transceiver.setCodecPreferences([CODECS[codec](), ...offeredCodecs()]);
 		}
 		const accepted = new Promise<TrackInfo>((resolve) => this.published.set(cid, resolve));
 		this.send({
@@ -471,7 +476,7 @@ export class LiveKitConnection extends EventEmitter<Events> {
 				if (pc.connectionState !== 'connected') this.close('the connection was lost', false);
 			}, REASON_WAIT_MS);
 		this.publisher = new Peer(
-			connect(useVP8(), useVP9(), useH264()),
+			connect(...offeredCodecs()),
 			SignalTarget.PUBLISHER,
 			send,
 			lost

@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import { API_URL } from './env';
 
@@ -31,6 +32,15 @@ export function startCallBot(token: string, channelId: string, env: Record<strin
 		line = lines.pop()!;
 		reports.push(...lines.map((l) => JSON.parse(l) as BotReport));
 	});
+	/** Which encoders it has running at the moment. */
+	const encoders = async () => {
+		const { stdout } = await promisify(execFile)('ps', ['-A', '-o', 'ppid=,command=']);
+		return stdout
+			.split('\n')
+			.filter((line) => Number.parseInt(line) === child.pid)
+			.flatMap((line) => /-c:v (\S+)/.exec(line)?.[1] ?? [])
+			.sort();
+	};
 	const exited = new Promise<number | null>((done) => child.on('close', done));
 
 	return {
@@ -50,7 +60,8 @@ export function startCallBot(token: string, channelId: string, env: Record<strin
 				quiet: packets ? heard.reduce((sum, h) => sum + h.quiet, 0) / packets : 0
 			};
 		},
-		tell: (command: 'pause' | 'resume') => child.stdin.write(`${command}\n`),
+		encoders,
+		tell: (command: 'pause' | 'resume' | `seek ${number}`) => child.stdin.write(`${command}\n`),
 		leave() {
 			child.stdin.end();
 			return exited;

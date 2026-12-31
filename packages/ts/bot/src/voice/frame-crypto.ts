@@ -99,7 +99,12 @@ export class FrameCrypto {
 		const slice = units.findIndex((unit) => unit !== START_CODE && isSlice(unit));
 		if (slice < 0) throw new Error('This is not an H.264 frame with start codes');
 		const clear = units.slice(0, slice).reduce((sum, { length }) => sum + length, 2);
-		const sealed = this.seal(Buffer.concat(units), clear);
+		const whole = Buffer.concat(units);
+		let sealed = this.seal(whole, clear);
+		// Browsers look for the number of the picture's settings in the first
+		// encrypted byte, and refuse keyframes with a wrong one. With this bit
+		// set they read 0, which is the right one. Each try has its own nonce.
+		while (isKeyframe(frame, codec) && !(sealed[clear] & 0x80)) sealed = this.seal(whole, clear);
 		return Buffer.concat([sealed.subarray(0, clear), escapeUnit(sealed.subarray(clear))]);
 	}
 
