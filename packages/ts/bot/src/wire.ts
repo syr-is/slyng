@@ -563,7 +563,7 @@ export interface Command {
 	description: string;
 	options: CommandOption[];
 	requiredPermissions?: string;
-	directMessages: boolean;
+	directMessages?: boolean;
 }
 export interface CommandOption {
 	type: string;
@@ -629,7 +629,7 @@ export interface FormField {
 	style: string;
 	placeholder?: string;
 	value?: string;
-	required: boolean;
+	required?: boolean;
 	minLength?: number;
 	maxLength?: number;
 }
