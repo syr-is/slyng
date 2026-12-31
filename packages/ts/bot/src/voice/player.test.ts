@@ -138,6 +138,9 @@ describe('Player', { timeout: 20_000 }, () => {
 		expect(call.open).toEqual(['audio']);
 		await player.play(join(dir, 'silent.mp4'), files);
 		expect(call.open).toEqual(['video']);
+		const inputs = ['-f', 'lavfi', '-i', 'testsrc2', '-f', 'lavfi', '-i', 'sine'];
+		await player.play({ input: inputs });
+		expect([...call.open].sort()).toEqual(['audio', 'video']);
 		await player.play(film(), { ...files, audioOnly: true });
 		expect(call.open).toEqual(['audio']);
 	});

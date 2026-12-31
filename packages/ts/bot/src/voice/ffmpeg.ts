@@ -20,6 +20,8 @@ export interface FfmpegOptions {
 	/** Leave out for sound only. */
 	picture?: Picture;
 	sound: boolean;
+	/** Let ffmpeg pick, as picture and sound may come from different inputs. */
+	anyInput?: boolean;
 	/** Goes to ffmpeg's own input. */
 	stream?: Readable;
 	/** Where to find it. Default `ffmpeg`, wherever the system has it. */
@@ -36,7 +38,8 @@ export interface Decoded {
 	exited: Promise<string | null>;
 	/** What the source turned out to have. */
 	found(): Record<Kind, boolean>;
-	kill(): void;
+	/** `reason` is what `exited` will say. */
+	kill(reason?: string): void;
 }
 
 const INSTALL: Partial<Record<NodeJS.Platform, string>> = {
@@ -63,13 +66,14 @@ function fit({ width, height, fps }: Picture): string {
 	].join(',');
 }
 
-export function ffmpegArguments({ input, picture, sound }: FfmpegOptions): string[] {
+export function ffmpegArguments({ input, picture, sound, anyInput }: FfmpegOptions): string[] {
 	return [
 		...['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'level+info', ...input],
 		...(picture
 			? [
 					// Not `v`, which would take the cover of an album for a film.
-					...['-map', '0:V:0', '-vf', fit(picture), '-pix_fmt', 'yuv420p'],
+					...(anyInput ? ['-an', '-sn', '-dn'] : ['-map', '0:V:0']),
+					...['-vf', fit(picture), '-pix_fmt', 'yuv420p'],
 					...['-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-threads', '4'],
 					...['-lag-in-frames', '0', '-auto-alt-ref', '0', '-error-resilient', '1'],
 					...['-b:v', `${picture.bitrate}`, '-maxrate', `${picture.bitrate}`],
@@ -82,7 +86,8 @@ export function ffmpegArguments({ input, picture, sound }: FfmpegOptions): strin
 		...(sound
 			? [
 					// Fills gaps with silence, so that counting samples tells the time.
-					...['-map', '0:a:0', '-af', 'aresample=48000:async=1:first_pts=0'],
+					...(anyInput ? ['-vn', '-sn', '-dn'] : ['-map', '0:a:0']),
+					...['-af', 'aresample=48000:async=1:first_pts=0'],
 					...['-ac', '2', '-flush_packets', '1', '-f', 's16le', 'pipe:4']
 				]
 			: [])
@@ -116,12 +121,13 @@ export function runFfmpeg(options: FfmpegOptions): Decoded {
 	}
 
 	let log = '';
+	let killedFor: string | undefined;
 	const found = { video: false, audio: false };
 	let tellDuration!: (duration: number | null) => void;
 	const duration = new Promise<number | null>((resolve) => (tellDuration = resolve));
 	child.stderr!.setEncoding('utf8').on('data', (chunk: string) => {
 		log = (log + chunk).slice(-8000);
-		for (const [line, kind] of log.matchAll(/Stream #0:.*: (Video|Audio): .*/g)) {
+		for (const [line, kind] of log.matchAll(/Stream #\d+:.*: (Video|Audio): .*/g)) {
 			if (!line.includes('(attached pic)')) found[kind.toLowerCase() as Kind] = true;
 		}
 		const length = /Duration: (?:N\/A|(\d+):(\d+):([\d.]+))/.exec(log);
@@ -146,7 +152,7 @@ export function runFfmpeg(options: FfmpegOptions): Decoded {
 		});
 		child.on('close', (code) => {
 			tellDuration(null);
-			resolve(code === 0 ? null : explain(log, code));
+			resolve(code === 0 ? null : (killedFor ?? explain(log, code)));
 		});
 	});
 	exited.catch(() => {});
@@ -157,7 +163,8 @@ export function runFfmpeg(options: FfmpegOptions): Decoded {
 		duration,
 		exited,
 		found: () => found,
-		kill: () => {
+		kill: (reason) => {
+			killedFor = reason;
 			if (stream && child.stdin) stream.unpipe(child.stdin);
 			child.kill('SIGKILL');
 		}

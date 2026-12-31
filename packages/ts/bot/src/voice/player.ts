@@ -69,6 +69,7 @@ interface Session {
 	options: PlayOptions;
 	remote: boolean;
 	seekable: boolean;
+	anyInput: boolean;
 	picture?: Picture;
 	sound: boolean;
 	/** Set once ffmpeg refused a playlist for the names in it. */
@@ -155,6 +156,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 			options,
 			remote: false,
 			seekable: false,
+			anyInput: false,
 			picture: options.audioOnly ? undefined : { width, height, fps, bitrate },
 			sound: true,
 			tolerant: false,
@@ -249,6 +251,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 			];
 		} else if ('input' in source) {
 			session.input = () => source.input;
+			session.anyInput = true;
 		} else {
 			session.stream = source;
 			session.input = () => ['-protocol_whitelist', 'pipe,crypto', '-i', 'pipe:0'];
@@ -256,11 +259,11 @@ export class Player extends EventEmitter<PlayerEvents> {
 	}
 
 	private launch(session: Session, start: number): void {
-		const { picture, sound, stream, env, options } = session;
+		const { picture, sound, stream, env, anyInput, options } = session;
 		const { ffmpeg } = options;
 		const from = session.live ? 0 : start;
 		const input = session.input(from, session.tolerant);
-		const decoded = runFfmpeg({ input, picture, sound, stream, env, ffmpeg });
+		const decoded = runFfmpeg({ input, picture, sound, anyInput, stream, env, ffmpeg });
 		session.decoded = decoded;
 		session.lastData = performance.now();
 		void decoded.duration.then((duration) => {
@@ -455,7 +458,9 @@ export class Player extends EventEmitter<PlayerEvents> {
 			const { playingSince, playout, paused, remote } = session;
 			if (playout?.running && now - playingSince > STEADY_MS) session.failures = 0;
 			const starved = playout ? playout.starved : !paused;
-			if (remote && starved && now - session.lastData > SILENCE_MS) decoded.kill();
+			if (remote && starved && now - session.lastData > SILENCE_MS) {
+				decoded.kill('the server stopped answering');
+			}
 			this.watch(session, decoded);
 		});
 	}
