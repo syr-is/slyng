@@ -1,6 +1,7 @@
 import { BOT_TOKEN_PREFIX, stringToRecordId } from '@slyng/types';
 import { hashToken } from '../common/access-token';
 import { describeError } from '../common/describe-error';
+import { fetchChecked, privateHostsAllowed, publicOnly } from '../common/public-host';
 import { BotTokenRepository } from '../integration/integration.repository';
 import { HttpException, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { isValidSyrDid } from '@slyng/idp-crypto';
@@ -155,9 +156,14 @@ export class AuthService implements OnApplicationBootstrap {
 		}
 	}
 
+	/** Anyone can name a site to sign in with, so it can't be a private address. */
+	private fetchSite(url: string, init: RequestInit): Promise<Response> {
+		return fetchChecked(new URL(url), init, publicOnly(privateHostsAllowed(this.config)));
+	}
+
 	async fetchInstanceManifest(instanceUrl: string) {
 		const base = instanceUrl.replace(/\/+$/, '');
-		const response = await fetch(`${base}/.well-known/syr`, {
+		const response = await this.fetchSite(`${base}/.well-known/syr`, {
 			headers: { Accept: 'application/json' },
 			signal: AbortSignal.timeout(5000)
 		});
@@ -209,7 +215,7 @@ export class AuthService implements OnApplicationBootstrap {
 
 		this.logger.debug(`Exchanging code at ${manifest.platform.token}`);
 
-		const response = await fetch(manifest.platform.token, {
+		const response = await this.fetchSite(manifest.platform.token, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
@@ -302,7 +308,7 @@ export class AuthService implements OnApplicationBootstrap {
 			if (!(await this.isCurrent(did, history))) throw new Error('its key was replaced since');
 			const manifest = await this.fetchInstanceManifest(instanceUrl);
 			const challenge = `slyng-sign-in:${randomBytes(32).toString('hex')}`;
-			const reply = await fetch(manifest!.platform!.challenge, {
+			const reply = await this.fetchSite(manifest!.platform!.challenge, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
