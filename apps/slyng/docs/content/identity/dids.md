@@ -30,7 +30,21 @@ The ID contains a key and no address. To find a profile, an app needs to know th
 | `/.well-known/did/{did}`        | The DID document, with the current root key and the home  |
 | `/api/identity/{did}/rotations` | The list of root keys, if the first one was ever replaced |
 
-Sites that you signed in to remember your home. For everyone else there are **registries**, which are directories from DID to home. You choose whether to be listed: with a local account, open **Settings → Discovery**, add a registry and press **Sync**. The entry is signed with your root key, so a registry can leave you out, but it can't send people to a false address without the signature being wrong.
+Sites that you signed in to remember your home. For everyone else there are **registries**, which are directories from DID to home. You choose whether to be listed: with a local account, open **Settings → Discovery**, add a registry and press **Sync**. The entry is signed with your root key, so a registry can leave you out, but it can't send people to a false address without the signature being wrong. How that works is in [Registry](/specs/registry).
+
+```mermaid
+sequenceDiagram
+    participant A as App
+    participant R as Registry
+    participant H as Your home
+    A->>R: Where does this DID live?
+    R-->>A: At home.example, signed by the root key
+    A->>A: Check the signature with the key in the DID
+    A->>H: Who is this?
+    H-->>A: Profile, and where to find the rest
+```
+
+Slyng itself only lists you. It doesn't look other people up in a registry yet.
 
 ## Names can be copied, IDs can't
 
@@ -41,6 +55,8 @@ Anyone can call themselves Ines and use the same picture. If it matters, compare
 - The same DID on two sites means the same person. Sites and bots can find that out by comparing.
 - Today, bots see the DIDs of people in the servers they are in.
 - Your home answers anyone who asks which sites you approved, and since when. The answer has the sites' names and addresses. It is public because others need the keys in it to check signatures.
+
+The exact format is in [The did:syr method](/specs/did-syr).
 
 If you want two parts of your life kept apart, [use two identities](/identity/trust#when-a-second-identity-is-right).
 

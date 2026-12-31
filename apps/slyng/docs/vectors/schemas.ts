@@ -24,7 +24,7 @@ const nonce = z.string().min(16).max(64);
 export const schemas = {
 	Grant: z
 		.strictObject({
-			type: z.literal('slyng.grant/0.1'),
+			type: z.literal('syr.grant/0.1'),
 			did: did.describe('The identity at the top of the tree'),
 			issuer: key.describe('The key that signs this grant'),
 			parent: id.nullable().describe('The grant of the issuer. Null if the issuer is the root key'),
@@ -49,7 +49,7 @@ export const schemas = {
 		.meta({ description: 'One key gives another a part of what it may do' }),
 	Revocation: z
 		.strictObject({
-			type: z.literal('slyng.revocation/0.1'),
+			type: z.literal('syr.revocation/0.1'),
 			did,
 			grant: id,
 			issuer: key.describe('The key itself, or any key above it'),
@@ -61,7 +61,7 @@ export const schemas = {
 		.meta({ description: 'Ends a grant and everything below it' }),
 	Status: z
 		.strictObject({
-			type: z.literal('slyng.status/0.1'),
+			type: z.literal('syr.status/0.1'),
 			grant: id,
 			state: z.enum(['active', 'expired', 'revoked', 'unknown']),
 			host: origin,
@@ -73,7 +73,7 @@ export const schemas = {
 		.meta({ description: "A host's signed answer about one grant" }),
 	Action: z
 		.strictObject({
-			type: z.literal('slyng.action/0.1'),
+			type: z.literal('syr.action/0.1'),
 			did: did.describe('The person this is done for'),
 			key,
 			grant: id,
@@ -88,7 +88,7 @@ export const schemas = {
 		.meta({ description: 'Something a key does, once' }),
 	Receipt: z
 		.strictObject({
-			type: z.literal('slyng.receipt/0.1'),
+			type: z.literal('syr.receipt/0.1'),
 			action: id,
 			site: origin,
 			site_key: key,
@@ -98,7 +98,7 @@ export const schemas = {
 		.meta({ description: 'The site saw this action at this time, and accepted it' }),
 	GrantRequest: z
 		.strictObject({
-			type: z.literal('slyng.grant-request/0.1'),
+			type: z.literal('syr.grant-request/0.1'),
 			bot: did.describe("The bot's own identity"),
 			key: key.describe('A key the bot made for this'),
 			site: origin,

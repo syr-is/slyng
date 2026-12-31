@@ -3,7 +3,7 @@ title: Messages
 description: Send, edit and read messages as a bot, with embeds, files, reactions, polls, threads and direct messages.
 status: available
 since: '1.3'
-order: 5
+order: 6
 ---
 
 This page shows what a bot can do with messages. For answers to commands and buttons, the same message options work in `interaction.reply()`.

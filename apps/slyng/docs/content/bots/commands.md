@@ -3,7 +3,7 @@ title: Commands
 description: Give a bot commands such as /roll, with options, choices, suggestions while typing, subcommands and permissions.
 status: available
 since: '1.3'
-order: 3
+order: 4
 ---
 
 When someone types `/` in a channel, Slyng shows the commands of the bots there. You say once which commands your bot has, and get an event each time someone uses one.
@@ -119,6 +119,37 @@ await client.login(process.env.SLYNG_TOKEN!);
 A command has either subcommands or other options, and a subcommand can't have subcommands of its own.
 
 `setRequiredPermissions()` is about the person who uses the command. The bot needs the permission as well, because it is the bot that acts. In this example both need Time out members.
+
+## When the bot isn't allowed
+
+Slyng doesn't check beforehand whether the bot can do what a command is for. The command still shows up, and your bot still gets it. When the bot then tries something that its [roles](/using/roles) don't allow, nothing happens on the server and that call throws a `SlyngError` with the code `forbidden`. The message names what is missing, such as `TIMEOUT_MEMBERS required`.
+
+Catch it, and tell the person:
+
+```typescript file=index.ts
+import { Client, SlyngError } from '@slyng/bot';
+
+const client = new Client({ url: process.env.SLYNG_URL! });
+
+client.on('interactionCreate', async (interaction) => {
+	if (!interaction.isCommand() || interaction.commandName !== 'tidy') return;
+	await interaction.deferReply({ ephemeral: true });
+	try {
+		const deleted = await interaction.channel?.purge(10, (m) => m.author.bot);
+		await interaction.editReply(`Deleted ${deleted ?? 0} messages`);
+	} catch (error) {
+		if (!(error instanceof SlyngError) || error.code !== 'forbidden') throw error;
+		await interaction.editReply("I'm not allowed to do that here. Ask someone to change my role.");
+	}
+});
+
+client.on('error', console.error);
+await client.login(process.env.SLYNG_TOKEN!);
+```
+
+- **If you don't catch it**, the person never learns the reason. They see that the bot didn't respond, after 3 seconds, or after 15 minutes if you deferred. The error arrives in your `error` event.
+- **If the bot may not write in the channel**, a normal answer fails as well. A [private answer](/bots/interactions#private-answers) still works, as long as the bot can read the channel. That makes it the safe choice for bad news.
+- **Several steps** aren't undone together. What the bot did before the refusal stays done. To find out first, `await channel.fetchMyPermissions()` gives what the bot may do in a channel.
 
 ## Suggestions while someone types
 

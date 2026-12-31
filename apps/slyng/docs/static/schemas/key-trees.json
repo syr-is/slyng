@@ -9,7 +9,7 @@
 			"properties": {
 				"type": {
 					"type": "string",
-					"const": "slyng.grant/0.1"
+					"const": "syr.grant/0.1"
 				},
 				"did": {
 					"type": "string",
@@ -161,7 +161,7 @@
 			"properties": {
 				"type": {
 					"type": "string",
-					"const": "slyng.revocation/0.1"
+					"const": "syr.revocation/0.1"
 				},
 				"did": {
 					"type": "string",
@@ -218,7 +218,7 @@
 			"properties": {
 				"type": {
 					"type": "string",
-					"const": "slyng.status/0.1"
+					"const": "syr.status/0.1"
 				},
 				"grant": {
 					"type": "string",
@@ -278,7 +278,7 @@
 			"properties": {
 				"type": {
 					"type": "string",
-					"const": "slyng.action/0.1"
+					"const": "syr.action/0.1"
 				},
 				"did": {
 					"type": "string",
@@ -363,7 +363,7 @@
 			"properties": {
 				"type": {
 					"type": "string",
-					"const": "slyng.receipt/0.1"
+					"const": "syr.receipt/0.1"
 				},
 				"action": {
 					"type": "string",
@@ -407,7 +407,7 @@
 			"properties": {
 				"type": {
 					"type": "string",
-					"const": "slyng.grant-request/0.1"
+					"const": "syr.grant-request/0.1"
 				},
 				"bot": {
 					"type": "string",

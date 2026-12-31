@@ -48,7 +48,13 @@ You can end your own poll early with **End now**, and so can people with Manage 
 
 **Search messages** at the top of a channel looks through every channel and thread of the server that you can read. You can narrow the search to a person, a channel, a time, messages that mention somebody, pinned messages, or messages with an image, video, file or link. Deleted messages don't show up.
 
+If you pick several kinds of content, a message needs all of them. The newest results come first.
+
 In direct messages, only [encrypted conversations](/using/encrypted-messages) have a search for now.
+
+::: planned 1.4
+Search is planned to become [faster and to get more filters](/roadmap#better-message-search), a view beside the chat, and direct messages that aren't encrypted.
+:::
 
 ## Direct messages and groups
 

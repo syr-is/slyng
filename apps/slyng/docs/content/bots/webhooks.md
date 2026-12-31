@@ -3,7 +3,7 @@ title: Webhooks
 description: Post messages into a channel from a script or another service, with one HTTP request and without running a bot.
 status: available
 since: '1.1'
-order: 10
+order: 11
 ---
 
 A webhook is an address that belongs to one channel. Whatever you send there appears as a message, with a name and a picture you choose. Use it for things like "the backup is done" or "a new version is out". You don't need a bot or a program that keeps running.

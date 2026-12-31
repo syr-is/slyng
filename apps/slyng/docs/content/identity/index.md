@@ -12,7 +12,7 @@ On most chat apps your account is a row in the company's database. In Slyng, you
 
 1. When you make an account, Slyng creates a **root key**: a secret half that signs, and a public half that anyone can use to check a signature.
 2. Your ID is made from the public half. It looks like `did:syr:z6Mk…` and is called a [DID](/identity/dids).
-3. The place that looks after your account is your **home**. It can be a Slyng site or a syr.
+3. The place that looks after your account is your **home**. It can be a Slyng site, a syr, or any other software that follows the [specifications](/specs).
 4. When you use another site, your home asks you, and then signs an approval. That site gets a key of its own and [never sees your password or root key](/identity/sign-in).
 5. If you change homes, you take the root key along and [your ID stays the same](/identity/moving).
 
@@ -25,11 +25,20 @@ flowchart LR
 
 ## How Slyng and syr belong together
 
-[syr](https://github.com/syr-is/syr) is a separate open source project: a home for identities, with profiles, posts and files. It defined the kind of ID that Slyng uses and the way sites sign people in.
+[syr](https://github.com/syr-is/syr) is a separate project: a home for identities, with profiles, posts and files. The name stands for **Self Yield Identity Representation**. You make the representation of yourself, from your own key, and nobody issues it to you or can take it back. syr defined the kind of ID that Slyng uses and the way sites sign people in.
+
+```mermaid
+flowchart TD
+    K["Your root key<br/>at your home or on your device"] -->|"makes"| D["Your DID"]
+    D -.->|"listed, if you want"| R["Registry"]
+    R -.->|"points to"| H
+    H["Your home<br/>Slyng, syr or other software"] -->|"keeps"| P["Profile, posts and files"]
+    H -->|"signs you in, with your approval"| S["Other sites"]
+```
 
 Slyng speaks the same language, in both directions:
 
-- **Slyng accepts identities from elsewhere.** You can sign in with an account from a syr, or from another Slyng site.
+- **Slyng accepts identities from elsewhere.** You can sign in with an account from a syr, from another Slyng site, or from any other home that follows the [specifications](/specs/platform-sign-in).
 - **Slyng is also a home.** If you make a local account, it creates a full identity. You don't need a syr anywhere.
 
 Some words that you may meet in the syr documentation:

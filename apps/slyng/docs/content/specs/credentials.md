@@ -67,7 +67,7 @@ Credentials and presentations are the exception to two of the [shared signing ru
 - An issuer SHOULD make one credential for each fact, because a holder can't show a part of one.
 - A credential SHOULD be at most 16 KB.
 
-The second context names the terms that Slyng adds. Its file will be published with 1.4. Software MUST keep its own copies of the contexts it knows, and MUST NOT fetch one while checking.
+The second context names the terms that this profile adds. Its file will be published with 1.4. Software MUST keep its own copies of the contexts it knows, and MUST NOT fetch one while checking.
 
 ### Making the signature
 
@@ -83,11 +83,11 @@ As in `eddsa-jcs-2022`:
 | Issuer   | `issuer.id`                             | Who holds the key                     |
 | -------- | --------------------------------------- | ------------------------------------- |
 | A site   | `did:web:careers.example`               | The site                              |
-| A server | `did:web:chat.example:servers:books`    | The Slyng site that the server is on  |
+| A server | `did:web:chat.example:servers:books`    | The site that the server is on        |
 | A bot    | `did:web:chat.example:bots:scorekeeper` | The bot. The site lists its key       |
 | A person | Their `did:syr`                         | Their home or device, asked each time |
 
-A credential from a server or bot is therefore only as good as the site it is on. Apps MUST show both, such as "Book club on chat.example". For a bot, the site lists the bot's [own key](/specs/bot-grants#a-key-for-the-bot-itself). A bot can't issue with its `did:syr`, because nobody has the root key of that DID.
+A credential from a server or bot is therefore only as good as the site it is on. Apps MUST show both, such as "Book club on chat.example". For a bot, the site lists the bot's [own key](/specs/bot-grants#a-key-for-the-bot-itself). A bot MUST NOT issue with its `did:syr`, because software [can't count on](/specs/bot-grants#a-key-for-the-bot-itself) anyone having the root key of that DID.
 
 ### did:web
 
@@ -139,16 +139,16 @@ An issuer publishes a list with one bit for each credential. It is a credential 
 - `validUntil` MUST be at most 24 hours after `validFrom`. A verifier MUST NOT use a list after it.
 - The list MUST have the same issuer as the credential.
 - A verifier MUST stop unpacking a list at 1 MB, since a small file can unpack to a huge one.
-- Slyng only knows the purpose `revocation`. A credential with another purpose is refused, because its meaning would be lost.
+- This profile only knows the purpose `revocation`. A credential with another purpose is refused, because its meaning would be lost.
 - Issuers without a server of their own, such as people, can use a list that their home hosts for them.
 
 ## Asking
 
-Whoever wants to see something signs a request with its own identity. A bot uses its [own key](/specs/bot-grants#a-key-for-the-bot-itself), and its request goes through its Slyng site, which checks it before it passes it on:
+Whoever wants to see something signs a request with its own identity. A bot uses its [own key](/specs/bot-grants#a-key-for-the-bot-itself), and its request goes through its site, which checks it before it passes it on:
 
 ```json
 {
-	"type": "slyng.presentation-request/0.1",
+	"type": "syr.presentation-request/0.1",
 	"from": "did:syr:z6Mk…",
 	"domain": "https://careers.example",
 	"challenge": "c2l4dGVlbi1ieXRlcy1vci1tb3Jl",
@@ -167,7 +167,7 @@ Whoever wants to see something signs a request with its own identity. A bot uses
 }
 ```
 
-- `domain` is the origin that the answer is for. It MUST belong to whoever asks. A bot can only use origins that its creator registered in `/developers`, as with [bot grants](/specs/bot-grants#asking), or the Slyng site it is on.
+- `domain` is the origin that the answer is for. It MUST belong to whoever asks. A bot can only use origins that its creator registered at the site, as with [bot grants](/specs/bot-grants#asking), or the site it is on.
 - `return_to` MUST be an `https` address on `domain`. Otherwise a bot could name somebody else's website and receive the answer itself.
 - `challenge` MUST have at least 128 random bits, MUST be used once, and MUST belong to the session that started the request.
 - A request lasts at most 10 minutes.
@@ -217,9 +217,9 @@ The credential inside is shortened here. A real one is complete, with its own pr
 - `holder` MUST be the subject of every credential in it. Showing credentials about somebody else isn't part of this version.
 - The proof MUST have `proofPurpose` `authentication`, one `domain`, a `challenge`, and `expires` at most 5 minutes after `created`.
 - It MUST be signed with the current root key of `holder`. A key further down isn't enough.
-- It is sent straight to `return_to`, or to the Slyng site for the asking bot. It MUST NOT be put into a URL.
+- It is sent straight to `return_to`, or to the site for the asking bot. It MUST NOT be put into a URL.
 - A website answers with an address on `domain` that works once, and the home sends the person's browser there. The website MUST NOT act on the presentation before that browser arrives with the session that the challenge was made for.
-- A Slyng site MUST check that `holder` is the person that the bot asked, before it hands the presentation to the bot. A bot that uses the site's `domain` MUST only accept presentations that come this way.
+- A site MUST check that `holder` is the person that the bot asked, before it hands the presentation to the bot. A bot that uses the site's `domain` MUST only accept presentations that come this way.
 
 What is needed to check `did:syr` keys goes along with it:
 
@@ -234,12 +234,12 @@ The verifier checks the evidence like anything else. If it knows a newer rotatio
 
 ## Example: a professional profile
 
-A bot in a Slyng server gives a role to people whose profile on `careers.example` is confirmed. Both belong to the same company, so the bot may use that `domain`.
+A bot in a server gives a role to people whose profile on `careers.example` is confirmed. Both belong to the same company, so the bot may use that `domain`.
 
 ```mermaid
 sequenceDiagram
     participant P as Ines
-    participant B as Bot in Slyng
+    participant B as Bot
     participant H as Her home
     participant C as careers.example
     P->>B: Confirm my profile
@@ -316,11 +316,11 @@ The person asked gets the exact reason. The asker of a refused request learns on
 - **A copied credential** can't be presented without the holder's root key.
 - **Tracking.** The DID is the same in every presentation, so verifiers can compare. Issuers can see when a site asks for a list, which is why lists are long and are fetched by the site. A dishonest issuer could still give each person a list of their own.
 - **`did:web` depends on the domain.** Whoever takes over the domain can issue in its name.
-- **Issuing too much power.** Being an issuer isn't a permission in Slyng. A server that gives roles for credentials decides which issuers count, and SHOULD NOT give moderation powers for one automatically.
+- **Issuing too much power.** Being an issuer isn't a permission on a site. A server that gives roles for credentials decides which issuers count, and SHOULD NOT give moderation powers for one automatically.
 
 ## Open questions
 
-- Bots have a key of their own but no root key, because Slyng throws it away. So they can issue credentials and ask for them, but can't present any. Is that needed?
+- Bots have a key of their own, but can't rely on a root key, which Slyng throws away. So they can issue credentials and ask for them, but can't present any. Is that needed?
 - Today's `did:syr` documents call the current root key `#root`. Should 1.4 list each key under its full name, as a `Multikey`, so that other software can check these credentials?
 - Should a holder be able to show only some of the claims? That needs another cryptosuite.
 - Should presentations with a pairwise ID be possible, so that two verifiers can't compare?

@@ -15,7 +15,7 @@ The current release is mostly about bots.
 - **[Bots](/bots)** connect to a Slyng site from anywhere, over [gRPC or HTTP](/reference/bot-api). A [library for Node](/bots/quick-start) does most of the work.
 - **[Commands](/bots/commands), [buttons, menus and forms](/bots/interactions)**, with answers that only one person sees.
 - **[Bots in calls](/bots/voice-and-video)** hear and play sound and video. Calls stay end-to-end encrypted. There is an [example that plays lists of channels](/bots/iptv).
-- **A page for developers** at `/developers` on every site, with several tokens per bot and links to install it.
+- **A page for developers** at `/developers` on every site, with several tokens per bot and links to [install public ones](/bots/sharing).
 - **Message requests**: a first message from a stranger waits until you accept it.
 - **These docs**, with the exact rules for [call keys](/specs/call-keys), [encrypted messages](/specs/encrypted-messages) and [account exports](/specs/exports).
 
@@ -58,6 +58,16 @@ flowchart TD
 - Dashboards also need work on the desktop and phone apps, so that a foreign page can never reach the app itself.
 - Sign in with Slyng can start without credentials. Only its strongest proof needs them.
 - Streams depend on none of this and can be built alongside.
+
+### Better message search
+
+[Search](/using/messages#search-a-server) works today, and is planned to get faster and do more. It needs none of the parts above. In this order:
+
+1. **Speed.** A text index, and loading one page of results at a time. Today the site reads every matching message for each page, which gets slow on a server with a lot of them.
+2. **A better view.** Results beside the chat instead of over it, with pictures, a window for the filters, and a choice of order.
+3. **More to search for.** Several people or channels at once, messages with any of the chosen kinds of content, messages by bots or by people, and direct messages that aren't encrypted.
+
+Encrypted conversations go on being searched on your own device, because the site can't read them.
 
 ### What isn't known yet about the planned parts
 

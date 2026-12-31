@@ -3,7 +3,7 @@ title: Running a bot
 description: Keep a bot running on your computer at home or on a server, with systemd or Docker, and know what happens when it loses its connection.
 status: available
 since: '1.3'
-order: 8
+order: 9
 ---
 
 A bot works for as long as its program runs. You can start it by hand while you write it. For every day, let something start it again after a crash or a restart of the computer.

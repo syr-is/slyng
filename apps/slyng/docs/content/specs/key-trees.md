@@ -11,7 +11,7 @@ An identity has one root key. Using it for every message would be tiring and dan
 
 ```mermaid
 flowchart TD
-    R["Root key<br/>your syr, a Slyng site, or Syner"]
+    R["Root key<br/>your home, or your device"]
     A["Key for chat.example<br/>held by the site"]
     B["Key for forum.example<br/>held by the site"]
     D["Your laptop"]
@@ -30,7 +30,7 @@ Slyng already makes the first level when you [sign in to a site](/specs/platform
 
 ```json
 {
-	"type": "slyng.grant/0.1",
+	"type": "syr.grant/0.1",
 	"did": "did:syr:z6Mk…",
 	"issuer": "z6Mk…",
 	"parent": "sha256-…",
@@ -91,7 +91,7 @@ Because of rule 7, a site hosts every grant below its own key, and can end each 
 
 ## The first level
 
-The root key can live on a personal syr, on a Slyng site, or on a device with Syner. Signing with it always needs the person: their password where a site keeps the key encrypted, or an approval on their device.
+The root key can live at the person's home, whatever software that runs, or on a device with an app such as Syner. Signing with it always needs the person: their password where a site keeps the key encrypted, or an approval on their device.
 
 A site's own key is made by the identity's home, as it is today. Until homes sign grants of this kind, the approval from [sign-in](/specs/platform-sign-in) counts as a first-level grant with:
 
@@ -110,7 +110,7 @@ A home publishes a signed **head**, so that two people can tell whether they wer
 
 ```json
 {
-	"type": "slyng.tree-head/0.1",
+	"type": "syr.tree-head/0.1",
 	"did": "did:syr:z6Mk…",
 	"seq": 42,
 	"digest": "sha256-…",

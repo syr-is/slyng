@@ -28,7 +28,7 @@ Calls are end-to-end encrypted for bots too. A bot in a call has the keys, so wh
 
 ## Adding someone else's bot
 
-Open the install link its maker gave you and pick a server. You need the Manage server permission there. The page shows which permissions the bot asks for, and you can turn off any of them. The ones you leave on go into a role made for the bot, and it can never get more than you could give yourself.
+If the bot is [public](/bots/sharing), open the install link its maker gave you and pick a server. You need the Manage server permission there. The page shows which permissions the bot asks for, and you can turn off any of them. The ones you leave on go into a role made for the bot, and it can never get more than you could give yourself.
 
 The bot also has everything that everyone in your server may do. To see or change what it has later, open the roles in the server's settings. To remove it, kick it like any other member.
 
@@ -41,6 +41,7 @@ A bot is run by whoever made it, on their own computer. The site can't check wha
 | You want to                                | Read                                           |
 | ------------------------------------------ | ---------------------------------------------- |
 | Get a bot running                          | [Your first bot](/bots/quick-start)            |
+| Let other people add your bot              | [Private and public bots](/bots/sharing)       |
 | Add commands such as `/roll`               | [Commands](/bots/commands)                     |
 | Use buttons, menus and forms               | [Buttons, menus and forms](/bots/interactions) |
 | Send files, embeds and polls, and react    | [Messages](/bots/messages)                     |

@@ -3,7 +3,7 @@ title: IPTV bot
 description: Set up the example bot that plays the channels of an M3U list in a voice channel, and see how it is built.
 status: available
 since: '1.3'
-order: 7
+order: 8
 ---
 
 The [IPTV bot](https://github.com/syr-is/slyng/tree/main/examples/iptv-bot) in the Slyng repository plays the channels of an `.m3u` list in a voice channel. Use it as it is, or as a start for your own.

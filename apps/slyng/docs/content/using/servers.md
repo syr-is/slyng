@@ -25,6 +25,10 @@ When you edit a text channel you can give it a **Topic**, which shows at the top
 
 The shield next to a channel or category opens its permissions. Use it for a channel that only some people may read, or where only some may write. [Roles and permissions](/using/roles) explains how these add up.
 
+## Add a bot
+
+A bot doesn't use an invite. Its maker gives you an install link, and you pick the server and its permissions there. This works for [public bots](/bots/sharing) and for your own.
+
 ## Invite people
 
 For a quick link, choose **Invite People** in the server menu and send the link.

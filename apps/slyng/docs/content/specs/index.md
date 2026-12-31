@@ -12,6 +12,8 @@ These pages are for building something that works with Slyng, or for checking th
 
 | Specification                                          | Status          |
 | ------------------------------------------------------ | --------------- |
+| [The did:syr method](/specs/did-syr)                   | Works today     |
+| [Registry](/specs/registry)                            | Works today     |
 | [Sign-in between sites](/specs/platform-sign-in)       | Works today     |
 | [Call keys](/specs/call-keys)                          | Works today     |
 | [Encrypted direct messages](/specs/encrypted-messages) | Works today     |
@@ -27,11 +29,44 @@ These pages are for building something that works with Slyng, or for checking th
 
 Planned specifications are written before the code, so that mistakes are cheap to find. Building them will show that some of it is wrong, and then the text changes. Each one lists its open questions and what changed between versions. If you see a problem, [open an issue](https://github.com/syr-is/slyng/issues).
 
+## How they fit together
+
+```mermaid
+flowchart TD
+    DID["did:syr and registry"] --> SI["Sign-in between sites"]
+    SI --> KT["Key trees and key status"]
+    KT --> BG["Bot grants"]
+    KT --> SA["Signed actions"]
+    BG --> SA
+    BG --> DB["Dashboards"]
+    DB --> SW["Sign in with Slyng"]
+    DID --> CR["Credentials"]
+```
+
+Each one builds on those above it. `did:syr`, the registry and sign-in between sites work today, and the others are planned for 1.4. Call keys, encrypted messages, exports and streams stand on their own.
+
 ## How to read them
 
 - **MUST**, **MUST NOT**, **SHOULD** and **MAY** in capitals have the meaning of [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174).
-- A **site** is one Slyng or syr installation, named by its origin, such as `https://chat.example`. A **server** is a community inside a Slyng site.
+- A **site** is any installation of software that follows these specifications, named by its origin, such as `https://chat.example`. Slyng and syr are two such programs. Anyone can write another, and the rules are the same for all of them.
+- A **home** is the site that looks after somebody's identity. A **server** is a community inside a site, for software that has them.
 - Times are RFC 3339 in UTC, such as `2027-02-10T12:00:00Z`.
+
+## Writing your own
+
+You don't need any code from Slyng or syr, and nobody has to approve your software. Implement the parts that fit what you make:
+
+| Your software                            | Needs                                                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lets people sign in with their identity  | [did:syr](/specs/did-syr) and the site's side of [sign-in between sites](/specs/platform-sign-in)                                           |
+| Is a home for identities                 | [did:syr](/specs/did-syr) and the home's side of the same page                                                                              |
+| Lets bots act for people (planned)       | [Key trees](/specs/key-trees), [key status](/specs/key-status), [bot grants](/specs/bot-grants) and [signed actions](/specs/signed-actions) |
+| Only checks what others signed (planned) | [Key trees](/specs/key-trees) and [key status](/specs/key-status)                                                                           |
+| Shows dashboards of bots (planned)       | [Dashboards](/specs/dashboards)                                                                                                             |
+
+- **Names in the formats belong to the protocol, not to a product.** `did:syr`, `/.well-known/syr`, `"name": "syr"` in the manifest and types such as `syr.grant/0.1` stay the same whatever your software is called. Changing them breaks compatibility. Types that start with `syr.` are about identities, keys and what they sign. Those that start with `slyng.` are about calls, streams and dashboards, and other software uses them unchanged as well.
+- **Don't check which software a site runs.** Software MUST decide by what a site publishes and what is signed, never by its product name.
+- Where a page says what Slyng does, it describes one implementation. The MUST and SHOULD rules are for everyone.
 
 ## Signing, in all of them
 
@@ -41,7 +76,7 @@ The planned specifications share these rules with what Slyng already does for si
 2. The signature is Ed25519 over those bytes, written as multibase base58btc (it starts with `z`).
 3. Public keys are the 32 bytes of the Ed25519 key after the prefix `0xed 0x01`, as multibase base58btc. They start with `z6Mk`.
 4. The **ID** of a statement is `sha256-` and the unpadded base64url SHA-256 of the same bytes.
-5. Every planned statement has a `type` with its version, such as `slyng.grant/0.1`. Software MUST refuse a `type` it doesn't know, and unknown members, and MUST NOT accept a statement of one type where another is expected.
+5. Every planned statement has a `type` with its version, such as `syr.grant/0.1`. Software MUST refuse a `type` it doesn't know, and unknown members, and MUST NOT accept a statement of one type where another is expected.
 
 The planned [credentials](/specs/credentials) and presentations are the exception. They follow the W3C rules for `type`, IDs, unknown members and what a signature covers. The requests on that page follow the rules above.
 

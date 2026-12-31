@@ -30,6 +30,20 @@ Then sign in to the other sites you use, this time with the address of the new h
 The file contains your key, locked with your password. Keep it private. If you change your password, make a new export, because the old file still opens with the old password.
 :::
 
+```mermaid
+sequenceDiagram
+    participant Y as You
+    participant O as Old home
+    participant N as New home
+    participant S as Other sites
+    Y->>O: Export
+    O-->>Y: File with your content and locked key
+    Y->>N: Import the file, enter your password
+    N->>N: Check the signature, then open the key
+    Y->>S: Sign in with the address of the new home
+    Note over S: Same DID, so still you
+```
+
 ## What comes along
 
 | Comes with you                                       | Stays where it is, for the same DID                     |

@@ -17,7 +17,7 @@ import { schemas } from './schemas';
 export type Signed<T> = T & { signature: string };
 
 export interface Grant {
-	type: 'slyng.grant/0.1';
+	type: 'syr.grant/0.1';
 	did: string;
 	issuer: string;
 	parent: string | null;
@@ -34,7 +34,7 @@ export interface Grant {
 }
 
 export interface Revocation {
-	type: 'slyng.revocation/0.1';
+	type: 'syr.revocation/0.1';
 	did: string;
 	grant: string;
 	issuer: string;
@@ -44,7 +44,7 @@ export interface Revocation {
 }
 
 export interface Action {
-	type: 'slyng.action/0.1';
+	type: 'syr.action/0.1';
 	did: string;
 	key: string;
 	grant: string;
@@ -57,7 +57,7 @@ export interface Action {
 }
 
 export interface Receipt {
-	type: 'slyng.receipt/0.1';
+	type: 'syr.receipt/0.1';
 	action: string;
 	site: string;
 	site_key: string;

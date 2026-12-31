@@ -26,6 +26,19 @@ With **Syner**, an app from the syr project, the root key is made on your comput
 
 To sign in to a Slyng site this way, choose **Local account**, then **Hold your own key? Sign in with your device**. Enter your DID and scan the code with Syner. The site becomes your home and gets a key that it may use for itself.
 
+```mermaid
+sequenceDiagram
+    participant Y as You
+    participant S as Slyng site
+    participant D as Syner on your device
+    Y->>S: Sign in with your device
+    S-->>Y: A code to scan
+    Y->>D: Scan it, unlock the key
+    D->>S: The request, signed with your root key
+    S->>S: Check it against your DID
+    S-->>Y: Signed in
+```
+
 What is different:
 
 - No password is stored, so there is none to change, and Slyng can't give you a recovery code. If you lose the file or its passphrase, the identity is gone. Keep a copy.

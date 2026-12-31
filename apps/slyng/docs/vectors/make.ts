@@ -54,7 +54,7 @@ export function makeVectors() {
 	const siteGrant = (changes: Partial<Grant> = {}, by = root) =>
 		seal<Grant>(
 			{
-				type: 'slyng.grant/0.1',
+				type: 'syr.grant/0.1',
 				did,
 				issuer: by.public_key,
 				parent: null,
@@ -74,7 +74,7 @@ export function makeVectors() {
 	const botGrant = (parent: Signed<Grant>, changes: Partial<Grant> = {}) =>
 		seal<Grant>(
 			{
-				type: 'slyng.grant/0.1',
+				type: 'syr.grant/0.1',
 				did,
 				issuer: site.public_key,
 				parent: idOf(parent),
@@ -95,7 +95,7 @@ export function makeVectors() {
 	const act = (grant: Signed<Grant>, changes: Partial<Action> = {}, by = bot) =>
 		seal<Action>(
 			{
-				type: 'slyng.action/0.1',
+				type: 'syr.action/0.1',
 				did,
 				key: by.public_key,
 				grant: idOf(grant),
@@ -112,7 +112,7 @@ export function makeVectors() {
 	const receive = (action: Signed<Action>, received_at = '2027-02-10T12:00:01Z') =>
 		seal(
 			{
-				type: 'slyng.receipt/0.1' as const,
+				type: 'syr.receipt/0.1' as const,
 				action: idOf(action),
 				site: SITE,
 				site_key: siteKey.public_key,
@@ -129,7 +129,7 @@ export function makeVectors() {
 	) =>
 		seal(
 			{
-				type: 'slyng.revocation/0.1' as const,
+				type: 'syr.revocation/0.1' as const,
 				did,
 				grant: idOf(grant),
 				issuer: by.public_key,
@@ -343,7 +343,7 @@ export function makeVectors() {
 	const own = (changes: Partial<Grant> = {}) =>
 		seal<Grant>(
 			{
-				type: 'slyng.grant/0.1',
+				type: 'syr.grant/0.1',
 				did: deriveDid(helper.raw),
 				issuer: siteKey.public_key,
 				parent: null,

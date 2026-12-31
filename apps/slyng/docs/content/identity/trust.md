@@ -22,6 +22,18 @@ An ID with a key behind it answers one question very well: is this the same one 
 - **Chat messages aren't signed** by the people who wrote them, except in [encrypted direct messages](/using/encrypted-messages). Otherwise you rely on the site to show who wrote what. Profiles and posts are signed, with a key that the author's home holds.
 - **Slyng has no score.** No site gives out points for good behaviour, and there is no shared list of bad people.
 
+## Layers of trust
+
+syr's design describes trust in layers, and Slyng follows it. The bottom one is open to everyone, and each further layer adds something that others say about you. Nobody has to have the upper ones, and a site decides for itself which it asks for.
+
+```mermaid
+flowchart BT
+    A["Anyone can have an identity<br/>works today"] --> B["Others vouch for you<br/>a server, a club, an employer<br/>planned for 1.4"]
+    B --> C["Proof of a legal identity<br/>only if someone issues it and you want it"]
+```
+
+The upper layers need [credentials](/identity/credentials), which are planned for 1.4. Slyng won't check anyone's passport. It only plans the format in which someone else could confirm that they did.
+
 ## Why people keep one identity
 
 Slyng doesn't force anyone to have a single identity, and couldn't. It tries to make keeping one the easier way:
