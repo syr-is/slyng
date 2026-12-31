@@ -171,7 +171,7 @@
 		if (loadedChannelId === chId) return;
 		loadedChannelId = chId;
 		// Clear previous channel's view immediately so user sees no stale messages
-		setCurrentChannel(chId, []);
+		setCurrentChannel(chId, [], false);
 		hasMoreMessages = true;
 		replyTo = [];
 		// Fresh channel: pin to newest + reset "show removed" toggle. The

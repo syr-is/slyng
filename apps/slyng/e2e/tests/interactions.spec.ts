@@ -21,7 +21,7 @@ class Bot {
 	) {}
 
 	static async start(owner: Person, serverId: string, answer: Answer): Promise<Bot> {
-		const username = `radio_${Date.now().toString(36)}`;
+		const username = `radio_${crypto.randomUUID().slice(0, 8)}`;
 		const { bot, token } = await owner.ok('POST', '/bots', { username, display_name: 'Radio' });
 		await owner.ok('POST', `/servers/${serverId}/bots`, { did: bot.did });
 		const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);

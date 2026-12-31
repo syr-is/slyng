@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { GrpcBot, makeGrpcBot, status } from '../lib/bot';
 import { API_URL } from '../lib/env';
-import { makeServer, openDm, say, signUp, type Person } from '../lib/people';
+import { makeServer, say, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
 
 /** What a person's app hears over the socket. */
@@ -265,7 +265,7 @@ test('commands, buttons, forms and private replies', async () => {
 
 	// In a direct message only what works there.
 	await sql(`UPDATE user SET allow_dms = 'open' WHERE did = '${bot.did}'`);
-	const dm = await openDm(teo, { did: bot.did } as Person);
+	const { id: dm } = await teo.ok('POST', '/users/@me/channels', { recipient_id: bot.did });
 	await bot.next('channel_create', (c) => c.id === dm);
 	const inDm = await teo.ok('GET', `/channels/${dm}/commands`);
 	expect(inDm.map((c: any) => c.name)).toEqual(['roll']);

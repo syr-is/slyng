@@ -197,7 +197,7 @@ describe('private replies', () => {
 		expect(shown()).toEqual(['a', 'after', 'b']);
 
 		setCurrentChannel('elsewhere', []);
-		setCurrentChannel('room', []);
+		setCurrentChannel('room', [], false);
 		expect(shown()).toEqual([]);
 		setCurrentChannel('room', [message('a', 1), message('b', 3)]);
 		expect(shown()).toEqual(['a', 'after', 'b']);
@@ -208,6 +208,17 @@ describe('private replies', () => {
 			message_id: 'private:x'
 		});
 		expect(shown()).toEqual(['a', 'b']);
+	});
+
+	it('show in a channel nobody has written in', () => {
+		setCurrentChannel('quiet', []);
+		emit(WsOp.INTERACTION_UPDATE, {
+			id: 'q',
+			channel_id: 'quiet',
+			status: 'private',
+			message: { ...message('hello', 1), id: 'private:q', channel_id: 'quiet' }
+		});
+		expect(shown()).toEqual(['hello']);
 	});
 
 	it('wait for the page they belong to', () => {

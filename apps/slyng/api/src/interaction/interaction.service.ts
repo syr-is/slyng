@@ -172,7 +172,7 @@ export class InteractionService {
 		if (!options) throw new BadRequestException('Pick one of its subcommands');
 
 		const used: Used = {
-			name: command.name,
+			name: [command.name, input.subcommand].filter(Boolean).join(' '),
 			bot: command.bot_did,
 			command_id: command.id,
 			command_name: command.name,

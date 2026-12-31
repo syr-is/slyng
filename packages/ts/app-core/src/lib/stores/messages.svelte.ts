@@ -133,17 +133,17 @@ export function getMessages() {
 
 export function setCurrentChannel(
 	channelId: string,
-	initial: (Message | MessageData)[] = []
+	initial: (Message | MessageData)[] = [],
+	/** False while the first page is still on its way, so an empty one says nothing yet. */
+	loaded = true
 ) {
-	const fresh = channelId !== currentChannelId || !!channelMessages.get(channelId)?.length;
 	currentChannelId = channelId;
 	// Normalize at the boundary: `initial` may be raw tsify `Message[]` from
 	// the API or already-normalized `MessageData[]` (the pagination merge).
 	// normalizeMessage is idempotent, so both are safe.
 	const stored = initial.filter((m) => !m.id.startsWith(PRIVATE_MESSAGE)).map(normalizeMessage);
 	channelMessages.set(channelId, stored);
-	// Pages empty the view before they load, which says nothing about what there is.
-	atStart = stored.length ? stored.length < PAGE : !fresh;
+	atStart = loaded && stored.length < PAGE;
 	show(channelId);
 }
 

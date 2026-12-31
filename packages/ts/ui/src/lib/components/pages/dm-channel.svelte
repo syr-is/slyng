@@ -147,7 +147,7 @@
 	async function loadChannel(chId: string) {
 		if (loadedChannelId === chId) return;
 		loadedChannelId = chId;
-		setCurrentChannel(chId, []);
+		setCurrentChannel(chId, [], false);
 		hasMoreMessages = true;
 		replyTo = [];
 		stickToBottom = true;
