@@ -6,6 +6,6 @@
 		"start": "node --env-file=.env index.js"
 	},
 	"dependencies": {
-		"@slyng/bot": "^1.3.0"
+		"@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.3.0/slyng-bot.tgz"
 	}
 }

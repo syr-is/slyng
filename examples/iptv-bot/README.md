@@ -28,7 +28,7 @@ You need [Node.js](https://nodejs.org) 22 or later and ffmpeg:
 
 Then:
 
-1. Open `/developers` on your Slyng site, create a bot, copy its token and add the bot to your server. It has to be able to see the voice channel, connect, and share video there.
+1. Open `/developers` on your Slyng site, create a bot, copy its token and add the bot to your server. It has to be able to see the voice channel and connect to it.
 2. Copy this folder, and in it run `npm install`.
 3. Copy `.env.example` to `.env` and fill in the token, the address of your site and where your list is.
 4. Run `npm start`, and leave it running.

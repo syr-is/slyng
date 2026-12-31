@@ -156,6 +156,14 @@ No `prompt()`, no `confirm()`, no `alert()`. No `// TODO: implement later`. No h
 
 `.env.example` shows the shape. Real `.env.local` / `.env` stays untracked. If you touch env handling, update `.env.example` + `README.md`.
 
+### 16. The docs change with the code
+
+docs.slyng.gg is `apps/slyng/docs`. A change to what people, hosts or bot makers can see or do updates its page in `content/` in the same PR, and a finished 1.4 feature gets its `status` changed and its specification corrected to what was built.
+
+- Never describe something planned as if it worked. Pages say `status: planned`; a planned part of another page goes in a `::: planned 1.4` box. The tests check this.
+- New or changed routes: `pnpm --filter @slyng/api build`, then `pnpm --filter @slyng/docs openapi`.
+- `llms.txt`, the `.md` pages and the search come from the same files, so there is nothing else to update.
+
 ---
 
 ## Compound tasks — the parallel worktree tournament
