@@ -1,5 +1,7 @@
 import {
 	canonicalize,
+	createIdentity,
+	createRootRotation,
 	createRotationStatement,
 	deriveDid,
 	encodeMultibase,
@@ -9,7 +11,7 @@ import {
 } from '@slyng/idp-crypto';
 import type { RotationStatement } from '@slyng/types';
 import { beforeAll, expect, it } from 'vitest';
-import { rootKeyMultibase } from '../idp/root-key.service';
+import { rootKeyMultibase, signAs } from '../idp/root-key.service';
 import { checkApproval, continues, holdsDelegate } from './identity-proof';
 
 const HERE = 'https://slyng.example';
@@ -80,4 +82,29 @@ it("a replaced key can't sign in, not even with a history of its own", async () 
 	expect(continues(history, [])).toBe(false);
 	expect(continues(history, [...history, 'next'])).toBe(true);
 	expect(continues([], history)).toBe(true);
+});
+
+it('an ID with a hash needs its record and the signatures of both keys', async () => {
+	const [first, now, device] = await Promise.all([1, 2, 3].map(() => generateRootKeypair()));
+	const { did, genesis } = createIdentity(first.privateKey);
+	const other = createIdentity(first.privateKey);
+	const delegate = rootKeyMultibase(device.publicKey);
+	const { statement } = await approval(did, first, delegate);
+	const check = (proof: object) =>
+		checkApproval(did, delegate, HERE, { statement, signature: '', genesis, rotations: [], ...proof });
+
+	const signed = await signAs(did, statement, first.privateKey);
+	expect(await check(signed)).toEqual([]);
+	await expect(check({ ...signed, pq_signature: undefined })).rejects.toThrow('signed');
+	await expect(check({ ...signed, genesis: undefined })).rejects.toThrow();
+	await expect(check({ ...signed, genesis: other.genesis })).rejects.toThrow();
+	// One of the two keys isn't enough, whichever it is.
+	const theirs = await signAs(did, statement, now.privateKey);
+	await expect(check({ ...signed, signature: theirs.signature })).rejects.toThrow('signed');
+	await expect(check({ ...signed, pq_signature: theirs.pq_signature })).rejects.toThrow('signed');
+
+	const step = createRootRotation({ genesis, rotations: [] }, now.privateKey, first.privateKey);
+	const rotations = [step];
+	expect(await check({ ...theirs, rotations })).toEqual([step.root]);
+	await expect(check({ ...signed, rotations })).rejects.toThrow('signed');
 });

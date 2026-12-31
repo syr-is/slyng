@@ -93,6 +93,24 @@ export class IdpPublicController {
 		return { status: 'success', data };
 	}
 
+	@Public()
+	@Get('identity/:did/genesis')
+	@Header('Cache-Control', 'public, max-age=300')
+	@ApiOperation({ summary: 'The record that an ID with a hash belongs to' })
+	async genesis(@Param('did') did: string) {
+		const data = await this.publicService.getGenesis(decodeURIComponent(did));
+		return { status: 'success', data };
+	}
+
+	@Public()
+	@Get('identity/:did/moved')
+	@Header('Cache-Control', 'public, max-age=30')
+	@ApiOperation({ summary: 'Where an older ID went, signed with its own root key' })
+	async moved(@Param('did') did: string) {
+		const data = await this.publicService.getMoved(decodeURIComponent(did));
+		return { status: 'success', data };
+	}
+
 	@SkipServerAccess()
 	@Get('identity/remote-root')
 	@ApiOperation({

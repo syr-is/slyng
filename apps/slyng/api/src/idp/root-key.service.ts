@@ -1,80 +1,102 @@
 import { Injectable } from '@nestjs/common';
 import {
-	verifyRotationChain,
+	currentRoot,
 	encodeMultibase,
-	ED25519_MULTICODEC_PREFIX
+	isHashDid,
+	sign,
+	signRoot,
+	ED25519_MULTICODEC_PREFIX,
+	type CurrentRoot,
+	type RootHistory
 } from '@slyng/idp-crypto';
-import type { RotationChainResponse, RotationStatement } from '@slyng/types';
+import type { RootRotation, RotationChainResponse, RotationStatement } from '@slyng/types';
+import { IdentityRepository } from './idp.repository';
 import { IdentityRotationRepository, type IdentityRotationRow } from './idp-rotation.repository';
+
+/** What a root key makes: one signature for an older ID, two for one with a hash. */
+export interface RootSigned {
+	signature: string;
+	pq_signature?: string;
+}
+export type RootSignFn = (statement: string) => Promise<RootSigned>;
+
+/** Sign with the root of `did`, in the way its kind of ID needs. */
+export async function signAs(did: string, statement: string, seed: Uint8Array): Promise<RootSigned> {
+	return isHashDid(did)
+		? signRoot(statement, seed)
+		: { signature: encodeMultibase(await sign(statement, seed)) };
+}
 
 /** Multibase-encode a raw 32-byte Ed25519 root public key (prefix + key). */
 export function rootKeyMultibase(publicKey: Uint8Array): string {
 	return encodeMultibase(new Uint8Array([...ED25519_MULTICODEC_PREFIX, ...publicKey]));
 }
 
-/** Map a stored rotation row to its wire `RotationStatement`. */
-export function rotationRowToStatement(row: IdentityRotationRow): RotationStatement {
+/** A stored rotation as it was signed, which depends on the kind of ID. */
+export function rotationRowToStatement(row: IdentityRotationRow): RotationStatement | RootRotation {
+	const { did, seq, rotated_at, signature } = row;
+	if (row.pq_root) {
+		return {
+			type: 'syr.rotation/0.2',
+			did,
+			seq,
+			previous: row.previous as string,
+			root: row.new_root,
+			pq_root: row.pq_root,
+			rotated_at,
+			signature,
+			pq_signature: row.pq_signature as string
+		};
+	}
 	return {
-		did: row.did,
-		seq: row.seq,
-		prevRoot: row.prev_root,
+		did,
+		seq,
+		prevRoot: row.prev_root as string,
 		newRoot: row.new_root,
-		rotatedAt: row.rotated_at,
-		signature: row.signature
+		rotatedAt: rotated_at,
+		signature
 	};
 }
 
 /**
- * Shared trust anchor for LOCAL identities (P12). Resolves the current root
- * key of a `did:syr` by verifying its stored rotation chain — genesis when the
- * chain is empty. Every place slyng verifies a ROOT signature for a local DID
- * (independent login, delegation-verify, DID-document building, rotation)
- * must resolve the key through here, never from a stored `public_key` column
- * that can drift from the chain.
+ * The root keys of LOCAL identities. Whatever checks a root signature takes the
+ * key from here, for either kind of ID: worked out from what the ID says and
+ * the signed rotations since, never from a column that could drift from them.
  *
- * Remote identities are resolved against their fetched `rotations` endpoint,
- * not this service — see the consuming resolvers (ProfileWatcher, user
- * controller) which call `verifyRotationChain` on the fetched chain directly.
+ * For identities of other homes there is `RemoteRootKeyService`.
  */
 @Injectable()
 export class RootKeyService {
-	constructor(private readonly rotations: IdentityRotationRepository) {}
+	constructor(
+		private readonly rotations: IdentityRotationRepository,
+		private readonly identities: IdentityRepository
+	) {}
 
-	/** The ordered, wire-shaped rotation chain for a local DID. */
-	async loadChain(did: string): Promise<RotationStatement[]> {
-		const rows = await this.rotations.findChainByDid(did);
-		return rows.map(rotationRowToStatement);
+	/** What this home publishes and sends along, for anyone to check. */
+	async history(did: string): Promise<RootHistory> {
+		const [rows, identity] = await Promise.all([
+			this.rotations.findChainByDid(did),
+			isHashDid(did) ? this.identities.findByDid(did) : null
+		]);
+		const rotations = rows.map(rotationRowToStatement) as RootHistory['rotations'];
+		return identity?.genesis ? { genesis: identity.genesis, rotations } : { rotations };
 	}
 
-	/**
-	 * The current root public key (32 raw bytes), resolved from the VERIFIED
-	 * chain (genesis when un-rotated). Throws if the stored chain fails
-	 * validation — a chain this instance appended should always verify.
-	 */
-	async getCurrentRootKey(did: string): Promise<Uint8Array> {
-		const chain = await this.loadChain(did);
-		return verifyRotationChain(did, chain);
-	}
-
-	/** The current root as a multibase string (prefix + key). */
-	async getCurrentRootMultibase(did: string): Promise<string> {
-		return rootKeyMultibase(await this.getCurrentRootKey(did));
-	}
-
-	/** The highest seq in the chain (0 when un-rotated). */
-	async getCurrentSeq(did: string): Promise<number> {
-		return (await this.rotations.findChainByDid(did)).length;
+	/** Throws if what is stored doesn't add up. */
+	async current(did: string): Promise<CurrentRoot> {
+		return currentRoot(did, await this.history(did));
 	}
 
 	/** The public rotation-chain response: ordered chain + verified head. */
 	async getChainResponse(did: string): Promise<RotationChainResponse> {
-		const chain = await this.loadChain(did);
-		const key = verifyRotationChain(did, chain);
+		const history = await this.history(did);
+		const { root, pq_root, seq } = currentRoot(did, history);
 		return {
 			did,
-			current_root: rootKeyMultibase(key),
-			rotation_seq: chain.length,
-			chain
+			current_root: root,
+			...(pq_root && { current_pq_root: pq_root }),
+			rotation_seq: seq,
+			chain: history.rotations
 		};
 	}
 }

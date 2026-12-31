@@ -3,6 +3,7 @@ import { hashToken } from '../common/access-token';
 import { describeError } from '../common/describe-error';
 import { fetchChecked, privateHostsAllowed, publicOnly } from '../common/public-host';
 import { BotTokenRepository } from '../integration/integration.repository';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { HttpException, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { isValidSyrDid } from '@slyng/idp-crypto';
 import { ConfigService } from '@nestjs/config';
@@ -26,7 +27,8 @@ export class AuthService implements OnApplicationBootstrap {
 		private readonly config: ConfigService,
 		private readonly users: UserRepository,
 		private readonly sessions: PlatformSessionRepository,
-		private readonly botTokens: BotTokenRepository
+		private readonly botTokens: BotTokenRepository,
+		private readonly aliases: IdentityAliasRepository
 	) {}
 
 	getPlatformOrigin(): string {
@@ -284,6 +286,12 @@ export class AuthService implements OnApplicationBootstrap {
 	): Promise<{ root_history?: string[] }> {
 		const { did, delegate_public_key: delegate, proof } = tokens;
 		if (!isValidSyrDid(did)) throw new HttpException('That server sent an invalid ID', 403);
+		if (this.aliases.current(did) !== did) {
+			throw new HttpException(
+				'This account has a new ID on this server. Sign in here with your password.',
+				403
+			);
+		}
 		const [[known], [local]] = await this.db
 			.getDb()
 			.query<[{ syr_instance_url?: string; root_history?: string[] }[], { id: RecordId }[]]>(

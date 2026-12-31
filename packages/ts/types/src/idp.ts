@@ -987,7 +987,9 @@ export type DelegationPayloadResponse = z.infer<typeof DelegationPayloadResponse
 export const DelegationVerifyRequestSchema = z.object({
 	challenge_id: z.string(),
 	did: DidSyrSchema,
-	signature: z.string().min(1)
+	signature: z.string().min(1),
+	/** From the second root key, which every ID with a hash has. */
+	pq_signature: z.string().max(5000).optional()
 });
 export type DelegationVerifyRequest = z.infer<typeof DelegationVerifyRequestSchema>;
 
@@ -1028,7 +1030,9 @@ export type IndependentLoginChallengeResponse = z.infer<
 export const IndependentLoginVerifyRequestSchema = z.object({
 	challenge_id: z.string(),
 	did: DidSyrSchema,
-	signature: z.string().min(1)
+	signature: z.string().min(1),
+	/** From the second root key, which every ID with a hash has. */
+	pq_signature: z.string().max(5000).optional()
 });
 export type IndependentLoginVerifyRequest = z.infer<typeof IndependentLoginVerifyRequestSchema>;
 
@@ -1084,6 +1088,8 @@ export const IdentityExportSignatureSchema = z.object({
 	signed_payload_json: z.string(),
 	/** Multibase Ed25519 signature over `signed_payload_json`. */
 	signature: z.string(),
+	/** From the second root key, which every ID with a hash has. */
+	pq_signature: z.string().optional(),
 	/** Multibase of the root key current at export time (chain head, P12). */
 	signing_key: z.string()
 });
@@ -1320,6 +1326,32 @@ export const MovedStatementSchema = z.strictObject({
 });
 export type MovedStatement = z.infer<typeof MovedStatementSchema>;
 
+/** Whose accounts may move from an older ID to a new one. */
+export const IdentityMoveModeSchema = z.enum(['off', 'admins', 'everyone']);
+export type IdentityMoveMode = z.infer<typeof IdentityMoveModeSchema>;
+
+/** GET /api/instance/identities (admin). Only numbers: it names nobody. */
+export const IdentityMoveOverviewSchema = z.object({
+	mode: IdentityMoveModeSchema,
+	moved: z.number().int(),
+	can_move: z.number().int(),
+	cannot_move: z.number().int()
+});
+export type IdentityMoveOverview = z.infer<typeof IdentityMoveOverviewSchema>;
+
+/** PATCH /api/instance/identities (admin) */
+export const IdentityMovePatchSchema = z
+	.object({ mode: IdentityMoveModeSchema, backup_confirmed: z.boolean().default(false) })
+	.refine((v) => v.mode === 'off' || v.backup_confirmed, {
+		message: 'Make a backup first, and confirm it',
+		path: ['backup_confirmed']
+	});
+export type IdentityMovePatch = z.infer<typeof IdentityMovePatchSchema>;
+
+/** GET /api/identity/upgrade: is there a new ID waiting for you? */
+export const IdentityUpgradeOfferSchema = z.object({ offered: z.boolean() });
+export type IdentityUpgradeOffer = z.infer<typeof IdentityUpgradeOfferSchema>;
+
 /** `WsOp.IDENTITY_CHANGED`. Whatever is kept under `from` belongs to `to` now. */
 export const IdentityChangedSchema = z.object({ from: DidSyrSchema, to: DidSyrSchema });
 export type IdentityChanged = z.infer<typeof IdentityChangedSchema>;
@@ -1338,9 +1370,11 @@ export const RotationChainResponseSchema = z.object({
 	did: z.string(),
 	/** Multibase of the verified current root key. */
 	current_root: z.string(),
+	/** The second one, which every ID with a hash has. */
+	current_pq_root: z.string().optional(),
 	/** Highest seq in the chain (0 when the chain is empty / genesis). */
 	rotation_seq: z.number().int().nonnegative(),
-	chain: RotationChainSchema
+	chain: z.union([RotationChainSchema, z.array(RootRotationSchema)])
 });
 export type RotationChainResponse = z.infer<typeof RotationChainResponseSchema>;
 
@@ -1394,6 +1428,8 @@ export const RemoteRootResponseSchema = z.object({
 	did: z.string(),
 	/** Multibase of the slyng-verified current root (genesis on fallback). */
 	current_root: z.string(),
+	/** The second one, which every ID with a hash has. */
+	current_pq_root: z.string().optional(),
 	/** Verified chain length (0 = un-rotated or fell back to genesis). */
 	rotation_seq: z.number().int().nonnegative()
 });

@@ -65,6 +65,10 @@ What arrives on it:
 | Calls          | `voice_state_update`                                                                                                                                             |
 | Commands       | `interaction_create`                                                                                                                                             |
 
+::: planned 1.4
+`user_id_change` says that someone's account has a [new ID](/roadmap/post-quantum-migration), with `from` and `to`. Rename whatever you keep about them. If it is the bot's own ID, the server ends the stream with `disconnected` and `reconnect` set, and the token goes on working.
+:::
+
 ## Requests
 
 Apart from `Connect`, each of these takes one message and gives one back.

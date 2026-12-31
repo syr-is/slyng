@@ -1,11 +1,10 @@
 import { Body, Controller, Get, Header, HttpException, Param, Patch, Query, Req } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Public } from '../auth/public.decorator';
 import { SkipServerAccess } from '../auth/server-access.decorator';
-import { InstanceLimitsPatchDto } from '../dto';
-import { LocalAccountRepository } from './idp.repository';
+import { IdentityMovePatchDto, InstanceLimitsPatchDto } from '../dto';
+import { IdentityUpgradeService } from './identity-upgrade.service';
 import { InstanceConfigService } from './instance-config.service';
 import { InstanceAdminService } from './instance-admin.service';
 
@@ -21,9 +20,8 @@ import { InstanceAdminService } from './instance-admin.service';
 export class InstanceController {
 	constructor(
 		private readonly instanceConfig: InstanceConfigService,
-		private readonly accounts: LocalAccountRepository,
 		private readonly admin: InstanceAdminService,
-		private readonly config: ConfigService
+		private readonly upgrades: IdentityUpgradeService
 	) {}
 
 	private requireDid(req: Request): string {
@@ -34,37 +32,13 @@ export class InstanceController {
 
 	private async assertAdmin(req: Request): Promise<void> {
 		const did = this.requireDid(req);
-		if (!(await this.isAdmin(did))) throw new HttpException('Instance admin only', 403);
+		if (!(await this.admin.isAdmin(did))) throw new HttpException('Instance admin only', 403);
 	}
 
 	private clampInt(raw: string | undefined, fallback: number, lo: number, hi: number): number {
 		const n = raw !== undefined ? parseInt(raw, 10) : NaN;
 		if (Number.isNaN(n)) return fallback;
 		return Math.min(hi, Math.max(lo, n));
-	}
-
-	/**
-	 * An account is an instance admin if its `local_account.role` is `ADMIN`, or
-	 * its username is listed in `SLYNG_ADMIN_USERNAMES` (comma-separated). The env
-	 * list is the bootstrap so the operator can grant themselves admin without a
-	 * DB edit; role-based admins are for a future admin-management UI.
-	 *
-	 * `findByDid` only ever resolves a **local** account (federated users have no
-	 * `local_account` row), and DIDs are unique — so a same-username user from
-	 * another instance can never match here. The username comparison is
-	 * **case-sensitive** on purpose: usernames are case-sensitively unique, so an
-	 * exact match resolves to exactly one account; a lowercased match would let a
-	 * case-variant registration (e.g. "Alice" against an admin "alice") escalate.
-	 */
-	private async isAdmin(did: string): Promise<boolean> {
-		const acct = await this.accounts.findByDid(did);
-		if (!acct) return false;
-		if (acct.role === 'ADMIN') return true;
-		const envAdmins = (this.config.get<string>('SLYNG_ADMIN_USERNAMES', '') || '')
-			.split(',')
-			.map((s) => s.trim())
-			.filter(Boolean);
-		return envAdmins.includes(acct.username);
 	}
 
 	@Public()
@@ -80,7 +54,7 @@ export class InstanceController {
 	@ApiOperation({ summary: 'Whether the caller is an instance admin' })
 	async adminStatus(@Req() req: Request) {
 		const did = this.requireDid(req);
-		return { status: 'success', data: { is_admin: await this.isAdmin(did) } };
+		return { status: 'success', data: { is_admin: await this.admin.isAdmin(did) } };
 	}
 
 	@SkipServerAccess()
@@ -95,6 +69,23 @@ export class InstanceController {
 			await this.instanceConfig.setStorageLimitGb(body.storage_limit_gb);
 		}
 		return { status: 'success', data: await this.instanceConfig.getLimits() };
+	}
+
+	@SkipServerAccess()
+	@Get('identities')
+	@ApiOperation({ summary: 'How many accounts have moved to a new ID (admin only)' })
+	async identities(@Req() req: Request) {
+		await this.assertAdmin(req);
+		return { status: 'success', data: await this.upgrades.overview() };
+	}
+
+	@SkipServerAccess()
+	@Patch('identities')
+	@ApiOperation({ summary: 'Choose whose accounts may move to a new ID (admin only)' })
+	async setIdentities(@Req() req: Request, @Body() body: IdentityMovePatchDto) {
+		await this.assertAdmin(req);
+		await this.upgrades.setMode(this.requireDid(req), body.mode);
+		return { status: 'success', data: await this.upgrades.overview() };
 	}
 
 	@SkipServerAccess()

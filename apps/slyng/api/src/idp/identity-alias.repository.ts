@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import type { RecordId } from 'surrealdb';
 import type { MovedStatement } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
@@ -15,20 +15,47 @@ export interface IdentityAliasRow extends Record<string, unknown> {
 	created_at: Date;
 }
 
+/**
+ * Asked with almost every request, so all of them are kept in memory. There is
+ * one API process, and nobody else writes this table.
+ */
 @Injectable()
-export class IdentityAliasRepository extends BaseRepository<IdentityAliasRow> {
+export class IdentityAliasRepository
+	extends BaseRepository<IdentityAliasRow>
+	implements OnApplicationBootstrap
+{
 	protected tableName = 'identity_alias';
+	private readonly to = new Map<string, string>();
+	private readonly from = new Map<string, string>();
+
 	constructor(db: DbService) {
 		super(db);
 	}
 
+	async onApplicationBootstrap(): Promise<void> {
+		for (const { did, to } of await this.findMany()) this.remember(did, to);
+	}
+
+	/** Call this once it is stored. */
+	remember(did: string, to: string): void {
+		this.to.set(did, to);
+		this.from.set(to, did);
+	}
+
 	/** The ID to use now: the same one, unless it has moved. */
-	async current(did: string): Promise<string> {
-		return (await this.findOne({ did }))?.to ?? did;
+	current(did: string): string {
+		return this.to.get(did) ?? did;
 	}
 
 	/** The older ID of someone who has moved here. */
-	async former(did: string): Promise<string | null> {
-		return (await this.findOne({ to: did }))?.did ?? null;
+	former(did: string): string | null {
+		return this.from.get(did) ?? null;
+	}
+
+	/** Call this once the account behind it is deleted: then the older ID is gone as well. */
+	forget(did: string): void {
+		const former = this.from.get(did);
+		if (former) this.to.delete(former);
+		this.from.delete(did);
 	}
 }

@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Browser } from '@playwright/test';
-import { API_URL, OTHER_API_URL, OTHER_WEB_URL, WEB_URL } from '../lib/env';
+import { API_URL, OTHER_API_URL, OTHER_WEB_URL, otherApiEnv, WEB_URL } from '../lib/env';
+import { signIn, signUpBefore } from '../lib/older';
 import { request, signUp, type Person } from '../lib/people';
+import { sql } from '../lib/server';
 
 /** Sign in at `api` through the server at `home`, which answers however it likes. */
 async function signInThrough(
@@ -133,4 +135,40 @@ test('an account on another server signs in here, with proof', async ({ browser 
 	);
 	expect(rotated.status).toBeLessThan(300);
 	await signInFrom(browser, teo);
+});
+
+test('an older ID signs in here as before, until its home gives it a new one', async ({
+	browser
+}) => {
+	const at = <T = any>(method: string, path: string, token?: string, body?: unknown) =>
+		request<T>(method, path, body, token, OTHER_API_URL);
+	const approvals = async (did: string) => {
+		const path = `/platform/delegations?did=${encodeURIComponent(did)}`;
+		const { body } = await at('GET', path);
+		return body.filter((d: any) => d.platform_origin === WEB_URL && !d.revoked_at).length;
+	};
+	const teo = await signUpBefore('Teo', OTHER_API_URL);
+	const { password, username } = teo;
+	await signInFrom(browser, teo);
+	const rotated = await at('POST', '/identity/rotate', teo.token, { mode: 'aegis', password });
+	expect(rotated.status).toBeLessThan(300);
+	await signInFrom(browser, teo);
+	expect((await at('GET', '/auth/me', teo.token)).body.did).toBe(teo.did);
+	expect(await approvals(teo.did)).toBeGreaterThan(0);
+
+	const ada = await signUp('Ada', OTHER_API_URL);
+	await sql(`UPDATE local_account SET role = 'ADMIN' WHERE did = '${ada.did}'`, otherApiEnv);
+	const allow = (mode: string) =>
+		at('PATCH', '/instance/identities', ada.token, { mode, backup_confirmed: true });
+	expect((await allow('everyone')).status).toBe(200);
+	const { did, token } = await signIn(username, password, undefined, OTHER_API_URL);
+	await allow('off');
+	expect(did).toMatch(/^did:syr:zQm/);
+	expect(await approvals(teo.did)).toBe(0);
+	expect(await approvals(did)).toBe(0);
+
+	// Here that is somebody new, and the older account can't be taken over with it.
+	await signInFrom(browser, { ...teo, did, token } as Person);
+	const [people] = await sql(`SELECT did FROM user WHERE did IN ['${teo.did}', '${did}']`);
+	expect(people).toHaveLength(2);
 });

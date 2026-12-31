@@ -3,7 +3,9 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import ExportDownloadDialog from '@slyng/ui/fragments/export-download-dialog.svelte';
+	import NewIdDialog from '@slyng/ui/fragments/new-id-dialog.svelte';
 	import TransferProgress from '@slyng/ui/fragments/transfer-progress.svelte';
+	import { newIdOffered } from '@slyng/app-core/account-security';
 	import { downloadExport } from '@slyng/app-core/upload/identity-migration';
 	import {
 		cancelUpload,
@@ -42,6 +44,11 @@
 
 	onMount(watchTransfers);
 	onMount(() => void load());
+
+	let newId = $state<'none' | 'offered' | 'open'>('none');
+	onMount(async () => {
+		if (await newIdOffered().catch(() => false)) newId = 'offered';
+	});
 
 	async function load() {
 		problem = null;
@@ -118,6 +125,21 @@
 			to move to another server. Messages stay on the server they were sent on.
 		</p>
 	</div>
+
+	{#if newId !== 'none'}
+		<section
+			class="flex flex-col items-start gap-3 rounded-md border border-border p-4 sm:flex-row sm:justify-between"
+		>
+			<div>
+				<h2 class="text-sm font-medium">A safer ID</h2>
+				<p class="mt-1 text-sm text-muted-foreground">
+					Your account can get a new ID with a second key, which also holds up against quantum
+					computers.
+				</p>
+			</div>
+			<Button size="sm" onclick={() => (newId = 'open')}>See what changes</Button>
+		</section>
+	{/if}
 
 	{#if !overview && problem}
 		<div class="flex items-center justify-between gap-3 rounded-md border border-border p-4">
@@ -256,3 +278,6 @@
 </div>
 
 <ExportDownloadDialog bind:open={askPassword} />
+{#if newId === 'open'}
+	<NewIdDialog onClose={(done) => (newId = done ? 'none' : 'offered')} />
+{/if}

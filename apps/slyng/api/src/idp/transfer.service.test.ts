@@ -108,7 +108,8 @@ describe('TransferService', () => {
 			unused,
 			unused,
 			unused,
-			gateway as never
+			gateway as never,
+			{ moved: new Subject() } as never
 		);
 		service.onModuleInit();
 	});

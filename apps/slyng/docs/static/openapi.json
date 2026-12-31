@@ -1958,6 +1958,54 @@
 				]
 			}
 		},
+		"/api/identity/{did}/genesis": {
+			"get": {
+				"operationId": "IdpPublicController_genesis",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The record that an ID with a hash belongs to",
+				"tags": [
+					"idp"
+				]
+			}
+		},
+		"/api/identity/{did}/moved": {
+			"get": {
+				"operationId": "IdpPublicController_moved",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Where an older ID went, signed with its own root key",
+				"tags": [
+					"idp"
+				]
+			}
+		},
 		"/api/identity/remote-root": {
 			"get": {
 				"operationId": "IdpPublicController_remoteRoot",
@@ -3534,6 +3582,44 @@
 				]
 			}
 		},
+		"/api/instance/identities": {
+			"get": {
+				"operationId": "InstanceController_identities",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "How many accounts have moved to a new ID (admin only)",
+				"tags": [
+					"idp"
+				]
+			},
+			"patch": {
+				"operationId": "InstanceController_setIdentities",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IdentityMovePatchDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Choose whose accounts may move to a new ID (admin only)",
+				"tags": [
+					"idp"
+				]
+			}
+		},
 		"/api/instance/users": {
 			"get": {
 				"operationId": "InstanceController_users",
@@ -4419,6 +4505,44 @@
 					}
 				},
 				"summary": "Rotate the caller’s root key (mode: aegis | external)",
+				"tags": [
+					"idp"
+				]
+			}
+		},
+		"/api/identity/upgrade": {
+			"get": {
+				"operationId": "IdentityUpgradeController_offer",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Whether your account can move to a new ID",
+				"tags": [
+					"idp"
+				]
+			},
+			"post": {
+				"operationId": "IdentityUpgradeController_upgrade",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PasswordConfirmDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Move your account to a new ID",
 				"tags": [
 					"idp"
 				]
@@ -10347,6 +10471,10 @@
 					"signature": {
 						"type": "string",
 						"minLength": 1
+					},
+					"pq_signature": {
+						"type": "string",
+						"maxLength": 5000
 					}
 				},
 				"required": [
@@ -10896,6 +11024,26 @@
 					}
 				}
 			},
+			"IdentityMovePatchDto": {
+				"type": "object",
+				"properties": {
+					"mode": {
+						"type": "string",
+						"enum": [
+							"off",
+							"admins",
+							"everyone"
+						]
+					},
+					"backup_confirmed": {
+						"default": false,
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"mode"
+				]
+			},
 			"CommentCreateDto": {
 				"type": "object",
 				"properties": {
@@ -11241,6 +11389,10 @@
 					"signature": {
 						"type": "string",
 						"minLength": 1
+					},
+					"pq_signature": {
+						"type": "string",
+						"maxLength": 5000
 					}
 				},
 				"required": [

@@ -71,6 +71,10 @@ Listen with `client.on(name, listener)`. An update gives the object before and a
 | `serverCreate`, `serverUpdate`, `serverDelete`       | The server. The first and last also when the bot was added or removed     |
 | `invitesUpdate`, `emojisUpdate`, `overridesUpdate`   | The server. Fetch them again if you need them                             |
 
+::: planned 1.4
+`userIdChange` tells you that someone's account has a [new ID](/roadmap/post-quantum-migration), with `from` and their `user`. Rename whatever you keep about them.
+:::
+
 ## Message
 
 | Properties                                                    | What they are                                    |

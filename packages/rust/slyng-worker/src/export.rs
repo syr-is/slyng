@@ -14,15 +14,16 @@ use std::{
     fs::File,
     io::{BufWriter, Seek, Write},
 };
-use syr_crypto_core::{canonicalize, RotationStatement};
+use syr_crypto_core::canonicalize;
 use tracing::warn;
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 const PAGE: usize = 200;
 /// What reading one record counts for, next to the bytes of the assets.
 const RECORD_WORK: usize = 8192;
-/// The signature and the key, with their names, take about 200 bytes.
-const SIGNATURE_ROOM: usize = 512;
+/// The key, the signature and the second one with their names. That one alone
+/// takes about 4600 bytes.
+const SIGNATURE_ROOM: usize = 5120;
 
 pub fn run(job: &Job) -> Result<Value> {
     let did = job.transfer.did.as_deref().context("an export of nobody")?;
@@ -56,10 +57,11 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
     let account = job.wait(job.db.insist(
         "SELECT * FROM identity WHERE did = $did LIMIT 1;
          SELECT * FROM identity_rotation WHERE did = $did ORDER BY seq ASC;
-         SELECT * FROM profile WHERE account_id = (SELECT id FROM local_account WHERE did = $did LIMIT 1)[0].id LIMIT 1;",
+         SELECT * FROM profile WHERE account_id = (SELECT id FROM local_account WHERE did = $did LIMIT 1)[0].id LIMIT 1;
+         SELECT VALUE did FROM identity_alias WHERE to = $did LIMIT 1;",
         json!({ "did": did }),
     ))?;
-    let [identity, rotations, profile] = &account[..] else {
+    let [identity, rotations, profile, former] = &account[..] else {
         anyhow::bail!("database: missing answers");
     };
     let identity = &identity[0];
@@ -71,7 +73,8 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
         .into_iter()
         .flatten()
         .map(rotation)
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Vec<_>>();
+    let former = former[0].as_str();
 
     let mut records = 0;
     for table in RECORDS
@@ -85,19 +88,26 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
         ))?;
         records += rows.first().and_then(|r| r["n"].as_u64()).unwrap_or(0);
     }
-    let folder = format!("uploads/{did}/");
+    // Files don't move when an account gets a new ID.
+    let folders: Vec<_> = [Some(did), former]
+        .into_iter()
+        .flatten()
+        .map(|id| format!("uploads/{id}/"))
+        .collect();
     // Assets come down from the storage and go back up inside the file. Which
     // ones are needed shows later, so this starts with all there are.
     let expect = |assets: u64| job.expect(records * RECORD_WORK as u64 + 2 * assets);
     let mut asset_bytes = 0;
-    job.wait(job.storage.list(&folder, |_, size| asset_bytes += size))?;
+    for folder in &folders {
+        job.wait(job.storage.list(folder, |_, size| asset_bytes += size))?;
+    }
     expect(asset_bytes);
 
     let mut archive = Archive::new(file.try_clone()?);
     let mut counts = BTreeMap::from([("registries".to_owned(), 0.into())]);
     let mut assets = Assets {
         base: format!("{}/", job.storage.public_base),
-        folder,
+        folders,
         keys: BTreeSet::new(),
     };
     for (name, table) in RECORDS {
@@ -135,14 +145,22 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
     if let Some(locked) = &locked_key {
         about["aegis"] = locked.clone();
     }
+    if !identity["genesis"].is_null() {
+        about["genesis"] = identity["genesis"].clone();
+    }
+    if let Some(former) = former {
+        about["former_did"] = former.into();
+    }
     archive.json("identity.json", &about)?;
 
     let mut asset_bytes = 0;
-    job.wait(job.storage.list(&assets.folder, |key, size| {
-        if assets.keys.contains(key) {
-            asset_bytes += size;
-        }
-    }))?;
+    for folder in &assets.folders {
+        job.wait(job.storage.list(folder, |key, size| {
+            if assets.keys.contains(key) {
+                asset_bytes += size;
+            }
+        }))?;
+    }
     expect(asset_bytes);
     let mut index = Vec::new();
     for key in &assets.keys {
@@ -255,15 +273,29 @@ fn write_asset(job: &Job, key: &str, archive: &mut Archive) -> Result<bool> {
     Ok(true)
 }
 
-fn rotation(row: &Value) -> Result<RotationStatement> {
-    Ok(serde_json::from_value(json!({
+/// As it was signed: the two kinds of ID have a form of their own.
+fn rotation(row: &Value) -> Value {
+    if row["previous"].is_string() {
+        return json!({
+            "type": "syr.rotation/0.2",
+            "did": row["did"],
+            "seq": row["seq"],
+            "previous": row["previous"],
+            "root": row["new_root"],
+            "pq_root": row["pq_root"],
+            "rotated_at": row["rotated_at"],
+            "signature": row["signature"],
+            "pq_signature": row["pq_signature"],
+        });
+    }
+    json!({
         "did": row["did"],
         "seq": row["seq"],
         "prevRoot": row["prev_root"],
         "newRoot": row["new_root"],
         "rotatedAt": row["rotated_at"],
         "signature": row["signature"],
-    }))?)
+    })
 }
 
 /// The account's key, locked with its password. Missing if the key is on the
@@ -286,7 +318,7 @@ fn locked_key(identity: &Value) -> Option<Value> {
 struct Assets {
     base: String,
     /// Only the person's own files. Anyone can put any address in a post.
-    folder: String,
+    folders: Vec<String>,
     keys: BTreeSet<String>,
 }
 
@@ -308,7 +340,10 @@ impl Assets {
                 .split('?')
                 .next()
                 .and_then(|url| url.strip_prefix(&self.base))
-                .filter(|key| crate::storage::is_inside(&self.folder, key));
+                .filter(|key| {
+                    let inside = |folder: &String| crate::storage::is_inside(folder, key);
+                    self.folders.iter().any(inside)
+                });
             if let Some(key) = key {
                 self.keys.insert(key.to_owned());
             }

@@ -20,8 +20,8 @@ use std::{
     rc::Rc,
 };
 use syr_crypto_core::{
-    canonicalize, decode_multibase, derive_did, encode_root_multibase, genesis_key_from_did,
-    verify, verify_rotation_chain, RotationStatement,
+    canonicalize, derive_did, genesis_key_from_did,
+    identity::{current_root, is_hash_did, verify_by_root, CurrentRoot},
 };
 use zip::{result::ZipError, ZipArchive};
 
@@ -57,6 +57,9 @@ pub struct Manifest {
 pub struct Signature {
     pub signed_payload_json: String,
     pub signature: String,
+    /// From the second key, if the ID is one with a hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pq_signature: Option<String>,
     pub signing_key: String,
 }
 
@@ -92,9 +95,8 @@ pub type Advance<'a> = &'a dyn Fn(usize) -> Result<()>;
 pub struct Bundle {
     pub did: String,
     pub verification: &'static str,
-    /// The account's key when the file was made, by the rotations in the file.
-    pub root_key: [u8; 32],
-    pub rotations: Vec<RotationStatement>,
+    /// How the account's keys were replaced, in the form of its kind of ID.
+    pub rotations: Vec<Value>,
     pub identity: Value,
     contents: Contents,
 }
@@ -126,7 +128,7 @@ impl Bundle {
         if manifest.format_version != 2 {
             return refuse("This file was made by a newer version. Update this server first.");
         }
-        let genesis = key_of(&manifest.did)?;
+        check_did(&manifest.did)?;
 
         let mut listed: BTreeMap<_, _> = manifest.files.iter().collect();
         let mut left = limits.unpacked;
@@ -147,24 +149,22 @@ impl Bundle {
         }
 
         let identity = contents.small_json("identity.json")?;
-        let rotations: Vec<RotationStatement> = match identity.get("rotation_chain") {
-            Some(chain @ Value::Array(_)) => match serde_json::from_value(chain.clone()) {
-                Ok(chain) => chain,
-                Err(_) => return refuse(DAMAGED),
-            },
+        let rotations = match &identity["rotation_chain"] {
+            Value::Array(chain) => chain.clone(),
             _ => vec![],
         };
-        let root_key = if rotations.is_empty() {
-            genesis
-        } else {
-            verify_rotation_chain(&manifest.did, &rotations)
-                .map_err(|_| Refused("The key history in this file does not add up.".into()))?
-        };
+        let genesis = identity.get("genesis").map(Value::to_string);
+        let root = current_root(
+            &manifest.did,
+            genesis.as_deref(),
+            &serde_json::to_string(&rotations)?,
+        )
+        .map_err(|_| Refused("The key history in this file does not add up.".into()))?;
 
         // One or the other, so that a signature can't just be taken off.
         let verification = match (&manifest.signature, manifest.unsigned) {
             (Some(signature), None) => {
-                check_signature(&manifest, signature, &root_key)?;
+                check_signature(&manifest, signature, &root)?;
                 "signed"
             }
             // Whoever has the key in the file could have signed it.
@@ -174,7 +174,6 @@ impl Bundle {
         Ok(Self {
             did: manifest.did,
             verification,
-            root_key,
             rotations,
             identity,
             contents,
@@ -188,7 +187,7 @@ impl Bundle {
         limits: &Limits,
         advance: Advance,
     ) -> Result<Self> {
-        let root_key = key_of(&manifest.did)?;
+        check_did(&manifest.did)?;
         let mut names = (0..contents.zip.len())
             .map(|index| Ok((contents.name(index)?, index)))
             .collect::<Result<Vec<_>>>()?;
@@ -222,15 +221,10 @@ impl Bundle {
         Ok(Self {
             did: manifest.did,
             verification: "legacy-unverified",
-            root_key,
             rotations: vec![],
             identity,
             contents,
         })
-    }
-
-    pub fn root_multibase(&self) -> String {
-        encode_root_multibase(&self.root_key)
     }
 
     /// `Null` when the file isn't there.
@@ -251,24 +245,29 @@ impl Bundle {
     }
 }
 
-fn key_of(did: &str) -> Result<[u8; 32]> {
-    match genesis_key_from_did(did) {
-        // The DID becomes part of storage keys, so only its one proper spelling will do.
-        Ok(key) if derive_did(&key) == did => Ok(key),
-        _ => refuse("The account in this file is not valid."),
+/// The DID becomes part of storage keys, so only its one proper spelling will do.
+fn check_did(did: &str) -> Result<()> {
+    if is_hash_did(did) || genesis_key_from_did(did).is_ok_and(|key| derive_did(&key) == did) {
+        Ok(())
+    } else {
+        refuse("The account in this file is not valid.")
     }
 }
 
-fn check_signature(manifest: &Manifest, signature: &Signature, root_key: &[u8; 32]) -> Result<()> {
+fn check_signature(manifest: &Manifest, signature: &Signature, root: &CurrentRoot) -> Result<()> {
     let signed = Manifest {
         signature: None,
         ..manifest.clone()
     };
     let payload = canonicalize(&signed).map_err(anyhow::Error::msg)?;
-    let valid = signature.signing_key == encode_root_multibase(root_key)
+    let valid = signature.signing_key == root.root
         && signature.signed_payload_json == payload
-        && decode_multibase(&signature.signature)
-            .is_ok_and(|bytes| verify(payload.as_bytes(), &bytes, root_key));
+        && verify_by_root(
+            payload.as_bytes(),
+            &signature.signature,
+            signature.pq_signature.as_deref(),
+            root,
+        );
     if valid {
         Ok(())
     } else {

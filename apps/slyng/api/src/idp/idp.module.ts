@@ -22,6 +22,9 @@ import { EmojiController } from './emoji.controller';
 import { EmojiService } from './emoji.service';
 import { GifController } from './gif.controller';
 import { GifService } from './gif.service';
+import { IdentityUpgradeController } from './identity-upgrade.controller';
+import { IdentityUpgradeRepository } from './identity-upgrade.repository';
+import { IdentityUpgradeService } from './identity-upgrade.service';
 import { InstanceController } from './instance.controller';
 import { InstanceConfigService } from './instance-config.service';
 import { InstanceAdminService } from './instance-admin.service';
@@ -88,6 +91,7 @@ import { WellKnownController } from './well-known.controller';
 		FollowController,
 		RegistryController,
 		RotationController,
+		IdentityUpgradeController,
 		IndependentLoginController,
 		TransferController
 	],
@@ -115,6 +119,8 @@ import { WellKnownController } from './well-known.controller';
 		FollowService,
 		RegistryService,
 		RotationService,
+		IdentityUpgradeRepository,
+		IdentityUpgradeService,
 		RootKeyService,
 		RemoteRootKeyService,
 		TransferService,

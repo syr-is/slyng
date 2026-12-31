@@ -10,6 +10,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { idpJson } from '../idp-fetch.js';
 import type { OwnedFollow, FollowCheckResponse } from '@slyng/types';
+import { followIds } from '../utils/rename-id';
 
 interface Envelope<T> {
 	status: string;
@@ -124,3 +125,5 @@ export async function setFollowVisibility(
 		})
 	});
 }
+
+followIds(() => [followState]);

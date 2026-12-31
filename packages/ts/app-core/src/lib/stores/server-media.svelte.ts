@@ -12,6 +12,7 @@ import { idpJson } from '../idp-fetch.js';
 import { onWsEvent } from './ws.svelte';
 import { getServerState } from './servers.svelte';
 import type { EmojiEntry } from './emojis.svelte';
+import { followIds } from '../utils/rename-id';
 
 export interface ServerGifEntry {
 	id: string;
@@ -231,3 +232,5 @@ export async function deleteServerGif(serverId: string, id: string): Promise<voi
 	await idpJson(`${base(serverId)}/gifs/${encodeURIComponent(id)}`, { method: 'DELETE' });
 	invalidateServerMedia(serverId);
 }
+
+followIds(() => [emojiCache, gifCache]);

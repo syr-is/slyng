@@ -8,6 +8,7 @@ import { ChatGateway } from '../gateway/chat.gateway';
 import { GroupService } from '../group/group.service';
 import { CredentialsService } from '../idp/credentials.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { LocalAccountRepository } from '../idp/idp.repository';
 import { IdpStorageService } from '../idp/idp-storage.service';
 import { TransferService } from '../idp/transfer.service';
@@ -40,6 +41,7 @@ export class AccountDeletionService {
 		private readonly storage: IdpStorageService,
 		private readonly transfers: TransferService,
 		private readonly accounts: LocalAccountRepository,
+		private readonly aliases: IdentityAliasRepository,
 		private readonly bots: BotRepository,
 		private readonly servers: ServerRepository,
 		private readonly memberships: ServerMemberRepository,
@@ -106,12 +108,18 @@ export class AccountDeletionService {
 	): Promise<void> {
 		// First, or an import could still be adding files.
 		await this.transfers.removeAll(did);
-		await this.deleteFiles(did, elsewhere.length > 0);
+		for (const id of this.idsOf(did)) await this.deleteFiles(id, elsewhere.length > 0);
 		if (!elsewhere.length) {
 			await this.leaveServersAndFriends(did);
 			await this.clearMessages(did, deleteMessages);
 		}
 		await this.deleteRows(did, accountId, elsewhere);
+		this.aliases.forget(did);
+	}
+
+	/** This ID and the one before it, which some things are still kept under. */
+	private idsOf(did: string): string[] {
+		return [did, this.aliases.former(did)].filter((id) => id !== null);
 	}
 
 	/** Sessions of the same identity, signed in through a different server. */
@@ -179,11 +187,13 @@ export class AccountDeletionService {
 		type Row = { id: RecordId; channel_id: RecordId; attachments: Attachment[] };
 		const [, erased, , stripped] = await this.db.getDb().query<[unknown, Row[], unknown, Row[]]>(
 			`BEGIN TRANSACTION;
-			 UPDATE message SET attachments = attachments[WHERE !string::contains(url, $files)],
-				files_removed = true
-			 WHERE sender_id = $did
-			   AND array::len((attachments ?? [])[WHERE string::contains(url, $files)]) > 0
-			 RETURN NONE;
+			 FOR $files IN $folders {
+				UPDATE message SET attachments = attachments[WHERE !string::contains(url, $files)],
+					files_removed = true
+				WHERE sender_id = $did
+				  AND array::len((attachments ?? [])[WHERE string::contains(url, $files)]) > 0
+				RETURN NONE;
+			 };
 			 UPDATE message SET content = '', encrypted = NONE, attachments = [], embeds = [], mentions = [], poll = NONE,
 				files_removed = NONE, deleted = true, deleted_at = deleted_at ?? $now,
 				deleted_by = deleted_by ?? $did, updated_at = $now
@@ -194,7 +204,7 @@ export class AccountDeletionService {
 			 UPDATE message SET files_removed = NONE WHERE sender_id = $did AND files_removed = true
 			 RETURN id, channel_id, attachments;
 			 COMMIT TRANSACTION;`,
-			{ did, files: `uploads/${did}/`, all, now: new Date() }
+			{ did, folders: this.idsOf(did).map((id) => `uploads/${id}/`), all, now: new Date() }
 		);
 		for (const row of erased) {
 			const channel_id = stringToRecordId.encode(row.channel_id);
@@ -246,7 +256,7 @@ export class AccountDeletionService {
 			DELETE thread_follow WHERE user_id = $did;
 			DELETE notification_level WHERE did = $did;
 			DELETE push_subscription WHERE did = $did;
-			DELETE device_log WHERE did = $did;
+			FOR $id IN $dids { DELETE device_log WHERE did = $id };
 			DELETE device_request WHERE did = $did;
 			DELETE conversation_key WHERE did = $did;
 			DELETE voice_state WHERE user_id = $did;
@@ -260,9 +270,11 @@ export class AccountDeletionService {
 		await this.db.getDb().query(
 			`BEGIN TRANSACTION;
 			 ${owned.map((t) => `DELETE ${t} WHERE id.created_by = $did;`).join('\n')}
-			 ${byDid.map((t) => `DELETE ${t} WHERE did = $did;`).join('\n')}
+			 -- One by one: with an index over several columns, IN finds nothing.
+			 FOR $id IN $dids { ${byDid.map((t) => `DELETE ${t} WHERE did = $id;`).join('\n')} };
 			 DELETE bot_token WHERE bot_did = $did;
 			 DELETE bot_command WHERE bot_did = $did;
+			 DELETE identity_alias WHERE to = $did;
 			 DELETE profile WHERE account_id = $account;
 			 DELETE folder WHERE owner_id = $did;
 			 DELETE identity_registry WHERE identity_did = $did;
@@ -272,6 +284,7 @@ export class AccountDeletionService {
 			 COMMIT TRANSACTION;`,
 			{
 				did,
+				dids: this.idsOf(did),
 				account: accountId,
 				kept: elsewhere.map((s) => s.id),
 				...(elsewhere.length ? { home: elsewhere[0].syr_instance_url } : {})

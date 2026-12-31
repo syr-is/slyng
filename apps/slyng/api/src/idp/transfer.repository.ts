@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type {
 	AegisBundle,
+	GenesisRecord,
 	IdentityImportResult,
 	IdentityImportVerification,
+	RootRotation,
 	RotationStatement,
 	TransferStatus
 } from '@slyng/types';
@@ -15,12 +17,13 @@ import type { ExportFile } from './signed-archive';
 export interface MovedAccount {
 	did: string;
 	verification: IdentityImportVerification;
-	root_key: string;
 	identity: {
 		did: string;
 		public_key: string;
 		aegis?: Omit<AegisBundle, 'pub'>;
-		rotation_chain?: RotationStatement[];
+		/** The record behind an ID with a hash. */
+		genesis?: GenesisRecord;
+		rotation_chain?: RotationStatement[] | RootRotation[];
 	};
 	display_name?: string | null;
 }

@@ -45,11 +45,10 @@ export function connectWs(_apiUrl?: string): void {
 
 	if (!unsubscribeFrame) {
 		unsubscribeFrame = rt.onFrame((op, d) => {
-			const handlers = listeners.get(op);
 			if (import.meta.env.DEV) {
-				console.log(`[ws] recv op=${op} handlers=${handlers?.size ?? 0}`, d);
+				console.log(`[ws] recv op=${op} handlers=${listeners.get(op)?.size ?? 0}`, d);
 			}
-			if (handlers) for (const h of handlers) h(d);
+			emitWsEvent(op, d);
 		});
 	}
 	if (!unsubscribeState) {
@@ -99,6 +98,11 @@ export function onWsEvent(op: number, handler: (data: unknown) => void): () => v
 		set?.delete(handler);
 		if (set?.size === 0) listeners.delete(op);
 	};
+}
+
+/** As if the server had just said so. */
+export function emitWsEvent(op: number, data: unknown): void {
+	for (const handler of listeners.get(op) ?? []) handler(data);
 }
 
 export function subscribeChannels(channelIds: string[]): void {

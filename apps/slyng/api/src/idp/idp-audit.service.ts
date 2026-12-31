@@ -39,6 +39,8 @@ export type IdpAuditAction =
 	| 'registry_remove'
 	| 'registry_sync'
 	| 'identity_rotate'
+	| 'identity_move'
+	| 'identity_move_mode'
 	| 'password_change'
 	| 'recovery_code_create'
 	| 'account_recover'

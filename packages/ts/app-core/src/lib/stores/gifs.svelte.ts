@@ -6,6 +6,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { resolveManifest } from './profiles.svelte';
 import { proxied } from '../utils/proxy';
+import { followIds } from '../utils/rename-id';
 
 export interface GifEntry {
 	did: string;
@@ -89,3 +90,5 @@ export function invalidateGifs(did: string) {
 		if (k.startsWith(prefix)) cache.delete(k);
 	}
 }
+
+followIds(() => [cache]);

@@ -16,6 +16,7 @@ import { normalizeDmChannel, type DmChannelRow, type DmChannelView } from './nor
 import { displayName, resolveProfile } from './profiles.svelte';
 import { getRelations } from './relations.svelte';
 import { onWsEvent } from './ws.svelte';
+import { followIds } from '../utils/rename-id';
 
 let list = $state<DmChannelView[]>([]);
 let loaded = $state(false);
@@ -128,3 +129,5 @@ onWsEvent(WsOp.GROUP_UPDATE, (data) => {
 	if (removed) list = list.filter((c) => c.id !== channel_id);
 	else refresh();
 });
+
+followIds(() => [list]);

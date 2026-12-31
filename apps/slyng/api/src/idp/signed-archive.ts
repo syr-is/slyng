@@ -21,7 +21,7 @@ export interface Patch {
 export async function signManifest(
 	unsigned: Buffer,
 	did: string,
-	sign: (payload: string) => Promise<Pick<IdentityExportSignature, 'signature' | 'signing_key'>>
+	sign: (payload: string) => Promise<Omit<IdentityExportSignature, 'signed_payload_json'>>
 ): Promise<Buffer> {
 	const manifest = IdentityExportManifestSchema.parse(JSON.parse(unsigned.toString('utf8')));
 	if (manifest.did !== did || manifest.signature || manifest.unsigned) {

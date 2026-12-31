@@ -14,6 +14,10 @@ did:syr:z6MkrJVnaZkeFzdQyMZu1cgjg7k1pZZ6pvBQ7XJPt4swbTQ2
 
 DID stands for decentralized identifier, a [W3C standard](https://www.w3.org/TR/did-core/). `syr` is the kind of DID, and the long part is a public key: the first root key of that identity.
 
+::: planned 1.4
+New accounts and bots get an ID that starts with `did:syr:zQm`. It is calculated from a record with two root keys, one of which also holds up against quantum computers. The home gives that record at `/api/identity/{did}/genesis`. [Older accounts can move](/roadmap/post-quantum-migration) to such an ID.
+:::
+
 ## Why it is so long
 
 A name has to be handed out by somebody, who can also take it back. This ID is calculated from a key, so nobody hands it out. Two people won't get the same one, and only someone who has the matching secret key can prove that the ID is theirs.

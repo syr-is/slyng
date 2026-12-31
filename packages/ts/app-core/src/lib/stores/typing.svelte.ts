@@ -1,4 +1,4 @@
-import { WsOp } from '@slyng/types';
+import { WsOp, type IdentityChanged } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 
 /**
@@ -73,4 +73,10 @@ onWsEvent(WsOp.TYPING_START_BROADCAST, (data) => {
 onWsEvent(WsOp.MESSAGE_CREATE, (data) => {
 	const d = data as { channel_id?: string; sender_id?: string };
 	if (d.channel_id && d.sender_id) clearUser(d.channel_id, d.sender_id);
+});
+
+// They connect again now, and say so if they are still typing.
+onWsEvent(WsOp.IDENTITY_CHANGED, (data) => {
+	const { from } = data as IdentityChanged;
+	for (const channelId of [...typingUsers.keys()]) clearUser(channelId, from);
 });

@@ -1,46 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createHmac } from 'node:crypto';
+import { expect, test } from '@playwright/test';
 import { request, signUp } from '../lib/people';
+import { appCode } from '../lib/totp';
 import { makeExport } from '../lib/transfers';
-
-/** What an authenticator app would show. `steps` looks 30 seconds ahead or back. */
-function appCode(secret: string, steps = 0): string {
-	const bits = [...secret]
-		.map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
-		.join('');
-	const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-	const counter = Buffer.alloc(8);
-	counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + steps));
-	const mac = createHmac('sha1', key).update(counter).digest();
-	const value = mac.readUInt32BE(mac[19] & 0xf) & 0x7fffffff;
-	return String(value % 1_000_000).padStart(6, '0');
-}
-
-async function saveCodes(page: Page): Promise<string[]> {
-	await page.getByTestId('codes').waitFor();
-	const codes = await page.getByTestId('codes').getByRole('listitem').allInnerTexts();
-	await page.getByRole('checkbox', { name: /^I've saved/ }).check();
-	await page.getByRole('button', { name: 'Continue' }).click();
-	return codes;
-}
-
-async function openSecurity(page: Page) {
-	await page.goto('/settings');
-	await page.getByRole('button', { name: 'Security' }).click();
-}
-
-async function givePassword(page: Page, password: string, button = 'Continue') {
-	await page.getByRole('dialog').getByLabel('Password').fill(password);
-	await page.getByRole('dialog').getByRole('button', { name: button }).click();
-}
-
-async function typeLogin(page: Page, username: string, password: string) {
-	await page.goto('/login');
-	await page.getByRole('button', { name: 'Local account' }).click();
-	await page.getByLabel('Username').fill(username);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-}
+import { fakePasskeys, givePassword, openSecurity, saveCodes, typeLogin } from '../lib/ui';
 
 test('an authenticator app is asked for at sign-in, and backup codes stand in for it', async ({
 	browser
@@ -145,17 +107,7 @@ test('everything that opens the identity key asks too', async () => {
 test('a passkey works as the second factor', async ({ browser }) => {
 	const maren = await signUp('Maren');
 	const page = await maren.open(browser, '/settings');
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('WebAuthn.enable');
-	await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true
-		}
-	});
+	await fakePasskeys(page);
 	await openSecurity(page);
 	await page.getByRole('button', { name: 'Add passkey' }).click();
 	await givePassword(page, maren.password);

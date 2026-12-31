@@ -14,4 +14,7 @@ export interface EventStream {
 	close(code: number, reason: string): void;
 }
 
+/** Close code: come straight back. Nothing is wrong. */
+export const RECONNECT = 1012;
+
 export type GatewayClient = WebSocket | EventStream;

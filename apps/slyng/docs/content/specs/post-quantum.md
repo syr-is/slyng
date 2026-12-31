@@ -88,7 +88,7 @@ An older ID contains the Ed25519 key itself, so whoever breaks that key owns the
 - The record has no signature. Whoever has the ID can check that a record belongs to it.
 - Software MUST refuse the ID if it can't get the record, and MUST NOT accept a record with members it doesn't know.
 
-The home publishes the record at `endpoints.genesis` in the [identity manifest](/specs/platform-sign-in#the-identity-manifest), and sends it with the sign-in proof as `genesis`. Software that only knows older IDs refuses a new one cleanly, because the first bytes differ.
+The home publishes the record at `endpoints.genesis` in the [identity manifest](/specs/platform-sign-in#the-identity-manifest), and sends it with the sign-in proof as `genesis`. The answer is JSON with the record as `data`, as for the list of root keys. Software that only knows older IDs refuses a new one cleanly, because the first bytes differ.
 
 In the DID document, the second key is listed as `#root-pq` with the type `Multikey`, next to `#root`.
 
@@ -136,8 +136,9 @@ An older ID can't be turned into a new one, because it says something else. So t
 ```
 
 - The current root key of the older ID signs it. That is the only key it has.
-- The home publishes it at `endpoints.moved` in the manifest of the older ID, and MUST NOT take it back.
-- Bots from before 1.4 have no root key anymore, because their site threw it away. The site moves them on its own word, without a statement, so no other site can check that move.
+- The home publishes it at `endpoints.moved` in the manifest of the older ID, as `data`. It MUST NOT take it back while the account exists. When the account is deleted, the home answers for both IDs that they are gone.
+- The other addresses in the manifest of the older ID lead to the new one, so that links go on working.
+- Bots from before 1.4 have no statement, because their site threw the older key away. The site moves them on its own word and only leads from one ID to the other, so no other site can check that move.
 - An ID moves once, and only from the older kind to the new one.
 - Another site MAY show that the two belong together. It MUST NOT hand an account over because of this statement alone: once Ed25519 can be broken, anybody could make one.
 

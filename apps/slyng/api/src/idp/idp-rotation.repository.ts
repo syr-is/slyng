@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { RecordId } from 'surrealdb';
-import type { AegisBundle, RotationStatement } from '@slyng/types';
+import type { AegisBundle, RootRotation, RotationStatement } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
 /**
  * Root-key rotation chain store (P12). One row per rotation statement; the
  * ordered set (seq 1..n) is a DID's rotation chain. Row fields mirror the
- * wire `RotationStatement` (v2) so a row round-trips to the public chain
- * endpoint and back.
+ * wire `RotationStatement` (v2), or `RootRotation` for an ID with a hash, so a
+ * row round-trips to the public chain endpoint and back.
  *
  * Persistence invariant: the current root is ALWAYS resolved by verifying the
  * chain (RootKeyService), never read from a stored column. The identity's
@@ -18,11 +18,42 @@ export interface IdentityRotationRow extends Record<string, unknown> {
 	id: RecordId;
 	did: string;
 	seq: number;
-	prev_root: string;
+	/** Of an older ID. The newer kind names the rotation before in `previous`. */
+	prev_root?: string;
 	new_root: string;
+	previous?: string;
+	pq_root?: string;
 	rotated_at: string;
 	signature: string;
+	pq_signature?: string;
 	created_at: Date;
+}
+
+/** The other way round is `rotationRowToStatement`. */
+function rotationRow(r: RotationStatement | RootRotation): Omit<IdentityRotationRow, 'id'> {
+	const { did, seq, signature } = r;
+	const created_at = new Date();
+	return 'newRoot' in r
+		? {
+				did,
+				seq,
+				prev_root: r.prevRoot,
+				new_root: r.newRoot,
+				rotated_at: r.rotatedAt,
+				signature,
+				created_at
+			}
+		: {
+				did,
+				seq,
+				previous: r.previous,
+				new_root: r.root,
+				pq_root: r.pq_root,
+				rotated_at: r.rotated_at,
+				signature,
+				pq_signature: r.pq_signature,
+				created_at
+			};
 }
 
 @Injectable()
@@ -42,17 +73,13 @@ export class IdentityRotationRepository extends BaseRepository<IdentityRotationR
 	}
 
 	/** The whole chain of an account that moves here, in place of anything left from before. */
-	async replaceChain(did: string, chain: RotationStatement[]): Promise<void> {
+	async replaceChain(did: string, chain: (RotationStatement | RootRotation)[]): Promise<void> {
 		await this.db.query(
 			`BEGIN TRANSACTION;
 			 DELETE identity_rotation WHERE did = $did;
-			 FOR $r IN $chain {
-				CREATE identity_rotation SET did = $did, seq = $r.seq, prev_root = $r.prevRoot,
-					new_root = $r.newRoot, rotated_at = $r.rotatedAt, signature = $r.signature,
-					created_at = time::now()
-			 };
+			 FOR $row IN $rows { CREATE identity_rotation CONTENT $row };
 			 COMMIT TRANSACTION;`,
-			{ did, chain }
+			{ did, rows: chain.map(rotationRow) }
 		);
 	}
 
@@ -69,19 +96,14 @@ export class IdentityRotationRepository extends BaseRepository<IdentityRotationR
 	 * left untouched.
 	 */
 	async appendRotation(params: {
-		did: string;
-		seq: number;
-		prevRoot: string;
-		newRoot: string;
-		rotatedAt: string;
-		signature: string;
+		statement: RotationStatement | RootRotation;
 		now: Date;
 		/** When present (custodial rotation), re-wrap the identity's Aegis seed. */
 		rewrapAegis?: AegisBundle;
 		/** Goes with `rewrapAegis`: the old recovery copy holds the retired seed. */
 		recovery?: AegisBundle;
 	}): Promise<void> {
-		const { did, seq, prevRoot, newRoot, rotatedAt, signature, now, rewrapAegis, recovery } = params;
+		const { statement, now, rewrapAegis, recovery } = params;
 		const rewrapClause = rewrapAegis
 			? `UPDATE identity SET
 					aegis_salt = $salt, aegis_nonce = $nonce, aegis_ct = $ct, aegis_tag = $tag,
@@ -91,19 +113,12 @@ export class IdentityRotationRepository extends BaseRepository<IdentityRotationR
 			: '';
 		await this.db.query(
 			`BEGIN TRANSACTION;
-			 CREATE identity_rotation CONTENT {
-				 did: $did, seq: $seq, prev_root: $prevRoot, new_root: $newRoot,
-				 rotated_at: $rotatedAt, signature: $signature, created_at: $now
-			 };
+			 CREATE identity_rotation CONTENT $row;
 			 ${rewrapClause}
 			 COMMIT TRANSACTION;`,
 			{
-				did,
-				seq,
-				prevRoot,
-				newRoot,
-				rotatedAt,
-				signature,
+				did: statement.did,
+				row: rotationRow(statement),
 				now,
 				...(rewrapAegis
 					? {

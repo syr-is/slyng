@@ -1,22 +1,31 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import {
 	generateRootKeypair,
+	createRootRotation,
 	createRotationStatement,
 	createAegisBundle,
-	sign,
-	encodeMultibase,
-	verifyRotationChain
+	currentRoot,
+	type RootHistory
 } from '@slyng/idp-crypto';
-import type { AegisBundle, RotationRequest, RotationResult, RotationStatement, SecondFactorProof } from '@slyng/types';
+import type {
+	AegisBundle,
+	RootRotation,
+	RotationRequest,
+	RotationResult,
+	RotationStatement,
+	SecondFactorProof
+} from '@slyng/types';
+import { rootHistory } from '../auth/identity-proof';
 import { IdpAuditService } from './idp-audit.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { RegistryService } from './registry.service';
 import { SecondFactorService } from './second-factor.service';
-import { RootKeyService, rootKeyMultibase } from './root-key.service';
+import { RootKeyService, signAs, type RootSigned, type RootSignFn } from './root-key.service';
 import { IdentityRotationRepository } from './idp-rotation.repository';
 import {
 	DelegatedKeyRepository,
 	IdentityRepository,
+	type DelegatedKeyRow,
 	type IdentityRow
 } from './idp.repository';
 
@@ -90,10 +99,9 @@ export class RotationService {
 		}
 
 		// Current chain state (verified — throws if the stored chain is corrupt).
-		const chain = await this.rootKey.loadChain(did);
-		const currentKey = verifyRotationChain(did, chain);
-		const nextSeq = chain.length + 1;
-		const prevRoot = rootKeyMultibase(currentKey);
+		const history = await this.rootKey.history(did);
+		const current = currentRoot(did, history);
+		const nextSeq = current.seq + 1;
 
 		const bundle = this.crypto.aegisBundleFromIdentity(identity);
 
@@ -119,20 +127,24 @@ export class RotationService {
 			action: async (oldSeed) => {
 				const newKeypair = await generateRootKeypair();
 				try {
-					const statement = await createRotationStatement(
-						did,
-						nextSeq,
-						prevRoot,
-						newKeypair.publicKey,
-						oldSeed
-					);
+					const { genesis } = history;
+					const rotations = history.rotations as RootRotation[];
+					const statement = genesis
+						? createRootRotation({ genesis, rotations }, newKeypair.privateKey, oldSeed)
+						: await createRotationStatement(
+								did,
+								nextSeq,
+								current.root,
+								newKeypair.publicKey,
+								oldSeed
+							);
 					const newBundle = await createAegisBundle(newKeypair.privateKey, password);
 					const recovery = await this.crypto.createRecovery(newKeypair.privateKey);
-					const delegationSigs: Array<{ id: (typeof activeDelegations)[number]['id']; signature: string }> = [];
+					const delegationSigs: { id: DelegatedKeyRow['id']; signed: RootSigned }[] = [];
 					for (const d of activeDelegations) {
 						delegationSigs.push({
 							id: d.id,
-							signature: encodeMultibase(await sign(d.canonical_delegation, newKeypair.privateKey))
+							signed: await signAs(did, d.canonical_delegation, newKeypair.privateKey)
 						});
 					}
 					return { statement, newBundle, recovery, delegationSigs };
@@ -144,8 +156,9 @@ export class RotationService {
 
 		// Self-check: the produced statement must extend the stored chain cleanly
 		// (guards against an Aegis seed that no longer matches the chain head).
+		const newRoot = rootHistory([prepared.statement] as RootHistory['rotations'])[0];
 		try {
-			verifyRotationChain(did, [...chain, prepared.statement]);
+			if (this.extended(did, history, prepared.statement).root !== newRoot) throw new Error('root');
 		} catch (err) {
 			this.logger.error(
 				`Aegis rotation for ${did.slice(0, 16)}… produced an invalid chain: ${(err as Error).message}`
@@ -155,12 +168,7 @@ export class RotationService {
 
 		// Atomic: append the chain row + re-wrap the identity's Aegis seed.
 		await this.rotations.appendRotation({
-			did,
-			seq: nextSeq,
-			prevRoot,
-			newRoot: prepared.statement.newRoot,
-			rotatedAt: prepared.statement.rotatedAt,
-			signature: prepared.statement.signature,
+			statement: prepared.statement,
 			now: new Date(),
 			rewrapAegis: prepared.newBundle as AegisBundle,
 			recovery: prepared.recovery.bundle
@@ -168,23 +176,23 @@ export class RotationService {
 
 		// Re-sign active delegations under the new root (idempotent; a retired-root
 		// delegation created before the rotation stays valid regardless).
-		for (const { id, signature } of prepared.delegationSigs) {
-			await this.delegatedKeys.merge(id, { signature });
+		for (const { id, signed } of prepared.delegationSigs) {
+			await this.delegatedKeys.merge(id, { ...signed });
 		}
 
 		// A signer under the NEW root (decrypts the freshly re-wrapped Aegis seed
 		// with the same password) so the hosting-record re-publish re-signs
 		// autonomously — no future manual sync required.
-		const newRootSign = (statement: string) =>
+		const newRootSign: RootSignFn = (statement) =>
 			this.crypto.withSeed({
 				bundle: prepared.newBundle as AegisBundle,
 				password,
-				action: (seed) => sign(statement, seed)
+				action: (seed) => signAs(did, statement, seed)
 			});
 
-		await this.finishRotation(did, nextSeq, prepared.statement, 'aegis', newRootSign);
+		await this.finishRotation(did, nextSeq, newRoot, 'aegis', newRootSign);
 		return {
-			...this.result(did, nextSeq, prepared.statement.newRoot),
+			...this.result(did, nextSeq, newRoot),
 			recovery_code: prepared.recovery.code
 		};
 	}
@@ -206,10 +214,9 @@ export class RotationService {
 			throw new HttpException('Rotation statement is bound to a different DID', 400);
 		}
 
-		const chain = await this.rootKey.loadChain(did);
-		const currentKey = verifyRotationChain(did, chain);
-		const nextSeq = chain.length + 1;
-		const prevRoot = rootKeyMultibase(currentKey);
+		const history = await this.rootKey.history(did);
+		const current = currentRoot(did, history);
+		const nextSeq = current.seq + 1;
 
 		// Strict extension of the stored chain — rollback protection pins the
 		// whole prefix, not just max seq. These are rotation-chain errors (409),
@@ -220,7 +227,7 @@ export class RotationService {
 				409
 			);
 		}
-		if (statement.prevRoot !== prevRoot) {
+		if (statement.prevRoot !== current.root) {
 			throw new HttpException(
 				'Rotation chain error: prevRoot does not match the current verified root',
 				409
@@ -230,18 +237,13 @@ export class RotationService {
 		// Full verification with the candidate appended: signature under prevRoot,
 		// seq continuity, DID binding, non-decreasing rotatedAt.
 		try {
-			verifyRotationChain(did, [...chain, statement]);
+			this.extended(did, history, statement);
 		} catch (err) {
 			throw new HttpException(`Rotation chain error: ${(err as Error).message}`, 409);
 		}
 
 		await this.rotations.appendRotation({
-			did,
-			seq: statement.seq,
-			prevRoot: statement.prevRoot,
-			newRoot: statement.newRoot,
-			rotatedAt: statement.rotatedAt,
-			signature: statement.signature,
+			statement,
 			now: new Date()
 			// No Aegis re-wrap and no server-side delegation re-signing: the root
 			// key lives on the device. Server delegations created before the
@@ -249,7 +251,7 @@ export class RotationService {
 			// device re-issues them via the two-round delegation flow if desired.
 		});
 
-		await this.finishRotation(did, statement.seq, statement, 'external');
+		await this.finishRotation(did, statement.seq, statement.newRoot, 'external');
 		return this.result(did, statement.seq, statement.newRoot);
 	}
 
@@ -258,9 +260,9 @@ export class RotationService {
 	private async finishRotation(
 		did: string,
 		seq: number,
-		statement: RotationStatement,
+		newRoot: string,
 		mode: 'aegis' | 'external',
-		rootSign?: (statement: string) => Promise<Uint8Array>
+		rootSign?: RootSignFn
 	): Promise<void> {
 		// Re-publish hosting records under the new root (enqueues outbox work; for
 		// custodial rotations `rootSign` re-signs them so the poller delivers).
@@ -276,9 +278,15 @@ export class RotationService {
 			action: 'identity_rotate',
 			targetKind: 'identity',
 			targetId: did,
-			metadata: { seq, mode, new_root: statement.newRoot }
+			metadata: { seq, mode, new_root: newRoot }
 		});
 		this.logger.log(`Rotated ${did.slice(0, 24)}… → seq ${seq} (${mode})`);
+	}
+
+	/** The root after one more rotation. Throws unless it follows from the ones before. */
+	private extended(did: string, history: RootHistory, next: RotationStatement | RootRotation) {
+		const rotations = [...history.rotations, next] as RootHistory['rotations'];
+		return currentRoot(did, { ...history, rotations });
 	}
 
 	private result(did: string, seq: number, newRoot: string): RotationResult {
