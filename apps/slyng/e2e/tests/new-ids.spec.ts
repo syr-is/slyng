@@ -304,7 +304,7 @@ test('if something fails half-way, nothing has changed', async () => {
 		return rows;
 	};
 	// The very last thing that is written has no room.
-	await sql(`CREATE identity_alias:taken SET did = '${maren.did}', to = 'did:syr:taken'`);
+	await sql(`CREATE identity_alias SET did = '${maren.did}', to = 'did:syr:${maren.username}'`);
 	const before = await everything();
 	await allowMoves(admin, 'everyone');
 	const { password, username } = maren;
@@ -315,7 +315,7 @@ test('if something fails half-way, nothing has changed', async () => {
 	expect((await signIn(username, password)).did).toBe(maren.did);
 	await say(maren, space.channels.lounge, 'Still me');
 
-	await sql('DELETE identity_alias:taken');
+	await sql(`DELETE identity_alias WHERE did = '${maren.did}'`);
 	expect((await signIn(username, password)).did).toMatch(/^did:syr:zQm/);
 });
 
@@ -451,8 +451,13 @@ test('an export from before the move comes back, and the account can leave for g
 	expect(theirs.did).toBe(moved.did);
 });
 
-test('deleting an account takes what is left under the older ID along', async () => {
+test('deleting an account takes what is left under the older ID along', async ({ browser }) => {
 	const maren = await signUpBefore('Maren');
+	// Both leave a list under the older ID: of root keys, and of devices.
+	await maren.ok('POST', '/identity/rotate', { mode: 'aegis', password: maren.password });
+	const page = await maren.open(browser);
+	await expect.poll(() => devices(page)).toEqual([maren.did]);
+	await page.close();
 	const teo = await signUp('Teo');
 	const { lounge } = (await makeServer(teo, [maren])).channels;
 	const upload = async (who: Person) => {
@@ -472,6 +477,9 @@ test('deleting an account takes what is left under the older ID along', async ()
 	await allowMoves(admin, 'everyone');
 	const moved = await move(maren);
 	files.push(await upload(moved));
+	expect(await everywhere(maren.did)).toEqual(
+		expect.arrayContaining(['device_log.did', 'identity_rotation.did'])
+	);
 	expect(files[0]).toContain(enc(maren.did).slice(-20));
 	await moved.ok('POST', '/account/deletion', { password: maren.password });
 	for (const url of files) expect((await fetch(url)).status).toBe(404);

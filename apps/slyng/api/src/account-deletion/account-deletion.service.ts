@@ -256,7 +256,7 @@ export class AccountDeletionService {
 			DELETE thread_follow WHERE user_id = $did;
 			DELETE notification_level WHERE did = $did;
 			DELETE push_subscription WHERE did = $did;
-			DELETE device_log WHERE did IN $dids;
+			FOR $id IN $dids { DELETE device_log WHERE did = $id };
 			DELETE device_request WHERE did = $did;
 			DELETE conversation_key WHERE did = $did;
 			DELETE voice_state WHERE user_id = $did;
@@ -270,7 +270,8 @@ export class AccountDeletionService {
 		await this.db.getDb().query(
 			`BEGIN TRANSACTION;
 			 ${owned.map((t) => `DELETE ${t} WHERE id.created_by = $did;`).join('\n')}
-			 ${byDid.map((t) => `DELETE ${t} WHERE did IN $dids;`).join('\n')}
+			 -- One by one: with an index over several columns, IN finds nothing.
+			 FOR $id IN $dids { ${byDid.map((t) => `DELETE ${t} WHERE did = $id;`).join('\n')} };
 			 DELETE bot_token WHERE bot_did = $did;
 			 DELETE bot_command WHERE bot_did = $did;
 			 DELETE identity_alias WHERE to = $did;
