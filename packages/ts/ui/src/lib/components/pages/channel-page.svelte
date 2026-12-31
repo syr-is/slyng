@@ -11,6 +11,7 @@
 	import MemberList from '@slyng/ui/fragments/member-list.svelte';
 	import PinsPanel from '@slyng/ui/fragments/pins-panel.svelte';
 	import SearchDialog from '../fragments/message-search/search-dialog.svelte';
+	import DashboardChannel from '../fragments/dashboards/dashboard-channel.svelte';
 	import VoiceRoomView from '@slyng/ui/fragments/voice-room-view.svelte';
 	import { Permissions } from '@slyng/types';
 	import { setPageMembers, setPane } from '@slyng/ui/fragments/swipe-layout';
@@ -545,6 +546,8 @@
 <div class="flex min-h-0 min-w-0 flex-1">
 	{#if isVoice}
 		<VoiceRoomView {channelId} {channelName} />
+	{:else if channelInfo?.type === 'dashboard'}
+		<DashboardChannel channel={channelInfo} />
 	{:else}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 		<!-- Channel header -->

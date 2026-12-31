@@ -19,6 +19,7 @@
 	} from '@slyng/app-core/stores/conversations.svelte';
 	import { getChannelUsersFor, getVoiceState } from '@slyng/app-core/voice/voice-state.svelte';
 	import { joinVoiceChannel, leaveVoiceChannel } from '@slyng/app-core/voice/livekit-engine';
+	import DashboardButton from '../fragments/dashboards/dashboard-button.svelte';
 	import DmRequest from '../fragments/dm-request.svelte';
 	import GroupAvatar from '../fragments/group-avatar.svelte';
 	import GroupDialog from '../fragments/group-dialog.svelte';
@@ -497,6 +498,9 @@
 			>
 				<Search class="h-4 w-4" />
 			</Button>
+		{/if}
+		{#if otherProfile?.automated === 'bot'}
+			<DashboardButton {channelId} />
 		{/if}
 		{#if conversation && !isRequest}
 		<Button
