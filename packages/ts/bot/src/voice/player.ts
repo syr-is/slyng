@@ -617,7 +617,8 @@ export class Player extends EventEmitter<PlayerEvents> {
 			// Those that someone chose have to be there.
 			const noSound = session.sounds.length > 0 && !audio && !session.options.audio;
 			const less =
-				(noPicture && session.sounds.length > 0 && !noSound) || (noSound && !!session.picture && video);
+				(noPicture && session.sounds.length > 0 && !noSound) ||
+				(noSound && !!session.picture && video);
 			const picky = !session.tolerant && PICKY.test(problem);
 			if ((less && !session.input.stream) || (picky && session.input.remote)) {
 				if (less && noPicture) Object.assign(session, { picture: undefined, versions: [] });

@@ -475,12 +475,7 @@ export class LiveKitConnection extends EventEmitter<Events> {
 			setTimeout(() => {
 				if (pc.connectionState !== 'connected') this.close('the connection was lost', false);
 			}, REASON_WAIT_MS);
-		this.publisher = new Peer(
-			connect(...offeredCodecs()),
-			SignalTarget.PUBLISHER,
-			send,
-			lost
-		);
+		this.publisher = new Peer(connect(...offeredCodecs()), SignalTarget.PUBLISHER, send, lost);
 		this.subscriber = new Peer(connect(useVP8()), SignalTarget.SUBSCRIBER, send, lost);
 
 		this.subscriber.pc.onDataChannel.subscribe((channel) => {

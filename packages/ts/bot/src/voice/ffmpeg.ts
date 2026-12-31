@@ -212,7 +212,9 @@ export function runOnce(
 			chunks.push(chunk);
 			if ((size += chunk.length) > maxBytes) kill('there is too much in it');
 		});
-		child.stderr.setEncoding('utf8').on('data', (chunk: string) => (log = (log + chunk).slice(-8000)));
+		child.stderr
+			.setEncoding('utf8')
+			.on('data', (chunk: string) => (log = (log + chunk).slice(-8000)));
 		child.on('error', (error) => {
 			clearTimeout(timer);
 			reject(notStarted(error));
@@ -249,7 +251,9 @@ export function runEncoder(version: Version, ffmpeg = 'ffmpeg'): Encoder {
 	let log = '';
 	let killed = false;
 	child.stdin.on('error', () => {});
-	child.stderr.setEncoding('utf8').on('data', (chunk: string) => (log = (log + chunk).slice(-8000)));
+	child.stderr
+		.setEncoding('utf8')
+		.on('data', (chunk: string) => (log = (log + chunk).slice(-8000)));
 	const failed = new Promise<string>((resolve) => {
 		child.on('error', (error) => !killed && resolve(error.message));
 		child.on('close', (code) => !killed && resolve(explain(log, code)));

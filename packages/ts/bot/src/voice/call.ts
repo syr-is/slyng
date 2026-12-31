@@ -145,7 +145,10 @@ export class Call extends EventEmitter<CallEvents> {
 	undecryptable = 0;
 	private currentMembers: CallMember[] = [];
 	private currentCode: string[] = [];
-	private readonly video = new Map<string, { did: string; frames: Vp8Assembler; broken: boolean }>();
+	private readonly video = new Map<
+		string,
+		{ did: string; frames: Vp8Assembler; broken: boolean }
+	>();
 
 	private readonly crypto = new FrameCrypto();
 	private box!: StreamBox;
@@ -208,7 +211,8 @@ export class Call extends EventEmitter<CallEvents> {
 			.on('left', (person) => {
 				keys.left(person);
 				this.viewers.emit('left', person.identity);
-				for (const [sid, { did }] of this.video) if (did === person.identity) this.video.delete(sid);
+				for (const [sid, { did }] of this.video)
+					if (did === person.identity) this.video.delete(sid);
 			})
 			.on('data', (from, topic, payload) => {
 				keys.receive(from, topic, payload);

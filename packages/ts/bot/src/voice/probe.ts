@@ -117,10 +117,7 @@ const ffprobeFor = (ffmpeg = 'ffmpeg') =>
 	join(dirname(ffmpeg), basename(ffmpeg).replace('ffmpeg', 'ffprobe'));
 
 /** The same rules apply as for playing it. Rejects with a `PlayerError`. */
-export async function probe(
-	source: string | URL,
-	options: SourceOptions = {}
-): Promise<MediaInfo> {
+export async function probe(source: string | URL, options: SourceOptions = {}): Promise<MediaInfo> {
 	const { args, env } = await openInput(source, options);
 	const show = ['-of', 'json', '-show_streams', '-show_format'];
 	const look = (tolerant: boolean) =>

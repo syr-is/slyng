@@ -150,7 +150,7 @@
 	}
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+<div class="flex min-h-0 min-w-0 flex-1 flex-col bg-background" data-call-view={joined || undefined}>
 	{#if !embedded}
 	<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
 		<Volume2 class="h-5 w-5 text-muted-foreground" />

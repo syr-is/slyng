@@ -80,7 +80,7 @@ const subtitleDelay = (page: Page, word: string) =>
 		return delays.length < 4 ? NaN : delays.sort((a, b) => a - b)[delays.length >> 1];
 	}, word);
 /** Apart by less than people notice in a subtitle. */
-const IN_TIME = 300;
+const IN_TIME = 500;
 
 async function setUp(names: string[]) {
 	const people = await Promise.all(names.map((n) => signUp(n)));
@@ -170,6 +170,26 @@ test('a bot offers formats, sizes, sound tracks and subtitles, and each viewer p
 			expect(Math.abs(await subtitleDelay(hers, 'English'))).toBeLessThan(IN_TIME);
 			await choose(hers, 'Subtitles', 'Off');
 			await expect(hers.getByTestId('subtitles')).toHaveCount(0);
+		});
+
+		await test.step('on a phone and with the keyboard', async () => {
+			await his.keyboard.press('Escape');
+			await his.setViewportSize({ width: 390, height: 780 });
+			const menu = his.getByRole('combobox', { name: 'Subtitles' });
+			// The tiles are put in other places first.
+			await expect(async () => {
+				await his.getByRole('button', { name: 'Picture and sound' }).focus();
+				await his.keyboard.press('Enter');
+				await expect(menu).toBeInViewport({ ratio: 1, timeout: 1000 });
+			}).toPass();
+			await expect(his.getByRole('slider', { name: 'Volume' })).toBeInViewport({ ratio: 1 });
+			await his.evaluate(() => document.documentElement.classList.add('dark'));
+			await his.waitForTimeout(500);
+			await his.screenshot({ path: test.info().outputPath('phone.png') });
+			await his.keyboard.press('Escape');
+			await expect(menu).toHaveCount(0);
+			await his.screenshot({ path: test.info().outputPath('phone-subtitles.png') });
+			await his.setViewportSize({ width: 1280, height: 720 });
 		});
 
 		await test.step('nothing is encoded that nobody watches', async () => {

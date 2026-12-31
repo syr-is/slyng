@@ -72,9 +72,7 @@ describe('messages', () => {
 		const [sound] = manifest.audio;
 		const read = readManifest({
 			...manifest,
-			audio: [
-				{ ...sound, language: 5, kind: 'opera', label: `a\n\u2028 b${'x'.repeat(200)}` }
-			]
+			audio: [{ ...sound, language: 5, kind: 'opera', label: `a\n\u2028 b${'x'.repeat(200)}` }]
 		});
 		expect(read).toMatchObject({
 			audio: [{ language: 'und', kind: 'main', label: expect.stringMatching(/^a bx{97}$/) }]

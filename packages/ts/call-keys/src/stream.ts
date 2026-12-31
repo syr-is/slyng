@@ -160,9 +160,7 @@ const isStream = (value: unknown): value is string => isId(value) && value.lengt
 
 /** Labels are someone else's text, so keep them to one short line. */
 const label = (value: unknown) =>
-	typeof value === 'string'
-		? value.replace(/\s+/g, ' ').trim().slice(0, STREAM_LIMITS.label)
-		: '';
+	typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, STREAM_LIMITS.label) : '';
 const oneOf = <T extends string>(all: readonly T[], value: unknown): T =>
 	all.find((one) => one === value) ?? all[0];
 

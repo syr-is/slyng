@@ -18,6 +18,12 @@ The buttons are **Mute**, **Deafen**, **Turn on camera**, **Share screen** and *
 
 When you share your screen, your browser or system asks which screen or window to show. Sound from the screen is shared when your browser supports it. Phone browsers usually can't share a screen.
 
+::: planned 1.4
+The button is called **Share**. Choose the quality and the frame rate, then share your screen or a video file from your computer. The others see and hear the file while it plays, and you can pause it and jump in it. Sharing a file works in Chrome, Edge and other browsers of that family.
+
+When somebody shares something, **Picture and sound** on their picture has the volume and how the picture fits. When a bot plays something, you can also choose the quality, the format, the sound track and the subtitles, if it offers them. Your choices count until you leave the call.
+:::
+
 ## Push to talk
 
 Open **Settings**, then **Audio**, and turn on push to talk. Choose a key and, if your last words get cut off, raise **Keep listening after you let go**.

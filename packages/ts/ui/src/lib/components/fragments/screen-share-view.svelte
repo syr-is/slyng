@@ -73,7 +73,8 @@
 			</div>
 		</div>
 	{:else}
-		<div class="pointer-events-none absolute bottom-24 right-4 z-40 flex flex-col gap-2">
+		<!-- Not in front of the call itself, which shows the same. -->
+		<div class="pointer-events-none absolute bottom-24 right-4 z-40 flex flex-col gap-2 [body:has([data-call-view])_&]:hidden">
 			{#each streams as [userId, stream] (userId)}
 				{@const profile = resolveProfile(userId, undefined)}
 				<div
