@@ -54,6 +54,9 @@ pub struct ExchangeResponse {
 #[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct Identity {
 	pub did: String,
+	/// The ID this account had before it got a new one.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub former_did: Option<String>,
 	pub syr_instance_url: String,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub delegate_public_key: Option<String>,

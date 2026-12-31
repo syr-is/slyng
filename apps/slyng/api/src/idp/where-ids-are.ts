@@ -1,0 +1,90 @@
+/**
+ * Every place in the database that holds someone's ID, for the day it changes.
+ *
+ * A new table or column with an ID belongs here. `where-ids-are.test.ts` fails
+ * when a table isn't listed at all, and the end-to-end test of moving an account
+ * when an ID stays behind that isn't meant to.
+ */
+
+/** Columns that hold one ID, or nothing. */
+export const COLUMNS: Record<string, string[]> = {
+	audit_log: [
+		'actor_id',
+		'target_id',
+		'target_user_id',
+		'metadata.from_user_id',
+		'metadata.to_user_id',
+		'metadata.sender_id',
+		'metadata.target_value'
+	],
+	bot: ['did', 'owner_id'],
+	bot_command: ['bot_did'],
+	bot_token: ['bot_did'],
+	channel: ['created_by', 'deleted_by'],
+	channel_participant: ['user_id', 'requested_by'],
+	channel_read_state: ['user_id'],
+	comment: ['post_did'],
+	conversation_key: ['did'],
+	folder: ['owner_id'],
+	identity_registry: ['identity_did'],
+	idp_audit_log: ['actor_did', 'target_id', 'metadata.post_did', 'metadata.followed_did'],
+	local_account: ['did'],
+	message: ['sender_id', 'deleted_by', 'pinned_by', 'interaction.user_id'],
+	message_reaction: ['user_id'],
+	notification_level: ['did'],
+	outbox: ['actor_did', 'did'],
+	permission_override: ['target_id'],
+	pinned_message: ['pinned_by'],
+	platform_session: ['did', 'user_id'],
+	poll_vote: ['user_id'],
+	push_subscription: ['did'],
+	reaction: ['parent_did'],
+	report: ['reporter_id', 'target_user_id', 'closed_by'],
+	second_factor: ['did'],
+	server: ['owner_id'],
+	server_ban: ['user_id', 'banned_by', 'unbanned_by'],
+	server_emoji: ['created_by'],
+	server_gif: ['created_by'],
+	server_invite: ['created_by', 'target_value'],
+	server_member: ['user_id'],
+	server_role: ['deleted_by'],
+	server_timeout: ['user_id'],
+	thread_follow: ['user_id'],
+	upload: ['uploader_id'],
+	user: ['did'],
+	user_block: ['blocker_id', 'blocked_id'],
+	user_follow: ['followed_did'],
+	user_ignore: ['user_id', 'ignored_id']
+};
+
+/** The ID is part of the record's own ID, which can't change: copied, then deleted. */
+export const OWNED = [
+	'library_upload',
+	'post',
+	'emoji',
+	'gif',
+	'comment',
+	'reaction',
+	'user_follow'
+];
+
+/** What only means something while it lasts. A new one is made under the new ID. */
+export const SHORT_LIVED: Record<string, string> = {
+	device_request: 'did',
+	voice_state: 'user_id'
+};
+
+/** Handled one by one, in `identity-upgrade.repository.ts`. */
+export const SPECIAL = ['friendship', 'identity', 'kv', 'profile', 'transfer'];
+
+/** Tables that go on saying the older ID, and why. */
+export const KEPT: Record<string, string> = {
+	identity_alias: 'says where the older ID went',
+	identity_rotation: 'the older ID needs its keys to show that it moved',
+	delegated_key: 'revoked, and still needed to check posts that were signed with them',
+	device_log: 'signed, and the new log refers to it',
+	conversation_epoch: 'signed'
+};
+
+/** Tables without anyone's ID. */
+export const WITHOUT = ['channel_category', 'webhook'];

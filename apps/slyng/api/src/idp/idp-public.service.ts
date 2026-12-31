@@ -1,9 +1,11 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
-import { buildDidDocument, isValidSyrDid, type DidDocument } from '@slyng/idp-crypto';
+import { buildDidDocument, isHashDid, isValidSyrDid, type DidDocument } from '@slyng/idp-crypto';
 import { extractDid, extractLocalId } from '@slyng/types';
 import type {
+	GenesisRecord,
+	MovedStatement,
 	PublicProfileData,
 	PublicStoriesResponse,
 	PublicStorySlide,
@@ -11,6 +13,7 @@ import type {
 	SyrIdentityManifest,
 	SyrInstanceManifest
 } from '@slyng/types';
+import { IdentityAliasRepository, type IdentityAliasRow } from './identity-alias.repository';
 import { RootKeyService } from './root-key.service';
 import type { OwnedPost, PublicPostSummary, PublicPostsResponse } from '@slyng/types';
 import type { PublicEmoji, PublicEmojisResponse, PublicGif, PublicGifsResponse } from '@slyng/types';
@@ -54,7 +57,8 @@ export class IdpPublicService {
 		private readonly posts: PostRepository,
 		private readonly emojis: EmojiRepository,
 		private readonly gifs: GifRepository,
-		private readonly rootKey: RootKeyService
+		private readonly rootKey: RootKeyService,
+		private readonly aliases: IdentityAliasRepository
 	) {}
 
 	getPublicUrl(): string {
@@ -99,44 +103,46 @@ export class IdpPublicService {
 
 	async buildIdentityManifest(did: string): Promise<SyrIdentityManifest> {
 		this.assertDid(did);
-		const identity = await this.identities.findByDid(did);
-		if (!identity) throw new HttpException('Identity not found', 404);
+		const alias = await this.requireKnown(did);
 
 		const base = this.getPublicUrl();
 		const encoded = encodeURIComponent(did);
+		const now = encodeURIComponent(alias?.to ?? did);
 		return {
 			version: 1,
 			did,
 			provider: base,
 			endpoints: {
-				profile: `${base}/api/public/profile/${encoded}`,
-				posts: `${base}/api/public/posts/${encoded}`,
-				stories: `${base}/api/public/stories/${encoded}`,
-				uploads: `${base}/api/public/uploads/${encoded}`,
+				profile: `${base}/api/public/profile/${now}`,
+				posts: `${base}/api/public/posts/${now}`,
+				stories: `${base}/api/public/stories/${now}`,
+				uploads: `${base}/api/public/uploads/${now}`,
 				did_document: `${base}/api/identity/${encoded}/document`,
-				public_following: `${base}/api/public/following/${encoded}`,
-				public_emojis: `${base}/api/public/emojis/${encoded}`,
-				public_gifs: `${base}/api/public/gifs/${encoded}`,
-				public_comments: `${base}/api/public/comments/${encoded}`,
-				public_reactions: `${base}/api/public/reactions/${encoded}`,
-				public_hash: `${base}/api/public/hash/${encoded}`,
-				rotations: `${base}/api/identity/${encoded}/rotations`
+				public_following: `${base}/api/public/following/${now}`,
+				public_emojis: `${base}/api/public/emojis/${now}`,
+				public_gifs: `${base}/api/public/gifs/${now}`,
+				public_comments: `${base}/api/public/comments/${now}`,
+				public_reactions: `${base}/api/public/reactions/${now}`,
+				public_hash: `${base}/api/public/hash/${now}`,
+				rotations: `${base}/api/identity/${encoded}/rotations`,
+				...(isHashDid(did) && { genesis: `${base}/api/identity/${encoded}/genesis` }),
+				...(alias?.statement && { moved: `${base}/api/identity/${encoded}/moved` })
 			},
-			web_profile: `${base}/u/${encoded}`
+			web_profile: `${base}/u/${now}`
 		};
 	}
 
 	async getDidDocument(did: string): Promise<DidDocument> {
 		this.assertDid(did);
-		const identity = await this.identities.findByDid(did);
-		if (!identity) throw new HttpException('Identity not found', 404);
+		await this.requireKnown(did);
 		// Present the CURRENT root (resolved from the verified rotation chain) as
 		// #root — never the stored public_key column, which stays pinned to the
 		// immutable genesis (DID-deriving) key.
-		const currentRoot = await this.rootKey.getCurrentRootMultibase(identity.did);
+		const { root, pq_root } = await this.rootKey.current(did);
 		return buildDidDocument({
-			did: identity.did,
-			publicKeyMultibase: currentRoot,
+			did,
+			publicKeyMultibase: root,
+			pqPublicKeyMultibase: pq_root,
 			serviceEndpoint: this.getPublicUrl()
 		});
 	}
@@ -149,9 +155,32 @@ export class IdpPublicService {
 	 */
 	async getRotationChain(did: string): Promise<RotationChainResponse> {
 		this.assertDid(did);
+		await this.requireKnown(did);
+		return this.rootKey.getChainResponse(did);
+	}
+
+	/** The record that an ID with a hash belongs to. */
+	async getGenesis(did: string): Promise<GenesisRecord> {
+		this.assertDid(did);
 		const identity = await this.identities.findByDid(did);
-		if (!identity) throw new HttpException('Identity not found', 404);
-		return this.rootKey.getChainResponse(identity.did);
+		if (!identity?.genesis) throw new HttpException('This ID has no record', 404);
+		return identity.genesis;
+	}
+
+	/** Where an older ID went, signed with its own key. */
+	async getMoved(did: string): Promise<MovedStatement> {
+		this.assertDid(did);
+		const statement = (await this.aliases.findOne({ did }))?.statement;
+		if (!statement) throw new HttpException("This ID hasn't moved", 404);
+		return statement;
+	}
+
+	/** An ID someone has here, or had before they moved to a new one. */
+	private async requireKnown(did: string): Promise<IdentityAliasRow | null> {
+		if (await this.identities.findByDid(did)) return null;
+		const alias = await this.aliases.findOne({ did });
+		if (!alias) throw new HttpException('Identity not found', 404);
+		return alias;
 	}
 
 	/** Look up a local account + profile by DID or username. */

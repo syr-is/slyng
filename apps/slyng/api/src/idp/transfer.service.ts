@@ -1,6 +1,6 @@
 import { HttpException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { decodePublicKey, deriveDid, encodeMultibase, sign, verify } from '@slyng/idp-crypto';
+import { currentRoot, verifyByRoot, type CurrentRoot, type RootHistory } from '@slyng/idp-crypto';
 import {
 	WsOp,
 	type AegisBundle,
@@ -20,11 +20,12 @@ import type { Subscription } from 'rxjs';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AccountService, type NewLocalSession } from './account.service';
 import { CredentialsService } from './credentials.service';
+import { IdentityUpgradeService } from './identity-upgrade.service';
 import { IdpAuditService, type IdpAuditAction } from './idp-audit.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import { IdpStorageService } from './idp-storage.service';
 import { IdentityRepository, LocalAccountRepository, type IdentityRow } from './idp.repository';
-import { RootKeyService } from './root-key.service';
+import { RootKeyService, signAs, type RootSigned } from './root-key.service';
 import { manifestPatches, signManifest, withPatches } from './signed-archive';
 import { TransferRepository, type MovedAccount, type TransferRow } from './transfer.repository';
 import { WorkerLinkService, type WorkerReport } from './worker-link.service';
@@ -70,7 +71,7 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 	private readonly started = new Set<string>();
 	/** Accounts being made. Two at once would undo each other. */
 	private readonly making = new Set<string>();
-	private reports?: Subscription;
+	private readonly listening: Subscription[] = [];
 
 	constructor(
 		config: ConfigService,
@@ -84,21 +85,30 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 		private readonly crypto: IdpCryptoService,
 		private readonly rootKey: RootKeyService,
 		private readonly audit: IdpAuditService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly upgrades: IdentityUpgradeService
 	) {
 		this.maxBytes = Number(config.get('ACCOUNT_FILE_MAX_BYTES') || 2 * 1024 ** 3);
 	}
 
 	onModuleInit(): void {
-		this.reports = this.workers.reports.subscribe((report) => {
-			this.report(report).catch((err) =>
-				this.logger.warn(`Couldn't pass on a report: ${(err as Error).message}`)
-			);
-		});
+		this.listening.push(
+			this.workers.reports.subscribe((report) => {
+				this.report(report).catch((err) =>
+					this.logger.warn(`Couldn't pass on a report: ${(err as Error).message}`)
+				);
+			}),
+			// A file from before is of an account that isn't there under that ID anymore.
+			this.upgrades.moved.subscribe(({ from }) => {
+				this.removeAll(from).catch((err) =>
+					this.logger.warn(`An old export stays until it expires: ${(err as Error).message}`)
+				);
+			})
+		);
 	}
 
 	onModuleDestroy(): void {
-		this.reports?.unsubscribe();
+		for (const subscription of this.listening) subscription.unsubscribe();
 	}
 
 	async overview(did: string): Promise<TransferOverview> {
@@ -173,16 +183,14 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 		const object = await this.storage.read(row.key, { start, length });
 		if (!object) throw new HttpException('This export is gone. Make a new one.', 404);
 		const unsigned = Buffer.concat(await object.body.toArray());
-		const signing_key = await this.rootKey.getCurrentRootMultibase(did);
+		const { root } = await this.rootKey.current(did);
 		const signed = await signManifest(unsigned, did, async (payload) => ({
-			signing_key,
-			signature: encodeMultibase(
-				await this.crypto.withSeed({
-					bundle: this.crypto.aegisBundleFromIdentity(identity),
-					password,
-					action: (seed) => sign(payload, seed)
-				})
-			)
+			signing_key: root,
+			...(await this.crypto.withSeed({
+				bundle: this.crypto.aegisBundleFromIdentity(identity),
+				password,
+				action: (seed) => signAs(did, payload, seed)
+			}))
 		}));
 		return signed.toString('utf8');
 	}
@@ -276,10 +284,11 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 		this.making.add(did);
 		try {
 			const aegisBundle: AegisBundle = { ...identity.aegis, pub: identity.public_key };
-			await this.assertSeedOwnership(aegisBundle, input.password, row.bundle);
 			// The worker went through these. The oldest files have none it could check.
 			const rotations =
 				row.bundle.verification === 'legacy-unverified' ? [] : (identity.rotation_chain ?? []);
+			const history = { genesis: identity.genesis, rotations };
+			await this.assertSeedOwnership(did, aegisBundle, input.password, history);
 			// Not cleared away while the account is being made.
 			const held = await this.transfers.change(row, { expires_at: later(HOUR) });
 			if (!held) throw this.gone();
@@ -287,7 +296,8 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 				username: input.username,
 				password: input.password,
 				did,
-				publicKey: identity.public_key,
+				publicKey: identity.genesis?.root ?? did.slice('did:syr:'.length),
+				genesis: identity.genesis,
 				aegisBundle,
 				rotations,
 				displayName: display_name ?? undefined,
@@ -326,36 +336,33 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * The password opens the key, the key is the one the account has now, and
-	 * the account ID comes from the first key: only its owner gets this far.
+	 * The password opens the key, and by what the file says about the ID it is
+	 * the one the account has now: only its owner gets this far.
 	 */
 	private async assertSeedOwnership(
+		did: string,
 		bundle: AegisBundle,
 		password: string,
-		{ did, root_key }: MovedAccount
+		history: RootHistory
 	): Promise<void> {
-		let derived: string;
-		let rootKey: Uint8Array;
+		let root: CurrentRoot;
 		try {
-			derived = deriveDid(decodePublicKey(bundle.pub));
-			rootKey = decodePublicKey(root_key);
+			root = currentRoot(did, history);
 		} catch {
 			throw new HttpException('The key in this file is damaged', 400);
 		}
-		if (derived !== did) throw new HttpException("The key in this file isn't the account's", 400);
-
 		const probe = 'slyng-import-ownership-probe';
-		let signature: Uint8Array;
+		let signed: RootSigned;
 		try {
-			signature = await this.crypto.withSeed({
+			signed = await this.crypto.withSeed({
 				bundle,
 				password,
-				action: (seed) => sign(probe, seed)
+				action: (seed) => signAs(did, probe, seed)
 			});
 		} catch {
 			throw new HttpException('That password is wrong for this account', 401);
 		}
-		if (!(await verify(probe, signature, rootKey))) {
+		if (!verifyByRoot(probe, signed, root)) {
 			throw new HttpException("The key in this file isn't the account's", 400);
 		}
 	}

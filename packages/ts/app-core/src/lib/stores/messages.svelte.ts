@@ -10,6 +10,7 @@ import {
 	openMessageRow,
 	type Unreadable
 } from '../encryption/conversation-security.svelte';
+import { followIds } from '../utils/rename-id';
 
 /**
  * Per-channel message cache with real-time updates.
@@ -412,3 +413,5 @@ export function applyPoll(event: PollEvent) {
 }
 
 onWsEvent(WsOp.POLL_UPDATE, (data) => applyPoll(data as PollEvent));
+
+followIds(() => [channelMessages, privateMessages, messages]);

@@ -75,6 +75,7 @@ import {
 	LibraryPresignSchema,
 	UploadPatchSchema,
 	ShareLinkRequestSchema,
+	IdentityMovePatchSchema,
 	InstanceLimitsPatchSchema,
 	CommentCreateSchema,
 	CommentUpdateSchema,
@@ -223,6 +224,9 @@ export class RegisterWithImportDto extends dto(RegisterWithImportSchema) {}
 
 // ── Root-key rotation (P12) ─────────────────────────────────────────
 export class RotationRequestDto extends dto(RotationRequestSchema) {}
+
+// ── Moving to a new ID ──────────────────────────────────────────────
+export class IdentityMovePatchDto extends dto(IdentityMovePatchSchema) {}
 
 // ── Server ──────────────────────────────────────────────────────────
 

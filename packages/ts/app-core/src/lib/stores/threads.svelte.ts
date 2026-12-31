@@ -12,6 +12,7 @@ import {
 import { idpJson } from '../idp-fetch.js';
 import { getAuth } from './auth.svelte';
 import { onWsEvent } from './ws.svelte';
+import { followIds } from '../utils/rename-id';
 
 const threads = new SvelteMap<string, ThreadView>();
 let onScreen: string | null = null;
@@ -107,3 +108,5 @@ onWsEvent(WsOp.CHANNEL_DELETE, (data) => {
 		if (thread.id === id || thread.parent_id === id) threads.delete(thread.id);
 	}
 });
+
+followIds(() => [threads]);

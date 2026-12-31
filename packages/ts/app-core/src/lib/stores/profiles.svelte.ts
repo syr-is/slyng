@@ -12,6 +12,7 @@ import { WEBHOOK_SENDER, WsOp, type RemoteRootResponse, type WebhookView } from 
 import { onWsEvent, send } from './ws.svelte';
 import { proxied } from '../utils/proxy';
 import { idpFetch, idpJson } from '../idp-fetch';
+import { followIds } from '../utils/rename-id';
 
 export interface Profile {
 	did: string;
@@ -272,3 +273,5 @@ onWsEvent(WsOp.PROFILE_UPDATE, (raw) => {
 	const d = raw as { did?: string };
 	if (d?.did) invalidateProfile(d.did);
 });
+
+followIds(() => [cache]);

@@ -3,6 +3,7 @@ import type {
 	AccountDeletionCheck,
 	AccountRecover,
 	AccountSecurity,
+	IdentityUpgradeOffer,
 	LocalAuthResponse,
 	LocalLoginRequest,
 	PasswordChange,
@@ -32,6 +33,14 @@ export const createRecoveryCode = (password: string) =>
 /** Signs in as well: exchange the returned bridge like any other sign-in. */
 export const recoverAccount = (input: AccountRecover) =>
 	guarded<LocalAuthResponse>('/auth/local/recover', input);
+
+/** Is a new ID waiting for this account? */
+export const newIdOffered = () =>
+	idpJson<{ data: IdentityUpgradeOffer }>('/identity/upgrade').then(({ data }) => data.offered);
+
+/** The app hears of the new ID like everybody else's, and goes on with it. */
+export const getNewId = (password: string) =>
+	guarded<{ status: string }>('/identity/upgrade', { password });
 
 export const checkDeletion = () => idpJson<AccountDeletionCheck>('/account/deletion');
 

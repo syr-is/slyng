@@ -7,6 +7,7 @@ import type { ServerMember } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { recordIdString } from '../utils/record-id';
 import { normalizeMember } from './normalize';
+import { followIds } from '../utils/rename-id';
 
 export interface MemberData {
 	id?: string;
@@ -75,3 +76,5 @@ onWsEvent(WsOp.MEMBER_REMOVE, (data) => {
 	if (!matchesActive(server_id)) return;
 	members = members.filter((m) => m.user_id !== user_id);
 });
+
+followIds(() => [members]);

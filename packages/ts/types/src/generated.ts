@@ -323,6 +323,7 @@ export type FriendshipStatus = z.infer<typeof FriendshipStatusSchema>;
 
 export const IdentitySchema = z.object({
   did: z.string(),
+  former_did: z.string().optional(),
   syr_instance_url: z.string(),
   delegate_public_key: z.string().optional(),
   trusted_domains: z.array(z.string()),

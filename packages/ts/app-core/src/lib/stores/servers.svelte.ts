@@ -3,11 +3,12 @@
  * via CHANNEL_CREATE / CHANNEL_UPDATE / CHANNEL_DELETE WS events.
  */
 
-import { WsOp } from '@slyng/types';
+import { WsOp, type IdentityChanged } from '@slyng/types';
 import type { Server, Channel, ChannelCategory } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { normalizeServer, normalizeChannel, normalizeCategory } from './normalize';
+import { followIds } from '../utils/rename-id';
 
 export interface ServerData {
 	id: string;
@@ -220,4 +221,10 @@ onWsEvent(WsOp.MEMBER_REMOVE, (data) => {
 	const selfDid = getAuth().identity?.did;
 	if (!selfDid || user_id !== selfDid) return;
 	removeServer(String(server_id));
+});
+
+followIds(() => [servers, serverChannels, serverCategories]);
+onWsEvent(WsOp.IDENTITY_CHANGED, (data) => {
+	const { from, to } = data as IdentityChanged;
+	if (activeServerOwnerId === from) activeServerOwnerId = to;
 });

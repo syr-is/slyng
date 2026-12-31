@@ -20,6 +20,7 @@ import { putPrivateMessage, removePrivateMessage, type MessageData } from './mes
 import { getMembers } from './members.svelte';
 import { resolveProfile } from './profiles.svelte';
 import { onWsEvent } from './ws.svelte';
+import { followIds } from '../utils/rename-id';
 
 export const NO_ANSWER = "The bot didn't respond";
 /** On top of the bot's own time, for the news to get here. */
@@ -351,3 +352,5 @@ export async function suggestValues(
 	});
 	return answer.status === 'choices' ? answer.choices : [];
 }
+
+followIds(() => [runs, lists]);

@@ -176,6 +176,7 @@ message ServerFrame {
     ServerRef emojis_update = 38;
     ServerRef overrides_update = 39;
     VoiceStateEvent voice_state_update = 40;
+    UserIdChange user_id_change = 41;
     Interaction interaction_create = 50;
   }
 }
@@ -189,6 +190,11 @@ message Ready {
   repeated VoiceState voice_states = 6;
 }
 message Resumed {}
+// Somebody the bot shares a place with has a new ID. Rename what you keep.
+message UserIdChange {
+  string from = 1;
+  string to = 2;
+}
 // The connection ends after this. `reconnect` is false when the token was
 // revoked or the bot was deleted.
 message Disconnected {

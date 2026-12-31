@@ -3,12 +3,14 @@
  * client-side from the user's instance via `profiles.svelte.ts`.
  */
 
-import { WsOp } from '@slyng/types';
+import { WsOp, type IdentityChanged } from '@slyng/types';
 import { api, apiReady } from '../api';
-import { onWsEvent } from './ws.svelte';
+import { emitWsEvent, onWsEvent } from './ws.svelte';
 
 export interface AuthIdentity {
 	did: string;
+	/** The one before it, if this account got a new one. */
+	former_did?: string;
 	syr_instance_url: string;
 	delegate_public_key?: string;
 }
@@ -51,6 +53,7 @@ export async function checkAuth(): Promise<AuthIdentity | null> {
 		if (data?.did && data?.syr_instance_url) {
 			identity = {
 				did: data.did,
+				former_did: data.former_did,
 				syr_instance_url: data.syr_instance_url,
 				delegate_public_key: data.delegate_public_key
 			};
@@ -78,4 +81,17 @@ onWsEvent(WsOp.SESSION_ENDED, async (data) => {
 	clearAuth();
 	await api.auth.logout().catch(() => {});
 	window.location.href = `/login?error=${encodeURIComponent(reason)}`;
+});
+
+onWsEvent(WsOp.IDENTITY_CHANGED, (data) => {
+	const { from, to } = data as IdentityChanged;
+	if (identity?.did === from) identity = { ...identity, did: to, former_did: from };
+});
+
+// It changed while this app was offline.
+onWsEvent(WsOp.READY, (data) => {
+	const { user_id: to } = data as { user_id?: string };
+	if (identity && to && to !== identity.did) {
+		emitWsEvent(WsOp.IDENTITY_CHANGED, { from: identity.did, to } satisfies IdentityChanged);
+	}
 });

@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Query, Req, Res, HttpException, Logger } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { AuthService } from './auth.service';
 import { Public } from './public.decorator';
 import { ExchangeDto, LoginDto } from '../dto';
@@ -53,7 +54,10 @@ function readSessionId(req: Request): string | undefined {
 @Controller('auth')
 export class AuthController {
 	private readonly logger = new Logger(AuthController.name);
-	constructor(private readonly authService: AuthService) {}
+	constructor(
+		private readonly authService: AuthService,
+		private readonly aliases: IdentityAliasRepository
+	) {}
 
 	@Public()
 	@Post('login')
@@ -337,6 +341,7 @@ p{margin:0 0 16px;font-size:14px;color:#a1a1aa;line-height:1.5}
 
 		return {
 			did: session.did,
+			former_did: this.aliases.former(session.did) ?? undefined,
 			syr_instance_url: session.syr_instance_url,
 			delegate_public_key: session.delegate_public_key
 		};

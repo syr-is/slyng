@@ -11,6 +11,7 @@ import { WsOp } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 import { idpJson } from '../idp-fetch.js';
 import type { SearchMessage } from './message-search.svelte';
+import { followIds } from '../utils/rename-id';
 
 export interface MentionEntry extends SearchMessage {
 	server_id?: string | null;
@@ -75,3 +76,5 @@ onWsEvent(WsOp.MENTION_ADD, (data) => {
 	};
 	entries = [entry, ...entries.filter((e) => e.id !== entry.id)];
 });
+
+followIds(() => [entries]);

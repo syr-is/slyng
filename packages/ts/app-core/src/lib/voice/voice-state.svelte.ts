@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { WsOp } from '@slyng/types';
 import { onWsEvent } from '../stores/ws.svelte';
+import { followIds } from '../utils/rename-id';
 
 /**
  * Reactive voice state store.
@@ -150,3 +151,5 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 		return;
 	}
 });
+
+followIds(() => [channelUserMap]);

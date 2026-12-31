@@ -16,10 +16,10 @@ import type { Request } from 'express';
 import {
 	generateDeviceKeypair,
 	encodeMultibase,
-	decodeMultibase,
 	ED25519_MULTICODEC_PREFIX,
 	canonicalize,
-	verify
+	verifyByRoot,
+	type CurrentRoot
 } from '@slyng/idp-crypto';
 import { Public } from '../auth/public.decorator';
 import { SkipServerAccess } from '../auth/server-access.decorator';
@@ -182,7 +182,8 @@ export class PlatformController {
 						proof: {
 							statement: dk.canonical_delegation,
 							signature: dk.signature,
-							rotations: await this.rootKey.loadChain(registration.did)
+							pq_signature: dk.pq_signature,
+							...(await this.rootKey.history(registration.did))
 						}
 					}
 				: {})
@@ -512,23 +513,16 @@ export class PlatformController {
 		const challenge = await this.store.consumeDelegationChallenge(body.challenge_id);
 		if (!challenge) this.oauthError(410, 'challenge_expired', 'Challenge not found or expired');
 
-		let publicKey: Uint8Array;
+		let root: CurrentRoot;
 		try {
 			// Verify against the CURRENT root, resolved from the DID's verified
 			// rotation chain (genesis when un-rotated) — never the raw DID key,
 			// so a rotated identity's device signature still verifies.
-			publicKey = await this.rootKey.getCurrentRootKey(body.did);
+			root = await this.rootKey.current(body.did);
 		} catch {
 			this.oauthError(400, 'invalid_did', 'Malformed DID');
 		}
-		let sigBytes: Uint8Array;
-		try {
-			sigBytes = decodeMultibase(body.signature);
-		} catch {
-			this.oauthError(400, 'invalid_signature', 'Signature is not valid multibase');
-		}
-		const valid = await verify(challenge.message, sigBytes, publicKey);
-		if (!valid) this.oauthError(403, 'invalid_signature', 'Signature does not verify against the current root');
+		if (!verifyByRoot(challenge.message, body, root)) this.oauthError(403, 'invalid_signature', 'Signature does not verify against the current root');
 
 		// Fail-closed: the DID embedded in the signed statement must be the DID
 		// whose key we just verified against (don't rely only on the transitive
@@ -577,7 +571,7 @@ export class PlatformController {
 			platformName: keypair.platform_name,
 			delegatePublicKeyMultibase: keypair.delegate_public_key_multibase,
 			aegisDelegate: keypair.aegis_delegate,
-			signatureMultibase: body.signature,
+			signed: { signature: body.signature, pq_signature: body.pq_signature },
 			canonicalDelegation: keypair.canonical_statement,
 			createdAt: new Date(keypair.created_at)
 		});

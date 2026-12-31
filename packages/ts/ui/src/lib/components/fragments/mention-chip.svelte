@@ -5,13 +5,20 @@
 	// subtle accent. Names resolve from the members store (for the instance URL)
 	// + the federated profile cache — no profile data is stored by slyng.
 	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
+	import { currentId } from '@slyng/app-core/stores/former-ids.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 
-	const { did }: { did: string } = $props();
+	const { did: written }: { did: string } = $props();
 
 	const auth = getAuth();
 	const members = getMembers();
+	const isMember = (did: string) => members.list.some((m) => m.user_id === did);
+	const did = $derived(
+		written === 'everyone' || written === auth.identity?.did || isMember(written)
+			? written
+			: currentId(written)
+	);
 
 	const isEveryone = $derived(did === 'everyone');
 	const mentionsMe = $derived(isEveryone || did === auth.identity?.did);

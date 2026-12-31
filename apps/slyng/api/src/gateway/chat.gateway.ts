@@ -20,6 +20,7 @@ import {
 	WsUnwatchProfilesPayloadSchema,
 	WsVoiceStateUpdatePayloadSchema,
 	WsWatchProfilesPayloadSchema,
+	type IdentityChanged,
 	type WsIdentifyPayload,
 	type WsPresenceUpdatePayload,
 	type WsTypingStartPayload,
@@ -36,7 +37,8 @@ import { ProfileWatcherService } from '../profile-watcher/profile-watcher.servic
 import { serializeForWire } from '../common/serialize';
 import { describeError } from '../common/describe-error';
 import { isChannelTopic } from '../common/channel-topics';
-import type { GatewayClient } from './connection';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
+import { RECONNECT, type GatewayClient } from './connection';
 
 // Element contracts, read off the generated payload schemas rather than
 // restated next to them. A second hand-written definition of a wire shape is
@@ -105,7 +107,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		@Optional()
 		@Inject(forwardRef(() => ProfileWatcherService))
 		private readonly profileWatcher?: ProfileWatcherService,
-		@Optional() @Inject(LiveKitService) private readonly livekit?: LiveKitService
+		@Optional() @Inject(LiveKitService) private readonly livekit?: LiveKitService,
+		@Optional()
+		@Inject(IdentityAliasRepository)
+		private readonly aliases?: IdentityAliasRepository
 	) {}
 
 	/**
@@ -912,8 +917,36 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		await this.livekit?.removeFromCalls(did);
 	}
 
+	/**
+	 * Someone has a new ID. Everybody's app goes on with that one, and their own
+	 * devices connect again, so that nothing they do still says the older one.
+	 */
+	async changeIdentity(from: string, to: string): Promise<void> {
+		const own: GatewayClient[] = [];
+		for (const [client, state] of this.clients) {
+			if (state.userId !== from) continue;
+			state.userId = to;
+			own.push(client);
+		}
+		for (const map of [this.userSockets, this.presences] as Map<string, unknown>[]) {
+			if (!map.has(from)) continue;
+			map.set(to, map.get(from));
+			map.delete(from);
+		}
+		// Before the others hear of the new ID: they know the call by the older one.
+		const call = await this.voiceService?.leave(from);
+		if (call) await this.announceCall(call, { user_id: from, channel_id: null, action: 'leave' });
+
+		const d: IdentityChanged = { from, to };
+		for (const [client, state] of this.clients) {
+			if (state.userId) this.send(client, { op: WsOp.IDENTITY_CHANGED, d });
+		}
+		for (const client of own) client.close(RECONNECT, 'your ID changed');
+		await this.livekit?.removeFromCalls(from);
+	}
+
 	emitToUser(userId: string, event: { op: number; d: unknown }) {
-		const sockets = this.userSockets.get(userId);
+		const sockets = this.userSockets.get(this.aliases?.current(userId) ?? userId);
 		if (!sockets) return;
 		for (const ws of sockets) {
 			this.send(ws, event);

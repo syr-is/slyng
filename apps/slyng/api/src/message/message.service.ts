@@ -21,6 +21,7 @@ import {
 	type PollResults,
 	type ReactionSummary
 } from '@slyng/types';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
 import { NotificationService } from '../notification/notification.service';
@@ -70,6 +71,7 @@ export class MessageService {
 		private readonly notifications: NotificationService,
 		private readonly threads: ThreadService,
 		private readonly encryption: EncryptionService,
+		private readonly aliases: IdentityAliasRepository,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -425,7 +427,7 @@ export class MessageService {
 		MessageService.MENTION_RE.lastIndex = 0;
 		while ((m = MessageService.MENTION_RE.exec(content)) !== null) {
 			if (m[1] === 'everyone') everyone = true;
-			else if (m[1].startsWith('did:')) dids.add(m[1]);
+			else if (m[1].startsWith('did:')) dids.add(this.aliases.current(m[1]));
 		}
 		return { dids: [...dids], everyone };
 	}
