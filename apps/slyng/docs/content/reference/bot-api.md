@@ -130,6 +130,10 @@ Apart from `Connect`, each of these takes one message and gives one back.
 
 The media goes through LiveKit and is end-to-end encrypted. To join from another language, you have to follow [call keys](/specs/call-keys).
 
+::: planned 1.4
+`GetVoiceToken` also needs `pq_key_hash`, the hash of the bot's ML-KEM key. Bots made with an older `@slyng/bot` have to update it before they can join calls. See [Post-quantum keys](/specs/post-quantum#calls).
+:::
+
 ## Sending a file
 
 1. Call `StartUpload` with the name, type and size. You get an address.

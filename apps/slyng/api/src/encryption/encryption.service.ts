@@ -129,13 +129,15 @@ export class EncryptionService {
 	/** With all it takes to open them and seal them for another device. */
 	async heldKeys(did: string, device: string): Promise<HeldKey[]> {
 		const rows = await this.keys.findMany({ did, device });
+		const channels = new Map(rows.map((r) => [stringToRecordId.encode(r.channel_id), r.channel_id]));
 		const [added, epochs] = await Promise.all([
 			this.logs.findAdded([...new Set(rows.map((r) => r.by))]),
-			this.epochs.findIn([...new Set(rows.map((r) => stringToRecordId.encode(r.channel_id)))])
+			// Not with IN: on the first column of this index it finds nothing.
+			Promise.all([...channels.values()].map((channel_id) => this.epochs.findMany({ channel_id })))
 		]);
 		const place = (r: { channel_id: RecordId; epoch: number }) =>
 			`${stringToRecordId.encode(r.channel_id)} ${r.epoch}`;
-		const statements = new Map(epochs.map((e) => [place(e), e]));
+		const statements = new Map(epochs.flat().map((e) => [place(e), e]));
 		const makers = new Map<string, DeviceKeys>();
 		for (const row of added) {
 			const keys = parseSigned(DeviceEntrySchema, row)?.add;
@@ -143,9 +145,11 @@ export class EncryptionService {
 		}
 		return rows.map((row) => {
 			const epoch = statements.get(place(row));
+			// Leaving it out would make the device drop the key for good.
+			if (!epoch) throw new Error(`Key without an epoch: ${place(row)}`);
 			return {
 				channel_id: stringToRecordId.encode(row.channel_id),
-				epoch: epoch ? { body: epoch.body, signature: epoch.signature } : null,
+				epoch: { body: epoch.body, signature: epoch.signature },
 				by: makers.get(row.by) ?? null,
 				sealed: row.sealed
 			};

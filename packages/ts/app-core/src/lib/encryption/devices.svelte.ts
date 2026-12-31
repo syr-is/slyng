@@ -247,7 +247,7 @@ async function passOn(own: Device, to: CurrentKeys): Promise<PassedKeys> {
 	const held = await idpJson<HeldKey[]>(`${path}/keys?device=${own.id}`);
 	const keys = await Promise.all(
 		held.map(async ({ channel_id, epoch: signed, by, sealed }) => {
-			const epoch = signed && parseSigned(EpochSchema, signed);
+			const epoch = parseSigned(EpochSchema, signed);
 			if (!epoch || !by || epoch.channel !== channel_id) return null;
 			const key = await openEpochKey(own, epoch, sealed, by).catch(() => null);
 			return (
@@ -255,7 +255,11 @@ async function passOn(own: Device, to: CurrentKeys): Promise<PassedKeys> {
 			);
 		})
 	);
-	return { keys: keys.filter((k) => k !== null), held: held.length };
+	const opened = keys.filter((k) => k !== null);
+	if (opened.length < held.length) {
+		console.warn(`[encryption] ${held.length - opened.length} keys couldn't be opened`);
+	}
+	return { keys: opened, held: held.length };
 }
 
 let latest = 0;

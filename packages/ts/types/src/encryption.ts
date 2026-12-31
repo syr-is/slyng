@@ -144,7 +144,7 @@ export interface DevicesView {
 /** A conversation key as one of your devices holds it, with all it takes to pass it on. */
 export interface HeldKey {
 	channel_id: string;
-	epoch: Signed | null;
+	epoch: Signed;
 	/** The device that sealed it. Null when its account is gone. */
 	by: DeviceKeys | null;
 	sealed: string;

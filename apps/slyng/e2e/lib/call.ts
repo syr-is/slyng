@@ -24,7 +24,7 @@ export async function loudest(page: Page, ms = 1500): Promise<number> {
 	}, ms);
 }
 
-export const CALL_KEY = `B${'A'.repeat(86)}`;
+export const CALL_KEYS = { public_key: `B${'A'.repeat(86)}`, pq_key_hash: 'A'.repeat(43) };
 
 /**
  * How much of the time it is quiet. The fake microphone is silent between

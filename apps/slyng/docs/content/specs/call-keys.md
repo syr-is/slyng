@@ -136,7 +136,7 @@ Everyone gets the same digits only if everyone sees the same people with the sam
 - Browsers that can't encrypt calls can't join them.
 
 ::: planned 1.4
-Calls are planned to use ML-KEM-768 together with P-256, so that a recording can't be opened by a quantum computer later. See [Post-quantum keys](/specs/post-quantum#calls).
+Calls use ML-KEM-768 together with P-256, so that a recording can't be opened by a quantum computer later. The request for a token then needs `pq_key_hash`, sealed keys are longer and have a topic of their own, and the comparison code starts with `slyng call code v2`. Programs that only know what this page describes can't join anymore. See [Post-quantum keys](/specs/post-quantum#calls).
 :::
 
 ## Changes

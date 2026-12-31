@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { RecordId } from 'surrealdb';
-import { stringToRecordId, type DeviceRequestCreate, type Signed } from '@slyng/types';
+import type { DeviceRequestCreate, Signed } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 
@@ -120,14 +120,6 @@ export class ConversationEpochRepository extends BaseRepository<ConversationEpoc
 			{ sort: { field: 'epoch', order: 'desc' }, limit: 1 }
 		);
 		return row ?? null;
-	}
-
-	async findIn(channels: string[]): Promise<ConversationEpochRow[]> {
-		const [rows] = await this.db.query<[ConversationEpochRow[]]>(
-			`SELECT * FROM conversation_epoch WHERE channel_id IN $channels`,
-			{ channels: channels.map((c) => stringToRecordId.decode(c)) }
-		);
-		return rows ?? [];
 	}
 
 	/** With all its keys, and encryption on from then on. */
