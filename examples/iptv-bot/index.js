@@ -7,7 +7,7 @@ import {
   SelectBuilder,
 } from "@slyng/bot";
 import { Player } from "@slyng/bot/voice";
-import { loadChannels, pick, search } from "./channels.js";
+import { loadChannels, pick, search, suggest } from "./channels.js";
 
 const { SLYNG_TOKEN, SLYNG_URL, PLAYLIST } = process.env;
 const ALLOW_LOCAL = process.env.ALLOW_LOCAL === "1";
@@ -185,7 +185,8 @@ function leaveIfAlone() {
 /** Answers with the controls once it plays. The interaction is deferred already. */
 async function play(interaction, { name, url, logo = "" }, trusted) {
   const voice = voiceOf(interaction);
-  await joining;
+  // More than one may be waiting, and the first of them joins.
+  while (joining) await joining.catch(() => {});
   if (room) {
     if (room.voice.id !== voice.id)
       throw new Sorry("I'm already playing in another channel.");
@@ -193,19 +194,20 @@ async function play(interaction, { name, url, logo = "" }, trusted) {
     joining = enter(voice).finally(() => (joining = null));
     await joining;
   }
-  const { player } = room;
-  Object.assign(room, { title: name, logo });
+  const here = room;
+  if (!here) throw new Sorry("I couldn't stay in the call.");
+  Object.assign(here, { title: name, logo });
   try {
-    await player.play(url, {
+    await here.player.play(url, {
       allowLocal: trusted && ALLOW_LOCAL,
       bitrate: BITRATE,
     });
   } catch (error) {
     // Don't sit there in silence, unless someone else put something on.
-    if (error.code !== "stopped") leave();
+    if (error.code !== "stopped") here.call.leave();
     throw error;
   }
-  await interaction.editReply(panel());
+  if (room === here) await interaction.editReply(panel());
 }
 
 // ── Commands and buttons ─────────────────────────────────────────────────
@@ -330,10 +332,8 @@ async function pressed(interaction) {
 
 client.on("interactionCreate", async (interaction) => {
   if (interaction.isAutocomplete()) {
-    const found = search(channels, interaction.focused.value).slice(0, PAGE);
-    const names = [...new Set(found.map(({ name }) => name.slice(0, 100)))];
     await interaction
-      .respond(names.map((name) => ({ name, value: name })))
+      .respond(suggest(channels, interaction.focused.value, PAGE))
       .catch(console.error);
     return;
   }

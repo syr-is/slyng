@@ -320,11 +320,17 @@ export class VoiceChannel extends TextChannel {
 		const { Call } = await import('../voice').catch((error: Error) => {
 			throw new SlyngError('voice_unavailable', `Calls can't be loaded here: ${error.message}`);
 		});
+		let over = false;
+		const stopWaiting = client._onDestroy(() => (over = true));
 		const connection = await Call.join({
 			channelId,
 			// Asked again on every way back in, since these tokens last a minute.
 			getAccess: (publicKey) => client.rpc.call('GetVoiceToken', { channelId, publicKey })
-		});
+		}).finally(stopWaiting);
+		if (over) {
+			connection.leave('the bot disconnected');
+			throw new SlyngError('destroyed', 'The bot disconnected before it was in the call');
+		}
 		client.setVoiceState({ channelId });
 		const forget = client._onDestroy(() => connection.leave('the bot disconnected'));
 		connection.once('closed', () => {

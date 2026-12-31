@@ -186,6 +186,48 @@ describe('Player', { timeout: 20_000, retry }, () => {
 		expect(player.state).toBe('idle');
 	});
 
+	it('leaves the outputs alone when something replaced fails late', async () => {
+		const inside = player as unknown as { prepare(...args: unknown[]): Promise<void> };
+		const prepare = inside.prepare.bind(player);
+		let refuse!: (error: Error) => void;
+		inside.prepare = () => new Promise((_, reject) => (refuse = reject));
+		const first = player.play('http://slow.example/live').catch((error: Error) => error);
+		inside.prepare = prepare;
+		await player.play(film(), files);
+		refuse(new Error('no such host'));
+		expect(await first).toMatchObject({ code: 'stopped' });
+		await wait(200);
+		expect(player.state).toBe('playing');
+		expect([...call.open].sort()).toEqual(['audio', 'video']);
+	});
+
+	it('opens a source once when resumed while waiting to try again', async () => {
+		const bytes = readFileSync(join(dir, 'film.ts'));
+		server = createServer((_, to) => {
+			to.writeHead(200, { 'content-type': 'video/mp2t' });
+			to.write(bytes);
+		});
+		await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+		const { port } = server.address() as AddressInfo;
+		await player.play(`http://127.0.0.1:${port}/live`, { allowLocal: true, live: true });
+		const inside = player as unknown as {
+			session: { decoded?: { kill(): void } };
+			launch(...args: unknown[]): void;
+		};
+		const launch = inside.launch.bind(player);
+		let launched = 0;
+		inside.launch = (...args) => {
+			launched++;
+			launch(...args);
+		};
+		inside.session.decoded!.kill();
+		await new Promise((done) => player.once('buffering', () => done(null)));
+		player.pause();
+		player.resume();
+		await wait(2500);
+		expect(launched).toBe(1);
+	});
+
 	it('comes back to a live stream that breaks off, without passwords in errors', async () => {
 		let requests = 0;
 		const bytes = readFileSync(join(dir, 'film.ts'));

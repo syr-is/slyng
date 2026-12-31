@@ -131,6 +131,30 @@ export function received(page: Page) {
 	});
 }
 
+/**
+ * How green the greenest video is. Chrome's fake camera shows a green
+ * picture, while what a decoder makes of encrypted frames is grey noise.
+ */
+export function greenness(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 18 });
+		const context = canvas.getContext('2d', { willReadFrequently: true })!;
+		let most = 0;
+		for (let look = 0; look < 20; look++) {
+			for (const video of document.querySelectorAll('video')) {
+				if (!video.videoWidth) continue;
+				context.drawImage(video, 0, 0, 32, 18);
+				const { data } = context.getImageData(0, 0, 32, 18);
+				let sum = 0;
+				for (let i = 0; i < data.length; i += 4) sum += data[i + 1] - (data[i] + data[i + 2]) / 2;
+				most = Math.max(most, sum / (data.length / 4));
+			}
+			await new Promise((done) => setTimeout(done, 100));
+		}
+		return most;
+	});
+}
+
 /** Who is in a call according to LiveKit itself, with the `sid` of their visit. */
 export async function peopleInCall(channelId: string): Promise<Record<string, string>> {
 	const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -154,6 +178,7 @@ export async function peopleInCall(channelId: string): Promise<Record<string, st
 		body: JSON.stringify({ room })
 	});
 	// Not found once everyone has left.
+	if (!res.ok && res.status !== 404) throw new Error(`LiveKit answered ${res.status}`);
 	const { participants = [] } = (await res.json()) as {
 		participants?: { identity: string; sid: string }[];
 	};

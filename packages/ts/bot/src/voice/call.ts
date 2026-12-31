@@ -102,7 +102,7 @@ export class Call extends EventEmitter<CallEvents> {
 	undecryptable = 0;
 	private currentMembers: CallMember[] = [];
 	private currentCode: string[] = [];
-	private readonly video = new Map<string, { frames: Vp8Assembler; broken: boolean }>();
+	private readonly video = new Map<string, { did: string; frames: Vp8Assembler; broken: boolean }>();
 
 	private readonly crypto = new FrameCrypto();
 	private readonly outgoing = new Set<Outgoing>();
@@ -150,7 +150,10 @@ export class Call extends EventEmitter<CallEvents> {
 		}));
 		livekit
 			.on('joined', (person) => keys.joined(person))
-			.on('left', (person) => keys.left(person))
+			.on('left', (person) => {
+				keys.left(person);
+				for (const [sid, { did }] of this.video) if (did === person.identity) this.video.delete(sid);
+			})
 			.on('data', (from, topic, payload) => keys.receive(from, topic, payload))
 			// What was sent to us before this is gone.
 			.on('reachable', () => keys.reconnected())
@@ -166,7 +169,13 @@ export class Call extends EventEmitter<CallEvents> {
 			});
 		await keys.start();
 		keys.connected(livekit.participants);
-		await Promise.all([...this.outgoing].map((out) => this.publish(out)));
+		// Again for whatever was added in the meantime.
+		const tried = new Set<Outgoing>();
+		for (let left = [...this.outgoing]; left.length; ) {
+			for (const out of left) tried.add(out);
+			await Promise.all(left.map((out) => this.publish(out)));
+			left = [...this.outgoing].filter((out) => !tried.has(out));
+		}
 		if (livekit.isClosed) throw new Error('The connection was lost again');
 		this.state = 'connected';
 	}
@@ -308,7 +317,7 @@ export class Call extends EventEmitter<CallEvents> {
 		let video = this.video.get(track.sid);
 		if (!video) {
 			const frames = new Vp8Assembler(() => this.livekit.askForKeyframe(track));
-			video = { frames, broken: false };
+			video = { did, frames, broken: false };
 			this.video.set(track.sid, video);
 		}
 		for (const { data: sealed, timestamp } of video.frames.push(packet)) {

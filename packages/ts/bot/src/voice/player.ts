@@ -62,6 +62,8 @@ const STEADY_MS = 30_000;
 const NETWORK = 'http,https,tcp,tls,crypto';
 
 interface Session {
+	/** Waiting to open the source again. */
+	retry?: NodeJS.Timeout;
 	/** ffmpeg's arguments up to `-i`, given where to start. */
 	input(start: number, tolerant: boolean): string[];
 	env?: Record<string, string>;
@@ -178,8 +180,8 @@ export class Player extends EventEmitter<PlayerEvents> {
 			await this.prepare(session, source);
 			if (this.session === session) this.launch(session, options.start ?? 0);
 		} catch (error) {
-			this.drop(session, error as PlayerError);
-			void this.closeOutputs();
+			// Unless something else came on, which the outputs are for now.
+			if (this.session === session) this.fail(session, error as PlayerError);
 		}
 		return started;
 	}
@@ -264,6 +266,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 	private launch(session: Session, start: number): void {
 		const { picture, sound, stream, env, anyInput, options } = session;
 		const { ffmpeg } = options;
+		clearTimeout(session.retry);
 		const from = session.live ? 0 : start;
 		const input = session.input(from, session.tolerant);
 		const decoded = runFfmpeg({ input, picture, sound, anyInput, stream, env, ffmpeg });
@@ -327,6 +330,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 		try {
 			if (!picture) await this.closeOutput('video');
 			if (!sound) await this.closeOutput('audio');
+			if (this.session !== session || session.playout !== playout) return;
 			await Promise.all([
 				picture && this.openOutput('video', () => this.call.publishVideo(picture)),
 				sound && this.openOutput('audio', () => this.call.publishAudio())
@@ -450,7 +454,10 @@ export class Player extends EventEmitter<PlayerEvents> {
 		}
 		const wait = RETRY_MS[Math.min(session.failures++, RETRY_MS.length - 1)];
 		this.set('buffering');
-		this.later(session, wait, () => this.launch(session, at));
+		session.retry = this.later(session, wait, () => {
+			// Otherwise `resume` does it.
+			if (!session.paused) this.launch(session, at);
+		});
 	}
 
 	/** Some servers just stop talking, and ffmpeg waits for them. */
@@ -468,12 +475,13 @@ export class Player extends EventEmitter<PlayerEvents> {
 		});
 	}
 
-	private later(session: Session, ms: number, run: () => void): void {
+	private later(session: Session, ms: number, run: () => void): NodeJS.Timeout {
 		const timer = setTimeout(() => {
 			session.timers.delete(timer);
 			if (this.session === session) run();
 		}, ms);
 		session.timers.add(timer);
+		return timer;
 	}
 
 	private kill(session: Session): void {

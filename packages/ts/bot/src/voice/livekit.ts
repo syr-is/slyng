@@ -105,7 +105,7 @@ class Peer {
 		readonly pc: RTCPeerConnection,
 		private readonly target: SignalTarget,
 		send: (message: SignalRequest['message']) => void,
-		onLost: () => void
+		onLost: (pc: RTCPeerConnection) => void
 	) {
 		pc.onIceCandidate.subscribe((candidate) => {
 			if (!candidate) return;
@@ -118,8 +118,8 @@ class Peer {
 				clearTimeout(timer);
 				timer = undefined;
 			}
-			if (state === 'disconnected') timer ??= setTimeout(onLost, LOST_AFTER_MS);
-			if (state === 'failed') onLost();
+			if (state === 'disconnected') timer ??= setTimeout(() => onLost(pc), LOST_AFTER_MS);
+			if (state === 'failed') onLost(pc);
 		});
 	}
 
@@ -427,8 +427,10 @@ export class LiveKitConnection extends EventEmitter<Events> {
 			});
 		const send = (message: SignalRequest['message']) => this.send(message);
 		// When the server removes someone, this goes first and the reason follows.
-		const lost = () =>
-			setTimeout(() => this.close('the connection was lost', false), REASON_WAIT_MS);
+		const lost = (pc: RTCPeerConnection) =>
+			setTimeout(() => {
+				if (pc.connectionState !== 'connected') this.close('the connection was lost', false);
+			}, REASON_WAIT_MS);
 		this.publisher = new Peer(connect(), SignalTarget.PUBLISHER, send, lost);
 		this.subscriber = new Peer(connect(), SignalTarget.SUBSCRIBER, send, lost);
 
