@@ -459,7 +459,10 @@ test('a conversation shows what the server found and what the device found', asy
 	await shot(page, 'both');
 
 	// The same from the start, and gone when deleted.
+	await box(page).fill('haystack');
+	await expect(page.getByText('Nothing found').first()).toBeVisible();
 	await box(page).fill('needl');
+	await expect(open).toHaveCount(1);
 	await expect(results(page)).toHaveCount(1);
 	await teo.ok('DELETE', `/channels/${dm}/messages/${early.id}`);
 	await expect(open).toHaveCount(0);
