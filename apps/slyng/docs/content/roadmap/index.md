@@ -27,6 +27,7 @@ The next release is about **who may do what for whom**. A bot will be able to ac
 
 | Part                                            | What it's for                                                                   |
 | ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Post-quantum keys](/specs/post-quantum)        | Identities, calls and encrypted messages that a quantum computer can't break    |
 | [Key trees](/specs/key-trees)                   | Your root key gives limited powers to other keys, and can stay out of daily use |
 | [Key status](/specs/key-status)                 | Ending a key, and checking a signature up to the root                           |
 | [Bot grants](/specs/bot-grants)                 | A bot asks to know who you are or to act for you, on a clear permission screen  |
@@ -42,7 +43,9 @@ An arrow means that the second part needs the first.
 
 ```mermaid
 flowchart TD
-    T["Key trees"] --> K["Key status"]
+    P["Post-quantum keys"] --> T["Key trees"]
+    P --> R["Recovery with a backup key"]
+    T --> K["Key status"]
     K --> G["Bot grants"]
     K --> A["Signed actions"]
     G --> D["Dashboards"]
@@ -54,7 +57,9 @@ flowchart TD
     S["Streams"]
 ```
 
-- Key trees come first. Nearly everything else checks keys the way they describe.
+- Post-quantum keys come first, along with moving the accounts that exist. The [migration plan](/roadmap/post-quantum-migration) has the steps. Everything after that can then use them from the start.
+- A backup key for people who lose their root key comes after that. It has no specification yet.
+- Key trees are next. Nearly everything else checks keys the way they describe.
 - Dashboards also need work on the desktop and phone apps, so that a foreign page can never reach the app itself.
 - Sign in with Slyng can start without credentials. Only its strongest proof needs them.
 - Streams depend on none of this and can be built alongside.

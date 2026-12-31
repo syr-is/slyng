@@ -170,6 +170,10 @@ The DID stays the same. An export contains the tree, and the new home publishes 
 - Is a `depth` of 3 below a site enough, or already too much?
 - Should the head be sent to a public log, so that a home can't show different trees to different people?
 
+## Coming in 0.2
+
+[Post-quantum keys](/specs/post-quantum#keys-that-sign-every-day) need two additions here, which the schema and test vectors don't have yet: P-256 as a second kind of `key`, and `pq_signature` on grants that the root key signs.
+
 ## Changes
 
 - **0.1**: first version.

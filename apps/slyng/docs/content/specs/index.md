@@ -26,6 +26,7 @@ These pages are for building something that works with Slyng, or for checking th
 | [Sign in with Slyng](/specs/sign-in-with-slyng)        | Planned for 1.4 |
 | [Credentials](/specs/credentials)                      | Planned for 1.4 |
 | [Streams](/specs/streams)                              | Planned for 1.4 |
+| [Post-quantum keys](/specs/post-quantum)               | Planned for 1.4 |
 
 Planned specifications are written before the code, so that mistakes are cheap to find. Building them will show that some of it is wrong, and then the text changes. Each one lists its open questions and what changed between versions. If you see a problem, [open an issue](https://github.com/syr-is/slyng/issues).
 
@@ -77,6 +78,8 @@ The planned specifications share these rules with what Slyng already does for si
 3. Public keys are the 32 bytes of the Ed25519 key after the prefix `0xed 0x01`, as multibase base58btc. They start with `z6Mk`.
 4. The **ID** of a statement is `sha256-` and the unpadded base64url SHA-256 of the same bytes.
 5. Every planned statement has a `type` with its version, such as `syr.grant/0.1`. Software MUST refuse a `type` it doesn't know, and unknown members, and MUST NOT accept a statement of one type where another is expected.
+
+[Post-quantum keys](/specs/post-quantum) are planned to add a second signature, `pq_signature`, to what a root key signs. It is left out of the canonical text as well.
 
 The planned [credentials](/specs/credentials) and presentations are the exception. They follow the W3C rules for `type`, IDs, unknown members and what a signature covers. The requests on that page follow the rules above.
 

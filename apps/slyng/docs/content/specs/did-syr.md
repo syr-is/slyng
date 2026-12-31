@@ -105,3 +105,7 @@ A DID document isn't signed. Only the key in the ID, the list of root keys and s
 - Whoever has the root key controls the ID. [Where your keys live](/identity/where-keys-live) compares the ways to keep it.
 - A home can't take over an identity whose root key it doesn't hold. If it does hold the key, locked with a password, it is trusted not to record that password.
 - The same ID everywhere means that people can be recognised everywhere. That is the purpose, and also [the price](/identity/trust#the-price-people-can-connect-the-dots).
+
+::: planned 1.4
+[Post-quantum keys](/specs/post-quantum) are planned to give every identity a second root key, and new identities an ID that contains a hash instead of a key. Existing IDs stay as they are.
+:::
