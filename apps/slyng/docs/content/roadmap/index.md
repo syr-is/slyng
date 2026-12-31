@@ -59,6 +59,16 @@ flowchart TD
 - Sign in with Slyng can start without credentials. Only its strongest proof needs them.
 - Streams depend on none of this and can be built alongside.
 
+### Better message search
+
+[Search](/using/messages#search-a-server) works today, and is planned to get faster and do more. It needs none of the parts above. In this order:
+
+1. **Speed.** A text index, and loading one page of results at a time. Today the site reads every matching message for each page, which gets slow on a server with a lot of them.
+2. **A better view.** Results beside the chat instead of over it, with pictures, a window for the filters, and a choice of order.
+3. **More to search for.** Several people or channels at once, messages with any of the chosen kinds of content, messages by bots or by people, and direct messages that aren't encrypted.
+
+Encrypted conversations go on being searched on your own device, because the site can't read them.
+
 ### What isn't known yet about the planned parts
 
 - **The specifications are untested.** They were written before the code. Building them will show mistakes, and each one lists its open questions.
