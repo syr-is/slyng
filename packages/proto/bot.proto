@@ -672,7 +672,7 @@ message Command {
   repeated CommandOption options = 5;
   // Who may use it: permissions as a bitmask. Everyone when absent.
   optional string required_permissions = 6;
-  bool direct_messages = 7; // also usable in a DM with the bot
+  optional bool direct_messages = 7; // also usable in a DM with the bot; yes unless false
 }
 message CommandOption {
   // string, integer, number, boolean, user, channel, role or subcommand
@@ -738,7 +738,7 @@ message FormField {
   string style = 3; // short or paragraph
   optional string placeholder = 4;
   optional string value = 5;
-  bool required = 6;
+  optional bool required = 6; // yes unless false
   optional uint32 min_length = 7;
   optional uint32 max_length = 8;
 }
