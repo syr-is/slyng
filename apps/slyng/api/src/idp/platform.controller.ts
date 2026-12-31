@@ -357,7 +357,8 @@ export class PlatformController {
 				rootSignFn: this.platform.createAegisRootSignFn(identity, body.password)
 			});
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : 'Failed';
+			// The crypto module throws plain text.
+			const msg = err instanceof Error ? err.message : String(err);
 			if (msg.includes('decryption') || msg.includes('Aegis') || msg.includes('aead')) {
 				throw new HttpException('Incorrect password', 400);
 			}
