@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { Permissions, type PermissionName } from '@slyng/types';
 import { expect, test } from '@playwright/test';
 import { makeGrpcBot, status } from '../lib/bot';
-import { CALL_KEY } from '../lib/call';
+import { CALL_KEYS } from '../lib/call';
 import { API_URL } from '../lib/env';
 import { makeServer, openDm, say, signUp, type Person, type Reply, type Space } from '../lib/people';
 import { sql } from '../lib/server';
@@ -76,7 +76,7 @@ test('each permission is needed for what it is for, by people and bots, and name
 		ATTACH_FILES: ['POST', `${channel}/messages`, { content: 'Hi', attachments: [file] }],
 		ADD_REACTIONS: ['POST', `${channel}/messages/${message.id}/reactions`, { kind: 'unicode', value: '🔧' }],
 		CREATE_POLLS: ['POST', `${channel}/polls`, poll],
-		CONNECT: ['POST', '/voice/token', { channel_id: Workbench, public_key: CALL_KEY }],
+		CONNECT: ['POST', '/voice/token', { channel_id: Workbench, ...CALL_KEYS }],
 		MANAGE_MESSAGES: ['POST', `${channel}/pins`, { message_id: message.id }],
 		MANAGE_CHANNELS: ['GET', `${server}/webhooks`],
 		MANAGE_ROLES: ['POST', `${server}/roles`, { name: 'Helpers', permissions: '0' }],
@@ -160,7 +160,7 @@ test('someone else’s message, and a channel out of sight', async () => {
 		['DELETE', `/channels/${lounge}/messages/${hidden.id}`],
 		['POST', `/channels/${office}/pins`, { message_id: hidden.id }],
 		['POST', `/channels/${office}/messages`, { content: 'x', attachments: [file] }],
-		['POST', '/voice/token', { channel_id: office, public_key: CALL_KEY }],
+		['POST', '/voice/token', { channel_id: office, ...CALL_KEYS }],
 		['POST', '/uploads/presign', { ...file, mime_type: 'image/png', channel_id: office }]
 	] as [string, string, unknown?][]) {
 		const { status: code, body: said } = await teo.call(method, path, body);

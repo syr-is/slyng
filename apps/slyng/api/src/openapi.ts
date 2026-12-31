@@ -5,7 +5,12 @@ import { cleanupOpenApiDoc } from 'nestjs-zod';
 /** Everything is under `/api`, except what other sites look for at the root. */
 export function setApiPrefix(app: INestApplication) {
 	app.setGlobalPrefix('api', {
-		exclude: ['.well-known/syr', '.well-known/syr/:did', '.well-known/did/:did']
+		exclude: [
+			'.well-known/syr',
+			'.well-known/syr/:did',
+			'.well-known/did/:did',
+			'.well-known/did.json'
+		]
 	});
 }
 

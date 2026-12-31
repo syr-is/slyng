@@ -40,6 +40,8 @@ export interface ChannelRow extends Record<string, unknown> {
 	encrypted?: boolean;
 	/** Direct messages only: who is in it, so that two people never get two. */
 	dm_pair?: string;
+	/** Dashboard channels only: the bot whose website it shows. */
+	bot_did?: string;
 	/** Threads only: the channel it belongs to, whose permissions it follows. */
 	parent_id?: RecordId;
 	/** The message it was started from. */

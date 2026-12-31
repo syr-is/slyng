@@ -30,9 +30,9 @@
 	// refetch the sidebar list. The explicit goto covers voice channels — the
 	// auto-redirect effect above only targets text channels (and for text the
 	// freshly created channel IS the first text channel, so both paths agree).
-	async function handleCreateChannel(name: string, type: string) {
+	async function handleCreateChannel(name: string, type: string, bot_did?: string) {
 		try {
-			const created = await api.servers.createChannel(serverId, { name, type });
+			const created = await api.servers.createChannel(serverId, { name, type, bot_did });
 			const channels = await api.servers.channels(serverId);
 			setServerChannels(channels);
 			goto(`/channels/${encodeURIComponent(serverId)}/${encodeURIComponent(String(created.id))}`);
@@ -71,5 +71,6 @@
 <CreateChannelDialog
 	open={showCreateChannel}
 	onClose={() => (showCreateChannel = false)}
+	{serverId}
 	onCreate={handleCreateChannel}
 />

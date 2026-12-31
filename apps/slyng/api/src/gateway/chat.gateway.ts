@@ -880,10 +880,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		this.emitToEveryone({ op: WsOp.PROFILE_UPDATE, d: { did } });
 	}
 
+	/** To everyone who is connected. */
 	emitToEveryone(event: { op: number; d: unknown }) {
 		for (const [ws, state] of this.clients) {
-			if (!state.userId) continue;
-			this.send(ws, event);
+			if (state.userId) this.send(ws, event);
 		}
 	}
 

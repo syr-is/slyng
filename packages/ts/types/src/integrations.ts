@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BotDashboardSchema, type BotDashboard } from './dashboards.js';
 import { LocalUsernameSchema } from './idp.js';
 import type { Command } from './interactions.js';
 import { ALL_PERMISSIONS } from './permission.js';
@@ -38,7 +39,9 @@ export const UpdateBotSchema = z.object({
 	/** On the site's list of bots. Needs to be public and to have a description. */
 	listed: z.boolean().optional(),
 	/** What the install link asks for. */
-	install_permissions: PermissionBitsSchema.optional()
+	install_permissions: PermissionBitsSchema.optional(),
+	/** Null takes it away. */
+	dashboard: BotDashboardSchema.nullable().optional()
 });
 export type UpdateBot = z.infer<typeof UpdateBotSchema>;
 
@@ -59,6 +62,7 @@ export interface BotView {
 	/** An admin of the site took it off the list, and only an admin can lift that. */
 	list_blocked: boolean;
 	install_permissions: string;
+	dashboard: BotDashboard | null;
 	server_count: number;
 }
 

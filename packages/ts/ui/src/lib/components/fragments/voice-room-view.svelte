@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Volume2, Maximize2, Minimize2 } from '@lucide/svelte';
+	import DashboardButton from './dashboards/dashboard-button.svelte';
 	import CallEncryption from './call-encryption.svelte';
 	import CallMemberMenu from './call-member-menu.svelte';
 	import CallMemberStatus from './call-member-status.svelte';
@@ -156,7 +157,10 @@
 		<span class="font-semibold text-foreground">{channelName || 'voice'}</span>
 		{#if joined}
 			<span class="ml-2 text-xs text-green-500">Connected</span>
-			<div class="ml-auto"><CallEncryption /></div>
+			<div class="ml-auto flex items-center gap-1">
+				<DashboardButton {channelId} />
+				<CallEncryption />
+			</div>
 		{/if}
 	</div>
 	{:else if joined}

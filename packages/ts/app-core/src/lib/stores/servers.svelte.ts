@@ -37,6 +37,8 @@ export interface ChannelData {
 	position: number;
 	topic?: string;
 	slow_mode_seconds?: number;
+	/** Dashboard channels only: the bot whose website it shows. */
+	bot_did?: string;
 	my_permissions?: string;
 }
 
@@ -146,14 +148,14 @@ function matchesActiveServer(serverIdField: unknown): boolean {
 	return String(serverIdField) === activeServerId;
 }
 
-onWsEvent(WsOp.CHANNEL_CREATE, (data) => {
+function addChannel(data: unknown) {
 	const ch = data as ChannelData;
 	if (!matchesActiveServer((ch as any).server_id)) return;
 	if (serverChannels.some((c) => c.id === ch.id)) return;
 	serverChannels = [...serverChannels, ch].sort((a, b) => a.position - b.position);
-});
+}
 
-onWsEvent(WsOp.CHANNEL_UPDATE, (data) => {
+function changeChannel(data: unknown) {
 	const ch = data as ChannelData;
 	if (!matchesActiveServer((ch as any).server_id)) return;
 	const idx = serverChannels.findIndex((c) => c.id === ch.id);
@@ -161,6 +163,13 @@ onWsEvent(WsOp.CHANNEL_UPDATE, (data) => {
 	const next = [...serverChannels];
 	next[idx] = { ...next[idx], ...ch };
 	serverChannels = next.sort((a, b) => a.position - b.position);
+}
+
+onWsEvent(WsOp.CHANNEL_CREATE, addChannel);
+onWsEvent(WsOp.CHANNEL_UPDATE, changeChannel);
+onWsEvent(WsOp.DASHBOARD_CHANNEL, (data) => {
+	changeChannel(data);
+	addChannel(data);
 });
 
 onWsEvent(WsOp.CHANNEL_DELETE, (data) => {

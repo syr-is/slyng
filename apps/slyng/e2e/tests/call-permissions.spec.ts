@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { makeGrpcBot } from '../lib/bot';
 import {
-	CALL_KEY,
+	CALL_KEYS,
 	eavesdrop,
 	framesShown,
 	loudest,
@@ -201,7 +201,7 @@ test('a moderator mutes and deafens someone, for everyone and past a new start',
 		expect(actions.filter((a: string) => a === action), action).toHaveLength(1);
 	}
 	expect(
-		(await wick.call('POST', '/voice/token', { channel_id: Workbench, public_key: CALL_KEY })).status
+		(await wick.call('POST', '/voice/token', { channel_id: Workbench, ...CALL_KEYS })).status
 	).toBeLessThan(300);
 });
 
@@ -241,7 +241,7 @@ test('sound that a muted person calls a picture is not played', async ({ browser
 	await connected(hers);
 	const { url, token } = await teo.ok('POST', '/voice/token', {
 		channel_id: space.channels.Workbench,
-		public_key: CALL_KEY
+		...CALL_KEYS
 	});
 
 	// A client of his own making.

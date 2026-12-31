@@ -28,6 +28,7 @@ import { MemberAccessService } from '../auth/member-access.service';
 import { UserRepository } from '../auth/user.repository';
 import { newToken } from '../common/access-token';
 import type { PaginationOptions } from '../common/pagination';
+import { dashboardProblem } from '../dashboard/dashboard-url';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AccountService } from '../idp/account.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
@@ -108,7 +109,9 @@ export class BotService {
 
 	async update(owner: string, did: string, input: UpdateBot): Promise<BotView> {
 		let bot = await this.mine(owner, did);
-		const { is_public, listed, install_permissions, description, ...profile } = input;
+		const { is_public, listed, install_permissions, description, dashboard, ...profile } = input;
+		const problem = dashboard && dashboardProblem(dashboard.url, this.config);
+		if (problem) throw new BadRequestException(problem);
 		const before = await this.view(bot);
 		const isPublic = is_public ?? before.is_public;
 		// Taking the link away takes it off the list too.
@@ -132,9 +135,15 @@ export class BotService {
 						description: description ?? before.description
 					}
 				: {}),
-			...(install_permissions === undefined ? {} : { install_permissions })
+			...(install_permissions === undefined ? {} : { install_permissions }),
+			...(dashboard === undefined ? {} : { dashboard })
 		});
-		this.changed(owner);
+		if (dashboard === undefined) this.changed(owner);
+		else {
+			this.changed(owner, 'bot_dashboard', did);
+			// Whoever has it on their screen, or a channel for it.
+			this.gateway.emitToEveryone({ op: WsOp.DASHBOARD_UPDATE, d: { bot_did: did } });
+		}
 		if (before.listed || isListed) this.listChanged();
 		return this.view(bot);
 	}
@@ -441,6 +450,7 @@ export class BotService {
 			listed: !!bot.listed,
 			list_blocked: !!bot.list_blocked,
 			install_permissions: bot.install_permissions ?? '0',
+			dashboard: bot.dashboard ?? null,
 			server_count
 		};
 	}
@@ -456,7 +466,7 @@ export class BotService {
 
 	private changed(
 		owner: string,
-		action?: 'bot_create' | 'bot_token' | 'bot_delete',
+		action?: 'bot_create' | 'bot_token' | 'bot_dashboard' | 'bot_delete',
 		did?: string
 	): void {
 		this.gateway.emitToUser(owner, { op: WsOp.INTEGRATIONS_UPDATE, d: {} });

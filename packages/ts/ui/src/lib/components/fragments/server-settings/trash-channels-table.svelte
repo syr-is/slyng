@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Hash, Volume2, RotateCcw, Trash2, Loader2 } from '@lucide/svelte';
+	import { Hash, LayoutDashboard, Volume2, RotateCcw, Trash2, Loader2 } from '@lucide/svelte';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { toast } from 'svelte-sonner';
 	import { api } from '@slyng/app-core/api';
@@ -95,7 +95,7 @@
 			<tbody>
 				{#each rows as row (row.id)}
 					{@const profile = resolveProfile(row.deleted_by, undefined)}
-					{@const TypeIcon = row.type === 'voice' ? Volume2 : Hash}
+					{@const TypeIcon = row.type === 'voice' ? Volume2 : row.type === 'dashboard' ? LayoutDashboard : Hash}
 					<tr class="border-t border-border">
 						<td class="px-3 py-2">
 							<div class="flex items-center gap-2">

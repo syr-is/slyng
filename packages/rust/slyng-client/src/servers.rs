@@ -72,7 +72,8 @@ impl Client {
 
 	pub async fn server_channels(&self, id: &str) -> Result<Vec<Channel>> {
 		self.transport
-			.get(&format!("/servers/{}/channels", enc(id)))
+			// Says that this app can read dashboard channels.
+			.get(&format!("/servers/{}/channels?dashboards=true", enc(id)))
 			.await
 	}
 

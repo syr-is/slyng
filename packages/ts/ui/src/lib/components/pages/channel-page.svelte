@@ -12,6 +12,7 @@
 	import MemberList from '@slyng/ui/fragments/member-list.svelte';
 	import PinsPanel from '@slyng/ui/fragments/pins-panel.svelte';
 	import SearchPanel from '../fragments/message-search/search-panel.svelte';
+	import DashboardChannel from '../fragments/dashboards/dashboard-channel.svelte';
 	import VoiceRoomView from '@slyng/ui/fragments/voice-room-view.svelte';
 	import { Permissions } from '@slyng/types';
 	import { setPageMembers, setPane } from '@slyng/ui/fragments/swipe-layout';
@@ -149,7 +150,7 @@
 	);
 	const searchable = $derived(
 		serverState.channels
-			.filter((c) => c.type !== 'voice')
+			.filter((c) => c.type !== 'voice' && c.type !== 'dashboard')
 			.map((c) => ({ id: c.id, name: c.name ?? '' }))
 	);
 	const people = $derived(
@@ -594,6 +595,8 @@
 <div class="relative flex min-h-0 min-w-0 flex-1">
 	{#if isVoice}
 		<VoiceRoomView {channelId} {channelName} />
+	{:else if channelInfo?.type === 'dashboard'}
+		<DashboardChannel channel={channelInfo} />
 	{:else}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" inert={search.open && isNarrow.current}>
 		<!-- Channel header -->

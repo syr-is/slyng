@@ -33,6 +33,7 @@ import { AccountDeletionModule } from './account-deletion/account-deletion.modul
 import { IdpModule } from './idp/idp.module';
 import { ServerMediaModule } from './server-media/server-media.module';
 import { ClipsModule } from './clips/clips.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { ReportModule } from './report/report.module';
 import { join } from 'node:path';
 
@@ -74,6 +75,7 @@ import { join } from 'node:path';
 		GroupModule,
 		EncryptionModule,
 		InteractionModule,
+		DashboardModule,
 		BotApiModule
 	],
 	providers: [

@@ -42,7 +42,10 @@ export class SightService {
 	async server(did: string, serverId: string): Promise<ServerSight | null> {
 		const server = await this.servers.findById(serverId);
 		if (!server || !(await this.access.isAllowed(did, serverId))) return null;
-		const live = await this.channels.findLiveByServer(server.id);
+		// Nothing a bot could do in a dashboard channel.
+		const live = (await this.channels.findLiveByServer(server.id)).filter(
+			(c) => c.type !== 'dashboard'
+		);
 		const readable = await this.access.canReadChannels(
 			did,
 			live.map((c) => key(c.id))

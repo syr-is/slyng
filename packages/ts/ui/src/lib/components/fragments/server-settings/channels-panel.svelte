@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Hash, Volume2, GripVertical, Plus, Pencil, Trash2, FolderPlus, ChevronDown, ChevronRight, Shield } from '@lucide/svelte';
+	import { Hash, LayoutDashboard, Volume2, GripVertical, Plus, Pencil, Trash2, FolderPlus, ChevronDown, ChevronRight, Shield } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import { Input } from '@slyng/ui/input';
@@ -84,9 +84,14 @@
 		setServerCategories(cats as any[]);
 	}
 
-	async function handleCreateChannel(name: string, type: string) {
+	async function handleCreateChannel(name: string, type: string, bot_did?: string) {
 		try {
-			await api.servers.createChannel(serverId, { name, type, category_id: createChannelCategoryId });
+			await api.servers.createChannel(serverId, {
+				name,
+				type,
+				bot_did,
+				category_id: createChannelCategoryId
+			});
 			createChannelCategoryId = undefined;
 			await refreshChannels();
 		} catch {
@@ -299,6 +304,8 @@
 				{/if}
 				{#if channel.type === 'voice'}
 					<Volume2 class="h-4 w-4 shrink-0 text-muted-foreground" />
+				{:else if channel.type === 'dashboard'}
+					<LayoutDashboard class="h-4 w-4 shrink-0 text-muted-foreground" />
 				{:else}
 					<Hash class="h-4 w-4 shrink-0 text-muted-foreground" />
 				{/if}
@@ -482,6 +489,7 @@
 <CreateChannelDialog
 	open={showCreateChannel}
 	onClose={() => (showCreateChannel = false)}
+	{serverId}
 	onCreate={handleCreateChannel}
 />
 

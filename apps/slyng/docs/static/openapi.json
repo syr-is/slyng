@@ -338,6 +338,14 @@
 						"schema": {
 							"type": "string"
 						}
+					},
+					{
+						"name": "dashboards",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -1990,6 +1998,21 @@
 				"summary": "Remove an authenticator app or a passkey",
 				"tags": [
 					"auth"
+				]
+			}
+		},
+		"/.well-known/did.json": {
+			"get": {
+				"operationId": "WellKnownController_siteDocument",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The key this site signs its own statements with",
+				"tags": [
+					"well-known"
 				]
 			}
 		},
@@ -5699,6 +5722,202 @@
 				]
 			}
 		},
+		"/api/servers/{serverId}/dashboards": {
+			"get": {
+				"operationId": "DashboardController_choices",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Bots in a server whose dashboard can have a channel",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/channels/{channelId}/dashboards": {
+			"get": {
+				"operationId": "DashboardController_openable",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Dashboards you can open in this channel, call or conversation",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/channels/{channelId}/dashboards/open": {
+			"post": {
+				"operationId": "DashboardController_open",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OpenDashboardDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Open a dashboard: a page of the site, with a ticket for it",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/dashboards/shared": {
+			"get": {
+				"operationId": "DashboardController_shared",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Bots whose dashboards are told who you are",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/dashboards/shared/{did}": {
+			"delete": {
+				"operationId": "DashboardController_unshare",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Stop telling a dashboard who you are",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/dashboards/session": {
+			"post": {
+				"operationId": "DashboardController_trade",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DashboardTicketDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Trade a ticket for the right to ask for statements",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/dashboards/statement": {
+			"post": {
+				"operationId": "DashboardController_statement",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DashboardStatementDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "A signed statement about who opened the dashboard",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/dashboards/profile": {
+			"post": {
+				"operationId": "DashboardController_profile",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DashboardProfileDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Agree or refuse to tell the dashboard who you are",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
 		"/api/servers/{serverId}/voice-states": {
 			"get": {
 				"operationId": "VoiceController_serverVoiceStates",
@@ -9382,6 +9601,9 @@
 					},
 					"category_id": {
 						"type": "string"
+					},
+					"bot_did": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -12311,6 +12533,72 @@
 					"keys"
 				]
 			},
+			"OpenDashboardDto": {
+				"type": "object",
+				"properties": {
+					"bot_did": {
+						"type": "string",
+						"maxLength": 200,
+						"pattern": "^did:.*"
+					},
+					"origin": {
+						"type": "string",
+						"maxLength": 300
+					}
+				},
+				"required": [
+					"bot_did",
+					"origin"
+				]
+			},
+			"DashboardTicketDto": {
+				"type": "object",
+				"properties": {
+					"ticket": {
+						"type": "string",
+						"minLength": 20,
+						"maxLength": 100
+					}
+				},
+				"required": [
+					"ticket"
+				]
+			},
+			"DashboardStatementDto": {
+				"type": "object",
+				"properties": {
+					"grant": {
+						"type": "string",
+						"minLength": 20,
+						"maxLength": 100
+					},
+					"nonce": {
+						"type": "string",
+						"pattern": "^[\\w-]{8,200}$"
+					}
+				},
+				"required": [
+					"grant",
+					"nonce"
+				]
+			},
+			"DashboardProfileDto": {
+				"type": "object",
+				"properties": {
+					"grant": {
+						"type": "string",
+						"minLength": 20,
+						"maxLength": 100
+					},
+					"share": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"grant",
+					"share"
+				]
+			},
 			"VoiceTokenDto": {
 				"type": "object",
 				"properties": {
@@ -12802,6 +13090,39 @@
 					},
 					"install_permissions": {
 						"type": "string"
+					},
+					"dashboard": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 40
+							},
+							"url": {
+								"type": "string",
+								"maxLength": 500,
+								"format": "uri"
+							},
+							"surfaces": {
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"channel",
+										"call",
+										"dm"
+									]
+								}
+							}
+						},
+						"required": [
+							"name",
+							"url",
+							"surfaces"
+						],
+						"nullable": true
 					}
 				}
 			},
