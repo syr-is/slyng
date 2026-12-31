@@ -56,6 +56,8 @@ export class PlatformService {
 
 		const existing = await this.delegatedKeys.findByDidAndPlatformOrigin(did, platformOrigin);
 		if (existing && !existing.revoked_at && !(existing.expires_at && new Date() > new Date(existing.expires_at))) {
+			// Nothing to sign, but approving again needs the password all the same.
+			await rootSignFn(canonicalize({ type: 'slyng.password-check' }));
 			return {
 				delegatePublicKey: existing.public_key,
 				delegatedKeyId: String(existing.id.id)

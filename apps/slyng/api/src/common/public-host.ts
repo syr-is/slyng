@@ -12,7 +12,7 @@ export function privateHostsAllowed(config: ConfigService): boolean {
 /** Whether an address someone gave us is safe for the server to call. */
 export function isPublicHost(host: string, allowPrivate: boolean): boolean {
 	// URLs keep IPv6 addresses in brackets.
-	const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+	const h = host.toLowerCase().replace(/^\[|\]$|\.$/g, '');
 	// slyng's own docker-internal service names — always blocked
 	// (minio = current object store; seaweedfs kept for the fallback provider)
 	if (
@@ -38,6 +38,9 @@ export function isPublicHost(host: string, allowPrivate: boolean): boolean {
 		if (isPrivateV6(h)) return allowPrivate;
 		return true;
 	}
+
+	// Names without a dot are other containers or machines on the local network.
+	if (!h.includes('.')) return allowPrivate;
 
 	// Hostname — DNS resolution + rebinding pinning deferred.
 	return true;

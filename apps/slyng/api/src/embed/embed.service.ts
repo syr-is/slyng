@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { fetchChecked, privateHostsAllowed, publicOnly } from '../common/public-host';
 import { DbService } from '../db/db.service';
 
 interface EmbedData {
@@ -62,7 +64,10 @@ function resolveVideoEmbed(url: string): string | undefined {
 
 @Injectable()
 export class EmbedService {
-	constructor(private readonly db: DbService) {}
+	constructor(
+		private readonly db: DbService,
+		private readonly config: ConfigService
+	) {}
 
 	/**
 	 * Extract OpenGraph metadata from a URL.
@@ -80,11 +85,14 @@ export class EmbedService {
 
 		// Fetch and parse OG tags
 		try {
-			const response = await fetch(url, {
-				headers: { 'User-Agent': 'Slyng/1.0 (embed preview)' },
-				signal: AbortSignal.timeout(5000),
-				redirect: 'follow'
-			});
+			const response = await fetchChecked(
+				new URL(url),
+				{
+					headers: { 'User-Agent': 'Slyng/1.0 (embed preview)' },
+					signal: AbortSignal.timeout(5000)
+				},
+				publicOnly(privateHostsAllowed(this.config))
+			);
 			if (!response.ok) return null;
 
 			const contentType = response.headers.get('content-type') || '';

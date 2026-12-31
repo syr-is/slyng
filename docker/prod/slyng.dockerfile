@@ -86,14 +86,15 @@ RUN NODE_OPTIONS="--max-old-space-size=3072" pnpm --filter @slyng/web build
 # ---- Production Stage ----
 FROM node:22-alpine AS production
 
-RUN npm i -g sirv-cli
-
 WORKDIR /app
+
+RUN npm i --no-save sirv@3
 
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 sveltekit
 
 COPY --from=builder --chown=sveltekit:nodejs /app/apps/slyng/web/build ./build
+COPY --chown=sveltekit:nodejs docker/prod/serve-web.mjs ./
 
 USER sveltekit
 
@@ -102,4 +103,4 @@ EXPOSE 5174
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD wget -q -O /dev/null http://0.0.0.0:5174/ || exit 1
 
-CMD ["sirv", "build", "--single", "--host", "0.0.0.0", "--port", "5174"]
+CMD ["node", "serve-web.mjs"]
