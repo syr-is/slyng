@@ -24,6 +24,7 @@ export * from './notifications.js';
 export * from './group.js';
 export * from './thread.js';
 export * from './integrations.js';
+export * from './dm-requests.js';
 export * from './interactions.js';
 export * from './second-factor.js';
 export * from './device-log.js';

@@ -33,6 +33,11 @@ export class DmPolicyService {
 		return !!(await this.friendships.findOne({ user_a_id, user_b_id, status: 'accepted' }));
 	}
 
+	async friendsInCommon(a: string, b: string): Promise<string[]> {
+		const [mine, theirs] = await Promise.all([a, b].map((did) => this.friendships.friendsOf(did)));
+		return mine.filter((did) => theirs.includes(did));
+	}
+
 	async isBlocked(viewer: string, other: string): Promise<boolean> {
 		return !!(await this.blocks.findOne({ blocker_id: viewer, blocked_id: other }));
 	}

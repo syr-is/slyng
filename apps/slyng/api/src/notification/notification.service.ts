@@ -17,6 +17,7 @@ import { UserRepository } from '../auth/user.repository';
 import {
 	ChannelParticipantRepository,
 	ThreadFollowRepository,
+	isAccepted,
 	type ChannelRow
 } from '../channel/channel.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -205,9 +206,9 @@ export class NotificationService {
 	}
 
 	private async directRecipients(channel: ChannelRow, channelId: string) {
-		const people = (await this.participants.findMany({ channel_id: channel.id })).map(
-			(p) => p.user_id
-		);
+		const people = (await this.participants.findMany({ channel_id: channel.id }))
+			.filter(isAccepted)
+			.map((p) => p.user_id);
 		const chosen = new Map(
 			(await this.levels.findForTargets([channelId], people)).map((r) => [r.did, r.level])
 		);

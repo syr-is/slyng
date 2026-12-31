@@ -3,12 +3,14 @@ import { Injectable, Optional, Logger, ForbiddenException, NotFoundException } f
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, hasPermission, stringToRecordId } from '@slyng/types';
 import { dmRefusal } from '../relation/dm-policy.service';
+import { DmRequestService } from '../relation/dm-request.service';
 import { RelationService } from '../relation/relation.service';
 import {
 	ChannelRepository,
 	ChannelParticipantRepository,
 	ChannelReadStateRepository,
 	ThreadFollowRepository,
+	isAccepted,
 	type ChannelRowType
 } from './channel.repository';
 import {
@@ -40,6 +42,7 @@ export class ChannelService {
 		private readonly users: UserRepository,
 		private readonly roleService: RoleService,
 		private readonly relations: RelationService,
+		private readonly requests: DmRequestService,
 		private readonly audit: AuditLogService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -339,10 +342,18 @@ export class ChannelService {
 		const myParticipations = await this.participants.findMany({ user_id: userId });
 		if (!myParticipations.length) return [];
 
-		const channelIds = myParticipations.map((p) => p.channel_id as RecordId);
-		const all = await this.channels.findByIds(channelIds);
+		const states = new Map(
+			myParticipations.map((p) => [stringToRecordId.encode(p.channel_id), p.state ?? 'accepted'])
+		);
+		const stateOf = (c: { id: RecordId }) => states.get(stringToRecordId.encode(c.id));
+		const all = await this.channels.findByIds(myParticipations.map((p) => p.channel_id));
 		const dms = all
 			.filter((c) => (c.type === 'direct' || c.type === 'group') && !c.deleted)
+			// Declined ones stay away, and nobody hears about one without a message.
+			.filter((c) => {
+				const state = stateOf(c);
+				return state !== 'declined' && (state !== 'request' || !!c.last_message_at);
+			})
 			.sort((a, b) => {
 				const aTime = new Date(a.last_message_at ?? 0).getTime();
 				const bTime = new Date(b.last_message_at ?? 0).getTime();
@@ -372,6 +383,9 @@ export class ChannelService {
 				return {
 					...(c as any),
 					other_user_id,
+					state: stateOf(c),
+					// Not yet accepted, which is also all they learn if it was declined.
+					awaiting: c.type === 'direct' && parts.some((p) => p.user_id !== userId && !isAccepted(p)),
 					is_blocked: other_user_id ? blocked.has(other_user_id) : false,
 					is_ignored: other_user_id ? ignored.has(other_user_id) : false,
 					participants:
@@ -403,7 +417,7 @@ export class ChannelService {
 		// Auto-create stub user row if the target hasn't logged into slyng but
 		// the caller provided their instance URL (from the resolve endpoint).
 		const existing = await this.users.findOne({ did: otherUserId });
-		if (!existing && syrInstanceUrl) {
+		if (!existing && syrInstanceUrl && !(await this.requests.isBot(userId))) {
 			const now = new Date();
 			await this.users.create({ did: otherUserId, syr_instance_url: syrInstanceUrl, created_at: now, updated_at: now } as any);
 		}
@@ -412,47 +426,6 @@ export class ChannelService {
 		const check = await this.relations.canDM(userId, otherUserId);
 		if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
 
-		const now = new Date();
-
-		// Check if DM already exists
-		const myParticipations = await this.participants.findMany({ user_id: userId });
-		const theirParticipations = await this.participants.findMany({ user_id: otherUserId });
-
-		const theirSet = new Set(
-			theirParticipations.map((p) => stringToRecordId.encode(p.channel_id as RecordId))
-		);
-		for (const p of myParticipations) {
-			const channelIdStr = stringToRecordId.encode(p.channel_id as RecordId);
-			if (theirSet.has(channelIdStr)) {
-				const ch = await this.channels.findById(p.channel_id);
-				if (ch && ch.type === 'direct') return ch;
-			}
-		}
-
-		// Create new DM channel
-		const channel = await this.channels.create({
-			type: 'direct',
-			created_by: userId,
-			created_at: now,
-			updated_at: now
-		});
-		const channelId = channel.id as RecordId;
-
-		for (const uid of [userId, otherUserId]) {
-			await this.participants.create({
-				channel_id: channelId,
-				user_id: uid,
-				role: 'member',
-				joined_at: now,
-				created_at: now,
-				updated_at: now
-			});
-		}
-
-		// Push-notify both participants so their DM lists update in real time.
-		this.gateway?.emitToUser(userId, { op: WsOp.DM_CHANNEL_CREATE, d: channel });
-		this.gateway?.emitToUser(otherUserId, { op: WsOp.DM_CHANNEL_CREATE, d: channel });
-
-		return channel;
+		return this.requests.open(userId, otherUserId);
 	}
 }

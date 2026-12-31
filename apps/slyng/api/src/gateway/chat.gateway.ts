@@ -227,7 +227,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 						this.rejectFrame(client, msg.op, frame.reason);
 						break;
 					}
-					this.handleTypingStart(client, frame.value);
+					this.settle(msg.op, this.handleTypingStart(client, frame.value));
 					break;
 				}
 				case WsOp.PRESENCE_UPDATE: {
@@ -607,11 +607,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		this.profileWatcher.unregister(client, dids);
 	}
 
-	private handleTypingStart(client: GatewayClient, data: WsTypingStartPayload) {
+	private async handleTypingStart(client: GatewayClient, data: WsTypingStartPayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId) return;
 		// Subscribing is where access is checked, so typing rides on it.
 		if (!state.subscribedChannels.has(data.channel_id)) return;
+		if (await this.memberAccess?.isPending(data.channel_id)) return;
 
 		this.broadcastToChannel(data.channel_id, {
 			op: WsOp.TYPING_START_BROADCAST,

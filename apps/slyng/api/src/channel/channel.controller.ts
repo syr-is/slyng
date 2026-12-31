@@ -1,11 +1,12 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Query, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ChannelService } from './channel.service';
+import { DmRequestService } from '../relation/dm-request.service';
 import { MessageService } from '../message/message.service';
 import { RequirePermission } from '../auth/require-permission.decorator';
-import { SkipServerAccess } from '../auth/server-access.decorator';
+import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { PaginatedQuery, type DateRangeOptions } from '../common/pagination';
-import { ChannelReorderDto, CreateChannelDto, CreateDmDto, UpdateChannelDto } from '../dto';
+import { ChannelReorderDto, CreateChannelDto, CreateDmDto, DmRequestAnswerDto, UpdateChannelDto } from '../dto';
 import { ChannelTypeSchema } from '@slyng/types';
 import type { AuthedRequest } from '../auth/authed-request';
 
@@ -14,7 +15,8 @@ import type { AuthedRequest } from '../auth/authed-request';
 export class ChannelController {
 	constructor(
 		private readonly channelService: ChannelService,
-		private readonly messageService: MessageService
+		private readonly messageService: MessageService,
+		private readonly requests: DmRequestService
 	) {}
 
 	@Get('servers/:serverId/channels')
@@ -215,10 +217,33 @@ export class ChannelController {
 
 	@Post('users/@me/channels')
 	@SkipServerAccess()
+	@AllowBots()
 	@ApiOperation({ summary: 'Create or get DM channel' })
 	async createDM(@Body() body: CreateDmDto, @Req() req: AuthedRequest) {
 		const userId = req.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
 		return this.channelService.createDM(userId, body.recipient_id, body.syr_instance_url);
+	}
+
+	@Get('channels/:channelId/request')
+	@RequirePermission('READ_MESSAGES')
+	@ApiOperation({ summary: 'What you have in common with who sent you a message request' })
+	async requestContext(@Param('channelId') channelId: string, @Req() req: AuthedRequest) {
+		const userId = req.user?.id;
+		if (!userId) throw new HttpException('Unauthorized', 401);
+		return this.requests.context(channelId, userId);
+	}
+
+	@Post('channels/:channelId/request')
+	@RequirePermission('READ_MESSAGES')
+	@ApiOperation({ summary: 'Accept or decline a message request' })
+	async answerRequest(
+		@Param('channelId') channelId: string,
+		@Body() body: DmRequestAnswerDto,
+		@Req() req: AuthedRequest
+	) {
+		const userId = req.user?.id;
+		if (!userId) throw new HttpException('Unauthorized', 401);
+		return this.requests.answer(channelId, userId, body.action);
 	}
 }
