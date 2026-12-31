@@ -63,22 +63,24 @@ export class AuditLogService {
 			// Live-update subscribers to the audit-log page / moderation sheet.
 			// No content in the payload for removed-message actions — privileged
 			// clients must re-fetch via HTTP to get masked details.
-			const event = { op: WsOp.AUDIT_LOG_APPEND, d: this.serialize(row) };
-			const watching = this.gateway?.getChannelSubscribers(params.serverId) ?? [];
-			await Promise.all(
-				[...watching].map(async (did) => {
-					const allowed = await this.roleService.hasPermission(
-						did,
-						params.serverId,
-						Permissions.VIEW_AUDIT_LOG
-					);
-					if (allowed) this.gateway?.emitToUser(did, event);
-				})
+			// Whoever did it doesn't have to wait for this.
+			this.announce(params.serverId, row).catch((err: Error) =>
+				this.logger.warn(`could not announce an audit entry: ${err.message}`)
 			);
 		} catch (err) {
 			this.logger.warn(
 				`audit write failed action=${params.action} actor=${params.actorId} target=${params.targetId}: ${(err as Error).message}`
 			);
+		}
+	}
+
+	/** Sends a new entry to those who are looking and may read the audit log. */
+	private async announce(serverId: string, row: unknown): Promise<void> {
+		const event = { op: WsOp.AUDIT_LOG_APPEND, d: this.serialize(row) };
+		for (const did of this.gateway?.getChannelSubscribers(serverId) ?? []) {
+			if (await this.roleService.hasPermission(did, serverId, Permissions.VIEW_AUDIT_LOG)) {
+				this.gateway?.emitToUser(did, event);
+			}
 		}
 	}
 

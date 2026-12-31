@@ -9,7 +9,7 @@ it('shows new entries only to those who may read the audit log', async () => {
 		{} as never,
 		{ hasPermission: async (did: string) => did === 'did:syr:admin' } as never,
 		{
-			getChannelSubscribers: () => new Set(['did:syr:admin', 'did:syr:member']),
+			getChannelSubscribers: () => new Set(['did:syr:member', 'did:syr:admin']),
 			emitToUser
 		} as never
 	);
@@ -21,6 +21,7 @@ it('shows new entries only to those who may read the audit log', async () => {
 		targetId: 'did:syr:other',
 		reason: 'private'
 	});
+	await vi.waitFor(() => expect(emitToUser).toHaveBeenCalled());
 	expect(emitToUser).toHaveBeenCalledOnce();
 	expect(emitToUser).toHaveBeenCalledWith(
 		'did:syr:admin',
