@@ -1,0 +1,139 @@
+/**
+ * A bot in a call, run as a program of its own. It plays a test picture and a
+ * tone, and prints a line of JSON about what it sees and hears every half
+ * second. Closing its input makes it leave.
+ */
+
+import { spawn } from 'node:child_process';
+import { Call, createAudioDecoder, play } from '@slyng/bot/voice';
+
+const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, TONE = '440' } = process.env;
+const authorization = `Bot ${TOKEN}`;
+const WIDTH = 64;
+const HEIGHT = 36;
+
+/** Shows the picture small and grey, to tell whether it decodes and moves. */
+function watch() {
+	const args = ['-loglevel', 'quiet', '-f', 'ivf', '-i', 'pipe:0', '-fps_mode', 'passthrough'];
+	const raw = ['-vf', `scale=${WIDTH}:${HEIGHT}`, '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'];
+	const ffmpeg = spawn('ffmpeg', [...args, ...raw], { stdio: ['pipe', 'pipe', 'ignore'] });
+	const header = Buffer.alloc(32);
+	header.write('DKIF');
+	header.writeUInt16LE(32, 6);
+	header.write('VP80', 8);
+	header.writeUInt16LE(640, 12);
+	header.writeUInt16LE(480, 14);
+	header.writeUInt32LE(1000, 16);
+	header.writeUInt32LE(1, 20);
+	ffmpeg.stdin.on('error', () => {});
+	ffmpeg.stdin.write(header);
+
+	const seen = { frames: 0, moved: 0 };
+	let held = Buffer.alloc(0);
+	let last;
+	ffmpeg.stdout.on('data', (chunk) => {
+		held = Buffer.concat([held, chunk]);
+		for (const size = WIDTH * HEIGHT; held.length >= size; held = held.subarray(size)) {
+			const picture = Buffer.from(held.subarray(0, size));
+			seen.frames++;
+			if (last && !picture.equals(last)) seen.moved++;
+			last = picture;
+		}
+	});
+	let first;
+	return {
+		seen,
+		show({ data, time }) {
+			first ??= time;
+			const head = Buffer.alloc(12);
+			head.writeUInt32LE(data.length, 0);
+			head.writeBigUInt64LE(BigInt(Math.round(time - first)), 4);
+			ffmpeg.stdin.write(Buffer.concat([head, data]));
+		},
+		close: () => ffmpeg.kill('SIGKILL')
+	};
+}
+
+const call = await Call.join({
+	channelId: CHANNEL_ID,
+	async getAccess(publicKey) {
+		// A key nobody has the other half of: what a bot without the right key is.
+		const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
+			'deriveBits'
+		]);
+		const raw = await crypto.subtle.exportKey('raw', other.publicKey);
+		const public_key = WRONG_KEY ? Buffer.from(raw).toString('base64url') : publicKey;
+		const res = await fetch(`${API_URL}/api/voice/token`, {
+			method: 'POST',
+			headers: { authorization, 'content-type': 'application/json' },
+			body: JSON.stringify({ channel_id: CHANNEL_ID, public_key })
+		});
+		if (!res.ok) throw new Error(`No way in: ${res.status} ${await res.text()}`);
+		return res.json();
+	}
+});
+
+/** Since the last report, for each person. */
+let heard = {};
+const decoders = new Map();
+const screens = new Map();
+call.on('audio', ({ did, source, data }) => {
+	const key = `${did} ${source}`;
+	if (!decoders.has(key)) decoders.set(key, createAudioDecoder());
+	void decoders.get(key).then((decoder) => {
+		const [left] = decoder.decode(data);
+		const now = (heard[did] ??= { packets: 0, quiet: 0, peak: 0 });
+		const peak = left.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
+		now.packets++;
+		if (peak < 0.02) now.quiet++;
+		now.peak = Math.max(now.peak, peak);
+	});
+});
+call.on('video', (frame) => {
+	if (!screens.has(frame.did)) screens.set(frame.did, watch());
+	screens.get(frame.did).show(frame);
+});
+
+// Tell the server, which is how the others know to show us and our picture.
+const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);
+const send = (op, d) => ws.send(JSON.stringify({ event: 'message', data: { op, d } }));
+ws.onopen = () => send(1, { token: authorization });
+await new Promise((ready) => {
+	ws.onmessage = ({ data }) => JSON.parse(data).op === 10 && ready();
+});
+send(7, { channel_id: CHANNEL_ID, self_mute: false, self_deaf: false });
+
+const picture = 'testsrc2=size=1280x720:rate=30';
+const playback = await play(call, [
+	...['-re', '-f', 'lavfi', '-i', picture],
+	...['-re', '-f', 'lavfi', '-i', `sine=frequency=${TONE}:sample_rate=48000`]
+]);
+playback.done.catch((error) => {
+	console.error(error);
+	process.exit(1);
+});
+send(7, { channel_id: CHANNEL_ID, has_camera: false, has_screen: true });
+
+let cpu = process.cpuUsage();
+let since = performance.now();
+const report = setInterval(() => {
+	const used = process.cpuUsage(cpu);
+	const ms = performance.now() - since;
+	cpu = process.cpuUsage();
+	since = performance.now();
+	const seen = Object.fromEntries([...screens].map(([did, { seen }]) => [did, { ...seen }]));
+	const { members, code, undecryptable } = call;
+	const load = (used.user + used.system) / 1000 / ms;
+	console.log(JSON.stringify({ members, code: code.join(' '), undecryptable, heard, seen, load }));
+	heard = {};
+}, 500);
+
+process.stdin.resume();
+process.stdin.on('end', async () => {
+	clearInterval(report);
+	await playback.stop();
+	call.leave();
+	for (const screen of screens.values()) screen.close();
+	ws.close();
+	process.exit(0);
+});

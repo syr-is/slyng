@@ -47,16 +47,17 @@ jobs:
         run: pnpm --filter @slyng/e2e build:deps
 
       - name: Type check
-        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/e2e --filter @slyng/native check
+        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/e2e --filter @slyng/native check
 
       - name: Unit tests
-        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto --filter @slyng/native test
+        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/idp-crypto --filter @slyng/native test
 
       - name: Worker unit tests
         run: cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker
 
       - name: Browser tests
         run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg # for the bot that plays a video
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
           pnpm --filter @slyng/e2e e2e
