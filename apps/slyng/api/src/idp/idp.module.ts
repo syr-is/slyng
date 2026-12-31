@@ -142,6 +142,7 @@ import { WellKnownController } from './well-known.controller';
 		StoryService,
 		PostService,
 		InstanceConfigService,
+		InstanceAdminService,
 		DelegationStoreService,
 		RootKeyService,
 		RemoteRootKeyService,

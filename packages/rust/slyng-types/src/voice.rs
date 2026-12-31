@@ -29,6 +29,11 @@ pub struct VoiceState {
 	pub self_mute: bool,
 	#[serde(default)]
 	pub self_deaf: bool,
+	/// By a moderator.
+	#[serde(default)]
+	pub server_mute: bool,
+	#[serde(default)]
+	pub server_deaf: bool,
 	#[serde(default)]
 	pub has_camera: bool,
 	#[serde(default)]

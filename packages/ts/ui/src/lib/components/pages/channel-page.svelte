@@ -406,6 +406,9 @@
 			if (loadedChannelId !== reqChannelId) return;
 			addMessage(msg);
 			replyTo = [];
+			if (msg.missing === 'MENTION_EVERYONE') {
+				toast.info("Sent, but nobody was notified: you don't have permission to mention everyone here.");
+			}
 		} catch (err) {
 			if (loadedChannelId === reqChannelId) {
 				toast.error(err instanceof Error ? err.message : 'Failed to send message');
@@ -746,6 +749,9 @@
 				? `A moderator timed you out until ${new Date(timeoutUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. You can still read.`
 				: undefined}
 			waitSeconds={slowMode.seconds}
+			noFilesReason={perms.canInChannel(scopeId, Permissions.ATTACH_FILES)
+				? undefined
+				: "You don't have permission to attach files in this channel"}
 			onCreatePoll={perms.canInChannel(scopeId, Permissions.CREATE_POLLS)
 				? () => (showPoll = true)
 				: undefined}

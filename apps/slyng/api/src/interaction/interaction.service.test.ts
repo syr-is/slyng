@@ -1,6 +1,7 @@
 import {
 	INTERACTION_ANSWER_MS,
 	INTERACTION_LIFE_MS,
+	Permissions,
 	stringToRecordId,
 	WsOp,
 	type InteractionInput
@@ -64,6 +65,7 @@ let sent: { to: string; op: number; d: any }[];
 let readable: Record<string, string[]>;
 let online: boolean;
 let botPermissions: bigint;
+let needs: string | undefined;
 let stored: Record<string, any>;
 let participants: any[];
 let service: InteractionService;
@@ -75,6 +77,7 @@ beforeEach(() => {
 	sent = [];
 	online = true;
 	botPermissions = ~0n;
+	needs = undefined;
 	stored = {};
 	participants = [];
 	replied.mockClear();
@@ -110,10 +113,14 @@ beforeEach(() => {
 		create,
 		update: async (id: string, _: string, parts: any) =>
 			Object.assign(stored[id], JSON.parse(JSON.stringify(parts))),
-		delete: async (id: string) => void (stored[id].deleted = true)
+		delete: async (id: string) => void (stored[id].deleted = true),
+		checkParts: async () => ({ previews: true })
 	};
 	service = new InteractionService(
-		{ available: async (_: string, user: string) => (user === TEO ? [command] : []) } as never,
+		{
+			available: async (_: string, user: string) =>
+				user === TEO ? [{ ...command, bot_permissions: needs }] : []
+		} as never,
 		messages as never,
 		{ findById: (id: string) => row(stored)(id) } as never,
 		{ findById: row(channels) } as never,
@@ -202,6 +209,23 @@ describe('using a command', () => {
 	it('says at once when the bot is offline', async () => {
 		online = false;
 		expect(await refused(service.use(CHANNEL, TEO, roll()))).toBe(503);
+	});
+
+	it('is refused without asking the bot, when the bot may not do what it needs here', async () => {
+		needs = String(Permissions.EMBED_LINKS | Permissions.ATTACH_FILES);
+		botPermissions = ~Permissions.ATTACH_FILES & ~(1n << 30n);
+		// Not even a matter of being online.
+		online = false;
+		const error = await service.use(CHANNEL, TEO, roll()).catch((e) => e);
+		expect(status(error)).toBe(403);
+		expect(error.message).toContain('needs the permission: "Attach files"');
+		expect(error.getResponse().missing).toBeUndefined();
+		expect(sent).toEqual([]);
+
+		online = true;
+		botPermissions = BigInt(needs);
+		await service.use(CHANNEL, TEO, roll());
+		expect(sent).toHaveLength(1);
 	});
 
 	it('is limited per person', async () => {

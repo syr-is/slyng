@@ -191,6 +191,8 @@ export interface Member {
 	roleIds: string[];
 	joinedAt?: string;
 	timeoutUntil?: string;
+	voiceMuted: boolean;
+	voiceDeafened: boolean;
 }
 export interface MemberList {
 	items: Member[];
@@ -218,6 +220,11 @@ export interface TimeoutMemberRequest {
 	userId: string;
 	seconds: number;
 	reason?: string;
+}
+export interface SetMemberVoiceRequest {
+	serverId: string;
+	userId: string;
+	on: boolean;
 }
 export interface Ban {
 	userId: string;
@@ -325,6 +332,7 @@ export interface Message {
 	editedAt?: string;
 	createdAt: string;
 	mentions: string[];
+	missing?: string;
 }
 export interface MessageList {
 	items: Message[];
@@ -569,6 +577,7 @@ export interface Command {
 	options: CommandOption[];
 	requiredPermissions?: string;
 	directMessages?: boolean;
+	botPermissions?: string;
 }
 export interface CommandOption {
 	type: string;
@@ -703,6 +712,8 @@ export interface VoiceState {
 	selfDeaf: boolean;
 	hasCamera: boolean;
 	hasScreen: boolean;
+	serverMute: boolean;
+	serverDeaf: boolean;
 }
 export interface VoiceStateList {
 	items: VoiceState[];
@@ -759,6 +770,8 @@ export interface Methods {
 	ListBans: [ListMembersRequest, BanList];
 	TimeoutMember: [TimeoutMemberRequest, Empty];
 	RemoveTimeout: [MemberRef, Empty];
+	SetMemberMute: [SetMemberVoiceRequest, Empty];
+	SetMemberDeaf: [SetMemberVoiceRequest, Empty];
 	ListRoles: [ServerRef, RoleList];
 	CreateRole: [CreateRoleRequest, Role];
 	UpdateRole: [UpdateRoleRequest, Role];

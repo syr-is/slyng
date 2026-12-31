@@ -150,6 +150,7 @@ export class ServerController {
 		try {
 			return await this.serverService.updateInvite(serverId, code, userId, body);
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -167,6 +168,7 @@ export class ServerController {
 			await this.serverService.deleteInvite(serverId, code, userId);
 			return { success: true };
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}

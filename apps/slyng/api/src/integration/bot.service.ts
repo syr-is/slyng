@@ -1,4 +1,5 @@
 import {
+	BadRequestException,
 	ConflictException,
 	ForbiddenException,
 	Injectable,
@@ -18,6 +19,7 @@ import {
 	type BotTokenView,
 	type BotView,
 	type CreateBot,
+	type ListedBotView,
 	type UpdateBot
 } from '@slyng/types';
 import { AccountDeletionService } from '../account-deletion/account-deletion.service';
@@ -30,6 +32,7 @@ import { ChatGateway } from '../gateway/chat.gateway';
 import { AccountService } from '../idp/account.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
 import { IdpPublicService } from '../idp/idp-public.service';
+import { InstanceAdminService } from '../idp/instance-admin.service';
 import { ProfileService } from '../idp/profile.service';
 import { MemberService } from '../member/member.service';
 import { RoleService } from '../role/role.service';
@@ -63,6 +66,7 @@ export class BotService {
 		private readonly access: MemberAccessService,
 		private readonly audit: AuditLogService,
 		private readonly accountAudit: IdpAuditService,
+		private readonly admins: InstanceAdminService,
 		private readonly gateway: ChatGateway
 	) {}
 
@@ -104,18 +108,91 @@ export class BotService {
 
 	async update(owner: string, did: string, input: UpdateBot): Promise<BotView> {
 		let bot = await this.mine(owner, did);
-		const { is_public, install_permissions, description, ...profile } = input;
+		const { is_public, listed, install_permissions, description, ...profile } = input;
+		const before = await this.view(bot);
+		const isPublic = is_public ?? before.is_public;
+		// Taking the link away takes it off the list too.
+		const isListed = isPublic && (listed ?? before.listed);
+		if (listed && !isPublic) throw new BadRequestException('Only public bots can be on the list');
+		if (listed && before.list_blocked) {
+			throw new ForbiddenException('An admin of this site took the bot off the list');
+		}
+		if (isListed && !(description ?? before.description)) {
+			throw new BadRequestException('A bot on the list needs a description');
+		}
 		if (description !== undefined || Object.values(profile).some((v) => v !== undefined)) {
 			await this.profiles.updateProfile(did, { ...profile, bio: description });
 		}
-		if (is_public !== undefined || install_permissions !== undefined) {
-			bot = await this.bots.merge(bot.id, {
-				...(is_public === undefined ? {} : { is_public }),
-				...(install_permissions === undefined ? {} : { install_permissions })
-			});
-		}
+		bot = await this.bots.merge(bot.id, {
+			is_public: isPublic,
+			listed: isListed,
+			...(isListed
+				? {
+						name: profile.display_name ?? before.display_name,
+						description: description ?? before.description
+					}
+				: {}),
+			...(install_permissions === undefined ? {} : { install_permissions })
+		});
 		this.changed(owner);
+		if (before.listed || isListed) this.listChanged();
 		return this.view(bot);
+	}
+
+	/** The site's list. What admins took off it is only for them to see. */
+	async listed(
+		viewer: string,
+		blocked: boolean,
+		page: PaginationOptions
+	): Promise<{ items: ListedBotView[]; total: number }> {
+		if (blocked) await this.assertAdmin(viewer);
+		const { items, total } = await this.bots.findListed(blocked, page);
+		return {
+			total,
+			items: await Promise.all(
+				items.map(async (bot) => {
+					const [profile, owner] = await Promise.all([
+						this.publicProfiles.getPublicProfile(bot.did),
+						this.users.findOne({ did: bot.owner_id })
+					]);
+					return {
+						did: bot.did,
+						name: profile.display_name ?? '',
+						description: profile.bio ?? '',
+						avatar_url: profile.avatar_url ?? null,
+						owner_did: bot.owner_id,
+						owner_instance_url: owner?.syr_instance_url,
+						server_count: bot.server_count
+					};
+				})
+			)
+		};
+	}
+
+	/** An admin takes a bot off the list, or lets its owner put it back. */
+	async setListBlocked(admin: string, did: string, blocked: boolean): Promise<void> {
+		await this.assertAdmin(admin);
+		const bot = await this.bots.findOne({ did });
+		if (!bot || (blocked ? !bot.listed : !bot.list_blocked)) {
+			throw new NotFoundException('Bot not found');
+		}
+		await this.bots.merge(bot.id, { listed: false, list_blocked: blocked });
+		void this.accountAudit.record({
+			actorDid: admin,
+			action: blocked ? 'bot_unlist' : 'bot_list_allow',
+			targetKind: 'identity',
+			targetId: did
+		});
+		this.changed(bot.owner_id);
+		this.listChanged();
+	}
+
+	private async assertAdmin(did: string): Promise<void> {
+		if (!(await this.admins.isAdmin(did))) throw new ForbiddenException('Instance admin only');
+	}
+
+	private listChanged(): void {
+		this.gateway.emitToEveryone({ op: WsOp.BOT_LIST_UPDATE, d: {} });
 	}
 
 	async listTokens(owner: string, did: string): Promise<BotTokenView[]> {
@@ -185,6 +262,7 @@ export class BotService {
 					description: c.description,
 					options: c.options,
 					required_permissions: c.required_permissions ?? undefined,
+					bot_permissions: c.bot_permissions ?? undefined,
 					direct_messages: c.direct_messages,
 					server_id,
 					server_name: server_id && names.get(server_id)
@@ -236,15 +314,18 @@ export class BotService {
 	}
 
 	async delete(owner: string, did: string): Promise<void> {
-		await this.mine(owner, did);
+		const { listed } = await this.mine(owner, did);
 		await this.deletion.deleteBot(did);
 		this.changed(owner, 'bot_delete', did);
+		if (listed) this.listChanged();
 	}
 
 	async installView(actor: string, did: string): Promise<BotInstallView> {
 		const bot = await this.installable(actor, did);
-		const [profile, mine, its] = await Promise.all([
+		const [profile, commands, mine, its] = await Promise.all([
 			this.publicProfiles.getPublicProfile(did),
+			// Those for one server only aren't anybody else's business.
+			this.commands.findMany({ bot_did: did, server_id: undefined }, { sort: { field: 'name' } }),
 			this.members.findMany({ user_id: actor }),
 			this.members.findMany({ user_id: did })
 		]);
@@ -259,6 +340,7 @@ export class BotService {
 					name: server.name,
 					icon_url: server.icon_url ?? null,
 					grantable: (await this.grantable(actor, id)).toString(),
+					everyone: await this.roles.everyonePermissions(id),
 					installed: installed.has(id)
 				};
 			})
@@ -270,6 +352,9 @@ export class BotService {
 			description: profile.bio ?? '',
 			avatar_url: profile.avatar_url ?? null,
 			permissions: bot.install_permissions ?? '0',
+			commands: commands.flatMap(({ name, bot_permissions }) =>
+				bot_permissions ? [{ name, bot_permissions }] : []
+			),
 			servers: choices.flat().sort((a, b) => a.name.localeCompare(b.name))
 		};
 	}
@@ -353,6 +438,8 @@ export class BotService {
 			description: profile.bio ?? '',
 			avatar_url: profile.avatar_url ?? null,
 			is_public: !!bot.is_public,
+			listed: !!bot.listed,
+			list_blocked: !!bot.list_blocked,
 			install_permissions: bot.install_permissions ?? '0',
 			server_count
 		};

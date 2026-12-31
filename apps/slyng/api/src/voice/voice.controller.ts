@@ -4,6 +4,7 @@ import { VoiceService } from './voice.service';
 import { LiveKitService } from './livekit.service';
 import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { VoiceTokenDto } from '../dto';
+import { MissingPermission } from '../auth/missing-permission';
 import { MemberAccessService } from '../auth/member-access.service';
 import type { AuthedRequest } from '../auth/authed-request';
 
@@ -45,9 +46,8 @@ export class VoiceController {
 		if (!userId) throw new HttpException('Unauthorized', 401);
 
 		// The channel arrives in the body, where the route guards can't see it.
-		if (!(await this.access.canJoinCall(userId, body.channel_id))) {
-			throw new HttpException('You cannot join this call', 403);
-		}
+		const rights = await this.access.callRights(userId, body.channel_id);
+		if (!rights) throw await this.refusal(userId, body.channel_id);
 
 		// Anyone still on a version without encryption gets this, not a call
 		// where nobody can hear them.
@@ -64,17 +64,21 @@ export class VoiceController {
 			public_key: body.public_key,
 			pq_key_hash: body.pq_key_hash
 		});
-		const token = await this.livekit.generateToken(
-			userId,
-			roomName,
-			metadata,
-			// A bot uses it at once, and its own token can be revoked at any time.
-			req.user?.bot ? '1m' : undefined
-		);
+		const token = await this.livekit.generateToken(userId, roomName, rights, metadata);
 
 		return {
 			token,
 			url: this.livekit.getUrl()
 		};
+	}
+
+	/** Names the permission only to someone who can see the channel. */
+	private async refusal(userId: string, channelId: string): Promise<HttpException> {
+		const message = 'You cannot join this call';
+		const inServer = !!(await this.access.resolveServerId(channelId));
+		const visible = (await this.access.canReadChannels(userId, [channelId])).has(channelId);
+		return inServer && visible
+			? new MissingPermission('CONNECT', message)
+			: new HttpException(message, 403);
 	}
 }

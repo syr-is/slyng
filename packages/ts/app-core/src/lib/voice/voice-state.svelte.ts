@@ -19,6 +19,9 @@ export interface ChannelUser {
 	user_id: string;
 	self_mute: boolean;
 	self_deaf: boolean;
+	/** By a moderator. */
+	server_mute?: boolean;
+	server_deaf?: boolean;
 	has_camera: boolean;
 	has_screen: boolean;
 }
@@ -26,6 +29,16 @@ export interface ChannelUser {
 let currentChannelId = $state<string | null>(null);
 let selfMute = $state(false);
 let selfDeaf = $state(false);
+
+/** What the server lets you do in the call you are in. */
+export interface CallRights {
+	speak: boolean;
+	/** By a moderator. */
+	muted: boolean;
+	deafened: boolean;
+}
+const ALL_RIGHTS: CallRights = { speak: true, muted: false, deafened: false };
+let rights = $state(ALL_RIGHTS);
 
 const channelUserMap = new SvelteMap<string, ChannelUser[]>();
 /** Direct and group calls, which belong to no server and outlast switching. */
@@ -36,6 +49,7 @@ export function getVoiceState() {
 		get channelId() { return currentChannelId; },
 		get selfMute() { return selfMute; },
 		get selfDeaf() { return selfDeaf; },
+		get rights() { return rights; },
 		/** Users in the channel the local client is currently connected to. */
 		get users(): ChannelUser[] {
 			return currentChannelId ? channelUserMap.get(currentChannelId) ?? [] : [];
@@ -70,6 +84,8 @@ export function addLocalUserToChannel(channelId: string, userId: string) {
 		user_id: userId,
 		self_mute: selfMute,
 		self_deaf: selfDeaf,
+		server_mute: rights.muted,
+		server_deaf: rights.deafened,
 		has_camera: false,
 		has_screen: false
 	});
@@ -78,6 +94,10 @@ export function addLocalUserToChannel(channelId: string, userId: string) {
 /** Remove local user from all channel user lists on leave. */
 export function removeLocalUser(userId: string) {
 	removeUserFromAllChannels(userId);
+}
+
+export function setCallRights(next: CallRights = ALL_RIGHTS) {
+	rights = next;
 }
 
 export function setSelfMute(muted: boolean) {
@@ -113,6 +133,8 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 		users?: ChannelUser[];
 		self_mute?: boolean;
 		self_deaf?: boolean;
+		server_mute?: boolean;
+		server_deaf?: boolean;
 		direct?: boolean;
 	};
 
@@ -129,6 +151,8 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 			user_id: d.user_id,
 			self_mute: d.self_mute ?? false,
 			self_deaf: d.self_deaf ?? false,
+			server_mute: d.server_mute,
+			server_deaf: d.server_deaf,
 			has_camera: (d as any).has_camera ?? false,
 			has_screen: (d as any).has_screen ?? false
 		});
@@ -140,6 +164,8 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 			user_id: d.user_id,
 			self_mute: d.self_mute ?? false,
 			self_deaf: d.self_deaf ?? false,
+			server_mute: d.server_mute,
+			server_deaf: d.server_deaf,
 			has_camera: (d as any).has_camera ?? false,
 			has_screen: (d as any).has_screen ?? false
 		});

@@ -250,6 +250,12 @@ export const ROUTES: Record<string, Route> = {
 		(r) => only(r, 'seconds', 'reason')
 	),
 	RemoveTimeout: nothing((r) => `DELETE /servers/${server(r)}/members/${user(r)}/timeout`),
+	SetMemberMute: nothing(
+		(r) => `${r.on ? 'PUT' : 'DELETE'} /servers/${server(r)}/members/${user(r)}/mute`
+	),
+	SetMemberDeaf: nothing(
+		(r) => `${r.on ? 'PUT' : 'DELETE'} /servers/${server(r)}/members/${user(r)}/deafen`
+	),
 
 	ListRoles: many((r) => `GET /servers/${server(r)}/roles`, undefined, toRole),
 	CreateRole: one(

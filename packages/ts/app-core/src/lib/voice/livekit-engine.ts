@@ -23,7 +23,7 @@ import {
 import { SvelteMap } from 'svelte/reactivity';
 import { WsOp } from '@slyng/types';
 import { send } from '../stores/ws.svelte';
-import { setVoiceChannel, setSelfMute, setSelfDeaf, addLocalUserToChannel, removeLocalUser } from './voice-state.svelte';
+import { getVoiceState, setCallRights, setVoiceChannel, setSelfMute, setSelfDeaf, addLocalUserToChannel, removeLocalUser } from './voice-state.svelte';
 import { listenForTalkKey, isTalking } from './push-to-talk.svelte';
 import { audioConstraints, getMediaSettings, videoConstraints } from '../stores/media-settings.svelte';
 import { getAuth } from '../stores/auth.svelte';
@@ -99,7 +99,9 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 		throw new MicPermissionError('unknown', (err as Error).message || 'Failed to connect');
 	}
 
-	try {
+	readRights(room);
+	const mayTalk = micAllowed();
+	if (mayTalk) try {
 		// Published already muted for push-to-talk: switching it off afterwards
 		// would let the first moment through.
 		const [mic] = await room.localParticipant.createTracks({ audio: true });
@@ -119,9 +121,10 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 
 	currentChannelId = channelId;
 	setVoiceChannel(channelId);
-	setSelfMute(false);
+	// Whoever could only listen so far opens the microphone themselves later.
+	muted = !mayTalk;
+	setSelfMute(muted);
 	setSelfDeaf(false);
-	muted = false;
 	deafened = false;
 	stopTalkKey = listenForTalkKey(applyMic);
 
@@ -130,7 +133,23 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 
 	dispatchLocalStream(room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStream ?? null);
 
-	send({ op: WsOp.VOICE_STATE_UPDATE, d: { channel_id: channelId, self_mute: false, self_deaf: false, has_camera: false, has_screen: false } });
+	send({ op: WsOp.VOICE_STATE_UPDATE, d: { channel_id: channelId, self_mute: muted, self_deaf: false, has_camera: false, has_screen: false } });
+}
+
+/** LiveKit holds people to these, whatever this app does. */
+function readRights({ localParticipant }: Room) {
+	const granted = localParticipant.permissions;
+	if (!granted) return setCallRights();
+	const sources = granted.canPublishSources.map(Track.sourceFromProto);
+	setCallRights({
+		speak: granted.canPublish,
+		muted: granted.canPublish && sources.length > 0 && !sources.includes(Track.Source.Microphone),
+		deafened: !granted.canSubscribe
+	});
+}
+function micAllowed(): boolean {
+	const { speak, muted } = getVoiceState().rights;
+	return speak && !muted;
 }
 
 function stopEncryption() {
@@ -169,6 +188,7 @@ export async function leaveVoiceChannel(): Promise<void> {
 	if (did) removeLocalUser(did);
 
 	setVoiceChannel(null);
+	setCallRights();
 }
 
 // ── Audio controls ──
@@ -180,7 +200,10 @@ export async function leaveVoiceChannel(): Promise<void> {
 export function applyMic() {
 	if (!room) return;
 	const waiting = getMediaSettings().pushToTalk && !isTalking();
-	void room.localParticipant.setMicrophoneEnabled(!muted && !deafened && !waiting);
+	const open = micAllowed() && !muted && !deafened && !waiting;
+	room.localParticipant
+		.setMicrophoneEnabled(open)
+		.catch((err: unknown) => console.warn('[voice] could not switch the microphone', err));
 }
 
 function setDeafened(next: boolean) {
@@ -210,7 +233,7 @@ export function toggleDeafen(): boolean {
 
 function broadcastState(selfMute: boolean, selfDeaf: boolean) {
 	if (!currentChannelId) return;
-	send({ op: WsOp.VOICE_STATE_UPDATE, d: { channel_id: currentChannelId, self_mute: selfMute, self_deaf: selfDeaf } });
+	send({ op: WsOp.VOICE_STATE_UPDATE, d: { channel_id: currentChannelId, self_mute: selfMute, self_deaf: selfDeaf, has_camera: isCameraOn(), has_screen: isScreenSharing() } });
 }
 
 export function isMuted(): boolean {
@@ -413,6 +436,9 @@ function wireRoomEvents(r: Room) {
 	r.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		if (track.kind === Track.Kind.Audio) {
+			// LiveKit goes by the name of a track, so whoever is muted could send
+			// sound and call it a picture.
+			if (pub.source === Track.Source.Camera || pub.source === Track.Source.ScreenShare) return;
 			// Attach creates a DOM <audio> element and starts playback
 			const el = track.attach();
 			el.style.display = 'none';
@@ -469,6 +495,14 @@ function wireRoomEvents(r: Room) {
 
 	r.on(RoomEvent.LocalTrackUnpublished, () => {
 		dispatchLocalVideo();
+		// Also when the server ended it, because of a role or a moderator.
+		if (r === room) notifyVideoState();
+	});
+
+	r.on(RoomEvent.ParticipantPermissionsChanged, (_before, participant: Participant) => {
+		if (!participant.isLocal || r !== room) return;
+		readRights(r);
+		applyMic();
 	});
 
 	// `setCameraEnabled(false)` (and the equivalent for screen share)

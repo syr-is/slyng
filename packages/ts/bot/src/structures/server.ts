@@ -86,6 +86,9 @@ export class Member extends Structure {
 	roleIds: string[] = [];
 	joinedAt: Date | null = null;
 	timeoutUntil: Date | null = null;
+	/** By a moderator, in every call of the server. */
+	voiceMuted = false;
+	voiceDeafened = false;
 
 	/** @internal */
 	constructor(client: Client, data: wire.Member) {
@@ -100,6 +103,8 @@ export class Member extends Structure {
 		this.roleIds = data.roleIds;
 		this.joinedAt = date(data.joinedAt) ?? this.joinedAt;
 		this.timeoutUntil = date(data.timeoutUntil);
+		this.voiceMuted = data.voiceMuted;
+		this.voiceDeafened = data.voiceDeafened;
 		return this;
 	}
 
@@ -134,6 +139,14 @@ export class Member extends Structure {
 			const seconds = Math.ceil(ms / 1000);
 			await this.client.rpc.call('TimeoutMember', { ...this.ref, seconds, reason });
 		}
+	}
+	/** Nobody hears them in this server's calls until you undo it. They can still show a picture. */
+	async setMute(on = true): Promise<void> {
+		await this.client.rpc.call('SetMemberMute', { ...this.ref, on });
+	}
+	/** They hear and see nobody in this server's calls until you undo it. */
+	async setDeaf(on = true): Promise<void> {
+		await this.client.rpc.call('SetMemberDeaf', { ...this.ref, on });
 	}
 	/** Deletes what they wrote in the whole server in the last so many seconds. */
 	async purge(seconds: number): Promise<void> {

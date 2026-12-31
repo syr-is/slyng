@@ -8,6 +8,7 @@ import {
 	Param,
 	Patch,
 	Post,
+	Query,
 	Req
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -35,6 +36,35 @@ export class BotController {
 	@ApiOperation({ summary: 'Create a bot and its first token, which is only in this response' })
 	create(@Body() body: CreateBotDto, @Req() req: AuthedRequest) {
 		return this.bots.create(this.did(req), body);
+	}
+
+	@Get('bots/listed')
+	@SkipServerAccess()
+	@ApiOperation({
+		summary: "The site's public bots (paginated, `q` searches name and description)"
+	})
+	listed(
+		@PaginatedQuery() page: PaginationOptions,
+		@Req() req: AuthedRequest,
+		@Query('blocked') blocked?: string
+	) {
+		return this.bots.listed(this.did(req), blocked === 'true', page);
+	}
+
+	@Delete('bots/:did/listing')
+	@SkipServerAccess()
+	@ApiOperation({ summary: 'Take a bot off the public list (admins of the site)' })
+	async unlist(@Param('did') did: string, @Req() req: AuthedRequest) {
+		await this.bots.setListBlocked(this.did(req), did, true);
+		return { success: true };
+	}
+
+	@Post('bots/:did/listing')
+	@SkipServerAccess()
+	@ApiOperation({ summary: 'Let its owner list a bot again (admins of the site)' })
+	async allowListing(@Param('did') did: string, @Req() req: AuthedRequest) {
+		await this.bots.setListBlocked(this.did(req), did, false);
+		return { success: true };
 	}
 
 	@Patch('bots/:did')

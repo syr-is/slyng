@@ -4,6 +4,8 @@ import { PutObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { RecordId } from 'surrealdb';
 import { stringToRecordId } from '@slyng/types';
+import { MemberAccessService } from '../auth/member-access.service';
+import { RoleService } from '../role/role.service';
 import { UploadRepository } from './upload.repository';
 import { InstanceConfigService } from '../idp/instance-config.service';
 import { ObjectStoreService } from '../storage/object-store.service';
@@ -36,12 +38,22 @@ export class UploadService implements OnModuleInit {
 		private readonly config: ConfigService,
 		private readonly uploads: UploadRepository,
 		private readonly instanceConfig: InstanceConfigService,
-		private readonly store: ObjectStoreService
+		private readonly store: ObjectStoreService,
+		private readonly access: MemberAccessService,
+		private readonly roles: RoleService
 	) {}
 
 	onModuleInit() {
 		// Bucket, CORS, and the public-read policy are owned by ObjectStoreService.
 		this.maxBytes = Number(this.config.get<string>('UPLOAD_MAX_BYTES', '524288000'));
+	}
+
+	/** Refused before anything is uploaded. Sending the message checks it again. */
+	async checkChannel(userId: string, channelId?: string): Promise<void> {
+		const serverId = channelId && (await this.access.resolveServerId(channelId));
+		if (serverId) {
+			await this.roles.requirePermission(userId, serverId, 'ATTACH_FILES', channelId);
+		}
 	}
 
 	async requestPresign(

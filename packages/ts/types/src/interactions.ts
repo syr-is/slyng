@@ -68,6 +68,8 @@ export const CommandInputSchema = z.object({
 	options: z.array(CommandOptionSchema).max(25).refine(byName, SAME_NAME).default([]),
 	/** Permission bitmask someone needs. Absent: everyone. */
 	required_permissions: PermissionBitsSchema.optional(),
+	/** What the bot itself needs to carry it out, as a bitmask. */
+	bot_permissions: PermissionBitsSchema.optional(),
 	direct_messages: z.boolean().default(true)
 });
 export type CommandInput = z.infer<typeof CommandInputSchema>;

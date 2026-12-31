@@ -161,4 +161,8 @@ Errors are the usual codes of gRPC, with a message that explains them.
 | `INTERNAL`           | Something went wrong on the server                                             |
 | `UNIMPLEMENTED`      | This server has no such request. It may be older than your copy of `bot.proto` |
 
+::: planned 1.4
+When a permission is missing, the metadata of the error has its name in `missing-permission`, such as `BAN_MEMBERS`. `SetMemberMute` and `SetMemberDeaf` are new, for the calls of a server. `Command` gets `bot_permissions`, the permissions the bot needs for it as a number written as text.
+:::
+
 If you send a message and get `UNAVAILABLE` or `DEADLINE_EXCEEDED`, it may have arrived all the same. The numbers for all limits are in [limits and errors](/bots/limits).

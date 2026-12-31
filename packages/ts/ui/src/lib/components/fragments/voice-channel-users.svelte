@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { MicOff, HeadphoneOff, Video } from '@lucide/svelte';
+	import { Video } from '@lucide/svelte';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { getChannelUsersFor } from '@slyng/app-core/voice/voice-state.svelte';
 	import { isSpeaking } from '@slyng/app-core/voice/livekit-engine';
+	import CallMemberMenu from './call-member-menu.svelte';
+	import CallMemberStatus from './call-member-status.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 
 	const { channelId }: { channelId: string } = $props();
@@ -42,12 +44,8 @@
 				{:else if user.has_camera}
 					<Video class="h-3 w-3 shrink-0 text-green-500" />
 				{/if}
-				{#if user.self_mute}
-					<MicOff class="h-3 w-3 shrink-0 text-destructive/60" />
-				{/if}
-				{#if user.self_deaf}
-					<HeadphoneOff class="h-3 w-3 shrink-0 text-destructive/60" />
-				{/if}
+				<CallMemberStatus {user} />
+				<CallMemberMenu {channelId} userId={user.user_id} {name} />
 			</div>
 		{/each}
 	</div>

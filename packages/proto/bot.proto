@@ -65,6 +65,8 @@ service Bot {
   rpc ListBans(ListMembersRequest) returns (BanList);
   rpc TimeoutMember(TimeoutMemberRequest) returns (Empty);
   rpc RemoveTimeout(MemberRef) returns (Empty);
+  rpc SetMemberMute(SetMemberVoiceRequest) returns (Empty);
+  rpc SetMemberDeaf(SetMemberVoiceRequest) returns (Empty);
 
   rpc ListRoles(ServerRef) returns (RoleList);
   rpc CreateRole(CreateRoleRequest) returns (Role);
@@ -305,6 +307,8 @@ message Member {
   repeated string role_ids = 4;
   optional string joined_at = 5;
   optional string timeout_until = 6;
+  bool voice_muted = 7; // by a moderator
+  bool voice_deafened = 8;
 }
 message MemberList {
   repeated Member items = 1;
@@ -332,6 +336,11 @@ message TimeoutMemberRequest {
   string user_id = 2;
   uint32 seconds = 3;
   optional string reason = 4;
+}
+message SetMemberVoiceRequest {
+  string server_id = 1;
+  string user_id = 2;
+  bool on = 3;
 }
 message Ban {
   string user_id = 1;
@@ -440,6 +449,9 @@ message Message {
   optional string edited_at = 18;
   string created_at = 19;
   repeated string mentions = 20;
+  // Only in the answer to sending it: the permission without which a part of
+  // it had no effect, such as MENTION_EVERYONE.
+  optional string missing = 21;
 }
 message MessageList { repeated Message items = 1; }
 // The interaction a message answers.
@@ -683,6 +695,8 @@ message Command {
   // Who may use it: permissions as a bitmask. Everyone when absent.
   optional string required_permissions = 6;
   optional bool direct_messages = 7; // also usable in a DM with the bot; yes unless false
+  // What the bot itself needs to carry it out, as a bitmask.
+  optional string bot_permissions = 8;
 }
 message CommandOption {
   // string, integer, number, boolean, user, channel, role or subcommand
@@ -822,6 +836,8 @@ message VoiceState {
   bool self_deaf = 5;
   bool has_camera = 6;
   bool has_screen = 7;
+  bool server_mute = 8; // by a moderator
+  bool server_deaf = 9;
 }
 message VoiceStateList { repeated VoiceState items = 1; }
 message VoiceTokenRequest {

@@ -37,6 +37,7 @@ describe('commands', () => {
 		.setName('play')
 		.setDescription('Play a song')
 		.setRequiredPermissions('CONNECT', 'SPEAK')
+		.setBotPermissions('EMBED_LINKS')
 		.addStringOption((o) =>
 			o.setName('song').setDescription('Which one').setRequired().setAutocomplete().setMaxLength(80)
 		)
@@ -49,6 +50,7 @@ describe('commands', () => {
 			name: 'play',
 			directMessages: true,
 			requiredPermissions: String((1 << 10) | (1 << 11)),
+			botPermissions: String(1 << 3),
 			options: [
 				{ type: 'string', name: 'song', required: true, autocomplete: true, max: 80 },
 				{ type: 'integer', name: 'volume', choices: [{ name: 'Loud', value: { number: 100 } }] }

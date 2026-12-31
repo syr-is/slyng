@@ -189,49 +189,7 @@ export class RoleController {
 		return this.roles.buildPermissionTree(targetUserId, serverId);
 	}
 
-	@Get('servers/:serverId/members/:userId/permissions')
-	@RequirePermission('MANAGE_ROLES')
-	@ApiOperation({ summary: 'Get another member effective permissions (requires MANAGE_ROLES + hierarchy)' })
-	async memberPermissions(
-		@Param('serverId') serverId: string,
-		@Param('userId') targetUserId: string,
-		@Req() req: AuthedRequest
-	) {
-		const actor = req.user?.id;
-		if (!actor) throw new HttpException('Unauthorized', 401);
-		// @me is handled by myPermissions — forward if the dynamic param matches
-		if (targetUserId === '@me') return this.myPermissions(serverId, req);
-		if (!(await this.roles.canActorManageMember(actor, serverId, targetUserId))) {
-			throw new HttpException("Target member's role is at or above yours", 403);
-		}
-		const [perms, highest, owner] = await Promise.all([
-			this.roles.computePermissions(targetUserId, serverId),
-			this.roles.highestRolePosition(targetUserId, serverId),
-			this.roles.isOwner(targetUserId, serverId)
-		]);
-		const ref = (await this.roles.findByServer(serverId)) as any[];
-		const memberRoles = await this.roles.findMemberRoleIds(targetUserId, serverId);
-		const memberRoleIds = new Set(memberRoles.map((id: string) => id));
-		let aggAllow = 0n;
-		let aggDeny = 0n;
-		for (const r of ref) {
-			const rid = String(r.id);
-			if (r.is_default || memberRoleIds.has(rid)) {
-				aggAllow |= BigInt(r.permissions_allow ?? r.permissions ?? '0');
-				aggDeny |= BigInt(r.permissions_deny ?? '0');
-			}
-		}
-		const channels = await this.roles.getVisibleChannels(targetUserId, serverId);
-		return {
-			permissions: perms.toString(),
-			permissions_allow: owner ? perms.toString() : aggAllow.toString(),
-			permissions_deny: owner ? '0' : aggDeny.toString(),
-			highest_role_position: highest,
-			is_owner: owner,
-			visible_channels: channels
-		};
-	}
-
+	// Before the one for any member, which would take `@me` for a name and ask for MANAGE_ROLES.
 	@Get('servers/:serverId/members/@me/permissions')
 	@ApiOperation({ summary: 'Get current user effective permissions' })
 	async myPermissions(@Param('serverId') serverId: string, @Req() req: AuthedRequest) {
@@ -261,6 +219,47 @@ export class RoleController {
 			permissions_deny: owner ? '0' : aggDeny.toString(),
 			highest_role_position: highest,
 			is_owner: owner
+		};
+	}
+
+	@Get('servers/:serverId/members/:userId/permissions')
+	@RequirePermission('MANAGE_ROLES')
+	@ApiOperation({ summary: 'Get another member effective permissions (requires MANAGE_ROLES + hierarchy)' })
+	async memberPermissions(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Req() req: AuthedRequest
+	) {
+		const actor = req.user?.id;
+		if (!actor) throw new HttpException('Unauthorized', 401);
+		if (!(await this.roles.canActorManageMember(actor, serverId, targetUserId))) {
+			throw new HttpException("Target member's role is at or above yours", 403);
+		}
+		const [perms, highest, owner] = await Promise.all([
+			this.roles.computePermissions(targetUserId, serverId),
+			this.roles.highestRolePosition(targetUserId, serverId),
+			this.roles.isOwner(targetUserId, serverId)
+		]);
+		const ref = (await this.roles.findByServer(serverId)) as any[];
+		const memberRoles = await this.roles.findMemberRoleIds(targetUserId, serverId);
+		const memberRoleIds = new Set(memberRoles.map((id: string) => id));
+		let aggAllow = 0n;
+		let aggDeny = 0n;
+		for (const r of ref) {
+			const rid = String(r.id);
+			if (r.is_default || memberRoleIds.has(rid)) {
+				aggAllow |= BigInt(r.permissions_allow ?? r.permissions ?? '0');
+				aggDeny |= BigInt(r.permissions_deny ?? '0');
+			}
+		}
+		const channels = await this.roles.getVisibleChannels(targetUserId, serverId);
+		return {
+			permissions: perms.toString(),
+			permissions_allow: owner ? perms.toString() : aggAllow.toString(),
+			permissions_deny: owner ? '0' : aggDeny.toString(),
+			highest_role_position: highest,
+			is_owner: owner,
+			visible_channels: channels
 		};
 	}
 }

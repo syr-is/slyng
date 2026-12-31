@@ -10,6 +10,7 @@ import {
 	type MessageOptions,
 	type Ref
 } from '../message-options';
+import type { PermissionName } from '../permissions';
 import type * as wire from '../wire';
 import { date, Structure } from './base';
 import type { TextChannel, ThreadChannel } from './channel';
@@ -65,6 +66,11 @@ export class Message extends Structure {
 	/** Only one person sees it, and it isn't stored. */
 	ephemeral = false;
 	editedAt: Date | null = null;
+	/**
+	 * Only on a message you just sent: the permission without which part of it
+	 * had no effect. `MENTION_EVERYONE` when `@everyone` told nobody.
+	 */
+	missing: PermissionName | null = null;
 	/** @internal Private replies can only be changed through their interaction. */
 	declare _interactionId?: string;
 
@@ -96,6 +102,7 @@ export class Message extends Structure {
 		this.deleted = data.deleted;
 		this.ephemeral = data.ephemeral;
 		this.editedAt = date(data.editedAt);
+		if (data.missing) this.missing = data.missing as PermissionName;
 		return this;
 	}
 

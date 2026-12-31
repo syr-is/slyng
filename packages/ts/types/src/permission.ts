@@ -43,6 +43,38 @@ export const Permissions = {
 	HARD_DELETE: 1n << 31n
 } as const;
 
+export type PermissionName = keyof typeof Permissions;
+
+/** What each permission lets a bot do, the ones bots ask for most first. */
+export const PERMISSION_LABELS: Record<PermissionName, string> = {
+	READ_MESSAGES: 'Read messages',
+	SEND_MESSAGES: 'Send messages',
+	EMBED_LINKS: 'Embed links',
+	ATTACH_FILES: 'Attach files',
+	ADD_REACTIONS: 'Add reactions',
+	CREATE_POLLS: 'Create polls',
+	MENTION_EVERYONE: 'Mention everyone',
+	CONNECT: 'Join calls',
+	SPEAK: 'Speak in calls',
+	MANAGE_MESSAGES: "Delete and pin other people's messages",
+	MANAGE_CHANNELS: 'Manage channels',
+	MANAGE_ROLES: 'Manage roles',
+	MANAGE_EMOJIS: 'Manage emoji and GIFs',
+	CREATE_INVITES: 'Create invites',
+	MANAGE_INVITES: 'Manage invites',
+	TIMEOUT_MEMBERS: 'Time out members',
+	KICK_MEMBERS: 'Kick members',
+	BAN_MEMBERS: 'Ban members',
+	MUTE_MEMBERS: 'Mute members in calls',
+	DEAFEN_MEMBERS: 'Deafen members in calls',
+	VIEW_AUDIT_LOG: 'See the audit log',
+	VIEW_REMOVED_MESSAGES: 'Read removed messages',
+	VIEW_TRASH: 'See and restore the trash',
+	HARD_DELETE: 'Delete things forever',
+	MANAGE_SERVER: 'Manage the server',
+	ADMINISTRATOR: 'Administrator: everything on this list'
+};
+
 export const DEFAULT_PERMISSIONS =
 	Permissions.SEND_MESSAGES |
 	Permissions.READ_MESSAGES |
@@ -60,6 +92,13 @@ export function hasPermission(permissions: bigint | string, flag: bigint): boole
 	const p = typeof permissions === 'string' ? BigInt(permissions) : permissions;
 	if (p & Permissions.ADMINISTRATOR) return true;
 	return (p & flag) === flag;
+}
+
+/** Which of `wanted` someone with these permissions lacks. */
+export function missingPermissions(permissions: bigint | string, wanted: bigint): PermissionName[] {
+	return (Object.keys(PERMISSION_LABELS) as PermissionName[]).filter(
+		(name) => wanted & Permissions[name] && !hasPermission(permissions, Permissions[name])
+	);
 }
 
 export function addPermission(permissions: bigint | string, flag: bigint): string {

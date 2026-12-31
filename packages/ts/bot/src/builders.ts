@@ -54,6 +54,11 @@ export interface CommandData {
 	options?: CommandOptionData[];
 	/** Who may use it. Everyone, when left out. */
 	requiredPermissions?: PermissionInput;
+	/**
+	 * What the bot itself can't do it without. Where it lacks one of these,
+	 * people get told so and the bot never hears of it.
+	 */
+	botPermissions?: PermissionInput;
 	/** Whether it also works in a direct message with the bot. True unless you say so. */
 	directMessages?: boolean;
 }
@@ -160,7 +165,7 @@ export class SubcommandBuilder extends WithOptions {
 }
 
 export class CommandBuilder extends WithOptions {
-	#more: Pick<CommandData, 'requiredPermissions' | 'directMessages'> = {};
+	#more: Pick<CommandData, 'requiredPermissions' | 'botPermissions' | 'directMessages'> = {};
 
 	addSubcommand(subcommand: Build<SubcommandBuilder>): this {
 		return this.addOption(build(() => new SubcommandBuilder(), subcommand));
@@ -168,6 +173,11 @@ export class CommandBuilder extends WithOptions {
 	/** Only people with all of these can use it. */
 	setRequiredPermissions(...permissions: PermissionInput[]): this {
 		this.#more.requiredPermissions = permissions;
+		return this;
+	}
+	/** What the bot itself needs for it. Without all of these, using it is refused. */
+	setBotPermissions(...permissions: PermissionInput[]): this {
+		this.#more.botPermissions = permissions;
 		return this;
 	}
 	setDirectMessages(allowed: boolean): this {
@@ -197,15 +207,15 @@ const optionToWire = (option: CommandOptionData): Request<wire.CommandOption> =>
 	options: option.options?.map((o) => optionToWire(plain(o)))
 });
 export function commandToWire(input: Buildable<CommandData>): Request<wire.Command> {
-	const { name, description, options, requiredPermissions, directMessages = true } = plain(input);
+	const { name, description, options, directMessages = true, ...more } = plain(input);
+	const bits = (input?: PermissionInput) =>
+		input === undefined ? undefined : Permissions.resolve(input).toString();
 	return {
 		name,
 		description,
 		options: options?.map((o) => optionToWire(plain(o))),
-		requiredPermissions:
-			requiredPermissions === undefined
-				? undefined
-				: Permissions.resolve(requiredPermissions).toString(),
+		requiredPermissions: bits(more.requiredPermissions),
+		botPermissions: bits(more.botPermissions),
 		directMessages
 	};
 }

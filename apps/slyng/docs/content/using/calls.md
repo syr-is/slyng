@@ -18,6 +18,17 @@ The buttons are **Mute**, **Deafen**, **Turn on camera**, **Share screen** and *
 
 When you share your screen, your browser or system asks which screen or window to show. Sound from the screen is shared when your browser supports it. Phone browsers usually can't share a screen.
 
+::: planned 1.4
+In a server you need the permission [Speak](/using/roles) for the microphone, the camera and sharing a screen. Without it you can listen. If a role changes during a call, it counts at once.
+
+Moderators with the permission Mute Members or Deafen Members can open the menu next to a person in a call. They can't do this to people whose highest role is at or above theirs.
+
+- **Mute for everyone** turns off the person's microphone and the sound of a shared screen. Their picture stays.
+- **Deafen** cuts them off from the sound and the picture of everyone else. They can still be heard.
+
+Both count for every call of the server until a moderator ends them, also after joining again or coming back to the server. Everyone in the call can see it, and the person is told. It is LiveKit, the server that passes calls on, that holds people to it, not the app.
+:::
+
 ## Push to talk
 
 Open **Settings**, then **Audio**, and turn on push to talk. Choose a key and, if your last words get cut off, raise **Keep listening after you let go**.

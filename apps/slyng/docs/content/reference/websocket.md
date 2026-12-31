@@ -131,6 +131,10 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 | 56  | `IGNORE_UPDATE`                | `target`, `ignored`, `instance_url`                                                                      |
 | 57  | `DM_POLICY_UPDATE`             | `allow_dms`, `allow_friend_requests`                                                                     |
 
+::: planned 1.4
+`BOT_LIST_UPDATE`, number 77, has no content. The public list of bots changed, so fetch it again if you show it. In calls, `server_mute` and `server_deaf` say that a moderator muted or deafened someone.
+:::
+
 `VOICE_STATE_UPDATE_BROADCAST` has an `action`:
 
 - `join` and `state_update` carry `user_id`, `channel_id`, `self_mute`, `self_deaf`, `has_camera` and `has_screen`. With `join`, `started` is true for the first person in the call.

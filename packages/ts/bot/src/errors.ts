@@ -1,4 +1,5 @@
 import { status, type ServiceError } from '@grpc/grpc-js';
+import type { PermissionName } from './permissions';
 
 /** What went wrong, for telling errors apart in code. */
 export type SlyngErrorCode =
@@ -51,14 +52,18 @@ export class SlyngError extends Error {
 	override readonly name = 'SlyngError';
 	/** The API call that failed, such as `SendMessage`. */
 	readonly call?: string;
+	/** For `forbidden`: the permission that would have allowed it, when it is about one. */
+	readonly missing?: PermissionName;
 
 	constructor(
 		readonly code: SlyngErrorCode,
 		message: string,
-		call?: string
+		call?: string,
+		missing?: PermissionName
 	) {
 		super(message);
 		if (call) this.call = call;
+		if (missing) this.missing = missing;
 	}
 }
 
@@ -71,5 +76,6 @@ export function toSlyngError(error: ServiceError, token: string, call?: string):
 		const why = /Last error: (?:Error: )?(.*?)\.? *(?:Resolution note:|$)/.exec(said)?.[1];
 		said = `The server can't be reached${why ? `: ${why}` : ''}`;
 	}
-	return new SlyngError(code, MESSAGES[code] ?? said, call);
+	const missing = error.metadata?.get('missing-permission')[0] as PermissionName | undefined;
+	return new SlyngError(code, MESSAGES[code] ?? said, call, missing);
 }

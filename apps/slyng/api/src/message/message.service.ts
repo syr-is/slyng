@@ -18,10 +18,12 @@ import {
 	type Encrypted,
 	type MessageEdit,
 	type MessageInteraction,
+	type PermissionName,
 	type PollResults,
 	type ReactionSummary
 } from '@slyng/types';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
+import { MissingPermission } from '../auth/missing-permission';
 import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
 import { NotificationService } from '../notification/notification.service';
@@ -444,9 +446,11 @@ export class MessageService {
 		senderId: string,
 		serverId: string,
 		channelId: string
-	): Promise<{ mentions: string[]; recipients: string[] }> {
+	): Promise<{ mentions: string[]; recipients: string[]; missing?: PermissionName }> {
 		const raw = this.parseRawMentions(content);
-		if (!raw.dids.length && !raw.everyone) return { mentions: [], recipients: [] };
+		// Written out it notifies nobody, but whoever may not do it won't know why.
+		const asksEveryone = raw.everyone || /(^|\s)@everyone\b/.test(content);
+		if (!raw.dids.length && !asksEveryone) return { mentions: [], recipients: [] };
 
 		const members = await this.members.findMany({ server_id: stringToRecordId.decode(serverId) });
 		const memberDids = new Set(members.map((mm) => mm.user_id as string));
@@ -461,7 +465,7 @@ export class MessageService {
 		}
 
 		let everyoneOk = false;
-		if (raw.everyone) {
+		if (asksEveryone) {
 			everyoneOk = await this.roleService.hasPermission(
 				senderId,
 				serverId,
@@ -471,17 +475,21 @@ export class MessageService {
 		}
 
 		const mentions = [...explicit];
-		if (everyoneOk) mentions.push('everyone');
+		if (raw.everyone && everyoneOk) mentions.push('everyone');
 
 		const recipients = new Set(explicit);
-		if (everyoneOk) {
+		if (raw.everyone && everyoneOk) {
 			for (const mm of members) {
 				const did = mm.user_id as string;
 				if (did === senderId) continue;
 				if (await canRead(did)) recipients.add(did);
 			}
 		}
-		return { mentions, recipients: [...recipients] };
+		return {
+			mentions,
+			recipients: [...recipients],
+			missing: asksEveryone && !everyoneOk ? 'MENTION_EVERYONE' : undefined
+		};
 	}
 
 	/** Bump a recipient's per-channel mention badge (read-state upsert). */
@@ -676,6 +684,11 @@ export class MessageService {
 			throw new BadRequestException('This is an edit, not a message');
 		}
 
+		const { previews } = await this.checkParts(fromWebhook ? null : channel, senderId, {
+			attachments,
+			embeds: extra.embeds
+		});
+
 		// Someone asked for an answer, so a bot doesn't have to wait with it.
 		if (!fromWebhook && !extra.interaction)
 			await this.enforceSlowMode(channel, channelId, senderId);
@@ -695,7 +708,7 @@ export class MessageService {
 		// mentions aren't a concept here.
 		const serverIdForCh =
 			channel && channel.type !== 'direct' ? await this.getServerIdForChannel(channelRef) : null;
-		const { mentions, recipients } = serverIdForCh
+		const { mentions, recipients, missing } = serverIdForCh
 			? await this.resolveMentions(content, senderId, serverIdForCh, channelId)
 			: { mentions: [], recipients: [] };
 
@@ -737,7 +750,7 @@ export class MessageService {
 
 		if (channel) this.notifications.messageSent(message, channel, recipients);
 
-		if (this.embedService && !extra.embeds?.length) {
+		if (this.embedService && previews && !extra.embeds?.length) {
 			this.embedService
 				.resolveFromContent(content)
 				.then(async (embeds) => {
@@ -755,7 +768,32 @@ export class MessageService {
 				.catch(() => {});
 		}
 
-		return enriched;
+		// Only the sender is told that a part of it had no effect.
+		return missing ? { ...enriched, missing } : enriched;
+	}
+
+	/**
+	 * Files and embeds need permissions of their own in a server. Says whether
+	 * links get a preview. Direct messages and webhooks, which pass no channel,
+	 * have no such limits.
+	 */
+	async checkParts(
+		channel: ChannelRow | null,
+		senderId: string,
+		{ attachments, embeds }: { attachments?: unknown[]; embeds?: unknown[] }
+	): Promise<{ previews: boolean }> {
+		if (!channel?.server_id) return { previews: true };
+		const held = await this.roleService.computePermissions(
+			senderId,
+			stringToRecordId.encode(channel.server_id),
+			stringToRecordId.encode(channel.id)
+		);
+		if (attachments?.length && !hasPermission(held, Permissions.ATTACH_FILES)) {
+			throw new MissingPermission('ATTACH_FILES');
+		}
+		const previews = hasPermission(held, Permissions.EMBED_LINKS);
+		if (embeds?.length && !previews) throw new MissingPermission('EMBED_LINKS');
+		return { previews };
 	}
 
 	/** Moderators are exempt, so they can still talk people down. */
@@ -818,6 +856,7 @@ export class MessageService {
 		) {
 			throw new BadRequestException('That would leave the message empty');
 		}
+		await this.checkParts(channel, senderId, { embeds });
 
 		const updated = await this.messages.merge(messageId, {
 			// Encrypting an older message takes all of it out of reach.
@@ -872,12 +911,12 @@ export class MessageService {
 		const serverId = await this.getServerIdForChannel(chId);
 		if (!isOwn) {
 			if (!serverId) throw new Error("Cannot delete others' messages");
-			await this.roleService.requirePermission(
-				actorUserId,
-				serverId,
-				Permissions.MANAGE_MESSAGES,
-				chId
-			);
+			const held = await this.roleService.computePermissions(actorUserId, serverId, chId);
+			// The same answer as for one that isn't there.
+			if (!hasPermission(held, Permissions.READ_MESSAGES)) throw new Error('Message not found');
+			if (!hasPermission(held, Permissions.MANAGE_MESSAGES)) {
+				throw new MissingPermission('MANAGE_MESSAGES');
+			}
 		}
 
 		const now = new Date();

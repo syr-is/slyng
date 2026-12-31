@@ -309,6 +309,8 @@ export class Call extends EventEmitter<CallEvents> {
 		const { did } = track;
 		const source = SOURCES[track.source];
 		if (track.kind === 'audio') {
+			// Called a picture to get past a moderator's mute.
+			if (track.source === TrackSource.CAMERA || track.source === TrackSource.SCREEN_SHARE) return;
 			const { payload } = OpusRtpPayload.deSerialize(packet.payload);
 			const data = this.crypto.decrypt(did, 'audio', payload);
 			if (data) this.emit('audio', { did, source, data, time: packet.header.timestamp / 48 });

@@ -158,6 +158,10 @@ A `Member` is someone in one server, and a `User` is the person.
 
 A user in a text becomes a mention: `` `Hello ${user}` ``.
 
+::: planned 1.4
+A member gets `voiceMuted` and `voiceDeafened`, and the methods `setMute(on)` and `setDeaf(on)` for the calls of the server. A `VoiceState` gets `serverMute` and `serverDeaf`, which say the same for someone in a call. `CommandBuilder` gets `setBotPermissions()`, and a message you sent gets [`missing`](/bots/limits#errors).
+:::
+
 A `VoiceState` has `userId`, `channelId`, `serverId`, `selfMute`, `selfDeaf`, `hasCamera`, `hasScreen`, `user`, `channel` and `server`.
 
 ## Interactions
@@ -227,6 +231,10 @@ Each permission is one bit. The number is what the HTTP API and the bot API use.
 ## SlyngError
 
 It has a `code`, a `message`, and in `call` the request that failed. The codes are listed under [errors](/bots/limits#errors).
+
+::: planned 1.4
+`missing` names the permission that would have allowed it, when it is about one.
+:::
 
 ## Calls
 
