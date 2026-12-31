@@ -81,14 +81,12 @@ const screens = new Map();
 call.on('audio', ({ did, source, data }) => {
 	const key = `${did} ${source}`;
 	if (!decoders.has(key)) decoders.set(key, createAudioDecoder());
-	void decoders.get(key).then((decoder) => {
-		const [left] = decoder.decode(data);
-		const now = (heard[did] ??= { packets: 0, quiet: 0, peak: 0 });
-		const peak = left.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
-		now.packets++;
-		if (peak < 0.02) now.quiet++;
-		now.peak = Math.max(now.peak, peak);
-	});
+	const [left] = decoders.get(key).decode(data);
+	const now = (heard[did] ??= { packets: 0, quiet: 0, peak: 0 });
+	const peak = left.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
+	now.packets++;
+	if (peak < 0.02) now.quiet++;
+	now.peak = Math.max(now.peak, peak);
 });
 call.on('video', (frame) => {
 	if (!screens.has(frame.did)) screens.set(frame.did, watch());
