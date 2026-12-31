@@ -1,5 +1,8 @@
 name: Publish @slyng/bot
 
+# Adds the package to the GitHub release first, so it can be installed from
+# there even where npm isn't set up, then publishes it.
+#
 # Runs on a release, and can be started by hand for a tag that was missed.
 # npm trusts this workflow directly, so there is no token to keep: in the
 # package's settings on npmjs.com, add this repository and `npm.yml` as a
@@ -10,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to add the file to the release
   id-token: write
 
 jobs:
@@ -28,6 +31,15 @@ jobs:
       - run: pnpm --filter @slyng/bot... build
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg # its tests play videos
       - run: pnpm --filter @slyng/bot test
+      - name: Add it to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # pnpm fills in workspace and catalog versions.
+          pnpm --dir packages/ts/bot pack --out slyng-bot.tgz
+          gh release upload "$TAG" packages/ts/bot/slyng-bot.tgz --clobber
       - name: Publish, unless this version is already there
         working-directory: packages/ts/bot
         run: |
@@ -36,7 +48,7 @@ jobs:
             echo "$version is already published"
             exit 0
           fi
-          # pnpm fills in workspace and catalog versions; npm does the signing in.
+          # npm does the signing in.
           pnpm pack --out slyng-bot.tgz
           tag=latest
           case "$version" in *-*) tag=next ;; esac

@@ -219,6 +219,13 @@ services:
     pull_policy: always
     restart: unless-stopped
 
+  # The documentation at docs.slyng.gg, on port 5177.
+  slyng-docs:
+    profiles: [landing]
+    image: ghcr.io/syr-is/slyng-docs:${SLYNG_VERSION:-latest}
+    pull_policy: always
+    restart: unless-stopped
+
 volumes:
   surrealdb-prod-data:
     driver: local

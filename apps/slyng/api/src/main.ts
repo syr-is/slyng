@@ -1,14 +1,13 @@
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
-import { cleanupOpenApiDoc } from 'nestjs-zod';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { WsAdapter } from '@nestjs/platform-ws';
 import cookieParser from 'cookie-parser';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import { AppModule } from './app.module';
+import { openApiDocument, setApiPrefix } from './openapi';
 
 /**
  * Secrets that must be real before the process serves anything.
@@ -57,9 +56,7 @@ async function bootstrap() {
 	app.useWebSocketAdapter(new WsAdapter(app));
 	// `.well-known` discovery must live at the site root — federated syr
 	// consumers resolve `{origin}/.well-known/syr[/:did]`, never under /api.
-	app.setGlobalPrefix('api', {
-		exclude: ['.well-known/syr', '.well-known/syr/:did', '.well-known/did/:did']
-	});
+	setApiPrefix(app);
 	// Who may send a *credentialed* cross-origin request.
 	//
 	// `credentials: true` means the browser attaches `slyng_session` and, if the
@@ -91,7 +88,11 @@ async function bootstrap() {
 			return null;
 		}
 	})();
-	const allowed = new Set([...tauriOrigins, ...extraOrigins, ...(publicOrigin ? [publicOrigin] : [])]);
+	const allowed = new Set([
+		...tauriOrigins,
+		...extraOrigins,
+		...(publicOrigin ? [publicOrigin] : [])
+	]);
 	const denied = new Set<string>();
 
 	/** RFC1918 + localhost, copied from syr's `DEV_LAN_PATTERNS`. Dev only. */
@@ -195,25 +196,11 @@ async function bootstrap() {
 		);
 	}
 
-	const swaggerConfig = new DocumentBuilder()
-		.setTitle('Slyng Chat API')
-		.setDescription('Discord-like real-time messaging API with syr identity integration')
-		.setVersion('0.1')
-		.addTag('servers')
-		.addTag('channels')
-		.addTag('messages')
-		.addTag('invites')
-		.addTag('auth')
-		.build();
-
-	const document = SwaggerModule.createDocument(app, swaggerConfig, { ignoreGlobalPrefix: false });
-	const cleanedDoc = cleanupOpenApiDoc(document);
-
 	app.use(
 		'/reference',
 		apiReference({
 			theme: 'purple',
-			content: cleanedDoc
+			content: openApiDocument(app)
 		})
 	);
 
