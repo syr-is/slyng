@@ -3,8 +3,12 @@ import { makeServer, openDm, say, signUp } from '../lib/people';
 import { row } from '../lib/ui';
 
 async function react(page: Page, message: string, emoji: string) {
-	await row(page, message).hover();
-	await row(page, message).getByTitle('React').click();
+	// A row that is drawn again under a still mouse doesn't notice the mouse.
+	await expect(async () => {
+		await page.mouse.move(0, 0);
+		await row(page, message).hover();
+		await row(page, message).getByTitle('React').click({ timeout: 1_000 });
+	}).toPass();
 	await page.getByRole('button', { name: emoji, exact: true }).click();
 }
 
