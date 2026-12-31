@@ -7,7 +7,7 @@
 	"scripts": {
 		"infra:up": "docker compose -f infra/compose.yml up -d --wait",
 		"infra:down": "docker compose -f infra/compose.yml down -v",
-		"build:deps": "cargo build --manifest-path ../../../packages/rust/Cargo.toml -p slyng-worker && pnpm --filter @slyng/web --filter @slyng/api --filter @slyng/bot --filter \"@slyng/web^...\" --filter \"@slyng/api^...\" build",
+		"build:deps": "cargo build --manifest-path ../../../packages/rust/Cargo.toml -p slyng-worker && pnpm --filter @slyng/web --filter @slyng/api --filter \"@slyng/bot...\" --filter \"@slyng/web^...\" --filter \"@slyng/api^...\" build",
 		"e2e": "playwright test",
 		"e2e:ui": "playwright test --ui",
 		"check": "tsc --noEmit",

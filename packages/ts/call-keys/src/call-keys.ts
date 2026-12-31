@@ -14,7 +14,7 @@ import {
 	open,
 	seal,
 	type SealingKeyPair
-} from '../crypto/sealing';
+} from './sealing';
 
 const KEY_BYTES = 32;
 

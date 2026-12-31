@@ -225,6 +225,17 @@ describe('collectors', () => {
 		expect(ended.mock.calls[0]![1]).toBe('max');
 		expect(collector.collected.map((i) => i.customId)).toEqual(['a', 'c']);
 	});
+	it('hand a failed async listener to the client', async () => {
+		const { client, menu, click } = await sent();
+		const failed = vi.fn();
+		client.on('error', failed);
+		menu.createComponentCollector().on('collect', async () => {
+			throw new Error('too late');
+		});
+		click('a');
+		await until(() => failed.mock.calls.length);
+		expect(failed.mock.calls[0]![0].message).toBe('too late');
+	});
 	it('stop when the time is up, nothing comes, the message goes, or the client does', async () => {
 		const { fake, client, general, menu } = await sent();
 		const reasons: string[] = [];

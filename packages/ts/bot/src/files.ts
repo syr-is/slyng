@@ -78,6 +78,8 @@ function put(url: string, type: string, size: number, body: Readable): Promise<v
 			request.destroy();
 		};
 		request.setTimeout(STALLED_MS, () => fail('storage stopped answering'));
+		request.on('error', (error) => fail(error.message));
+		request.on('close', () => fail('storage hung up'));
 		request.on('response', (response) => {
 			response.resume();
 			const { statusCode = 0 } = response;

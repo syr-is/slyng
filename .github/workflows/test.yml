@@ -47,13 +47,16 @@ jobs:
         run: pnpm --filter @slyng/e2e build:deps
 
       - name: Type check
-        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/e2e --filter @slyng/native check
+        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/e2e --filter @slyng/native check
 
       - name: Bot API definition is up to date
         run: node scripts/generate-bot-proto.mjs --check
 
+      - name: Install ffmpeg, which bots play videos with
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Unit tests
-        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/idp-crypto --filter @slyng/native test
+        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/idp-crypto --filter @slyng/native test
 
       - name: Worker unit tests
         run: cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker
@@ -62,7 +65,9 @@ jobs:
         run: |
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
-          pnpm --filter @slyng/e2e e2e
+          # Encoding and decoding 720p takes the whole machine, so one by one.
+          pnpm --filter @slyng/e2e e2e bot-video iptv-bot --workers=1
+          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|iptv-bot'
 
       - uses: actions/upload-artifact@v7
         if: failure()

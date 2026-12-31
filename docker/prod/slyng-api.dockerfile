@@ -23,6 +23,7 @@ COPY apps/slyng/api/package.json ./apps/slyng/api/
 COPY packages/ts/types/package.json ./packages/ts/types/
 COPY packages/ts/ui/package.json ./packages/ts/ui/
 COPY packages/ts/app-core/package.json ./packages/ts/app-core/
+COPY packages/ts/call-keys/package.json ./packages/ts/call-keys/
 COPY packages/ts/client/package.json ./packages/ts/client/
 COPY packages/ts/idp-crypto/package.json ./packages/ts/idp-crypto/
 

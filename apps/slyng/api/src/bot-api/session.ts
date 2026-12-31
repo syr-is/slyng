@@ -543,6 +543,11 @@ export class BotSession implements EventStream {
 		await this.subscribe(found.map((c) => c.id as string));
 		for (const id of lost) this.emit({ channel_delete: { id, server_id: serverId } });
 		for (const channel of found.filter(isCurrent)) this.emit({ channel_create: channel });
+		const came = new Set(found.map((c) => c.id));
+		for (const state of sight.callsIn(serverId)) {
+			if (!came.has(state.channel_id) || this.calls.has(state.user_id as string)) continue;
+			this.callChanged({ ...state, action: 'join' });
+		}
 	}
 
 	private async lookAtConversations(): Promise<void> {

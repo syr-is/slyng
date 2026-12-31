@@ -1,6 +1,6 @@
 /** Building blocks shared by encrypted calls and encrypted messages. */
 
-import { fromBase64Url, toBase64Url } from '@slyng/types';
+import { fromBase64Url, toBase64Url } from './base64url';
 
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' } as const;
 const NONCE_BYTES = 12;

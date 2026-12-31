@@ -4,7 +4,7 @@ import { Collector, firstOf, type AwaitOptions, type CollectorOptions } from '..
 import { SlyngError } from '../errors';
 import { bodyToWire, idOf, type MessageOptions, type Ref } from '../message-options';
 import { Permissions } from '../permissions';
-import type { VoiceConnection, VoiceModule } from '../voice-types';
+import type { VoiceConnection } from '../voice-types';
 import type * as wire from '../wire';
 import { date, Manager, Structure } from './base';
 import type { ComponentInteraction } from './interaction';
@@ -304,33 +304,37 @@ export class ThreadChannel extends TextChannel {
 	}
 }
 
-/** Not written out, so that bundlers and type checks leave it alone. */
-const VOICE: string = './voice/index.js';
-
 export class VoiceChannel extends TextChannel {
 	/** Who is in the call. */
 	get voiceStates(): Collection<string, VoiceState> {
 		return this.client.voiceStates.filter((state) => state.channelId === this.id);
 	}
 
-	/** Joins the call. The bot leaves with `connection.leave()`. */
-	async join<C extends VoiceConnection = VoiceConnection>(): Promise<C> {
+	/**
+	 * Joins the call. The bot leaves with `connection.leave()`. Give the
+	 * connection to a `Player` from `@slyng/bot/voice` to play something.
+	 */
+	async join(): Promise<VoiceConnection> {
 		const { client, id: channelId } = this;
-		let voice: VoiceModule<C>;
-		try {
-			voice = (await import(VOICE)) as VoiceModule<C>;
-		} catch (error) {
-			throw new SlyngError(
-				'voice_unavailable',
-				`Calls can't be loaded here: ${(error as Error).message}`
-			);
-		}
-		const connection = await voice.Call.join({
-			channelId,
-			getAccess: (publicKey) => client.rpc.call('GetVoiceToken', { channelId, publicKey })
+		// Only now, so a bot that never joins a call doesn't load any of it.
+		const { Call } = await import('../voice').catch((error: Error) => {
+			throw new SlyngError('voice_unavailable', `Calls can't be loaded here: ${error.message}`);
 		});
+		let over = false;
+		const stopWaiting = client._onDestroy(() => (over = true));
+		const connection = await Call.join({
+			channelId,
+			// Asked again on every way back in, since these tokens last a minute.
+			getAccess: (publicKey) => client.rpc.call('GetVoiceToken', { channelId, publicKey })
+		}).finally(stopWaiting);
+		if (over) {
+			connection.leave('the bot disconnected');
+			throw new SlyngError('destroyed', 'The bot disconnected before it was in the call');
+		}
 		client.setVoiceState({ channelId });
+		const forget = client._onDestroy(() => connection.leave('the bot disconnected'));
 		connection.once('closed', () => {
+			forget();
 			if (client.voiceState?.channelId === channelId) client.setVoiceState(null);
 		});
 		return connection;

@@ -1,7 +1,13 @@
 import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, stringToRecordId } from '@slyng/types';
-import { ServerRepository, ServerMemberRepository, ServerRoleRepository, ServerBanRepository, ServerTimeoutRepository } from '../server/server.repository';
+import {
+	ServerRepository,
+	ServerMemberRepository,
+	ServerRoleRepository,
+	ServerBanRepository,
+	ServerTimeoutRepository
+} from '../server/server.repository';
 import { ChannelRepository, ChannelReadStateRepository } from '../channel/channel.repository';
 import { MessageRepository } from '../message/message.repository';
 import { UserRepository } from '../auth/user.repository';
@@ -81,7 +87,7 @@ export class MemberService {
 		serverId: string,
 		targetUserId: string,
 		actorUserId: string,
-		opts: { deleteMessageSeconds?: number } = {}
+		opts: { deleteMessageSeconds?: number; reason?: string } = {}
 	) {
 		const server = await this.servers.findById(serverId);
 		if (!server) throw new Error('Server not found');
@@ -118,7 +124,10 @@ export class MemberService {
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId,
-			metadata: { delete_seconds: opts.deleteMessageSeconds ?? 0 }
+			metadata: {
+				delete_seconds: opts.deleteMessageSeconds ?? 0,
+				...(opts.reason ? { reason: opts.reason } : {})
+			}
 		});
 		this.logger.log(`Member kicked: ${targetUserId} from ${serverId} by ${actorUserId}`);
 	}
@@ -460,14 +469,19 @@ export class MemberService {
 	async listBans(
 		serverId: string,
 		actorUserId: string,
-		options: { limit?: number; offset?: number; sort?: string; order?: 'asc' | 'desc'; q?: string } = {}
+		options: {
+			limit?: number;
+			offset?: number;
+			sort?: string;
+			order?: 'asc' | 'desc';
+			q?: string;
+		} = {}
 	) {
 		// Permission enforced at route layer via `@RequirePermission('BAN_MEMBERS')`.
 		const ref = stringToRecordId.decode(serverId);
 
-		const sortField = options.sort && ['banned_at', 'user_id'].includes(options.sort)
-			? options.sort
-			: 'banned_at';
+		const sortField =
+			options.sort && ['banned_at', 'user_id'].includes(options.sort) ? options.sort : 'banned_at';
 		const sortOrder: 'asc' | 'desc' = options.order === 'asc' ? 'asc' : 'desc';
 
 		const { items, total } = await this.bans.findPage(
@@ -509,17 +523,26 @@ export class MemberService {
 
 	async findPageForServer(
 		serverId: string,
-		options: { limit?: number; offset?: number; sort?: string; order?: 'asc' | 'desc'; q?: string } = {}
+		options: {
+			limit?: number;
+			offset?: number;
+			sort?: string;
+			order?: 'asc' | 'desc';
+			q?: string;
+		} = {}
 	): Promise<{ items: any[]; total: number }> {
 		const ref = stringToRecordId.decode(serverId);
 
-		const sortField = options.sort && ['joined_at', 'user_id', 'permissions'].includes(options.sort)
-			? options.sort
-			: 'joined_at';
+		const sortField =
+			options.sort && ['joined_at', 'user_id', 'permissions'].includes(options.sort)
+				? options.sort
+				: 'joined_at';
 		const sortOrder: 'asc' | 'desc' = options.order === 'desc' ? 'desc' : 'asc';
 		const limit = Math.min(options.limit ?? 50, 200);
 		const offset = options.offset ?? 0;
-		const searchSpec = options.q ? { fields: ['user_id', 'nickname'], query: options.q } : undefined;
+		const searchSpec = options.q
+			? { fields: ['user_id', 'nickname'], query: options.q }
+			: undefined;
 
 		// Sort by effective permission count requires fully-enriched rows
 		// (role_ids → OR of role.permissions). Do the filter + full fetch on
@@ -580,7 +603,10 @@ export class MemberService {
 			.filter((r) => r.is_default)
 			.reduce((acc, r) => acc | BigInt((r.permissions as string) ?? '0'), 0n);
 
-		const roleMap = new Map<string, { id: string; name: string; color: string | null; position: number }>(
+		const roleMap = new Map<
+			string,
+			{ id: string; name: string; color: string | null; position: number }
+		>(
 			roles.map((r) => [
 				stringToRecordId.encode(r.id),
 				{

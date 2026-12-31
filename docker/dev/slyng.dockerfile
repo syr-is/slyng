@@ -24,6 +24,7 @@ COPY apps/slyng/web/package.json ./apps/slyng/web/
 COPY packages/ts/types/package.json ./packages/ts/types/
 COPY packages/ts/ui/package.json ./packages/ts/ui/
 COPY packages/ts/app-core/package.json ./packages/ts/app-core/
+COPY packages/ts/call-keys/package.json ./packages/ts/call-keys/
 COPY packages/ts/client/package.json ./packages/ts/client/
 
 RUN pnpm install --frozen-lockfile
@@ -36,6 +37,7 @@ RUN ./scripts/install-wasm-bindgen.sh
 
 # Build the workspace packages in dependency order (client runs wasm-pack).
 RUN pnpm --filter @slyng/types build \
+    && pnpm --filter @slyng/call-keys build \
     && pnpm --filter @slyng/client build \
     && pnpm --filter @slyng/app-core build \
     && pnpm --filter @slyng/ui build

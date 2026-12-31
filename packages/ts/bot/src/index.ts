@@ -66,4 +66,4 @@ export {
 } from './structures/server';
 export { User, type Presence } from './structures/user';
 export { VoiceState } from './structures/voice-state';
-export type { VoiceConnection, VoiceJoinOptions, VoiceModule } from './voice-types';
+export type { VoiceConnection } from './voice-types';

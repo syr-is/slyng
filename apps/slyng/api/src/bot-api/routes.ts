@@ -236,7 +236,9 @@ export const ROUTES: Record<string, Route> = {
 	),
 
 	ListMembers: many((r) => `GET /servers/${server(r)}/members${query({ ...page(r), q: r.query })}`),
-	KickMember: nothing((r) => `DELETE /servers/${server(r)}/members/${user(r)}`),
+	KickMember: nothing(
+		(r) => `DELETE /servers/${server(r)}/members/${user(r)}${query({ reason: r.reason })}`
+	),
 	BanMember: nothing(
 		(r) => `POST /servers/${server(r)}/bans`,
 		(r) => ({ user_id: decodeURIComponent(user(r)), ...only(r, 'reason', 'delete_seconds') })

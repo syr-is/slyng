@@ -1,5 +1,6 @@
-import { EventEmitter } from 'node:events';
+import { captureRejectionSymbol, EventEmitter } from 'node:events';
 import type { Client, ClientEvents } from './client';
+import type { SlyngError } from './errors';
 
 export interface CollectorOptions<T> {
 	/** Which ones count. All of them when left out. */
@@ -41,7 +42,11 @@ export class Collector<T> extends EventEmitter<CollectorEvents<T>> {
 		gone: { channelId: string; messageId?: string },
 		private readonly options: CollectorOptions<T> = {}
 	) {
-		super();
+		super({ captureRejections: true });
+		// An async listener that failed: the client's `error` event hears of it.
+		Object.defineProperty(this, captureRejectionSymbol, {
+			value: (error: SlyngError) => client.emit('error', error)
+		});
 		const listen = <E extends keyof ClientEvents>(
 			name: E,
 			run: (item: ClientEvents[E][0]) => void

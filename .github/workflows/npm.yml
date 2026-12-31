@@ -26,6 +26,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile --filter @slyng/bot...
       - run: pnpm --filter @slyng/bot... build
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg # its tests play videos
       - run: pnpm --filter @slyng/bot test
       - name: Publish, unless this version is already there
         working-directory: packages/ts/bot

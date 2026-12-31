@@ -1,0 +1,17 @@
+{
+  "name": "slyng-iptv-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plays the channels of an .m3u list in a Slyng voice channel.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env index.js"
+  },
+  "dependencies": {
+    "@slyng/bot": "^1.3.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

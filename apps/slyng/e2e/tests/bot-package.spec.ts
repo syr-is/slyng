@@ -84,6 +84,13 @@ test('a bot written with @slyng/bot chats, answers commands and is cut off with 
 	await form.getByRole('button', { name: 'Send' }).click();
 	await expect(row(page, 'For Ines')).toContainText('Only you can see this');
 
+	// Deleted messages don't take up room in what is fetched.
+	const general = client.channels.cache.get(space.channels.lounge);
+	for (const text of ['one', 'two', 'three', 'four']) await general!.send(text);
+	expect(await general!.purge(2)).toBe(2);
+	const left = await general!.messages.fetch({ limit: 2 });
+	expect(left.toArray().map((m) => m.content).sort()).toEqual(['one', 'two']);
+
 	// Writing first, which waits as a request until Maren answers.
 	const user = await client.users.fetch(maren.did);
 	await user.send('Your server is quiet today');

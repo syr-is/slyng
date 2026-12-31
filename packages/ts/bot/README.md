@@ -155,6 +155,42 @@ if (mine.has('MANAGE_CHANNELS')) await server.channels.create({ name: 'news' });
 
 The caches hold what the bot has seen: every server and channel from the start, members and messages as they come by, roles once you call `server.roles.fetch()`.
 
+## Calls
+
+Joining a call needs Node 22 or later. Calls are end-to-end encrypted, and a bot in one hears and sees it like anyone else there.
+
+```js
+import { Player } from '@slyng/bot/voice';
+
+const call = await voiceChannel.join();
+const player = new Player(call);
+player.on('error', (error) => console.error(error.message));
+player.on('ended', () => call.leave());
+
+await player.play('https://example.com/film.mp4');
+player.pause();
+player.resume();
+player.setVolume(0.5);
+player.seek(60_000); // milliseconds
+```
+
+Playing needs [ffmpeg](https://ffmpeg.org) on the computer the bot runs on: `brew install ffmpeg`, `winget install ffmpeg` or `sudo apt install ffmpeg`.
+
+`play()` takes a web address, including `.m3u8` streams, a file, a Node stream, or your own ffmpeg arguments as `{ input: ['-f', 'lavfi', '-i', 'testsrc2'] }`. It shares the picture like a screen, at 1280 by 720, 30 frames a second and 2.5 Mbit/s unless you pass `width`, `height`, `fps` or `bitrate`. ffmpeg can't lower the bitrate while playing, so pick one your upload can carry. `audioOnly: true` leaves out the picture. Someone who joins sees it within two seconds, but while it is paused they see nothing until it goes on.
+
+**What it may open.** Someone in a chat may have picked the address, so by default only http and https addresses on the internet work.
+
+- `allowFiles: true` allows files.
+- `allowLocal: true` allows addresses on this computer and its network.
+
+ffmpeg follows redirects and the addresses inside playlists by itself. Without `allowLocal`, all of that goes through a small proxy in the bot that checks each address again, and the certificates of https servers. With it nothing is checked, so don't combine it with addresses from others. Your own ffmpeg arguments are never checked.
+
+**Lists of channels.** `parsePlaylist(textOrAddress)` reads `.m3u` files into `{ name, group, logo, url, id }`. A single stream is also called `.m3u8`; `isHls(text)` tells them apart. It refuses local addresses in the same way, and takes `{ allowLocal: true }` for a list you picked yourself. The [IPTV bot](https://github.com/syr-is/slyng/tree/main/examples/iptv-bot) is built on this.
+
+**When the connection breaks**, the call emits `reconnecting`, gets back in by itself and emits `reconnected`. A file waits meanwhile, a live stream goes on. `closed` means it is over: you left, the bot was removed or may not join anymore, or five minutes of trying didn't help.
+
+**Listening.** `call.on('audio')` and `call.on('video')` give you what others send, as Opus packets and VP8 frames. `createAudioDecoder()` turns the packets into samples.
+
 ## Events
 
 | About                    | Events                                                                                                                                                                                                                                                |

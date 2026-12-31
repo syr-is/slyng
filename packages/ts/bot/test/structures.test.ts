@@ -98,11 +98,11 @@ describe('a channel', () => {
 		expect(await general.purge(10, (m) => m.content === 'spam')).toBe(2);
 		expect(fake.asked('DeleteMessage')).toHaveLength(2);
 	});
-	it('says when calls are not part of this install', async () => {
+	it('passes on why a call can not be joined', async () => {
 		const { client } = await received();
 		const talk = client.channels.cache.get('channel:talk')!;
 		const join = talk.isVoice() ? talk.join() : Promise.resolve();
-		await expect(join).rejects.toMatchObject({ code: 'voice_unavailable' });
+		await expect(join).rejects.toMatchObject({ code: 'no_bot_api', call: 'GetVoiceToken' });
 	});
 });
 
