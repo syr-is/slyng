@@ -44,11 +44,13 @@ Existing accounts move to the new IDs too. The [migration plan](/roadmap/post-qu
 
 ### Better message search
 
-[Search](/using/messages#search-a-server) works today, and is planned to get faster and do more. In this order:
+[Search](/using/messages#search-a-server) works today, but reads every message of the site for each page, which gets slow. The new one does this:
 
-1. **Speed.** A text index, and loading one page of results at a time. Today the site reads every matching message for each page, which gets slow on a server with a lot of them.
+1. **Speed.** Messages are read in order of time, one channel at a time, and only until a page is full. With 200,000 messages, a common word took 0.1 seconds instead of 2.5. Looking for something that isn't there in 100,000 messages still takes about 3 seconds, but shows how far it has got.
 2. **A better view.** Results beside the chat instead of over it, with pictures, a window for the filters, and a choice of order.
-3. **More to search for.** Several people or channels at once, messages with any of the chosen kinds of content, messages by bots or by people, and direct messages that aren't encrypted.
+3. **More to search for.** Several people or channels at once, messages with any of the chosen kinds of content, messages by bots or by people, and direct messages and groups that aren't encrypted.
+
+There is no text index, although one was planned. In tests with SurrealDB 2.6 it took far too long to build, left out messages without saying so while it was being built, and made most messages fail that were sent at the same moment.
 
 Encrypted conversations go on being searched on your own device, because the site can't read them.
 

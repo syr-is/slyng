@@ -53,7 +53,15 @@ If you pick several kinds of content, a message needs all of them. The newest re
 In direct messages, only [encrypted conversations](/using/encrypted-messages) have a search for now.
 
 ::: planned 1.4
-Search is planned to become [faster and to get more filters](/roadmap#better-message-search), a view beside the chat, and direct messages that aren't encrypted.
+Search gets faster on servers with a lot of messages, and does more:
+
+- **Beside the chat.** On a wide screen the results stay next to the chat while you open them and move between the server's channels. On a phone they take the whole page, and are there again when you come back. They follow what happens: new messages appear, and edited or deleted ones change or go.
+- **Filters.** The **Filters** button opens a window for them: several people, several channels, messages that mention somebody, messages by people or by bots, pinned messages and dates. You can also type them, such as `from:`, `in:` or `has:`. With several kinds of content chosen, a message needs any one of them. Links, pictures, videos, sound, files, embeds and polls count.
+- **Order.** Newest or oldest first, with **Load more** at the end.
+- **Old messages.** A result opens in its place, however old it is. **Go to newest** brings you back.
+- **Direct messages and groups** have a search too. Messages that aren't encrypted are searched by the site, encrypted conversations by your own device, which doesn't tell the site what you look for. Messages from before encryption was turned on are found too, and say that they aren't encrypted.
+
+Search finds any part of a word, in any case, but accents have to match. A search that finds little in a very large server can take a few seconds, and shows how far back it has got.
 :::
 
 ## Direct messages and groups

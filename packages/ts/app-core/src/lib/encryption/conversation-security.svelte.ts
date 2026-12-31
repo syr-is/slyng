@@ -384,28 +384,22 @@ export function editEncrypted(message: MessageData, text: string): Promise<Messa
 
 const PAGE = 50;
 
-/** Goes back through the history, handing over each page's matches, newest first. */
-export async function searchMessages(
+/**
+ * Goes back through the history, handing over each page's matches, newest
+ * first. Those from before encryption was turned on count as well.
+ */
+export async function searchOnDevice(
 	channel: string,
-	query: string,
+	matches: (message: MessageData) => boolean,
 	found: (matches: MessageData[]) => void,
 	signal: AbortSignal
 ): Promise<void> {
-	const wanted = query.toLowerCase();
 	let before: string | undefined;
 	while (!signal.aborted) {
 		const page = await api.channels.messages(channel, { before, limit: PAGE });
 		const opened = await openMessageRows(page.filter((m) => !m.deleted));
 		if (signal.aborted) return;
-		found(
-			opened
-				.filter(({ content, attachments }) =>
-					[content, ...(attachments ?? []).map((a) => a.filename)].some((text) =>
-						text.toLowerCase().includes(wanted)
-					)
-				)
-				.reverse()
-		);
+		found(opened.filter(matches).reverse());
 		if (page.length < PAGE) return;
 		before = page[0].created_at;
 	}

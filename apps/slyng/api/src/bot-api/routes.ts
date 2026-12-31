@@ -77,6 +77,9 @@ function query(values: Fields): string {
 }
 const page = (r: Fields) => ({ limit: r.limit ?? 50, offset: r.offset ?? 0 });
 
+/** A list as it goes into an address, or nothing if it's empty. */
+const joined = (value: unknown) => list(value).join(',') || undefined;
+
 const only = (r: Fields, ...names: string[]): Fields =>
 	Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, r[n]]));
 
@@ -101,8 +104,8 @@ const many =
 		const reply = await api.send(call(r), body?.(r));
 		// Pages come as `{ items, total }`, the rest as a plain list.
 		if (Array.isArray(reply)) return { items: list(reply).map(shape) };
-		const { items: rows, total } = (reply ?? {}) as Fields;
-		return { items: list(rows).map(shape), total };
+		const { items: rows, total, next } = (reply ?? {}) as Fields;
+		return { items: list(rows).map(shape), total, next };
 	};
 
 /** What another server may say about one person. */
@@ -183,7 +186,16 @@ export const ROUTES: Record<string, Route> = {
 		(r) => `GET /channels/${channel(r)}/messages${query(only(r, 'limit', 'before', 'after'))}`
 	),
 	SearchMessages: many(
-		(r) => `GET /servers/${server(r)}/messages/search${query({ q: r.query ?? '', ...page(r) })}`
+		(r) =>
+			`GET /servers/${server(r)}/messages/search${query({
+				q: r.query ?? '',
+				...page(r),
+				sender_id: joined(r.sender_ids),
+				channel_id: joined(r.channel_ids),
+				mentions: joined(r.mentions),
+				has: joined(r.has),
+				...only(r, 'author', 'pinned', 'since', 'until', 'order', 'cursor')
+			})}`
 	),
 	GetMessage: one((r) => `GET /channels/${channel(r)}/messages/${message(r)}`),
 	SendMessage: one(

@@ -133,10 +133,23 @@ A thread also has `parent`, `parentId`, `rootMessageId`, `createdBy`, `messageCo
 | `commands`                                                                                 | `set(list)`, `fetch()`, for this server only                                                               |
 | `voiceStates`                                                                              | Who is in a call here                                                                                      |
 | `edit({ name, description, iconUrl, bannerUrl })`, `leave()`                               | Change it, or leave it                                                                                     |
-| `searchMessages(query, { limit, offset })`                                                 | Searches its messages                                                                                      |
+| `searchMessages(query, { limit, offset })`                                                 | Searches its messages. [More options in 1.4](#searching-messages)                                           |
 | `fetchMyPermissions()`                                                                     | What the bot may do                                                                                        |
 
 `roles.cache` is filled once you call `roles.fetch()`. `members.cache` has the members the bot has come across.
+
+### Searching messages
+
+::: planned 1.4
+`searchMessages()` is planned to take the same filters as the app: `from`, `in` and `mentions`, each with a list, `has` with any of `link`, `image`, `video`, `audio`, `file`, `embed` and `poll`, `author` (`people` or `bots`), `pinned`, `since`, `until` and `order` (`newest` or `oldest`). The result is a list with a `next`. Pass it as `cursor` to get the next page:
+
+```typescript
+let page = await server.searchMessages('invoice', { has: ['file'] });
+while (page.next) page = await server.searchMessages('invoice', { has: ['file'], cursor: page.next });
+```
+
+`has` finds messages with any of the kinds. A page has 50 messages at most.
+:::
 
 ## Member, User and VoiceState
 

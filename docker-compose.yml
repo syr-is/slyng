@@ -2,7 +2,7 @@ services:
   # SurrealDB - Multi-model database
   surrealdb:
     container_name: slyng-surrealdb
-    image: surrealdb/surrealdb:v2.3.10
+    image: surrealdb/surrealdb:v2.6
     command: start --log trace --user ${SURREALDB_USER:-root} --pass ${SURREALDB_PASS:-slyng-dev-password} rocksdb://data
     ports:
       - "8100:8000"
@@ -12,7 +12,7 @@ services:
       - SURREAL_LOG=trace
     healthcheck:
       test:
-        ["CMD-SHELL", "wget --spider -q http://localhost:8000/status || exit 1"]
+        ["CMD", "/surreal", "is-ready", "--endpoint", "http://localhost:8000"]
       interval: 10s
       timeout: 5s
       retries: 5

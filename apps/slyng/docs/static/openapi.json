@@ -558,8 +558,17 @@
 						}
 					},
 					{
+						"name": "q",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"maxLength": 1000,
+							"type": "string"
+						}
+					},
+					{
 						"name": "sender_id",
-						"required": true,
+						"required": false,
 						"in": "query",
 						"schema": {
 							"type": "string"
@@ -567,15 +576,7 @@
 					},
 					{
 						"name": "channel_id",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "has",
-						"required": true,
+						"required": false,
 						"in": "query",
 						"schema": {
 							"type": "string"
@@ -583,16 +584,100 @@
 					},
 					{
 						"name": "mentions",
-						"required": true,
+						"required": false,
 						"in": "query",
 						"schema": {
 							"type": "string"
 						}
 					},
 					{
-						"name": "pinned",
-						"required": true,
+						"name": "has",
+						"required": false,
 						"in": "query",
+						"description": "Any of link, image, video, audio, file, embed, poll",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "author",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"people",
+								"bots"
+							]
+						}
+					},
+					{
+						"name": "pinned",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "since",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "until",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "order",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"newest",
+								"oldest"
+							]
+						}
+					},
+					{
+						"name": "cursor",
+						"required": false,
+						"in": "query",
+						"description": "`next` of the page before",
+						"schema": {
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "offset",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "partial",
+						"required": false,
+						"in": "query",
+						"description": "`true` to get what was found so far when a search takes long, and go on with `next`",
 						"schema": {
 							"type": "string"
 						}
@@ -849,6 +934,155 @@
 					}
 				},
 				"summary": "Send a message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/search": {
+			"get": {
+				"operationId": "MessageController_search",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "q",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"maxLength": 1000,
+							"type": "string"
+						}
+					},
+					{
+						"name": "sender_id",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "channel_id",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "mentions",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "has",
+						"required": false,
+						"in": "query",
+						"description": "Any of link, image, video, audio, file, embed, poll",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "author",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"people",
+								"bots"
+							]
+						}
+					},
+					{
+						"name": "pinned",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "since",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "until",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "order",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"newest",
+								"oldest"
+							]
+						}
+					},
+					{
+						"name": "cursor",
+						"required": false,
+						"in": "query",
+						"description": "`next` of the page before",
+						"schema": {
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "offset",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "partial",
+						"required": false,
+						"in": "query",
+						"description": "`true` to get what was found so far when a search takes long, and go on with `next`",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Search a direct message or group, without what is encrypted (paginated)",
 				"tags": [
 					"messages"
 				]

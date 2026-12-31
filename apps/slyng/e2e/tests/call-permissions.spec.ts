@@ -48,7 +48,7 @@ test('speaking needs its permission, also when a role changes during the call', 
 	await join(his);
 	await connected(his);
 	await expect(his.getByText("You don't have permission to speak in this channel")).toBeVisible();
-	for (const name of ["You can't unmute yourself", 'Turn on camera', 'Share screen']) {
+	for (const name of ["You can't unmute yourself", 'Turn on camera', 'Share']) {
 		await expect(his.getByRole('button', { name })).toBeDisabled();
 	}
 	await his.screenshot({ path: test.info().outputPath('listening.png') });

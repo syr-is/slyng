@@ -3,10 +3,11 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ChannelService } from './channel.service';
 import { DmRequestService } from '../relation/dm-request.service';
 import { MessageService } from '../message/message.service';
+import { toMessageSearch } from '../message/message-search';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { PaginatedQuery, type DateRangeOptions } from '../common/pagination';
-import { ChannelReorderDto, CreateChannelDto, CreateDmDto, DmRequestAnswerDto, UpdateChannelDto } from '../dto';
+import { ChannelReorderDto, CreateChannelDto, CreateDmDto, DmRequestAnswerDto, MessageSearchDto, UpdateChannelDto } from '../dto';
 import { ChannelTypeSchema } from '@slyng/types';
 import type { AuthedRequest } from '../auth/authed-request';
 
@@ -143,28 +144,11 @@ export class ChannelController {
 	async searchMessages(
 		@Param('serverId') serverId: string,
 		@Req() req: AuthedRequest,
-		@PaginatedQuery({ dateRange: true }) p: DateRangeOptions,
-		@Query('sender_id') senderId?: string,
-		@Query('channel_id') channelId?: string,
-		@Query('has') has?: string,
-		@Query('mentions') mentions?: string,
-		@Query('pinned') pinned?: string
+		@Query() query: MessageSearchDto
 	) {
 		const userId = req?.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
-		return this.messageService.searchInServer(serverId, userId, {
-			...p,
-			sender_id: senderId,
-			channel_id: channelId,
-			mentions,
-			has: has
-				? has
-						.split(',')
-						.map((h) => h.trim())
-						.filter(Boolean)
-				: undefined,
-			pinned: pinned === 'true' || pinned === '1'
-		});
+		return this.messageService.searchInServer(serverId, userId, toMessageSearch(query));
 	}
 
 	@Get('mentions')

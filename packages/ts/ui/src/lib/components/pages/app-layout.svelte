@@ -28,6 +28,7 @@
 	import '@slyng/app-core/stores/typing.svelte';
 	import '@slyng/app-core/stores/posts.svelte';
 	import { loadTrustedDomains } from '@slyng/app-core/stores/trusted-domains.svelte';
+	import { forgetSearch } from '@slyng/app-core/stores/message-search.svelte';
 	import { loadRelations, clearRelations, getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -216,6 +217,7 @@
 		disconnectWs();
 		stopIdleWatcher();
 		clearRelations();
+		forgetSearch();
 	});
 
 	async function handleCreateServer(data: {

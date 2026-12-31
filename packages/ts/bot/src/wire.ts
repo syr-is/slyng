@@ -336,6 +336,7 @@ export interface Message {
 }
 export interface MessageList {
 	items: Message[];
+	next?: string;
 }
 export interface MessageInteraction {
 	id: string;
@@ -388,6 +389,16 @@ export interface SearchMessagesRequest {
 	query: string;
 	limit?: number;
 	offset?: number;
+	senderIds: string[];
+	channelIds: string[];
+	mentions: string[];
+	has: string[];
+	author?: string;
+	pinned?: boolean;
+	since?: string;
+	until?: string;
+	order?: string;
+	cursor?: string;
 }
 export interface SendMessageRequest {
 	channelId: string;

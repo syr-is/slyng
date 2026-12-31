@@ -24,7 +24,7 @@
 	import GroupDialog from '../fragments/group-dialog.svelte';
 	import VoiceRoomView from '../fragments/voice-room-view.svelte';
 	import ConversationEncryption from '../fragments/conversation-encryption.svelte';
-	import EncryptedSearch from '../fragments/encrypted-search.svelte';
+	import SearchPanel from '../fragments/message-search/search-panel.svelte';
 	import EncryptionNotice from '../fragments/encryption-notice.svelte';
 	import type { Attachment } from '@slyng/app-core/upload/upload-client';
 	import { getDevices } from '@slyng/app-core/encryption/devices.svelte';
@@ -38,7 +38,22 @@
 		sendEncrypted
 	} from '@slyng/app-core/encryption/conversation-security.svelte';
 	import { onWsEvent, subscribeChannels, unsubscribeChannels } from '@slyng/app-core/stores/ws.svelte';
-	import { setCurrentChannel, getMessages, addMessage, updateMessage } from '@slyng/app-core/stores/messages.svelte';
+	import {
+		setCurrentChannel,
+		getMessages,
+		addMessage,
+		loadNewer,
+		showAround,
+		updateMessage
+	} from '@slyng/app-core/stores/messages.svelte';
+	import {
+		closeSearch,
+		getMessageSearch,
+		openSearch,
+		setSearchScope,
+		type SearchMessage
+	} from '@slyng/app-core/stores/message-search.svelte';
+	import { IsMobile } from '@slyng/ui/sidebar';
 	import { setTypingChannel, getTyping } from '@slyng/app-core/stores/typing.svelte';
 	import { resolveProfile, displayName, federatedHandle, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { setActiveChannelForUnread } from '@slyng/app-core/stores/unread.svelte';
@@ -96,10 +111,26 @@
 	const security = $derived(group ? undefined : getSecurity(channelId));
 	const encrypted = $derived(!!security?.encrypted);
 	let securityError = $state<string | null>(null);
-	let searching = $state(false);
+
+	const search = getMessageSearch();
+	/** Too narrow for the chat and a column of results next to each other. */
+	const isNarrow = new IsMobile(1024);
+	$effect(() => {
+		// Not before it is known, or encrypted messages would be left out.
+		if (channelId && conversation && (group || security)) {
+			setSearchScope({ conversation: channelId, encrypted });
+		}
+	});
+	const people = $derived(
+		(group
+			? group.participants.map((p) => p.user_id)
+			: [auth.identity?.did, otherDid].filter((did) => !!did).map(String)
+		).map((did) => ({ did, name: displayName(getProfile(did), did) }))
+	);
+	const canSearch = $derived(!!conversation && !isRequest && (!!group || !!security));
+
 	$effect(() => {
 		const id = channelId;
-		searching = false;
 		securityError = null;
 		if (!id || group) return;
 		let retry: ReturnType<typeof setTimeout> | undefined;
@@ -139,6 +170,8 @@
 	const typingStore = getTyping();
 
 	let loadedChannelId: string | null = null;
+	/** The first page, which a jump has to wait for. */
+	let loading: Promise<void> | undefined;
 	// Track the channel topic we last subscribed to so a fast DM-switch
 	// (or component teardown) can drop the stale sub before opening the
 	// next one. Without this, every visited DM keeps generating WS
@@ -174,7 +207,7 @@
 	}
 
 	$effect(() => {
-		if (channelId) loadChannel(channelId);
+		if (channelId) loading = loadChannel(channelId);
 	});
 
 	onDestroy(() => {
@@ -236,11 +269,26 @@
 		return () => ro.disconnect();
 	});
 
+	let loadingNewer = false;
+	async function showNewer() {
+		if (loadingNewer) return;
+		loadingNewer = true;
+		await loadNewer(channelId).catch(() => toast.error('Failed to load newer messages'));
+		loadingNewer = false;
+	}
+
+	/** Leave the older part of the history for the newest messages. */
+	async function backToNewest() {
+		loadedChannelId = null;
+		await (loading = loadChannel(channelId));
+	}
+
 	async function handleScroll() {
 		if (!messagesContainer) return;
 		const distFromBottom =
 			messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight;
-		stickToBottom = distFromBottom <= STICK_SLOP_PX;
+		stickToBottom = distFromBottom <= STICK_SLOP_PX && !messageStore.behind;
+		if (messageStore.behind && distFromBottom < 100) await showNewer();
 
 		if (messagesContainer.scrollTop < 100) await loadOlder();
 	}
@@ -260,7 +308,12 @@
 				if (older.length < 50) hasMoreMessages = false;
 				if (older.length > 0) {
 					const prevHeight = messagesContainer?.scrollHeight ?? 0;
-					setCurrentChannel(reqChannelId, [...older, ...messageStore.list]);
+					setCurrentChannel(
+						reqChannelId,
+						[...older, ...messageStore.list],
+						true,
+						messageStore.behind
+					);
 					requestAnimationFrame(() => {
 						if (messagesContainer) {
 							messagesContainer.scrollTop = messagesContainer.scrollHeight - prevHeight;
@@ -274,15 +327,24 @@
 		loadingOlder = false;
 	}
 
-	async function jumpTo(id: string) {
-		searching = false;
-		stickToBottom = false;
+	async function openResult({ id }: SearchMessage) {
+		if (isNarrow.current) closeSearch();
 		const from = channelId;
-		let count = -1;
-		while (!messageStore.find(id) && count !== messageStore.list.length && from === channelId) {
-			count = messageStore.list.length;
-			await loadOlder();
+		await loading;
+		if (from !== channelId) return;
+		if (!messageStore.find(id)) {
+			try {
+				stickToBottom = false;
+				const around = await showAround(from, id);
+				if (loadedChannelId !== from) return;
+				if (!around) return void toast.error('This message was deleted');
+				hasMoreMessages = around.older;
+			} catch (err) {
+				toast.error(err instanceof Error ? err.message : "Couldn't open the message");
+				return;
+			}
 		}
+		stickToBottom = false;
 		// After the scroll that keeps the view still while older ones are added.
 		requestAnimationFrame(() =>
 			requestAnimationFrame(() => {
@@ -316,7 +378,8 @@
 					})
 				: await api.channels.send(reqChannelId, { content, reply_to: replyToIds, attachments });
 			if (loadedChannelId !== reqChannelId) return;
-			addMessage(msg);
+			if (messageStore.behind) await backToNewest();
+			else addMessage(msg);
 			replyTo = [];
 		} catch (err) {
 			if (plain && (await nowEncrypted(reqChannelId)) && !attachments?.length) {
@@ -447,7 +510,8 @@
 	const isIgnored = $derived(otherDid ? relations.isIgnored(otherDid) : false);
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+<div class="relative flex min-h-0 min-w-0 flex-1">
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" inert={search.open && isNarrow.current}>
 	<!-- DM header -->
 	<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
 		{#if otherDid && otherProfile}
@@ -488,13 +552,14 @@
 		{#if security && !group && !isRequest}
 			<ConversationEncryption {channelId} name={otherName} {security} blocker={encryptionBlocker} />
 		{/if}
-		{#if encrypted}
+		{#if canSearch}
 			<Button
 				variant="ghost"
 				size="icon"
 				class="shrink-0"
 				aria-label="Search this conversation"
-				onclick={() => (searching = true)}
+				aria-expanded={search.open}
+				onclick={() => (search.open ? closeSearch() : openSearch())}
 			>
 				<Search class="h-4 w-4" />
 			</Button>
@@ -605,6 +670,13 @@
 		{/if}
 	</div>
 
+	{#if messageStore.behind}
+		<div class="flex items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-1.5 text-sm">
+			<span class="text-muted-foreground">You're looking at older messages</span>
+			<Button size="sm" variant="outline" onclick={backToNewest}>Go to newest</Button>
+		</div>
+	{/if}
+
 	{#if typingStore.users.length > 0}
 		{@const names = typingStore.users.map((did) => displayName(getProfile(did), did))}
 		<div class="px-4 py-1 text-xs text-muted-foreground">
@@ -633,10 +705,16 @@
 	{/key}
 	{/if}
 </div>
+	{#if search.open && canSearch}
+		<SearchPanel
+			label="Search this conversation"
+			{people}
+			{encrypted}
+			onOpen={openResult}
+		/>
+	{/if}
+</div>
 
-{#if searching}
-	<EncryptedSearch {channelId} onClose={() => (searching = false)} onJump={jumpTo} />
-{/if}
 {#if group && groupOpen}
 	{#key group.id}<GroupDialog {group} onClose={() => (groupOpen = false)} />{/key}
 {/if}

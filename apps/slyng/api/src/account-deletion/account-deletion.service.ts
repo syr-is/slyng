@@ -189,12 +189,12 @@ export class AccountDeletionService {
 			`BEGIN TRANSACTION;
 			 FOR $files IN $folders {
 				UPDATE message SET attachments = attachments[WHERE !string::contains(url, $files)],
-					files_removed = true
+					kinds = NONE, files_removed = true
 				WHERE sender_id = $did
 				  AND array::len((attachments ?? [])[WHERE string::contains(url, $files)]) > 0
 				RETURN NONE;
 			 };
-			 UPDATE message SET content = '', encrypted = NONE, attachments = [], embeds = [], mentions = [], poll = NONE,
+			 UPDATE message SET content = '', encrypted = NONE, attachments = [], embeds = [], mentions = [], poll = NONE, kinds = [],
 				files_removed = NONE, deleted = true, deleted_at = deleted_at ?? $now,
 				deleted_by = deleted_by ?? $did, updated_at = $now
 			 WHERE sender_id = $did
