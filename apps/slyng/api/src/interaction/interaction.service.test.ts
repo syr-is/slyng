@@ -67,6 +67,7 @@ let botPermissions: bigint;
 let stored: Record<string, any>;
 let participants: any[];
 let service: InteractionService;
+const replied = vi.fn(async () => {});
 let create: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -76,6 +77,7 @@ beforeEach(() => {
 	botPermissions = ~0n;
 	stored = {};
 	participants = [];
+	replied.mockClear();
 	readable = { [TEO]: [CHANNEL, DM], [MAREN]: [CHANNEL, 'channel:secret'], [BOT]: [CHANNEL, DM] };
 	const channels: Record<string, any> = {
 		[CHANNEL]: { id: CHANNEL, server_id: 'server:1', type: 'text' },
@@ -116,12 +118,7 @@ beforeEach(() => {
 		{ findById: (id: string) => row(stored)(id) } as never,
 		{ findById: row(channels) } as never,
 		{
-			findMany: async () => participants,
-			merge: async (id: string, parts: any) =>
-				Object.assign(
-					participants.find((p) => p.id === id),
-					parts
-				)
+			findMany: async () => participants
 		} as never,
 		{ findOne: async () => null } as never,
 		{ findById: row(roles) } as never,
@@ -133,6 +130,7 @@ beforeEach(() => {
 		} as never,
 		{ computePermissions: async (did: string) => (did === BOT ? botPermissions : ~0n) } as never,
 		{ canDM: async () => ({ allowed: true }) } as never,
+		{ replied } as never,
 		{
 			isOnline: () => online,
 			emitToUser: (to: string, { op, d }: any) => sent.push({ to, op, d: structuredClone(d) })
@@ -218,12 +216,7 @@ describe('using a command', () => {
 		stored['message:9'] = { channel_id: DM, sender_id: BOT, components: buttons };
 		expect(await refused(service.use(DM, TEO, click('message:9')))).toBe(403);
 		await service.use(DM, TEO, roll());
-		expect(participants[0].state).toBe('accepted');
-		expect(sent).toContainEqual({
-			to: TEO,
-			op: WsOp.DM_REQUEST_UPDATE,
-			d: { channel_id: DM, state: 'accepted' }
-		});
+		expect(replied).toHaveBeenCalledWith(DM, TEO);
 	});
 });
 

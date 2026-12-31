@@ -39,6 +39,7 @@ import { ChatGateway } from '../gateway/chat.gateway';
 import { MessageRepository } from '../message/message.repository';
 import { MessageService } from '../message/message.service';
 import { dmRefusal } from '../relation/dm-policy.service';
+import { DmRequestService } from '../relation/dm-request.service';
 import { RelationService } from '../relation/relation.service';
 import { RoleService } from '../role/role.service';
 import { ServerRoleRepository } from '../server/server.repository';
@@ -111,6 +112,7 @@ export class InteractionService {
 		private readonly access: MemberAccessService,
 		private readonly roles: RoleService,
 		private readonly relations: RelationService,
+		private readonly requests: DmRequestService,
 		private readonly gateway: ChatGateway
 	) {}
 
@@ -320,13 +322,7 @@ export class InteractionService {
 			if (!unanswered.some((p) => p.user_id === user)) return;
 			throw new ForbiddenException('Accept the conversation first');
 		}
-		for (const row of unanswered) {
-			await this.participants.merge(row.id, { state: 'accepted', updated_at: new Date() });
-			this.gateway.emitToUser(row.user_id, {
-				op: WsOp.DM_REQUEST_UPDATE,
-				d: { channel_id: channelId, state: 'accepted' }
-			});
-		}
+		await this.requests.replied(channelId, user);
 	}
 
 	private async checkContact(from: string, to: string): Promise<void> {

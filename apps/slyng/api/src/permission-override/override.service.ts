@@ -104,7 +104,9 @@ export class OverrideService {
 
 	async remove(serverId: string, actorUserId: string, overrideId: string) {
 		const override = await this.overrides.findById(overrideId);
-		if (!override) throw new NotFoundException('Override not found');
+		if (!override || stringToRecordId.encode(override.server_id) !== serverId) {
+			throw new NotFoundException('Override not found');
+		}
 
 		await this.enforceHierarchy(serverId, actorUserId, override.target_type, override.target_id);
 
@@ -138,12 +140,7 @@ export class OverrideService {
 		}
 	}
 
-	private async enforcePermCap(
-		serverId: string,
-		actorUserId: string,
-		allow: string,
-		deny: string
-	) {
+	private async enforcePermCap(serverId: string, actorUserId: string, allow: string, deny: string) {
 		const actorPerms = await this.roleService.computePermissions(actorUserId, serverId);
 		// ADMINISTRATOR implies all permissions — skip the per-bit check
 		if ((actorPerms & Permissions.ADMINISTRATOR) === Permissions.ADMINISTRATOR) return;

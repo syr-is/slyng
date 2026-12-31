@@ -52,7 +52,10 @@ export class ServerAccessGuard implements CanActivate {
 			ctx.getClass()
 		]);
 		const req = ctx.switchToHttp().getRequest();
-		if (req?.user?.bot && (skip || !(await this.access.resolveRouteServerId(req)))) {
+		// In a direct message the check below, that it is part of it, is enough.
+		const inPlace =
+			!skip && (req?.params?.channelId || (await this.access.resolveRouteServerId(req)));
+		if (req?.user?.bot && !inPlace) {
 			const allowed = this.reflector.getAllAndOverride<boolean>(ALLOW_BOTS_KEY, [
 				ctx.getHandler(),
 				ctx.getClass()

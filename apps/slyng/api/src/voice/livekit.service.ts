@@ -1,3 +1,4 @@
+import { describeError } from '../common/describe-error';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
@@ -22,11 +23,7 @@ export class LiveKitService {
 		return this.publicUrl;
 	}
 
-	async generateToken(
-		userId: string,
-		roomName: string,
-		metadata?: string
-	): Promise<string> {
+	async generateToken(userId: string, roomName: string, metadata?: string): Promise<string> {
 		const at = new AccessToken(this.apiKey, this.apiSecret, {
 			identity: userId,
 			metadata,
@@ -58,6 +55,27 @@ export class LiveKitService {
 			this.logger.warn(
 				`Could not remove a participant from ${channelId}: ${err instanceof Error ? err.message : String(err)}`
 			);
+		}
+	}
+
+	/** Out of whichever of these calls they are in, joined properly or not. */
+	async removeFromCalls(channelIds: string[], userId: string): Promise<void> {
+		if (!channelIds.length) return;
+		const byRoom = new Map(channelIds.map((id) => [this.roomNameForChannel(id), id]));
+		try {
+			const client = new RoomServiceClient(
+				this.url.replace(/^ws/, 'http'),
+				this.apiKey,
+				this.apiSecret
+			);
+			for (const { name } of await client.listRooms([...byRoom.keys()])) {
+				const people = await client.listParticipants(name);
+				if (people.some((p) => p.identity === userId)) {
+					await this.removeParticipant(byRoom.get(name) as string, userId);
+				}
+			}
+		} catch (err) {
+			this.logger.warn(`Could not check who is in a call: ${describeError(err)}`);
 		}
 	}
 

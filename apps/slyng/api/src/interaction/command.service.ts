@@ -11,7 +11,7 @@ import {
 import { MemberAccessService } from '../auth/member-access.service';
 import { ChannelRepository } from '../channel/channel.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
-import type { BotCommandRow } from '../integration/integration.repository';
+import { BotRepository, type BotCommandRow } from '../integration/integration.repository';
 import { RoleService } from '../role/role.service';
 import { ServerMemberRepository } from '../server/server.repository';
 import { CommandStore } from './command.repository';
@@ -32,6 +32,7 @@ function view(row: BotCommandRow): Command {
 export class CommandService {
 	constructor(
 		private readonly commands: CommandStore,
+		private readonly bots: BotRepository,
 		private readonly channels: ChannelRepository,
 		private readonly members: ServerMemberRepository,
 		private readonly access: MemberAccessService,
@@ -57,6 +58,8 @@ export class CommandService {
 	}
 
 	private async announce(bot: string, serverId?: string): Promise<void> {
+		const owner = (await this.bots.findOne({ did: bot }))?.owner_id;
+		if (owner) this.gateway.emitToUser(owner, { op: WsOp.INTEGRATIONS_UPDATE, d: {} });
 		const servers = serverId
 			? [serverId]
 			: (await this.members.findMany({ user_id: bot })).map((m) =>

@@ -231,6 +231,7 @@
 			if (stickToBottom) messagesContainer.scrollTop = messagesContainer.scrollHeight;
 		});
 		ro.observe(messagesInner);
+		ro.observe(messagesContainer);
 		return () => ro.disconnect();
 	});
 

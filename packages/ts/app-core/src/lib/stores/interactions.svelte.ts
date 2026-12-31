@@ -15,6 +15,7 @@ import {
 } from '@slyng/types';
 import { getHost } from '../host';
 import { idpJson } from '../idp-fetch';
+import { getAuth } from './auth.svelte';
 import { putPrivateMessage, removePrivateMessage, type MessageData } from './messages.svelte';
 import { getMembers } from './members.svelte';
 import { resolveProfile } from './profiles.svelte';
@@ -58,7 +59,15 @@ export function commandEntries(commands: AvailableCommand[]): CommandEntry[] {
 		const subs = c.options.filter((o) => o.type === 'subcommand');
 		if (!subs.length) {
 			const options = ordered(c.options.filter((o) => o.type !== 'subcommand'));
-			return [{ ...base, key: c.id, name: c.name, description: c.description, options }];
+			return [
+				{
+					...base,
+					key: c.id,
+					name: c.name,
+					description: c.description,
+					options
+				}
+			];
 		}
 		return subs.map((s) => ({
 			...base,
@@ -164,6 +173,24 @@ function reloadCommands() {
 onWsEvent(WsOp.COMMANDS_UPDATE, reloadCommands);
 // Back online: a change may have been missed.
 onWsEvent(WsOp.READY, reloadCommands);
+
+// Who may use a command, and where its bot is, follows from roles and members.
+let soon: ReturnType<typeof setTimeout> | undefined;
+function reloadSoon() {
+	clearTimeout(soon);
+	soon = setTimeout(reloadCommands, 500);
+}
+onWsEvent(WsOp.ROLE_UPDATE, reloadSoon);
+onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, reloadSoon);
+const isListedBot = (did: string) =>
+	(current ? commandsIn(current) : []).some((c) => c.bot_did === did);
+onWsEvent(WsOp.MEMBER_UPDATE, (data) => {
+	const { user_id } = data as { user_id: string };
+	if (user_id === getAuth().identity?.did || isListedBot(user_id)) reloadSoon();
+});
+onWsEvent(WsOp.MEMBER_REMOVE, (data) => {
+	if (isListedBot((data as { user_id: string }).user_id)) reloadSoon();
+});
 
 // ── Using them ──
 

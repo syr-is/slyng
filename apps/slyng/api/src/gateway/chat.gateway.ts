@@ -90,7 +90,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		@Optional() @Inject(VoiceService) private readonly voiceService?: VoiceService,
 		@Optional() @Inject(AuthService) private readonly authService?: AuthService,
 		@Optional() @Inject(MemberAccessService) private readonly memberAccess?: MemberAccessService,
-		@Optional() @Inject(forwardRef(() => ProfileWatcherService))
+		@Optional()
+		@Inject(forwardRef(() => ProfileWatcherService))
 		private readonly profileWatcher?: ProfileWatcherService,
 		@Optional() @Inject(LiveKitService) private readonly livekit?: LiveKitService
 	) {}
@@ -157,7 +158,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 					try {
 						const prev = await this.voiceService.leave(state.userId);
 						if (prev) {
-							await this.announceCall(prev, { user_id: state.userId, channel_id: null, action: 'leave' });
+							await this.announceCall(prev, {
+								user_id: state.userId,
+								channel_id: null,
+								action: 'leave'
+							});
 						}
 					} catch (err) {
 						this.logger.warn(`Voice cleanup failed on disconnect: ${(err as Error).message}`);
@@ -393,9 +398,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			// DND/Invisible/custom status survives a disconnect + reconnect.
 			// Falls back to 'online' for first-time connections.
 			const userRecord = await this.users.findOne({ did });
-			const saved = userRecord as
-				| { preferred_status?: PresenceRecord['status']; custom_status?: string; custom_emoji?: string }
-				| null;
+			const saved = userRecord as {
+				preferred_status?: PresenceRecord['status'];
+				custom_status?: string;
+				custom_emoji?: string;
+			} | null;
 			const isFirstSocket = !this.userSockets.has(state.userId);
 			let sockets = this.userSockets.get(state.userId);
 			if (!sockets) {
@@ -410,7 +417,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			if (isFirstSocket && !this.presences.has(state.userId)) {
 				const validStatuses = ['online', 'idle', 'dnd', 'invisible'] as const;
 				const status: PresenceRecord['status'] =
-					saved?.preferred_status && (validStatuses as readonly string[]).includes(saved.preferred_status)
+					saved?.preferred_status &&
+					(validStatuses as readonly string[]).includes(saved.preferred_status)
 						? saved.preferred_status
 						: 'online';
 				this.presences.set(state.userId, {
@@ -424,7 +432,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			const snapshot = Array.from(this.presences.entries()).map(([uid, p]) => ({
 				user_id: uid,
 				// Tell the user the truth about themselves; everyone else's invisible → offline
-				status: uid === state.userId ? p.status : (p.status === 'invisible' ? 'offline' : p.status),
+				status: uid === state.userId ? p.status : p.status === 'invisible' ? 'offline' : p.status,
 				custom_status: p.custom_status,
 				custom_emoji: p.custom_emoji
 			}));
@@ -589,7 +597,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 */
 	async evictFromCall(userId: string, serverId: string, channelIds: string[]): Promise<void> {
 		const current = this.voiceService?.getUserState(userId);
-		if (!current || !channelIds.includes(current.channel_id)) return;
+		if (!current || !channelIds.includes(current.channel_id)) {
+			// Someone can hold a token and join without ever telling us.
+			await this.livekit?.removeFromCalls(channelIds, userId);
+			return;
+		}
 		await this.voiceService?.leave(userId);
 		await this.livekit?.removeParticipant(current.channel_id, userId);
 		await this.announceCall(current, { user_id: userId, channel_id: null, action: 'leave' });
@@ -618,10 +630,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		if (!state.subscribedChannels.has(data.channel_id)) return;
 		if (await this.memberAccess?.isPending(data.channel_id)) return;
 
-		this.broadcastToChannel(data.channel_id, {
-			op: WsOp.TYPING_START_BROADCAST,
-			d: { channel_id: data.channel_id, user_id: state.userId }
-		}, state.userId); // exclude sender
+		this.broadcastToChannel(
+			data.channel_id,
+			{
+				op: WsOp.TYPING_START_BROADCAST,
+				d: { channel_id: data.channel_id, user_id: state.userId }
+			},
+			state.userId
+		); // exclude sender
 	}
 
 	private async handlePresenceUpdate(client: GatewayClient, data: WsPresenceUpdatePayload) {
@@ -630,7 +646,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			this.logger.warn(`handlePresenceUpdate bail: not authenticated`);
 			return;
 		}
-		this.logger.log(`handlePresenceUpdate did=${state.userId.slice(0, 24)} data=${JSON.stringify(data)}`);
+		this.logger.log(
+			`handlePresenceUpdate did=${state.userId.slice(0, 24)} data=${JSON.stringify(data)}`
+		);
 
 		const valid = ['online', 'idle', 'dnd', 'invisible'] as const;
 		const current = this.presences.get(state.userId) ?? { status: 'online' as const };
@@ -638,8 +656,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			status: (valid as readonly string[]).includes(data.status ?? '')
 				? (data.status as PresenceRecord['status'])
 				: current.status,
-			custom_status: data.custom_status === undefined ? current.custom_status : (data.custom_status || undefined),
-			custom_emoji: data.custom_emoji === undefined ? current.custom_emoji : (data.custom_emoji || undefined)
+			custom_status:
+				data.custom_status === undefined ? current.custom_status : data.custom_status || undefined,
+			custom_emoji:
+				data.custom_emoji === undefined ? current.custom_emoji : data.custom_emoji || undefined
 		};
 		this.presences.set(state.userId, next);
 		this.broadcastPresenceUpdate(state.userId, next);
@@ -706,10 +726,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		if (existingState && existingState.channel_id === data.channel_id && isVideoStateUpdate) {
 			// State update (mute/deaf/camera/screen toggle)
 			if (data.self_mute !== undefined || data.self_deaf !== undefined) {
-				await this.voiceService.updateState(state.userId, data.self_mute ?? existingState.self_mute, data.self_deaf ?? existingState.self_deaf);
+				await this.voiceService.updateState(
+					state.userId,
+					data.self_mute ?? existingState.self_mute,
+					data.self_deaf ?? existingState.self_deaf
+				);
 			}
 			if (data.has_camera !== undefined || data.has_screen !== undefined) {
-				this.voiceService.updateVideoState(state.userId, data.has_camera ?? existingState.has_camera, data.has_screen ?? existingState.has_screen);
+				this.voiceService.updateVideoState(
+					state.userId,
+					data.has_camera ?? existingState.has_camera,
+					data.has_screen ?? existingState.has_screen
+				);
 			}
 			const updated = this.voiceService.getUserState(state.userId)!;
 			await this.announceCall(
@@ -775,7 +803,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			}
 		});
 	}
-
 
 	// ── Public methods for REST controllers to emit events ──
 
@@ -863,7 +890,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	// ── Internal helpers ──
 
-	private broadcastToChannel(channelId: string, event: { op: number; d: unknown }, excludeUserId?: string) {
+	private broadcastToChannel(
+		channelId: string,
+		event: { op: number; d: unknown },
+		excludeUserId?: string
+	) {
 		for (const [ws, state] of this.clients) {
 			if (state.subscribedChannels.has(channelId) && state.userId !== excludeUserId) {
 				this.send(ws, event);
@@ -871,7 +902,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	private broadcastPresenceUpdate(userId: string, presence: PresenceRecord | { status: 'offline' }) {
+	private broadcastPresenceUpdate(
+		userId: string,
+		presence: PresenceRecord | { status: 'offline' }
+	) {
 		this.logger.log(
 			`broadcastPresenceUpdate did=${userId.slice(0, 24)} status=${presence.status} recipients=${this.clients.size}`
 		);
@@ -880,24 +914,25 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		const isInvisible = (presence as PresenceRecord).status === 'invisible';
 
 		// Public payload — invisible appears as offline to others, no custom status
-		const publicPayload = isOffline || isInvisible
-			? { user_id: userId, status: 'offline' as const }
-			: {
-				user_id: userId,
-				status: (presence as PresenceRecord).status,
-				custom_status: (presence as PresenceRecord).custom_status,
-				custom_emoji: (presence as PresenceRecord).custom_emoji
-			};
+		const publicPayload =
+			isOffline || isInvisible
+				? { user_id: userId, status: 'offline' as const }
+				: {
+						user_id: userId,
+						status: (presence as PresenceRecord).status,
+						custom_status: (presence as PresenceRecord).custom_status,
+						custom_emoji: (presence as PresenceRecord).custom_emoji
+					};
 
 		// Self-payload — show the user their real status
 		const selfPayload = isOffline
 			? { user_id: userId, status: 'offline' as const }
 			: {
-				user_id: userId,
-				status: (presence as PresenceRecord).status,
-				custom_status: (presence as PresenceRecord).custom_status,
-				custom_emoji: (presence as PresenceRecord).custom_emoji
-			};
+					user_id: userId,
+					status: (presence as PresenceRecord).status,
+					custom_status: (presence as PresenceRecord).custom_status,
+					custom_emoji: (presence as PresenceRecord).custom_emoji
+				};
 
 		for (const [ws, state] of this.clients) {
 			if (!state.userId) continue;

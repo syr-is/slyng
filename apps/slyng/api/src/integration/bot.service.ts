@@ -89,8 +89,15 @@ export class BotService {
 			updated_at: now
 		});
 		const { token, token_hash } = newToken();
-		const row = await this.bots.create({ did, owner_id: owner, created_at: now });
-		await this.tokens.create({ bot_did: did, name: 'First token', token_hash, created_at: now });
+		let row: BotRow;
+		try {
+			row = await this.bots.create({ did, owner_id: owner, created_at: now });
+			await this.tokens.create({ bot_did: did, name: 'First token', token_hash, created_at: now });
+		} catch (err) {
+			// Otherwise its username stays taken by a bot nobody can use.
+			await this.deletion.deleteBot(did);
+			throw err;
+		}
 		this.changed(owner, 'bot_create', did);
 		return { bot: await this.view(row), token };
 	}
@@ -288,6 +295,7 @@ export class BotService {
 			throw new ConflictException('This bot is already there');
 		}
 		await this.serverService.addMember(stringToRecordId.decode(serverId), did);
+		this.gateway.emitToServer(serverId, { op: WsOp.COMMANDS_UPDATE, d: { server_id: serverId } });
 		void this.audit.record({
 			serverId,
 			actorId: actor,
