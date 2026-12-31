@@ -278,7 +278,7 @@
 {#snippet video(tile: Tile)}
 	{@const stream = tile.kind === 'screen' && !tile.isSelf ? getStream(tile.userId) : null}
 	{@const fit = tile.kind === 'screen' && !tile.isSelf ? FITS[getFit()] : 'object-contain'}
-	<div class="relative h-full w-full" use:measure={stream}>
+	<div class="@container relative h-full w-full" use:measure={stream}>
 		{#if tile.stream}
 			<video autoplay playsinline muted={tile.isSelf} class="absolute inset-0 h-full w-full {fit}" use:attachStream={tile.stream}></video>
 		{:else if stream}
@@ -291,7 +291,7 @@
 			</p>
 		{/if}
 		{#if stream?.text}
-			<p class="pointer-events-none absolute inset-x-2 bottom-9 text-center text-sm text-white sm:text-base" data-testid="subtitles">
+			<p class="pointer-events-none absolute inset-x-2 bottom-9 text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
 				<span class="whitespace-pre-line rounded bg-black/75 box-decoration-clone px-2 py-0.5">{stream.text}</span>
 			</p>
 		{/if}

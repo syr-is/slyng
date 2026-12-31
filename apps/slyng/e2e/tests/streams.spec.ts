@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { picture, startCallBot, tones } from '../lib/call-bot';
-import { ENGLISH, makeFilm, SPANISH } from '../lib/film';
+import { ENGLISH, makeClip, makeFilm, SPANISH } from '../lib/film';
 import { makeServer, signUp, type Person } from '../lib/people';
 
 const VERSIONS = [
@@ -190,4 +190,72 @@ test('a bot offers formats, sizes, sound tracks and subtitles, and each viewer p
 	} finally {
 		bot.kill();
 	}
+});
+
+/** For each sound that this page plays, whether it can be heard. */
+const audible = (page: Page) =>
+	page.evaluate(() =>
+		[...document.querySelectorAll('audio')]
+			.filter((el) => el.srcObject)
+			.map((el) => !el.muted && el.volume > 0)
+	);
+
+test('a person shares a video file and their screen', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const { people, space } = await setUp(['Maren', 'Teo']);
+	const [hers, his] = await Promise.all(people.map((p) => p.open(browser, space.url('Cinema'))));
+	await join(hers);
+	await join(his);
+	await expect.poll(() => audible(his)).toEqual([true]);
+
+	await test.step('a file, in the size they chose, with its sound', async () => {
+		await hers.getByRole('button', { name: 'Share' }).click();
+		await hers.getByRole('combobox', { name: 'Quality' }).selectOption('480p');
+		await hers.screenshot({ path: test.info().outputPath('share.png') });
+		const chooser = hers.waitForEvent('filechooser');
+		await hers.getByRole('button', { name: 'Share a video file' }).click();
+		await (await chooser).setFiles(makeClip());
+		await shows(his, 853);
+		await hears(his, ENGLISH);
+	});
+
+	await test.step('their voice and the file are two sounds, and deafen stops both', async () => {
+		await expect.poll(() => audible(his)).toEqual([true, true]);
+		await his.getByTitle('Deafen', { exact: true }).click();
+		await expect.poll(() => audible(his)).toEqual([false, false]);
+		await his.getByTitle('Undeafen').click();
+		await expect.poll(() => audible(his)).toEqual([true, true]);
+	});
+
+	await test.step('they pause, jump and stop it', async () => {
+		const bar = hers.getByRole('group', { name: 'Shared video' });
+		await expect(bar).toContainText('Holiday.webm');
+		await bar.getByRole('button', { name: 'Pause' }).click();
+		await expect.poll(async () => (await picture(his)).moving, { timeout: 15_000 }).toBe(0);
+		await bar.getByRole('slider', { name: 'Position' }).fill('40');
+		await expect(bar).toContainText('0:40');
+		await hers.screenshot({ path: test.info().outputPath('sharing.png') });
+		await bar.getByRole('button', { name: 'Play' }).click();
+		await shows(his, 853);
+		await hears(his, ENGLISH);
+		await hers.getByRole('button', { name: 'Stop sharing' }).click();
+		await expect.poll(async () => (await picture(his)).width).toBe(0);
+		await expect.poll(() => audible(his)).toEqual([true]);
+		await expect(bar).toHaveCount(0);
+	});
+
+	await test.step('their screen, at the frame rate they chose', async () => {
+		await hers.getByRole('button', { name: 'Share' }).click();
+		await hers.getByRole('combobox', { name: 'Frame rate' }).selectOption('15 fps');
+		await hers.getByRole('button', { name: 'Share your screen' }).click();
+		await expect
+			.poll(async () => (await picture(his)).width, { timeout: 20_000 })
+			.toBeGreaterThan(0);
+		const rates = await hers.evaluate(() =>
+			[...document.querySelectorAll('video')]
+				.flatMap((el) => (el.srcObject as MediaStream | null)?.getVideoTracks() ?? [])
+				.map((track) => track.getSettings().frameRate)
+		);
+		expect(rates).toContain(15);
+	});
 });

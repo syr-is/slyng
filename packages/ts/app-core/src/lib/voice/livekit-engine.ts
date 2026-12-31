@@ -11,6 +11,7 @@
  */
 
 import {
+	AudioPresets,
 	Room,
 	RoomEvent,
 	Track,
@@ -18,6 +19,7 @@ import {
 	RemoteTrackPublication,
 	RemoteParticipant,
 	Participant,
+	type LocalTrackPublication,
 	type TrackPublication
 } from 'livekit-client';
 import { SvelteMap } from 'svelte/reactivity';
@@ -156,6 +158,7 @@ export async function leaveVoiceChannel(): Promise<void> {
 	const leaving = room;
 	room = null;
 	void leaving?.disconnect();
+	fileStopped();
 	stopEncryption();
 
 	// Clear all remote streams + audio elements + speaking state
@@ -279,11 +282,45 @@ export function isCameraOn(): boolean {
 	return !!pub && !pub.isMuted;
 }
 
-export async function startScreenShare(): Promise<void> {
+export interface ShareQuality {
+	/** Of the picture, in lines. */
+	height: number;
+	/** Pictures a second. */
+	fps: number;
+}
+
+/** Bits per second, at 30 pictures a second. */
+const SHARE_BITRATES: Record<number, number> = { 480: 1_000_000, 720: 2_000_000, 1080: 5_000_000 };
+
+const shareEncoding = ({ height, fps }: ShareQuality) => ({
+	// Twice the pictures don't need twice the data, as they differ less.
+	maxBitrate: Math.round(SHARE_BITRATES[height] * Math.sqrt(fps / 30)),
+	maxFramerate: fps
+});
+
+/** While a file is shared: how big, and what to do when that is over. */
+let sharedFile: { height: number; onStop(): void } | null = null;
+
+function fileStopped() {
+	const file = sharedFile;
+	sharedFile = null;
+	file?.onStop();
+}
+
+export async function startScreenShare(quality: ShareQuality): Promise<void> {
 	if (!room || !currentChannelId) throw new Error('Not in a voice channel');
 	if (isScreenSharing()) return;
+	const resolution = {
+		width: Math.round((quality.height * 16) / 9),
+		height: quality.height,
+		frameRate: quality.fps
+	};
 	try {
-		await room.localParticipant.setScreenShareEnabled(true, { audio: true });
+		await room.localParticipant.setScreenShareEnabled(
+			true,
+			{ audio: true, resolution },
+			{ screenShareEncoding: shareEncoding(quality) }
+		);
 	} catch (err) {
 		const e = err as DOMException;
 		if (e.name === 'NotAllowedError') throw new ScreenSharePermissionError('denied', 'Permission denied');
@@ -293,9 +330,55 @@ export async function startScreenShare(): Promise<void> {
 	dispatchLocalVideo();
 }
 
+/** Shares what a file plays, where others see and hear a shared screen. */
+export async function shareStream(
+	stream: MediaStream,
+	quality: ShareQuality,
+	onStop: () => void
+): Promise<void> {
+	if (!room || !currentChannelId) throw new Error('Not in a voice channel');
+	const { localParticipant } = room;
+	const [picture] = stream.getVideoTracks();
+	const [sound] = stream.getAudioTracks();
+	sharedFile = { height: quality.height, onStop };
+	try {
+		await localParticipant.publishTrack(picture, {
+			source: Track.Source.ScreenShare,
+			simulcast: false,
+			screenShareEncoding: shareEncoding(quality)
+		});
+		if (sound) {
+			await localParticipant.publishTrack(sound, {
+				source: Track.Source.ScreenShareAudio,
+				// It is not a voice, so silence and stereo matter.
+				dtx: false,
+				forceStereo: true,
+				audioPreset: AudioPresets.musicStereo
+			});
+		}
+	} catch (err) {
+		await stopScreenShare();
+		throw err;
+	}
+	notifyVideoState();
+	dispatchLocalVideo();
+}
+
+/** A file can't be asked for a smaller picture, as a screen can. */
+async function shrinkFile({ source, track }: LocalTrackPublication): Promise<void> {
+	if (!sharedFile || source !== Track.Source.ScreenShare || !track?.sender) return;
+	const { width = 0, height = 0 } = track.mediaStreamTrack.getSettings();
+	const parameters = track.sender.getParameters();
+	for (const encoding of parameters.encodings) {
+		encoding.scaleResolutionDownBy = Math.max(1, Math.min(width, height) / sharedFile.height);
+	}
+	await track.sender.setParameters(parameters);
+}
+
 export async function stopScreenShare(): Promise<void> {
 	if (!room) return;
 	await room.localParticipant.setScreenShareEnabled(false);
+	fileStopped();
 	notifyVideoState();
 	dispatchLocalVideo();
 }
@@ -483,7 +566,8 @@ function wireRoomEvents(r: Room) {
 		dispatchLocalVideo();
 	});
 
-	r.on(RoomEvent.LocalTrackPublished, () => {
+	r.on(RoomEvent.LocalTrackPublished, (pub) => {
+		void shrinkFile(pub).catch(() => {});
 		dispatchLocalVideo();
 		const micPub = r.localParticipant.getTrackPublication(Track.Source.Microphone);
 		dispatchLocalStream(micPub?.track?.mediaStream ?? null);

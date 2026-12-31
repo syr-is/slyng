@@ -50,3 +50,16 @@ export function makeFilm(seconds = 180): string {
 	]);
 	return film;
 }
+
+/** A video that any browser plays, with the test picture and the English tone. */
+export function makeClip(seconds = 60): string {
+	const clip = join(mkdtempSync(join(tmpdir(), 'slyng-clip-')), 'Holiday.webm');
+	execFileSync('ffmpeg', [
+		...['-loglevel', 'error', '-nostdin'],
+		...['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30'],
+		...['-f', 'lavfi', '-i', `sine=frequency=${ENGLISH}:sample_rate=48000`],
+		...['-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '3M'],
+		...['-c:a', 'libopus', '-t', String(seconds), clip]
+	]);
+	return clip;
+}
