@@ -24,7 +24,7 @@ Today a bot acts as itself, with the roles a server gives it. With a grant, it c
 
 ## A key for the bot itself
 
-A bot needs a key of its own to ask for grants and to sign what it does as itself. Slyng, for one, throws away a bot's root key when it makes the bot, so that key can't approve another one. Instead:
+A bot needs a key of its own to ask for grants and to sign what it does as itself. Its root key can't be counted on for this. Slyng throws it away when it makes the bot, and other software may do the same or keep it. So software MUST NOT expect a signature from a bot's root key, and every site registers the bot's key in the same way:
 
 1. The bot's creator makes a key pair, in the browser on the site's page for developers (`/developers` in Slyng) or with `@slyng/bot`. The private half MUST NOT be sent to the site.
 2. The public half is registered with the bot token, together with a signature by the new key over a text that the site made for this and accepts once.

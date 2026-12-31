@@ -7,7 +7,7 @@ order: 5
 spec: '0.1'
 ---
 
-A dashboard is a web page that belongs to a bot. It could show the settings of a music bot, the board of a game, or statistics about a server. It runs on the **creator's own site**, and the app shows it in a frame.
+A dashboard is a web page that belongs to a bot. It could show the settings of a music bot, the board of a game, or statistics about a server. It runs on the **creator's own website**, and the app shows it in a frame. On this page, "the site" always means the chat site that the bot is on, and never the creator's website.
 
 People can open one from:
 

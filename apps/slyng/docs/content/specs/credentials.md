@@ -87,7 +87,7 @@ As in `eddsa-jcs-2022`:
 | A bot    | `did:web:chat.example:bots:scorekeeper` | The bot. The site lists its key       |
 | A person | Their `did:syr`                         | Their home or device, asked each time |
 
-A credential from a server or bot is therefore only as good as the site it is on. Apps MUST show both, such as "Book club on chat.example". For a bot, the site lists the bot's [own key](/specs/bot-grants#a-key-for-the-bot-itself). A bot can't issue with its `did:syr`, because nobody has the root key of that DID.
+A credential from a server or bot is therefore only as good as the site it is on. Apps MUST show both, such as "Book club on chat.example". For a bot, the site lists the bot's [own key](/specs/bot-grants#a-key-for-the-bot-itself). A bot MUST NOT issue with its `did:syr`, because software [can't count on](/specs/bot-grants#a-key-for-the-bot-itself) anyone having the root key of that DID.
 
 ### did:web
 
@@ -320,7 +320,7 @@ The person asked gets the exact reason. The asker of a refused request learns on
 
 ## Open questions
 
-- Bots have a key of their own but no root key, because Slyng throws it away. So they can issue credentials and ask for them, but can't present any. Is that needed?
+- Bots have a key of their own, but can't rely on a root key, which Slyng throws away. So they can issue credentials and ask for them, but can't present any. Is that needed?
 - Today's `did:syr` documents call the current root key `#root`. Should 1.4 list each key under its full name, as a `Multikey`, so that other software can check these credentials?
 - Should a holder be able to show only some of the claims? That needs another cryptosuite.
 - Should presentations with a pairwise ID be possible, so that two verifiers can't compare?
