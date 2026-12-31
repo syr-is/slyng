@@ -71,6 +71,10 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_bot_command_bot ON TABLE bot_command COLUMNS bot_did;
 			DEFINE INDEX IF NOT EXISTS idx_bot_command_server ON TABLE bot_command COLUMNS server_id;
 
+			DEFINE TABLE IF NOT EXISTS dashboard_visit SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_dashboard_visit ON TABLE dashboard_visit COLUMNS user_id, bot_did UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_dashboard_visit_bot ON TABLE dashboard_visit COLUMNS bot_did;
+
 			DEFINE TABLE IF NOT EXISTS webhook SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_server ON TABLE webhook COLUMNS server_id;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_channel ON TABLE webhook COLUMNS channel_id;

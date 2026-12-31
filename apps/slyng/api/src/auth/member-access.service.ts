@@ -199,7 +199,7 @@ export class MemberAccessService {
 		const flags = Permissions.READ_MESSAGES | Permissions.CONNECT;
 		if (!(await this.channelsGranting(userId, [channelId], flags)).has(channelId)) return false;
 		const channel = await this.channels.findById(channelId);
-		if (channel?.type !== 'direct') return true;
+		if (channel?.type !== 'direct') return channel?.type !== 'dashboard';
 		if (await this.isPending(channelId)) return false;
 		const other = (await this.participantsOf(channelId)).find((did) => did !== userId);
 		return !other || (await this.dmPolicy.canDM(userId, other)).allowed;

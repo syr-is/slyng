@@ -68,6 +68,7 @@ import {
 	DeviceRequestRepository
 } from '../encryption/encryption.repository';
 import { SecondFactorRepository } from '../idp/second-factor.repository';
+import { DashboardVisitRepository } from '../dashboard/dashboard.repository';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
 import { ReportRepository } from '../report/report.repository';
@@ -121,6 +122,7 @@ const repositories = [
 	IdentityRegistryRepository,
 	OutboxRepository,
 	IdentityAliasRepository,
+	DashboardVisitRepository,
 	IdentityRotationRepository,
 	SecondFactorRepository,
 	NotificationLevelRepository,

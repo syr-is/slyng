@@ -68,7 +68,7 @@ export type CategoryReorderInput = z.infer<typeof CategoryReorderInputSchema>;
 
 export const ChannelSchema = z.object({
   id: z.string(),
-  type: z.enum(['text', 'voice', 'direct', 'group', 'thread']),
+  type: z.enum(['text', 'voice', 'direct', 'group', 'thread', 'dashboard']),
   name: z.string().optional(),
   topic: z.string().optional(),
   server_id: z.string().optional(),
@@ -82,6 +82,7 @@ export const ChannelSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   slow_mode_seconds: z.number().optional(),
+  bot_did: z.string().optional(),
   my_permissions: z.string().optional()
 });
 export type Channel = z.infer<typeof ChannelSchema>;
@@ -114,7 +115,7 @@ export const ChannelReorderInputSchema = z.object({
 });
 export type ChannelReorderInput = z.infer<typeof ChannelReorderInputSchema>;
 
-export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group', 'thread']);
+export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group', 'thread', 'dashboard']);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
 export const ComponentSchema = z.object({
@@ -169,7 +170,8 @@ export type CreateCategoryInput = z.infer<typeof CreateCategoryInputSchema>;
 export const CreateChannelInputSchema = z.object({
   name: z.string(),
   type: z.string().optional(),
-  category_id: z.string().optional()
+  category_id: z.string().optional(),
+  bot_did: z.string().optional()
 });
 export type CreateChannelInput = z.infer<typeof CreateChannelInputSchema>;
 

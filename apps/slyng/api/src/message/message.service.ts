@@ -668,6 +668,9 @@ export class MessageService {
 		// Groups need no such check: people only join them through friends.
 		const channel = await this.channels.findById(channelRef as any);
 		if (channel?.type === 'direct') await this.requests.admit(channel, senderId);
+		if (channel?.type === 'dashboard') {
+			throw new BadRequestException("You can't write in a dashboard channel");
+		}
 
 		await this.encryption.checkMessage(channel, senderId, extra.encrypted);
 		if (extra.encrypted && extra.encrypted.kind !== 'message') {

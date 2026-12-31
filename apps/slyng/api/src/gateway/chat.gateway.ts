@@ -846,10 +846,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * has changed — they should invalidate their cache and re-fetch.
 	 */
 	broadcastProfileUpdate(did: string) {
-		const event = { op: WsOp.PROFILE_UPDATE, d: { did } };
+		this.broadcast({ op: WsOp.PROFILE_UPDATE, d: { did } });
+	}
+
+	/** To everyone who is connected. */
+	broadcast(event: { op: number; d: unknown }) {
 		for (const [ws, state] of this.clients) {
-			if (!state.userId) continue;
-			this.send(ws, event);
+			if (state.userId) this.send(ws, event);
 		}
 	}
 

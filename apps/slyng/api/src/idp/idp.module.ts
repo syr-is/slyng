@@ -50,6 +50,7 @@ import { IndependentLoginController } from './independent-login.controller';
 import { TransferController } from './transfer.controller';
 import { TransferService } from './transfer.service';
 import { WorkerLinkService } from './worker-link.service';
+import { SiteKeyService } from './site-key.service';
 import { WellKnownController } from './well-known.controller';
 
 /**
@@ -92,6 +93,7 @@ import { WellKnownController } from './well-known.controller';
 		TransferController
 	],
 	providers: [
+		SiteKeyService,
 		IdpCryptoService,
 		IdpJwtService,
 		KvService,
@@ -123,6 +125,7 @@ import { WellKnownController } from './well-known.controller';
 		PlatformTokenGuard
 	],
 	exports: [
+		SiteKeyService,
 		CredentialsService,
 		IdpCryptoService,
 		IdpJwtService,

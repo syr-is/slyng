@@ -249,6 +249,7 @@ export class AccountDeletionService {
 			DELETE device_log WHERE did = $did;
 			DELETE device_request WHERE did = $did;
 			DELETE conversation_key WHERE did = $did;
+			DELETE dashboard_visit WHERE user_id = $did OR bot_did = $did;
 			DELETE voice_state WHERE user_id = $did;
 			DELETE user_block WHERE blocker_id = $did;
 			DELETE user_ignore WHERE user_id = $did;

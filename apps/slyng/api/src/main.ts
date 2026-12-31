@@ -138,7 +138,7 @@ async function bootstrap() {
 	);
 	const PUBLIC_FEDERATION_READS = [
 		/^\/\.well-known\/syr(?:\/[^/]+)?$/,
-		/^\/\.well-known\/did\/[^/]+$/,
+		/^\/\.well-known\/did(?:\.json|\/[^/]+)$/,
 		/^\/api\/public\//,
 		/^\/api\/identity\/[^/]+\/(?:document|rotations)$/
 	];

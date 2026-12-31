@@ -2,6 +2,7 @@ import { Controller, Get, Post, Patch, Delete, Param, Body, Query, Req, HttpExce
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ChannelService } from './channel.service';
 import { DmRequestService } from '../relation/dm-request.service';
+import { DashboardService } from '../dashboard/dashboard.service';
 import { MessageService } from '../message/message.service';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
@@ -16,15 +17,22 @@ export class ChannelController {
 	constructor(
 		private readonly channelService: ChannelService,
 		private readonly messageService: MessageService,
-		private readonly requests: DmRequestService
+		private readonly requests: DmRequestService,
+		private readonly dashboards: DashboardService
 	) {}
 
 	@Get('servers/:serverId/channels')
 	@ApiOperation({ summary: 'List channels in a server (filtered by READ_MESSAGES)' })
-	async listByServer(@Param('serverId') serverId: string, @Req() req: AuthedRequest) {
+	async listByServer(
+		@Param('serverId') serverId: string,
+		@Req() req: AuthedRequest,
+		@Query('dashboards') dashboards?: string
+	) {
 		const userId = req?.user?.id;
-		if (!userId) return this.channelService.findByServer(serverId);
-		return this.channelService.findVisibleByServer(serverId, userId);
+		if (!userId) throw new HttpException('Unauthorized', 401);
+		const channels = await this.channelService.findVisibleByServer(serverId, userId);
+		// Apps before 1.4 can't read this kind, and would show no channels at all.
+		return channels.filter((c) => dashboards === 'true' || c.type !== 'dashboard');
 	}
 
 	@Post('servers/:serverId/channels')
@@ -48,13 +56,21 @@ export class ChannelController {
 		if (!parsedType.success) {
 			throw new HttpException(`Invalid channel type: ${String(body.type)}`, 400);
 		}
+		const isDashboard = parsedType.data === 'dashboard';
+		if (isDashboard) {
+			const choices = await this.dashboards.choices(serverId);
+			if (!choices.some((c) => c.bot_did === body.bot_did)) {
+				throw new HttpException('Choose a bot in this server that has a dashboard', 400);
+			}
+		}
 		try {
 			return await this.channelService.create(
 				serverId,
 				userId,
 				body.name,
 				parsedType.data,
-				body.category_id
+				body.category_id,
+				isDashboard ? body.bot_did : undefined
 			);
 		} catch (err) {
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 403);

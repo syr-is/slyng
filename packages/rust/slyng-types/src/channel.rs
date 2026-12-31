@@ -21,6 +21,10 @@ pub enum ChannelType {
 	/// Belongs to a channel (`parent_id`) and follows its permissions.
 	#[serde(rename = "thread")]
 	Thread,
+	/// Shows a bot's website (`bot_did`). Apps before 1.4 don't know it and
+	/// would lose the whole list, so they are never sent one.
+	#[serde(rename = "dashboard")]
+	Dashboard,
 }
 
 /// A side conversation in a channel, usually started from a message.
@@ -73,6 +77,9 @@ pub struct Channel {
 	/// Seconds each person must wait between messages. Absent or 0 is off.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub slow_mode_seconds: Option<u32>,
+	/// Dashboard channels only: the bot whose website it shows.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub bot_did: Option<String>,
 	/// API may attach the caller's effective per-channel permissions.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub my_permissions: Option<String>,
@@ -177,6 +184,9 @@ pub struct CreateChannelInput {
 	pub channel_type: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub category_id: Option<String>,
+	/// Needed for a dashboard channel.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub bot_did: Option<String>,
 }
 
 /// Body for `PATCH /api/channels/:id`.

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { CommandOption } from '@slyng/types';
+import type { BotDashboard, CommandOption } from '@slyng/types';
 import type { RecordId } from 'surrealdb';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
@@ -17,14 +17,35 @@ export interface BotRow extends Record<string, unknown> {
 	is_public?: boolean;
 	/** What the install link asks for, as a permission bitmask. */
 	install_permissions?: string;
+	/** A website of its own that people can open. */
+	dashboard?: BotDashboard | null;
 	created_at: Date;
 }
+export type BotWithDashboard = BotRow & { dashboard: BotDashboard };
 
 @Injectable()
 export class BotRepository extends BaseRepository<BotRow> {
 	protected tableName = 'bot';
 	constructor(db: DbService) {
 		super(db);
+	}
+
+	async withDashboard(dids: string[]): Promise<BotWithDashboard[]> {
+		const [rows] = await this.db.query<[BotWithDashboard[]]>(
+			`SELECT * FROM bot WHERE did IN $dids AND type::is::object(dashboard)`,
+			{ dids }
+		);
+		return rows ?? [];
+	}
+
+	/** The bots in a server that have a dashboard. */
+	async membersWithDashboard(serverId: RecordId): Promise<string[]> {
+		const [dids] = await this.db.query<[string[]]>(
+			`SELECT VALUE did FROM bot WHERE type::is::object(dashboard)
+			   AND did IN (SELECT VALUE user_id FROM server_member WHERE server_id = $serverId)`,
+			{ serverId }
+		);
+		return dids ?? [];
 	}
 }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BotDashboardSchema, type BotDashboard } from './dashboards.js';
 import { LocalUsernameSchema } from './idp.js';
 import type { Command } from './interactions.js';
 import { ALL_PERMISSIONS } from './permission.js';
@@ -36,7 +37,9 @@ export const UpdateBotSchema = z.object({
 	avatar_url: picture,
 	is_public: z.boolean().optional(),
 	/** What the install link asks for. */
-	install_permissions: PermissionBitsSchema.optional()
+	install_permissions: PermissionBitsSchema.optional(),
+	/** Null takes it away. */
+	dashboard: BotDashboardSchema.nullable().optional()
 });
 export type UpdateBot = z.infer<typeof UpdateBotSchema>;
 
@@ -54,6 +57,7 @@ export interface BotView {
 	avatar_url: string | null;
 	is_public: boolean;
 	install_permissions: string;
+	dashboard: BotDashboard | null;
 	server_count: number;
 }
 

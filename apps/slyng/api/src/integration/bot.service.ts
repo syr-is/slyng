@@ -1,4 +1,5 @@
 import {
+	BadRequestException,
 	ConflictException,
 	ForbiddenException,
 	Injectable,
@@ -26,6 +27,7 @@ import { MemberAccessService } from '../auth/member-access.service';
 import { UserRepository } from '../auth/user.repository';
 import { newToken } from '../common/access-token';
 import type { PaginationOptions } from '../common/pagination';
+import { dashboardProblem } from '../dashboard/dashboard-url';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AccountService } from '../idp/account.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
@@ -104,7 +106,9 @@ export class BotService {
 
 	async update(owner: string, did: string, input: UpdateBot): Promise<BotView> {
 		let bot = await this.mine(owner, did);
-		const { is_public, install_permissions, description, ...profile } = input;
+		const { is_public, install_permissions, description, dashboard, ...profile } = input;
+		const problem = dashboard && dashboardProblem(dashboard.url, this.config);
+		if (problem) throw new BadRequestException(problem);
 		if (description !== undefined || Object.values(profile).some((v) => v !== undefined)) {
 			await this.profiles.updateProfile(did, { ...profile, bio: description });
 		}
@@ -113,6 +117,13 @@ export class BotService {
 				...(is_public === undefined ? {} : { is_public }),
 				...(install_permissions === undefined ? {} : { install_permissions })
 			});
+		}
+		if (dashboard !== undefined) {
+			bot = await this.bots.merge(bot.id, { dashboard });
+			this.changed(owner, 'bot_dashboard', did);
+			// Whoever has it on their screen, or a channel for it.
+			this.gateway.broadcast({ op: WsOp.DASHBOARD_UPDATE, d: { bot_did: did } });
+			return this.view(bot);
 		}
 		this.changed(owner);
 		return this.view(bot);
@@ -354,6 +365,7 @@ export class BotService {
 			avatar_url: profile.avatar_url ?? null,
 			is_public: !!bot.is_public,
 			install_permissions: bot.install_permissions ?? '0',
+			dashboard: bot.dashboard ?? null,
 			server_count
 		};
 	}
@@ -369,7 +381,7 @@ export class BotService {
 
 	private changed(
 		owner: string,
-		action?: 'bot_create' | 'bot_token' | 'bot_delete',
+		action?: 'bot_create' | 'bot_token' | 'bot_dashboard' | 'bot_delete',
 		did?: string
 	): void {
 		this.gateway.emitToUser(owner, { op: WsOp.INTEGRATIONS_UPDATE, d: {} });

@@ -119,5 +119,14 @@ export const WsOp = {
 	COMMANDS_UPDATE: 75,
 
 	/** Someone has a new ID, an `IdentityChanged`. Goes to everyone who is connected. */
-	IDENTITY_CHANGED: 76
+	IDENTITY_CHANGED: 76,
+
+	/**
+	 * A dashboard channel was added or changed: the whole `Channel`. Not
+	 * CHANNEL_CREATE or CHANNEL_UPDATE, as apps before 1.4 can't read that kind.
+	 */
+	DASHBOARD_CHANNEL: 81,
+
+	/** A bot's dashboard changed, or what you agreed to share with it: `{ bot_did }`. */
+	DASHBOARD_UPDATE: 82
 } as const;
