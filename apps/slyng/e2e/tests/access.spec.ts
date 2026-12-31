@@ -19,9 +19,9 @@ test('a direct message is closed to everyone outside it', async () => {
 		expect((await wick.call(method, path, body)).status, `${method} ${path}`).toBe(403);
 	}
 	expect((await teo.call('GET', `/channels/${dm}/messages`)).body).toHaveLength(1);
-	expect(
-		(await teo.call('POST', '/voice/token', { channel_id: dm, ...CALL_KEYS })).status
-	).toBe(201);
+	expect((await teo.call('POST', '/voice/token', { channel_id: dm, ...CALL_KEYS })).status).toBe(
+		201
+	);
 });
 
 test('a voice token needs membership and the Connect permission', async () => {

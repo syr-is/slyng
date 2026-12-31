@@ -1,70 +1,19 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { changeId, olderConversation, record } from '../lib/older-conversation';
+import { expect, test, type Route } from '@playwright/test';
+import {
+	composer,
+	deviceIn,
+	finds,
+	keysOf,
+	logsOf,
+	older,
+	reads,
+	record,
+	talk,
+	warning
+} from '../lib/older-conversation';
 import { openDm, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
 import { row, send } from '../lib/ui';
-
-const composer = (page: Page) => page.getByRole('textbox', { name: /^Message / });
-const warning = (page: Page) => page.getByText('security code changed');
-
-const logsOf = async ({ did }: Person) =>
-	(await sql(`SELECT * FROM device_log WHERE did = '${did}' ORDER BY generation, seq`))[0].map(
-		({ body, generation }: { body: string; generation: number }) => ({
-			...JSON.parse(body),
-			generation
-		})
-	);
-const keysOf = async ({ did }: Person): Promise<{ sealed: string; epoch: number }[]> =>
-	(await sql(`SELECT sealed, epoch FROM conversation_key WHERE did = '${did}' ORDER BY epoch`))[0];
-
-/** What the browser keeps under someone's name, apart from keys that can't be looked at. */
-const deviceIn = (page: Page, did: string) =>
-	page.evaluate(async (did) => {
-		const request = indexedDB.open('slyng-encryption');
-		await new Promise((done) => (request.onsuccess = done));
-		const get = request.result.transaction('devices').objectStore('devices').get(did);
-		await new Promise((done) => (get.onsuccess = done));
-		request.result.close();
-		const { id, kem_key, kemPrivate, next } = get.result ?? {};
-		return { id, kem: !!kem_key, readable: kemPrivate?.lock.extractable, waiting: !!next };
-	}, did);
-
-async function older(browser: Browser) {
-	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
-	const dm = await openDm(maren, teo);
-	const pages = await olderConversation(browser, maren, teo, dm);
-	return { maren, teo, dm, path: `/channels/@me/${dm}`, ...pages };
-}
-
-async function reads(page: Page) {
-	await expect(row(page, 'Maren, in 1.3')).toBeVisible();
-	await expect(row(page, 'Teo, in 1.3')).toBeVisible();
-	const download = page.waitForEvent('download');
-	await page.getByRole('button', { name: /map\.txt/ }).click();
-	const chunks: Buffer[] = [];
-	for await (const chunk of await (await download).createReadStream()) chunks.push(chunk as Buffer);
-	expect(Buffer.concat(chunks).toString()).toBe('dig here');
-}
-
-async function finds(page: Page, text: string) {
-	await page.getByRole('button', { name: 'Search this conversation' }).click();
-	await page.getByRole('textbox', { name: 'Search this conversation' }).fill(text);
-	const results = page.getByRole('list', { name: 'Results' }).getByRole('button');
-	await expect(results).toHaveCount(1);
-	await page.keyboard.press('Escape');
-}
-
-/** Both write, and both read it, without anybody being warned. */
-async function talk(mine: Page, theirs: Page, about: string) {
-	await send(mine, `Maren ${about}`);
-	await expect(row(theirs, `Maren ${about}`)).toBeVisible();
-	await send(theirs, `Teo ${about}`);
-	await expect(row(mine, `Teo ${about}`)).toBeVisible();
-	for (const page of [mine, theirs]) {
-		await expect(warning(page)).toHaveCount(0);
-		await expect(page.getByText("couldn't be verified")).toHaveCount(0);
-	}
-}
 
 test('a conversation from 1.3 goes on with the new keys, once both have them', async ({
 	browser
@@ -174,121 +123,6 @@ test('an app from before 1.4 is told to update, whatever it tries', async ({ bro
 	expect((await maren.ok('GET', `/channels/${dm}/encryption`)).epochs).toHaveLength(1);
 });
 
-test('a conversation survives new IDs, first of one person, then of the other', async ({
-	browser
-}) => {
-	const { dm, path, mine, theirs, ...people } = await older(browser);
-	let { maren, teo } = people;
-	// Maren's ID changes before she ever had the new keys.
-	maren = await changeId(maren);
-	await mine.goto(path);
-	await reads(mine);
-	const [first, second] = await logsOf(maren);
-	expect(second.did).toBe(maren.did);
-	expect(second.follows).toMatchObject({ did: people.maren.did, by: first.by });
-
-	await theirs.goto(path);
-	await reads(theirs);
-	await talk(mine, theirs, 'after one move');
-
-	// Teo's after he had them, while his app is closed and Maren goes on writing.
-	await theirs.goto('about:blank');
-	const device = (await logsOf(teo)).at(-1).by;
-	teo = await changeId(teo);
-	await mine.reload();
-	await expect(row(mine, 'Teo after one move')).toBeVisible();
-	await send(mine, 'are you there');
-	await expect(row(mine, 'are you there')).toBeVisible();
-	await expect(warning(mine)).toHaveCount(0);
-
-	await theirs.goto(path);
-	await expect(row(theirs, 'are you there')).toBeVisible();
-	await reads(theirs);
-	const last = (await logsOf(teo)).at(-1);
-	expect(last).toMatchObject({ did: teo.did, by: device, follows: { did: people.teo.did } });
-	await talk(mine, theirs, 'after both');
-	await Promise.all([mine.reload(), theirs.reload()]);
-	for (const page of [mine, theirs]) {
-		await reads(page);
-		await expect(row(page, 'Maren after one move')).toBeVisible();
-		await expect(row(page, 'Teo after both')).toBeVisible();
-	}
-	await finds(theirs, 'maren, in 1.3');
-
-	// The rest of the devices are approved as always, and can read all of it.
-	const phone = await teo.open(browser, path);
-	await phone.getByRole('button', { name: 'Ask my other devices' }).click();
-	await expect(theirs.getByText('Approve a new device?')).toBeVisible();
-	await theirs.getByRole('button', { name: 'The codes match, approve' }).click();
-	await phone.getByRole('button', { name: 'Yes, the same code' }).click();
-	await reads(phone);
-	await expect(row(phone, 'Maren after one move')).toBeVisible();
-	await send(phone, 'from the phone');
-	await expect(row(mine, 'from the phone')).toBeVisible();
-	await expect(warning(mine)).toHaveCount(0);
-});
-
-test('an ID that changes while the app is open is followed at once', async ({ browser }) => {
-	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
-	const dm = await openDm(maren, teo);
-	const path = `/channels/@me/${dm}`;
-	const [mine, theirs] = await Promise.all([maren.open(browser), teo.open(browser)]);
-	const announce: ((from: string, to: string) => void)[] = [];
-	for (const page of [mine, theirs]) {
-		await page.routeWebSocket(/\/ws/, (ws) => {
-			ws.connectToServer();
-			announce.push((from, to) => ws.send(JSON.stringify({ op: 76, d: { from, to } })));
-		});
-		await page.goto(path);
-	}
-	await mine.getByRole('button', { name: 'Not encrypted' }).click();
-	await mine.getByRole('button', { name: 'Turn on encryption' }).click();
-	await expect(mine.getByText('This conversation is end-to-end encrypted')).toBeVisible();
-	await mine.keyboard.press('Escape');
-	await talk(mine, theirs, 'before');
-
-	const moved = await changeId(maren);
-	for (const tell of announce) tell(maren.did, moved.did);
-	await expect.poll(async () => (await logsOf(moved)).length).toBe(2);
-	await expect(warning(theirs)).toHaveCount(0);
-	await send(theirs, 'still you?');
-	await mine.reload();
-	await expect(row(mine, 'still you?')).toBeVisible();
-	await expect(row(mine, 'Maren before')).toBeVisible();
-	await talk(mine, theirs, 'after');
-});
-
-test('another device of someone who moved is approved again, and has nothing to confirm', async ({
-	browser
-}) => {
-	const { path, mine, theirs, ...people } = await older(browser);
-	await mine.goto(path);
-	await theirs.goto(path);
-	await talk(mine, theirs, 'before');
-	const phone = await people.maren.open(browser, path);
-	const ask = () => phone.getByRole('button', { name: 'Ask my other devices' }).click();
-	const approve = () => mine.getByRole('button', { name: 'The codes match, approve' }).click();
-	await ask();
-	await approve();
-	await phone.getByRole('button', { name: 'Yes, the same code' }).click();
-	await reads(phone);
-
-	await phone.goto('about:blank');
-	const maren = await changeId(people.maren);
-	await mine.reload();
-	await expect.poll(async () => (await logsOf(maren)).length).toBe(4);
-	await phone.goto(path);
-	await ask();
-	// The code is still there to compare for whoever approves it.
-	const code = await phone.getByTestId('device-code').innerText();
-	await expect(mine.getByTestId('approval-code')).toHaveText(code, { useInnerText: true });
-	await approve();
-	await reads(phone);
-	await expect(row(phone, 'Teo before')).toBeVisible();
-	await talk(phone, theirs, 'after');
-	await expect(row(mine, 'Maren after')).toBeVisible();
-});
-
 test('the server cannot pass somebody else off as a person who moved', async ({ browser }) => {
 	const [maren, teo, mallory] = await Promise.all(
 		['Maren', 'Teo', 'Mallory'].map((n) => signUp(n))
@@ -307,15 +141,22 @@ test('the server cannot pass somebody else off as a person who moved', async ({ 
 
 	// Mallory takes Teo's place, and the server claims that Teo became her.
 	await sql(`UPDATE channel_participant SET user_id = '${mallory.did}' WHERE user_id = '${teo.did}';
-		UPDATE channel SET dm_pair = string::replace(dm_pair, '${teo.did}', '${mallory.did}') WHERE id = ${record(dm)};
-		CREATE identity_alias SET did = '${teo.did}', to = '${mallory.did}', created_at = time::now()`);
+		UPDATE channel SET dm_pair = string::replace(dm_pair, '${teo.did}', '${mallory.did}') WHERE id = ${record(dm)}`);
+	const claim = (route: Route) =>
+		route.fetch().then(async (response) => {
+			const said = await response.json();
+			for (const who of said.people) if (who.did === mallory.did) who.former = teo.did;
+			await route.fulfill({ response, json: said });
+		});
+	const conversation = /\/channels\/[^/]+\/encryption/;
+	await mine.route(conversation, claim);
 	await mine.reload();
 	await expect(warning(mine)).toBeVisible();
 	await expect(composer(mine)).toHaveCount(0);
 	expect(await keysOf(mallory)).toEqual([]);
 
 	// Without the claim, it isn't even the same conversation.
-	await sql(`DELETE identity_alias WHERE did = '${teo.did}'`);
+	await mine.unroute(conversation, claim);
 	await mine.reload();
 	await expect(mine.getByText('not with who it seems to be')).toBeVisible();
 	await expect(composer(mine)).toHaveCount(0);

@@ -19,7 +19,8 @@ async function listen(who: Person, ...channel_ids: string[]) {
 	const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);
 	const got: { op: number; d: any }[] = [];
 	ws.onmessage = (m) => got.push(JSON.parse(m.data as string));
-	const emit = (op: number, d: unknown) => ws.send(JSON.stringify({ event: 'message', data: { op, d } }));
+	const emit = (op: number, d: unknown) =>
+		ws.send(JSON.stringify({ event: 'message', data: { op, d } }));
 	await new Promise((done) => (ws.onopen = done));
 	emit(1, { token: who.token });
 	emit(3, { channel_ids });
@@ -66,8 +67,12 @@ for (const [size, options] of [
 		await openRequests(page, small);
 		await page.getByRole('main').getByRole('link', { name: /Teo/ }).click();
 		const request = page.getByRole('region', { name: 'Message request' });
-		await expect(page.getByTestId('request-messages')).toContainText('is the lathe still for sale?');
-		await expect(page.getByTestId('request-messages')).toContainText('Picture, shown once you accept');
+		await expect(page.getByTestId('request-messages')).toContainText(
+			'is the lathe still for sale?'
+		);
+		await expect(page.getByTestId('request-messages')).toContainText(
+			'Picture, shown once you accept'
+		);
 		await expect(request).toContainText('Servers in common: Tuesday Repair Club');
 		await expect(page.getByRole('textbox', { name: /^Message / })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Start call' })).toHaveCount(0);
@@ -131,8 +136,12 @@ test('until it is accepted nothing rings, pushes or types, whatever way is tried
 	const call = () => teo.call('POST', '/voice/token', { channel_id: dm, ...CALL_KEYS });
 	expect((await call()).status).toBe(403);
 	expect((await teo.call('POST', '/groups', { user_ids: [maren.did] })).status).toBe(403);
-	expect((await teo.call('POST', `/channels/${dm}/request`, { action: 'accept' })).status).toBe(404);
-	expect((await sam.call('POST', `/channels/${dm}/request`, { action: 'accept' })).status).toBe(403);
+	expect((await teo.call('POST', `/channels/${dm}/request`, { action: 'accept' })).status).toBe(
+		404
+	);
+	expect((await sam.call('POST', `/channels/${dm}/request`, { action: 'accept' })).status).toBe(
+		403
+	);
 	await new Promise((r) => setTimeout(r, 1000));
 	expect(push.received).toHaveLength(0);
 	expect(hears.ops()).not.toContain(25);
@@ -171,7 +180,9 @@ test('someone can only write to so many new people in an hour', async () => {
 	expect(sent.filter((r) => r.status === 201)).toHaveLength(20);
 });
 
-test('bots write first only where they share a server, and never encrypted', async ({ browser }) => {
+test('bots write first only where they share a server, and never encrypted', async ({
+	browser
+}) => {
 	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
 	const { bot, token } = await maren.ok('POST', '/bots', {
 		username: `helper_${Date.now()}`,

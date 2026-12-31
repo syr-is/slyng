@@ -26,6 +26,8 @@ export const COLUMNS: Record<string, string[]> = {
 	comment: ['post_did'],
 	conversation_key: ['did'],
 	dashboard_visit: ['user_id', 'bot_did'],
+	// What it says is signed, and goes on naming the older ID.
+	device_log: ['did'],
 	folder: ['owner_id'],
 	identity_registry: ['identity_did'],
 	idp_audit_log: ['actor_did', 'target_id', 'metadata.post_did', 'metadata.followed_did'],
@@ -84,7 +86,6 @@ export const KEPT: Record<string, string> = {
 	identity_alias: 'says where the older ID went',
 	identity_rotation: 'the older ID needs its keys to show that it moved',
 	delegated_key: 'revoked, and still needed to check posts that were signed with them',
-	device_log: 'signed, and the new log refers to it',
 	conversation_epoch: 'signed'
 };
 

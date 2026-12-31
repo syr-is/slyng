@@ -6,6 +6,7 @@ import { GrpcBot, makeGrpcBot } from '../lib/bot';
 import { allowMoves, makeAdmin, move, signIn, signUpBefore } from '../lib/older';
 import { makeServer, openDm, request, say, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
+import { finds, logsOf, older, reads, talk, warning } from '../lib/older-conversation';
 import { appCode } from '../lib/totp';
 import { makeExport, openZip, saveExport } from '../lib/transfers';
 import {
@@ -122,6 +123,7 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 		await friend.ok('PATCH', `/servers/${theirs.id}/reports/${id}`, { status: 'resolved' });
 	}
 	await friend.ok('PUT', `/servers/${theirs.id}/members/${enc(who.did)}/timeout`, { seconds: 600 });
+	await friend.ok('PUT', `/servers/${theirs.id}/members/${enc(who.did)}/mute`);
 	await who.ok('PUT', '/notifications/level', { target: theirs.id, level: 'none' });
 
 	await who.ok('POST', '/users/@me/friends', { user_id: friend.did });
@@ -191,6 +193,22 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 
 	const username = `helper_${randomBytes(4).toString('hex')}`;
 	const { bot } = await who.ok('POST', '/bots', { username, display_name: 'Helper' });
+	await who.ok('PATCH', `/bots/${enc(bot.did)}`, {
+		is_public: true,
+		listed: true,
+		description: 'Keeps the scores',
+		dashboard: { name: 'Scores', url: 'http://localhost:9/scores', surfaces: ['channel'] }
+	});
+	await who.ok('POST', `/servers/${own.id}/bots`, { did: bot.did });
+	const scores = await who.ok('POST', `/servers/${own.id}/channels`, {
+		type: 'dashboard',
+		name: 'scores',
+		bot_did: bot.did
+	});
+	await who.ok('POST', `/channels/${scores.id}/dashboards/open`, {
+		bot_did: bot.did,
+		origin: 'http://localhost:9'
+	});
 	await who.ok('POST', '/account/second-factor/totp', { password: who.password });
 	await who.ok('POST', '/account/recovery-code', { password: who.password });
 	await who.ok('PATCH', '/user/profile', { bio: 'Fixes sewing machines' });
@@ -222,6 +240,7 @@ async function everywhere(did: string): Promise<string[]> {
 /** Where the older ID may stay, and why. */
 const MAY_STAY: [RegExp, string][] = [
 	[new RegExp(`^(${Object.keys(KEPT).join('|')})\\.`), 'see where-ids-are.ts'],
+	[/^device_log\.body$/, 'signed, and the new log refers to it'],
 	[/^message\.(content|embeds|attachments)/, 'what someone wrote, and where the file is'],
 	[
 		/\.(url|key|media_urls\[\]|avatar_url|banner_url|image_url|thumbnail_url)$/,
@@ -285,6 +304,9 @@ test('after moving, nothing says the older ID that has no reason to', async () =
 	);
 	await moved.ok('PATCH', `/bots/${enc(life.bot.did)}`, { display_name: 'Assistant' });
 	expect((await fetch(life.attachment.url)).status).toBe(200);
+	// Which is how the app shows it.
+	const shown = `${API_URL}/api/proxy?url=${enc(life.attachment.url)}`;
+	expect((await fetch(shown)).status).toBe(200);
 	expect(JSON.stringify(await moved.ok('GET', `/servers/${life.own.id}/audit-log`))).toContain(
 		moved.did
 	);
@@ -456,7 +478,7 @@ test('deleting an account takes what is left under the older ID along', async ({
 	// Both leave a list under the older ID: of root keys, and of devices.
 	await maren.ok('POST', '/identity/rotate', { mode: 'aegis', password: maren.password });
 	const page = await maren.open(browser);
-	await expect.poll(() => devices(page)).toEqual([maren.did]);
+	await expect.poll(() => everywhere(maren.did)).toContain('device_log.did');
 	await page.close();
 	const teo = await signUp('Teo');
 	const { lounge } = (await makeServer(teo, [maren])).channels;
@@ -478,7 +500,7 @@ test('deleting an account takes what is left under the older ID along', async ({
 	const moved = await move(maren);
 	files.push(await upload(moved));
 	expect(await everywhere(maren.did)).toEqual(
-		expect.arrayContaining(['device_log.did', 'identity_rotation.did'])
+		expect.arrayContaining(['device_log.body', 'identity_rotation.did'])
 	);
 	expect(files[0]).toContain(enc(maren.did).slice(-20));
 	await moved.ok('POST', '/account/deletion', { password: maren.password });
@@ -693,4 +715,118 @@ test('signing in is enough to move, and a passkey goes on working', async ({ bro
 	expect(ids[0]).toMatch(/^did:syr:zQm/);
 	expect(ids[1]).toBe(ids[0]);
 	await expect.poll(() => devices(page)).toEqual([ids[0]]);
+});
+
+/** Allowed only for a moment, so that nobody's app offers it by itself. */
+async function moveNow(who: Person): Promise<Person> {
+	await allowMoves(admin, 'everyone');
+	const moved = await move(who);
+	await allowMoves(admin, 'off');
+	return moved;
+}
+
+test('a conversation survives new IDs, first of one person, then of the other', async ({
+	browser
+}) => {
+	const { dm, path, mine, theirs, ...people } = await older(browser, signUpBefore);
+	let { maren, teo } = people;
+	// Maren's ID changes before she ever had the new keys.
+	maren = await moveNow(maren);
+	await mine.goto(path);
+	await reads(mine);
+	const [first, second] = await logsOf(maren);
+	expect(second.did).toBe(maren.did);
+	expect(second.follows).toMatchObject({ did: people.maren.did, by: first.by });
+
+	await theirs.goto(path);
+	await reads(theirs);
+	await talk(mine, theirs, 'after one move');
+
+	// Teo's after he had them, while his app is closed and Maren goes on writing.
+	await theirs.goto('about:blank');
+	const device = (await logsOf(teo)).at(-1).by;
+	teo = await moveNow(teo);
+	await mine.reload();
+	await expect(row(mine, 'Teo after one move')).toBeVisible();
+	await send(mine, 'are you there');
+	await expect(row(mine, 'are you there')).toBeVisible();
+	await expect(warning(mine)).toHaveCount(0);
+
+	await theirs.goto(path);
+	await expect(row(theirs, 'are you there')).toBeVisible();
+	await reads(theirs);
+	const last = (await logsOf(teo)).at(-1);
+	expect(last).toMatchObject({ did: teo.did, by: device, follows: { did: people.teo.did } });
+	await talk(mine, theirs, 'after both');
+	await Promise.all([mine.reload(), theirs.reload()]);
+	for (const page of [mine, theirs]) {
+		await reads(page);
+		await expect(row(page, 'Maren after one move')).toBeVisible();
+		await expect(row(page, 'Teo after both')).toBeVisible();
+	}
+	await finds(theirs, 'maren, in 1.3');
+
+	// The rest of the devices are approved as always, and can read all of it.
+	const phone = await teo.open(browser, path);
+	await phone.getByRole('button', { name: 'Ask my other devices' }).click();
+	await expect(theirs.getByText('Approve a new device?')).toBeVisible();
+	await theirs.getByRole('button', { name: 'The codes match, approve' }).click();
+	await phone.getByRole('button', { name: 'Yes, the same code' }).click();
+	await reads(phone);
+	await expect(row(phone, 'Maren after one move')).toBeVisible();
+	await send(phone, 'from the phone');
+	await expect(row(mine, 'from the phone')).toBeVisible();
+	await expect(warning(mine)).toHaveCount(0);
+});
+
+test('an ID that changes while the app is open is followed at once', async ({ browser }) => {
+	const [maren, teo] = await Promise.all([signUpBefore('Maren'), signUpBefore('Teo')]);
+	const dm = await openDm(maren, teo);
+	const path = `/channels/@me/${dm}`;
+	const [mine, theirs] = await Promise.all([maren.open(browser, path), teo.open(browser, path)]);
+	await mine.getByRole('button', { name: 'Not encrypted' }).click();
+	await mine.getByRole('button', { name: 'Turn on encryption' }).click();
+	await expect(mine.getByText('This conversation is end-to-end encrypted')).toBeVisible();
+	await mine.keyboard.press('Escape');
+	await talk(mine, theirs, 'before');
+
+	const moved = await moveNow(maren);
+	await expect.poll(async () => (await logsOf(moved)).length).toBe(2);
+	await expect(warning(theirs)).toHaveCount(0);
+	await send(theirs, 'still you?');
+	await mine.reload();
+	await expect(row(mine, 'still you?')).toBeVisible();
+	await expect(row(mine, 'Maren before')).toBeVisible();
+	await talk(mine, theirs, 'after');
+});
+
+test('another device of someone who moved is approved again, and has nothing to confirm', async ({
+	browser
+}) => {
+	const { path, mine, theirs, ...people } = await older(browser, signUpBefore);
+	await mine.goto(path);
+	await theirs.goto(path);
+	await talk(mine, theirs, 'before');
+	const phone = await people.maren.open(browser, path);
+	const ask = () => phone.getByRole('button', { name: 'Ask my other devices' }).click();
+	const approve = () => mine.getByRole('button', { name: 'The codes match, approve' }).click();
+	await ask();
+	await approve();
+	await phone.getByRole('button', { name: 'Yes, the same code' }).click();
+	await reads(phone);
+
+	await phone.goto('about:blank');
+	const maren = await moveNow(people.maren);
+	await mine.reload();
+	await expect.poll(async () => (await logsOf(maren)).length).toBe(4);
+	await phone.goto(path);
+	await ask();
+	// The code is still there to compare for whoever approves it.
+	const code = await phone.getByTestId('device-code').innerText();
+	await expect(mine.getByTestId('approval-code')).toHaveText(code, { useInnerText: true });
+	await approve();
+	await reads(phone);
+	await expect(row(phone, 'Teo before')).toBeVisible();
+	await talk(phone, theirs, 'after');
+	await expect(row(mine, 'Maren after')).toBeVisible();
 });

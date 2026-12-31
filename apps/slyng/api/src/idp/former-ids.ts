@@ -5,10 +5,11 @@ const IN_URL = /did(:|%3A)syr\1z6Mk[1-9A-HJ-NP-Za-km-z]{44}/gi;
 
 /**
  * Asked about the ID itself, not about whoever has it now: its manifest, keys
- * and where it went. What devices sign must arrive as it was signed.
+ * and where it went. What devices sign must arrive as it was signed. A stored
+ * file stays where it is, so its address goes on naming the older ID.
  */
 const LITERAL =
-	/^\/(\.well-known|api\/identity\/[^/]+\/(document|rotations|moved)|api\/platform\/delegations)(\/|\?|$)|\/encryption(\/|\?|$)/;
+	/^\/(\.well-known|api\/identity\/[^/]+\/(document|rotations|moved)|api\/platform\/delegations|api\/(syr-)?proxy)(\/|\?|$)|\/encryption(\/|\?|$)/;
 
 /**
  * Links, bookmarks and apps that were open go on using the ID someone had

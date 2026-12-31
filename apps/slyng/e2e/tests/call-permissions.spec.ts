@@ -181,7 +181,7 @@ test('a moderator mutes and deafens someone, for everyone and past a new start',
 	// Deafened, they get nothing, and can still be heard.
 	await hears(theirs);
 	expect((await limit(teo, wick, 'deafen')).status).toBe(200);
-	await expect(theirs.getByText("A moderator deafened you")).toBeVisible();
+	await expect(theirs.getByText('A moderator deafened you')).toBeVisible();
 	await hearsNothing(theirs);
 	await expect(his.getByRole('img', { name: 'Deafened by a moderator' }).first()).toBeVisible();
 	await hears(his);
@@ -198,7 +198,10 @@ test('a moderator mutes and deafens someone, for everyone and past a new start',
 	const { items } = await maren.ok('GET', `/servers/${space.id}/audit-log`);
 	const actions = items.map((e: { action: string }) => e.action);
 	for (const action of ['member_mute', 'member_unmute', 'member_deafen', 'member_undeafen']) {
-		expect(actions.filter((a: string) => a === action), action).toHaveLength(1);
+		expect(
+			actions.filter((a: string) => a === action),
+			action
+		).toHaveLength(1);
 	}
 	expect(
 		(await wick.call('POST', '/voice/token', { channel_id: Workbench, ...CALL_KEYS })).status
@@ -226,9 +229,15 @@ test('a bot mutes and deafens too, and sees it', async () => {
 	await maren.ok('POST', `/servers/${space.id}/members/${enc(bot.did)}/roles/${role.id}`);
 	await bot.call('SetMemberMute', { ...who, on: true });
 	await bot.call('SetMemberDeaf', { ...who, on: true });
-	await bot.next('member_update', (m) => m.user_id === teo.did && m.voice_muted && m.voice_deafened);
+	await bot.next(
+		'member_update',
+		(m) => m.user_id === teo.did && m.voice_muted && m.voice_deafened
+	);
 	await bot.call('SetMemberMute', { ...who, on: false });
-	await bot.next('member_update', (m) => m.user_id === teo.did && !m.voice_muted && m.voice_deafened);
+	await bot.next(
+		'member_update',
+		(m) => m.user_id === teo.did && !m.voice_muted && m.voice_deafened
+	);
 	bot.close();
 });
 
@@ -258,9 +267,7 @@ test('sound that a muted person calls a picture is not played', async ({ browser
 			const { Room } = (window as any).LivekitClient;
 			const room = new Room();
 			await room.connect(url, token);
-			const [track] = (
-				await navigator.mediaDevices.getUserMedia({ audio: true })
-			).getAudioTracks();
+			const [track] = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks();
 			const publish = (source: string) =>
 				room.localParticipant.publishTrack(track.clone(), { source }).then(
 					() => 'sent',

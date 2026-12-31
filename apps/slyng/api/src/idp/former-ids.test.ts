@@ -42,7 +42,8 @@ it.each([
 	`/api/identity/${enc(OLD)}/document`,
 	`/api/identity/${enc(OLD)}/moved`,
 	'/api/platform/delegations/verify',
-	`/api/encryption/devices/${enc(OLD)}`
+	`/api/encryption/devices/${enc(OLD)}`,
+	`/api/proxy?url=${enc(`https://files.example/${OLD}/cat.png`)}`
 ])('leaves what is about the older ID itself alone: %s', (url) => {
 	const { url: after, body } = through(url, { did: OLD });
 	expect(after).toBe(url);

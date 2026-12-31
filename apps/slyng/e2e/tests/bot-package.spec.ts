@@ -39,9 +39,7 @@ test('a bot written with @slyng/bot chats, answers commands and is cut off with 
 		if (interaction.isCommand() && interaction.commandName === 'order') {
 			await interaction.reply({
 				content: `${interaction.options.getInteger('cups')} cups?`,
-				components: [
-					new RowBuilder(new ButtonBuilder().setCustomId('name').setLabel('Add a name'))
-				]
+				components: [new RowBuilder(new ButtonBuilder().setCustomId('name').setLabel('Add a name'))]
 			});
 		} else if (interaction.isButton()) {
 			await interaction.showForm(
@@ -89,7 +87,12 @@ test('a bot written with @slyng/bot chats, answers commands and is cut off with 
 	for (const text of ['one', 'two', 'three', 'four']) await general!.send(text);
 	expect(await general!.purge(2)).toBe(2);
 	const left = await general!.messages.fetch({ limit: 2 });
-	expect(left.toArray().map((m) => m.content).sort()).toEqual(['one', 'two']);
+	expect(
+		left
+			.toArray()
+			.map((m) => m.content)
+			.sort()
+	).toEqual(['one', 'two']);
 
 	// Writing first, which waits as a request until Maren answers.
 	const user = await client.users.fetch(maren.did);

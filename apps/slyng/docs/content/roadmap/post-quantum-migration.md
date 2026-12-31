@@ -64,7 +64,7 @@ Something that began just before, such as a message being sent, can still arrive
 
 If anything fails, the account stays as it was and the person is signed in as usual. The site tries again next time.
 
-**Not rewritten:** the text of messages, posts that were signed with the older ID, and the addresses of stored files. The site looks the older ID up instead, so they go on working. It also keeps the older ID's list of root keys, its revoked approvals and its signed device log. All of it goes when the account is deleted.
+**Not rewritten:** the text of messages, posts that were signed with the older ID, and the addresses of stored files. The site looks the older ID up instead, so they go on working. It also keeps the older ID's list of root keys and its revoked approvals. The entries of the device log are signed, so they still name the older ID. All of it goes when the account is deleted.
 
 ## Calls and encrypted messages
 

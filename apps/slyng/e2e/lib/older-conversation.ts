@@ -1,11 +1,11 @@
-import type { Browser, Page } from '@playwright/test';
-import { randomBytes } from 'node:crypto';
+import { expect, type Browser, type Page } from '@playwright/test';
 import {
 	version1,
 	type OldDevice
 } from '../../../../packages/ts/app-core/src/lib/encryption/__tests__/version-1';
-import { say, type Person } from './people';
+import { openDm, say, signUp, type Person } from './people';
 import { sql } from './server';
+import { row, send } from './ui';
 
 type Old = ReturnType<typeof version1>;
 interface OldWindow {
@@ -174,30 +174,65 @@ export async function olderConversation(
 	return { mine, theirs, epoch };
 }
 
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+export const composer = (page: Page) => page.getByRole('textbox', { name: /^Message / });
+export const warning = (page: Page) => page.getByText('security code changed');
 
-/** Gives someone a new ID the way the server does, in what these tests look at. */
-export async function changeId(who: Person): Promise<Person> {
-	let number = BigInt(`0x1220${randomBytes(32).toString('hex')}`);
-	let text = '';
-	for (; number; number /= 58n) text = BASE58[Number(number % 58n)] + text;
-	const [from, to] = [who.did, `did:syr:z${text}`];
-	const columns = [
-		...['user', 'platform_session', 'local_account', 'identity', 'delegated_key'].map((t) => [
-			t,
-			'did'
-		]),
-		...['device_log', 'device_request', 'conversation_key'].map((t) => [t, 'did']),
-		['channel_participant', 'user_id'],
-		['channel', 'created_by'],
-		['message', 'sender_id'],
-		['message_reaction', 'user_id'],
-		['upload', 'uploader_id']
-	];
-	await sql(`BEGIN TRANSACTION;
-		${columns.map(([table, column]) => `UPDATE ${table} SET ${column} = '${to}' WHERE ${column} = '${from}';`).join('\n')}
-		UPDATE channel SET dm_pair = string::replace(dm_pair, '${from}', '${to}') WHERE dm_pair CONTAINS '${from}';
-		CREATE identity_alias SET did = '${from}', to = '${to}', statement = NULL, created_at = time::now();
-		COMMIT TRANSACTION;`);
-	return Object.assign(Object.create(Object.getPrototypeOf(who)), who, { did: to });
+export const logsOf = async ({ did }: Person) =>
+	(await sql(`SELECT * FROM device_log WHERE did = '${did}' ORDER BY generation, seq`))[0].map(
+		({ body, generation }: { body: string; generation: number }) => ({
+			...JSON.parse(body),
+			generation
+		})
+	);
+export const keysOf = async ({ did }: Person): Promise<{ sealed: string; epoch: number }[]> =>
+	(await sql(`SELECT sealed, epoch FROM conversation_key WHERE did = '${did}' ORDER BY epoch`))[0];
+
+/** What the browser keeps under someone's name, apart from keys that can't be looked at. */
+export const deviceIn = (page: Page, did: string) =>
+	page.evaluate(async (did) => {
+		const request = indexedDB.open('slyng-encryption');
+		await new Promise((done) => (request.onsuccess = done));
+		const get = request.result.transaction('devices').objectStore('devices').get(did);
+		await new Promise((done) => (get.onsuccess = done));
+		request.result.close();
+		const { id, kem_key, kemPrivate, next } = get.result ?? {};
+		return { id, kem: !!kem_key, readable: kemPrivate?.lock.extractable, waiting: !!next };
+	}, did);
+
+/** Both people with such a conversation, neither of them in the app yet. */
+export async function older(browser: Browser, join = signUp) {
+	const [maren, teo] = await Promise.all([join('Maren'), join('Teo')]);
+	const dm = await openDm(maren, teo);
+	const pages = await olderConversation(browser, maren, teo, dm);
+	return { maren, teo, dm, path: `/channels/@me/${dm}`, ...pages };
+}
+
+export async function reads(page: Page) {
+	await expect(row(page, 'Maren, in 1.3')).toBeVisible();
+	await expect(row(page, 'Teo, in 1.3')).toBeVisible();
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: /map\.txt/ }).click();
+	const chunks: Buffer[] = [];
+	for await (const chunk of await (await download).createReadStream()) chunks.push(chunk as Buffer);
+	expect(Buffer.concat(chunks).toString()).toBe('dig here');
+}
+
+export async function finds(page: Page, text: string) {
+	await page.getByRole('button', { name: 'Search this conversation' }).click();
+	await page.getByRole('combobox', { name: 'Search this conversation' }).fill(text);
+	const results = page.getByRole('list', { name: 'Results' }).getByRole('listitem');
+	await expect(results).toHaveCount(1);
+	await page.getByRole('button', { name: 'Close search' }).click();
+}
+
+/** Both write, and both read it, without anybody being warned. */
+export async function talk(mine: Page, theirs: Page, about: string) {
+	await send(mine, `Maren ${about}`);
+	await expect(row(theirs, `Maren ${about}`)).toBeVisible();
+	await send(theirs, `Teo ${about}`);
+	await expect(row(mine, `Teo ${about}`)).toBeVisible();
+	for (const page of [mine, theirs]) {
+		await expect(warning(page)).toHaveCount(0);
+		await expect(page.getByText("couldn't be verified")).toHaveCount(0);
+	}
 }

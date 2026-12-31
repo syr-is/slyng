@@ -5,7 +5,15 @@ import { expect, test } from '@playwright/test';
 import { makeGrpcBot, status } from '../lib/bot';
 import { CALL_KEYS } from '../lib/call';
 import { API_URL } from '../lib/env';
-import { makeServer, openDm, say, signUp, type Person, type Reply, type Space } from '../lib/people';
+import {
+	makeServer,
+	openDm,
+	say,
+	signUp,
+	type Person,
+	type Reply,
+	type Space
+} from '../lib/people';
 import { sql } from '../lib/server';
 import { row, send } from '../lib/ui';
 
@@ -67,14 +75,24 @@ test('each permission is needed for what it is for, by people and bots, and name
 	const server = `/servers/${space.id}`;
 	const channel = `/channels/${lounge}`;
 	const member = `${server}/members/${enc(wick.did)}`;
-	const poll = { question: 'When?', options: ['Now', 'Later'], multiple: false, anonymous: false, hours: 1 };
+	const poll = {
+		question: 'When?',
+		options: ['Now', 'Later'],
+		multiple: false,
+		anonymous: false,
+		hours: 1
+	};
 	// None of these needs a second permission, so what is left out is what is named.
 	const uses: Partial<Record<PermissionName, [string, string, unknown?]>> = {
 		READ_MESSAGES: ['GET', `${channel}/messages`],
 		SEND_MESSAGES: ['POST', `${channel}/messages`, { content: 'Hi' }],
 		EMBED_LINKS: ['POST', `${channel}/messages`, { content: 'Hi', embeds: [{ title: 'Card' }] }],
 		ATTACH_FILES: ['POST', `${channel}/messages`, { content: 'Hi', attachments: [file] }],
-		ADD_REACTIONS: ['POST', `${channel}/messages/${message.id}/reactions`, { kind: 'unicode', value: '🔧' }],
+		ADD_REACTIONS: [
+			'POST',
+			`${channel}/messages/${message.id}/reactions`,
+			{ kind: 'unicode', value: '🔧' }
+		],
 		CREATE_POLLS: ['POST', `${channel}/polls`, poll],
 		CONNECT: ['POST', '/voice/token', { channel_id: Workbench, ...CALL_KEYS }],
 		MANAGE_MESSAGES: ['POST', `${channel}/pins`, { message_id: message.id }],
@@ -120,7 +138,10 @@ test('each permission is needed for what it is for, by people and bots, and name
 			if (skipped(who, name)) continue;
 			const allowed = await call(method, path, body);
 			expect(allowed.body?.missing, `${who} with ${name}`).toBeUndefined();
-			if (name in uses) expect(allowed.status, `${who} with ${name}: ${JSON.stringify(allowed.body)}`).toBeLessThan(300);
+			if (name in uses)
+				expect(allowed.status, `${who} with ${name}: ${JSON.stringify(allowed.body)}`).toBeLessThan(
+					300
+				);
 			if (name === 'ADD_REACTIONS') await call('DELETE', path, body);
 		}
 	}
@@ -200,8 +221,9 @@ test('files need their permission on every way into a channel', async ({ browser
 		attachments: [file]
 	});
 	expect([inThread.status, inThread.body.missing]).toEqual([403, 'ATTACH_FILES']);
-	expect(await sql(`SELECT * FROM message WHERE sender_id = '${teo.did}' AND attachments != []`))
-		.toEqual([[]]);
+	expect(
+		await sql(`SELECT * FROM message WHERE sender_id = '${teo.did}' AND attachments != []`)
+	).toEqual([[]]);
 
 	// A conversation isn't the server's business.
 	const dm = await openDm(teo, maren);
@@ -301,7 +323,11 @@ test('a command says what its bot can’t do here, and the install page warns', 
 	const bot = await makeGrpcBot(maren, 'Exporter');
 	await bot.call('SetCommands', {
 		commands: [
-			{ name: 'export', description: 'As a file', bot_permissions: String(Permissions.MANAGE_ROLES) },
+			{
+				name: 'export',
+				description: 'As a file',
+				bot_permissions: String(Permissions.MANAGE_ROLES)
+			},
 			{ name: 'ping', description: 'Is it there' }
 		]
 	});
