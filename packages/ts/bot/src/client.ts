@@ -1,0 +1,667 @@
+import { EventEmitter } from 'node:events';
+import { Collection } from './collection';
+import { Connection, type EventName } from './connection';
+import { SlyngError } from './errors';
+import { idOf, type MessageOptions, type Ref } from './message-options';
+import { Rpc, type Request } from './rpc';
+import { sleep } from './sleep';
+import { TextChannel, ThreadChannel, VoiceChannel } from './structures/channel';
+import { interactionFrom, type AnyInteraction } from './structures/interaction';
+import { Message, type PollResults } from './structures/message';
+import { Commands, Member, Role, Server, type Category } from './structures/server';
+import { User, type Presence } from './structures/user';
+import { VoiceState } from './structures/voice-state';
+import type * as wire from './wire';
+
+export interface PresenceOptions {
+	status?: 'online' | 'idle' | 'dnd' | 'invisible';
+	customStatus?: string;
+	customEmoji?: string;
+}
+export interface ClientOptions {
+	/** The address of the Slyng site, such as `https://app.slyng.gg`. */
+	url: string;
+	presence?: PresenceOptions;
+	/** Allow plain http:// to another computer. Anyone in between can then read the token. */
+	allowInsecure?: boolean;
+}
+export interface OwnVoiceState {
+	channelId: string;
+	selfMute?: boolean;
+	selfDeaf?: boolean;
+	hasCamera?: boolean;
+	hasScreen?: boolean;
+}
+
+export interface DeletedMessage {
+	id: string;
+	channel: TextChannel;
+	/** What it was, if the bot remembers it. */
+	message: Message | null;
+}
+export interface ReactionChange {
+	messageId: string;
+	channel: TextChannel;
+	/** The message, if the bot remembers it. `channel.messages.fetch()` gets it otherwise. */
+	message: Message | null;
+	/** The emoji, or the shortcode of a custom one. */
+	value: string;
+	kind?: string;
+	imageUrl?: string;
+}
+export interface PinChange {
+	messageId: string;
+	channel: TextChannel;
+	message: Message | null;
+	pinnedBy: string | null;
+}
+export interface PollChange {
+	messageId: string;
+	channel: TextChannel;
+	message: Message | null;
+	results: PollResults | null;
+	endsAt: Date | null;
+}
+
+/** `before` is null when the bot hadn't seen it yet. */
+type Change<T> = [before: T | null, after: T];
+
+export interface ClientEvents {
+	/** Connected for the first time. The servers and channels are there. */
+	ready: [client: Client];
+	reconnecting: [info: { attempt: number; delayMs: number }];
+	/** Back again. `missed` tells whether some events were lost in between. */
+	resumed: [info: { missed: boolean }];
+	/** The connection is gone for good, or one of your own async listeners failed. */
+	error: [error: Error];
+
+	messageCreate: [message: Message];
+	messageUpdate: Change<Message>;
+	messageDelete: [deleted: DeletedMessage];
+	messageReactionAdd: [reaction: ReactionChange, user: User];
+	messageReactionRemove: [reaction: ReactionChange, user: User];
+	messagePin: [pin: PinChange];
+	messageUnpin: [pin: PinChange];
+	pollUpdate: [poll: PollChange];
+	typingStart: [typing: { channel: TextChannel; user: User }];
+	/** Started, renamed, archived, or someone wrote in it. */
+	threadUpdate: Change<ThreadChannel>;
+	interactionCreate: [interaction: AnyInteraction];
+
+	channelCreate: [channel: TextChannel];
+	channelUpdate: Change<TextChannel>;
+	channelDelete: [channel: TextChannel];
+	categoryCreate: [category: Category];
+	categoryUpdate: Change<Category>;
+	categoryDelete: [deleted: { id: string; server: Server }];
+	roleCreate: [role: Role];
+	roleUpdate: Change<Role>;
+	roleDelete: [role: Role];
+
+	memberJoin: [member: Member];
+	memberUpdate: Change<Member>;
+	memberLeave: [member: Member];
+	presenceUpdate: Change<Presence>;
+	userUpdate: Change<User>;
+	voiceStateUpdate: Change<VoiceState>;
+
+	/** The bot was added to a server. */
+	serverCreate: [server: Server];
+	serverUpdate: Change<Server>;
+	/** The bot was taken out, or the server was deleted. */
+	serverDelete: [server: Server];
+	/** Something changed: fetch them again if you need them. */
+	invitesUpdate: [server: Server];
+	emojisUpdate: [server: Server];
+	overridesUpdate: [server: Server];
+}
+
+/** A message waits at most this long for its author's name. */
+const AUTHOR_WAIT_MS = 2_000;
+/** After failing to look someone up, leave it for a while. */
+const LOOK_AGAIN_MS = 60_000;
+/** The server says "changed" for someone who joined, too. Only a join is this fresh. */
+const JUST_JOINED_MS = 2 * 60_000;
+
+class Users {
+	/** Everyone the bot came across. */
+	readonly cache = new Collection<string, User>();
+	readonly #fetching = new Map<string, Promise<User>>();
+	readonly #client: Client;
+
+	constructor(client: Client) {
+		this.#client = client;
+	}
+	/** From the cache if they are in it, unless you `force` it. */
+	async fetch(user: Ref, { force = false } = {}): Promise<User> {
+		const id = idOf(user);
+		const known = this.cache.get(id);
+		if (known && !known.partial && !force) return known;
+		let fetching = this.#fetching.get(id);
+		if (!fetching) {
+			fetching = this.#client.rpc
+				.call('GetUser', { userId: id })
+				.then((data) => this.#client._user(id)._patch(data))
+				.finally(() => this.#fetching.delete(id));
+			this.#fetching.set(id, fetching);
+		}
+		return fetching;
+	}
+	/** The same as `user.send()`. */
+	send(user: Ref, message: string | MessageOptions): Promise<Message> {
+		return this.#client._user(idOf(user)).send(message);
+	}
+}
+
+class Servers {
+	readonly cache = new Collection<string, Server>();
+}
+
+class Channels {
+	/** Every channel the bot can read, direct messages included. */
+	readonly cache = new Collection<string, TextChannel>();
+	readonly #client: Client;
+
+	constructor(client: Client) {
+		this.#client = client;
+	}
+	async fetchDirect(): Promise<TextChannel[]> {
+		const { items } = await this.#client.rpc.call('ListDirectMessages');
+		return items.map((channel) => this.#client._channel(channel));
+	}
+}
+
+export class Client extends EventEmitter<ClientEvents> {
+	readonly servers = new Servers();
+	readonly channels = new Channels(this);
+	readonly users = new Users(this);
+	/** Commands that work in every server and in direct messages. */
+	readonly commands: Commands = new Commands(this);
+	readonly presences = new Collection<string, Presence>();
+	/** Who is in a call, by DID. */
+	readonly voiceStates = new Collection<string, VoiceState>();
+	/** The bot. Null until it is ready. */
+	user: User | null = null;
+	/** The call the bot said it is in. */
+	voiceState: OwnVoiceState | null = null;
+
+	readonly #options: ClientOptions;
+	#presence?: PresenceOptions;
+	#rpc: Rpc | null = null;
+	#connection: Connection | null = null;
+	#ready = false;
+	#session = new AbortController();
+	readonly #queues = new Map<string, Promise<unknown>>();
+	readonly #lookedUp = new Map<string, number>();
+	readonly #onDestroy = new Set<() => void>();
+
+	constructor(options: ClientOptions) {
+		super({ captureRejections: true });
+		// Each collector listens too, so there is no telling how many are too many.
+		this.setMaxListeners(0);
+		this.#options = options;
+		this.#presence = options.presence;
+	}
+
+	/** Connected, and the caches are filled. */
+	isReady(): boolean {
+		return this.#ready && !!this.#connection?.open;
+	}
+
+	/**
+	 * Connects, and stays connected until `destroy()`. Rejects when the token
+	 * isn't accepted or the server can't be reached.
+	 */
+	async login(token: string): Promise<void> {
+		if (this.#rpc) throw new SlyngError('invalid', 'This client is already logged in');
+		const secret = typeof token === 'string' ? token.trim() : '';
+		// grpc would refuse other characters with an error that quotes them.
+		if (!/^[\x21-\x7e]+$/.test(secret)) {
+			throw new SlyngError(
+				'bad_token',
+				secret ? 'The token has characters that no token has' : 'There is no token'
+			);
+		}
+		const rpc = new Rpc(this.#options.url, secret, this.#options.allowInsecure);
+		this.#rpc = rpc;
+		this.#session = new AbortController();
+		const { signal } = this.#session;
+
+		await new Promise<void>((resolve, reject) => {
+			signal.addEventListener('abort', () =>
+				reject(new SlyngError('destroyed', 'The client was destroyed'))
+			);
+			this.#connection = new Connection(rpc, {
+				event: (name, frame) => {
+					if (name !== 'ready') return this.#handle(name, frame);
+					this.#start(frame.ready!);
+					if (this.#ready) return;
+					this.#ready = true;
+					resolve();
+					this.emit('ready', this);
+				},
+				resumed: (replayed) => this.emit('resumed', { missed: !replayed }),
+				reconnecting: (attempt, delayMs) => this.emit('reconnecting', { attempt, delayMs }),
+				failed: (error) => {
+					const wasReady = this.#ready;
+					reject(error);
+					this.destroy();
+					if (wasReady) this.emit('error', error);
+				}
+			});
+			void this.#connection.run();
+		});
+	}
+
+	/** Disconnects. Nothing keeps the process alive after this. */
+	destroy(): void {
+		this.#connection?.close();
+		this.#rpc?.close();
+		this.#connection = null;
+		this.#rpc = null;
+		this.#ready = false;
+		this.voiceState = null;
+		this.#session.abort();
+		for (const run of [...this.#onDestroy]) run();
+	}
+
+	setPresence(presence: PresenceOptions): void {
+		this.#presence = presence;
+		const { status = 'online', ...custom } = presence;
+		this._send({ presence: { status, ...custom } });
+	}
+
+	/** Tells everyone about the bot in a call. `channel.join()` does it by itself. */
+	setVoiceState(state: OwnVoiceState | null): void {
+		this.voiceState = state;
+		this._send({ voice: state ?? {} });
+	}
+
+	/** @internal */
+	get rpc(): Rpc {
+		if (!this.#rpc) throw new SlyngError('not_ready', 'Call client.login() first');
+		return this.#rpc;
+	}
+	/** @internal */
+	_send(frame: Request<wire.ClientFrame>): void {
+		this.#connection?.send(frame);
+	}
+	/** @internal */
+	_onDestroy(run: () => void): () => void {
+		this.#onDestroy.add(run);
+		return () => this.#onDestroy.delete(run);
+	}
+
+	// ── The caches ─────────────────────────────────────────────────────────
+
+	/** @internal */
+	_user(id: string): User {
+		let user = this.users.cache.get(id);
+		if (!user) this.users.cache.set(id, (user = new User(this, id)));
+		return user;
+	}
+	/** @internal */
+	_channel(data: wire.Channel): TextChannel {
+		const Kind =
+			data.type === 'voice' ? VoiceChannel : data.type === 'thread' ? ThreadChannel : TextChannel;
+		return this.#channelAs(Kind, data.id)._patch(data);
+	}
+	/** @internal */
+	_thread(data: wire.Thread): ThreadChannel {
+		return this.#channelAs(ThreadChannel, data.id)._patchThread(data);
+	}
+	/** @internal */
+	_channelById(id: string): TextChannel {
+		return this.channels.cache.get(id) ?? this.#channelAs(TextChannel, id);
+	}
+	#channelAs<C extends TextChannel>(Kind: new (client: Client, id: string) => C, id: string): C {
+		const known = this.channels.cache.get(id);
+		if (known?.constructor === Kind) return known as C;
+		const channel = new Kind(this, id);
+		for (const message of known?.messages.cache.values() ?? []) channel.messages._add(message);
+		this.channels.cache.set(id, channel);
+		return channel;
+	}
+	/** @internal */
+	_message(data: wire.Message): Message {
+		const { messages } = this._channelById(data.channelId);
+		const known = messages.cache.get(data.id);
+		if (known) return known._patch(data);
+		const message = new Message(this, data);
+		if (!message.ephemeral) messages._add(message);
+		return message;
+	}
+	#server(data: wire.Server): Server {
+		const known = this.servers.cache.get(data.id);
+		if (known) return known._patch(data);
+		const server = new Server(this, data);
+		this.servers.cache.set(server.id, server);
+		return server;
+	}
+
+	// ── What happens ───────────────────────────────────────────────────────
+
+	/** Everything as it is now, on the first connection and after a long break. */
+	#start({ user, servers, channels, presences, voiceStates }: wire.Ready): void {
+		if (user) this.user = this._user(user.id)._patch(user);
+
+		const serverIds = new Set(servers.map((s) => s.id));
+		for (const id of this.servers.cache.keys()) {
+			if (!serverIds.has(id)) this.servers.cache.delete(id);
+		}
+		for (const data of servers) {
+			const server = this.#server(data);
+			server.members.cache.clear();
+			// Only if someone wanted them before.
+			if (server.roles.cache.size) server.roles.fetch().catch(() => {});
+			if (server.categories.cache.size) server.categories.fetch().catch(() => {});
+		}
+
+		const channelIds = new Set(channels.map((c) => c.id));
+		for (const id of this.channels.cache.keys()) {
+			if (!channelIds.has(id)) this.channels.cache.delete(id);
+		}
+		for (const channel of channels) this._channel(channel).messages.cache.clear();
+
+		this.presences.clear();
+		for (const presence of presences) this.presences.set(presence.userId, presence);
+		this.voiceStates.clear();
+		for (const state of voiceStates) {
+			this.voiceStates.set(state.userId, new VoiceState(this, state));
+		}
+
+		if (this.#presence) this.setPresence(this.#presence);
+		if (this.voiceState) this.setVoiceState(this.voiceState);
+	}
+
+	/**
+	 * Events of a channel go out in order, also when a message first has to wait
+	 * for something. Other channels don't wait along.
+	 */
+	#inOrder(channelId: string, first: Promise<unknown> | null, emit: () => void): void {
+		const queue = this.#queues.get(channelId);
+		if (!queue && !first) return emit();
+		const { signal } = this.#session;
+		const patience = first && Promise.race([first, sleep(AUTHOR_WAIT_MS, signal)]);
+		const turn = Promise.all([queue, patience]).then(() => {
+			if (this.#queues.get(channelId) === turn) this.#queues.delete(channelId);
+		});
+		this.#queues.set(channelId, turn);
+		void turn.then(() => {
+			if (!signal.aborted) emit();
+		});
+	}
+
+	/** Bots check `message.author.bot`, so it has to be right from the start. */
+	#lookUp(message: Message): Promise<unknown> | null {
+		const { author, channel } = message;
+		const missing: Promise<unknown>[] = [];
+		const look = (id: string, fetch: () => Promise<unknown>) => {
+			const now = Date.now();
+			if (now - (this.#lookedUp.get(id) ?? -Infinity) < LOOK_AGAIN_MS) return;
+			this.#lookedUp.set(id, now);
+			missing.push(
+				fetch().then(
+					() => this.#lookedUp.delete(id),
+					() => {}
+				)
+			);
+		};
+		if (author.partial) look(author.id, () => author.fetch());
+		// Most likely someone's first direct message.
+		if (channel.partial) {
+			look(channel.id, async () => {
+				await this.channels.fetchDirect();
+				if (this._channelById(channel.id).partial) throw new Error('Not a direct message');
+			});
+		}
+		return missing.length ? Promise.all(missing) : null;
+	}
+
+	#handle(name: EventName, frame: wire.ServerFrame): void {
+		switch (name) {
+			case 'messageCreate': {
+				const message = this._message(frame.messageCreate!);
+				message.channel.lastMessageAt = message.createdAt;
+				return this.#inOrder(message.channelId, this.#lookUp(message), () =>
+					this.emit('messageCreate', message)
+				);
+			}
+			case 'messageUpdate': {
+				const data = frame.messageUpdate!;
+				const known = this.channels.cache.get(data.channelId)?.messages.cache.get(data.id);
+				const before = known?._clone() ?? null;
+				const after = this._message(data);
+				return this.#inOrder(data.channelId, null, () => this.emit('messageUpdate', before, after));
+			}
+			case 'messageDelete': {
+				const { messageId: id, channelId } = frame.messageDelete!;
+				const channel = this._channelById(channelId);
+				const message = channel.messages.cache.get(id) ?? null;
+				channel.messages.cache.delete(id);
+				if (message) message.deleted = true;
+				return this.#inOrder(channelId, null, () =>
+					this.emit('messageDelete', { id, channel, message })
+				);
+			}
+			case 'reactionAdd':
+				return this.#reaction(frame.reactionAdd!, 1);
+			case 'reactionRemove':
+				return this.#reaction(frame.reactionRemove!, -1);
+			case 'pinAdd':
+			case 'pinRemove': {
+				const pinned = name === 'pinAdd';
+				const { channelId, messageId, pinnedBy = null } = (frame.pinAdd ?? frame.pinRemove)!;
+				const { channel, message } = this.#messageAt(channelId, messageId);
+				if (message) message.pinned = pinned;
+				return this.#inOrder(channelId, null, () =>
+					this.emit(pinned ? 'messagePin' : 'messageUnpin', {
+						messageId,
+						channel,
+						message,
+						pinnedBy
+					})
+				);
+			}
+			case 'pollUpdate': {
+				const { channelId, messageId, pollResults, endsAt } = frame.pollUpdate!;
+				const { channel, message } = this.#messageAt(channelId, messageId);
+				if (message && pollResults) message.pollResults = pollResults;
+				if (message?.poll && endsAt) message.poll = { ...message.poll, endsAt };
+				return this.#inOrder(channelId, null, () =>
+					this.emit('pollUpdate', {
+						messageId,
+						channel,
+						message,
+						results: pollResults ?? null,
+						endsAt: endsAt ? new Date(endsAt) : null
+					})
+				);
+			}
+			case 'typingStart': {
+				const { channelId, userId } = frame.typingStart!;
+				this.emit('typingStart', {
+					channel: this._channelById(channelId),
+					user: this._user(userId)
+				});
+				return;
+			}
+			case 'threadUpdate': {
+				const { thread } = frame.threadUpdate!;
+				if (!thread) return;
+				const known = this.channels.cache.get(thread.id);
+				const before = known?.isThread() ? known._clone() : null;
+				this.emit('threadUpdate', before, this._thread(thread));
+				return;
+			}
+			case 'interactionCreate': {
+				const interaction = interactionFrom(this, frame.interactionCreate!);
+				if (interaction) this.emit('interactionCreate', interaction);
+				return;
+			}
+
+			case 'channelCreate':
+				this.emit('channelCreate', this._channel(frame.channelCreate!));
+				return;
+			case 'channelUpdate': {
+				const data = frame.channelUpdate!;
+				const before = this.channels.cache.get(data.id)?._clone() ?? null;
+				this.emit('channelUpdate', before, this._channel(data));
+				return;
+			}
+			case 'channelDelete': {
+				const channel = this._channelById(frame.channelDelete!.id);
+				this.channels.cache.delete(channel.id);
+				this.emit('channelDelete', channel);
+				return;
+			}
+			case 'serverCreate':
+				return this.#joined(frame.serverCreate!);
+			case 'serverUpdate': {
+				const data = frame.serverUpdate!;
+				const before = this.servers.cache.get(data.id)?._clone() ?? null;
+				this.emit('serverUpdate', before, this.#server(data));
+				return;
+			}
+			case 'serverDelete': {
+				const server = this.servers.cache.get(frame.serverDelete!.serverId);
+				if (!server) return;
+				const channels = server.channels.cache;
+				this.servers.cache.delete(server.id);
+				for (const id of channels.keys()) this.channels.cache.delete(id);
+				for (const id of server.voiceStates.keys()) this.voiceStates.delete(id);
+				this.emit('serverDelete', server);
+				return;
+			}
+			case 'presenceUpdate': {
+				const after = frame.presenceUpdate!;
+				const before = this.presences.get(after.userId) ?? null;
+				this.presences.set(after.userId, after);
+				this.emit('presenceUpdate', before, after);
+				return;
+			}
+			case 'userUpdate': {
+				// Only says who. Someone the bot never saw doesn't need looking up.
+				const user = this.users.cache.get(frame.userUpdate!.userId);
+				if (!user || user.partial) return;
+				const before = user._clone();
+				user.fetch().then(
+					() => this.emit('userUpdate', before, user),
+					() => {}
+				);
+				return;
+			}
+			case 'voiceStateUpdate': {
+				const { action, state } = frame.voiceStateUpdate!;
+				if (!state) return;
+				const left = action === 'leave' || !state.channelId;
+				const before = this.voiceStates.get(state.userId) ?? null;
+				const after = new VoiceState(this, left ? { ...state, channelId: undefined } : state);
+				if (left) this.voiceStates.delete(state.userId);
+				else this.voiceStates.set(state.userId, after);
+				this.emit('voiceStateUpdate', before, after);
+				return;
+			}
+			default:
+				return this.#handleInServer(name, frame);
+		}
+	}
+
+	/** What only makes sense in a server the bot knows. */
+	#handleInServer(name: EventName, frame: wire.ServerFrame): void {
+		const data = frame[name] as { serverId?: string };
+		const server = data.serverId ? this.servers.cache.get(data.serverId) : undefined;
+		if (!server) return;
+		switch (name) {
+			case 'categoryCreate':
+				this.emit('categoryCreate', server.categories._add(frame.categoryCreate!));
+				return;
+			case 'categoryUpdate': {
+				const category = frame.categoryUpdate!;
+				const before = server.categories.cache.get(category.id)?._clone() ?? null;
+				this.emit('categoryUpdate', before, server.categories._add(category));
+				return;
+			}
+			case 'categoryDelete': {
+				const { id } = frame.categoryDelete!;
+				server.categories.cache.delete(id);
+				this.emit('categoryDelete', { id, server });
+				return;
+			}
+			case 'roleCreate':
+				this.emit('roleCreate', server.roles._add(frame.roleCreate!));
+				return;
+			case 'roleUpdate': {
+				const role = frame.roleUpdate!;
+				const before = server.roles.cache.get(role.id)?._clone() ?? null;
+				this.emit('roleUpdate', before, server.roles._add(role));
+				return;
+			}
+			case 'roleDelete': {
+				const { id } = frame.roleDelete!;
+				const role = server.roles.cache.get(id) ?? new Role(this, id);
+				server.roles.cache.delete(id);
+				this.emit('roleDelete', role);
+				return;
+			}
+			case 'memberUpdate': {
+				const member = frame.memberUpdate!;
+				const before = server.members.cache.get(member.userId)?._clone() ?? null;
+				const after = server.members._add(member);
+				const age = Date.now() - (after.joinedAt?.getTime() ?? 0);
+				if (!before && age < JUST_JOINED_MS) this.emit('memberJoin', after);
+				else this.emit('memberUpdate', before, after);
+				return;
+			}
+			case 'memberRemove': {
+				const { userId, serverId } = frame.memberRemove!;
+				const member =
+					server.members.cache.get(userId) ?? new Member(this, { serverId, userId, roleIds: [] });
+				server.members.cache.delete(userId);
+				this.emit('memberLeave', member);
+				return;
+			}
+			case 'invitesUpdate':
+			case 'emojisUpdate':
+			case 'overridesUpdate':
+				this.emit(name, server);
+				return;
+		}
+	}
+
+	/** Tells only once the channels are there, so a bot can say hello. */
+	#joined(data: wire.Server): void {
+		const isNew = !this.servers.cache.has(data.id);
+		const server = this.#server(data);
+		if (!isNew) return;
+		const tell = () => {
+			if (this.servers.cache.get(server.id) === server) this.emit('serverCreate', server);
+		};
+		void server.channels.fetch().then(tell, tell);
+	}
+
+	#messageAt(channelId: string, messageId: string) {
+		const channel = this._channelById(channelId);
+		return { channel, message: channel.messages.cache.get(messageId) ?? null };
+	}
+
+	#reaction(data: wire.ReactionEvent, change: 1 | -1): void {
+		const { channelId, messageId, userId, value, kind, imageUrl } = data;
+		const { channel, message } = this.#messageAt(channelId, messageId);
+		if (message) {
+			const known = message.reactions.find((r) => r.value === value);
+			const now = known ?? { value, kind, imageUrl, count: 0, me: false };
+			if (!known) message.reactions.push(now);
+			now.count += change;
+			if (userId === this.user?.id) now.me = change === 1;
+			message.reactions = message.reactions.filter((r) => r.count > 0);
+		}
+		this.#inOrder(channelId, null, () =>
+			this.emit(
+				change === 1 ? 'messageReactionAdd' : 'messageReactionRemove',
+				{ messageId, channel, message, value, kind, imageUrl },
+				this._user(userId)
+			)
+		);
+	}
+}
