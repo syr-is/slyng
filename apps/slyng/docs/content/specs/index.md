@@ -30,8 +30,25 @@ Planned specifications are written before the code, so that mistakes are cheap t
 ## How to read them
 
 - **MUST**, **MUST NOT**, **SHOULD** and **MAY** in capitals have the meaning of [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174).
-- A **site** is one Slyng or syr installation, named by its origin, such as `https://chat.example`. A **server** is a community inside a Slyng site.
+- A **site** is any installation of software that follows these specifications, named by its origin, such as `https://chat.example`. Slyng and syr are two such programs. Anyone can write another, and the rules are the same for all of them.
+- A **home** is the site that looks after somebody's identity. A **server** is a community inside a site, for software that has them.
 - Times are RFC 3339 in UTC, such as `2027-02-10T12:00:00Z`.
+
+## Writing your own
+
+You don't need any code from Slyng or syr, and nobody has to approve your software. Implement the parts that fit what you make:
+
+| Your software                            | Needs                                                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lets people sign in with their identity  | The site's side of [sign-in between sites](/specs/platform-sign-in)                                                                         |
+| Is a home for identities                 | The home's side of the same page                                                                                                            |
+| Lets bots act for people (planned)       | [Key trees](/specs/key-trees), [key status](/specs/key-status), [bot grants](/specs/bot-grants) and [signed actions](/specs/signed-actions) |
+| Only checks what others signed (planned) | [Key trees](/specs/key-trees) and [key status](/specs/key-status)                                                                           |
+| Shows dashboards of bots (planned)       | [Dashboards](/specs/dashboards)                                                                                                             |
+
+- **Names in the formats belong to the protocol, not to a product.** `did:syr`, `/.well-known/syr`, `"name": "syr"` in the manifest and types such as `slyng.grant/0.1` stay the same whatever your software is called. Changing them breaks compatibility.
+- **Don't check which software a site runs.** Software MUST decide by what a site publishes and what is signed, never by its product name.
+- Where a page says what Slyng does, it describes one implementation. The MUST and SHOULD rules are for everyone.
 
 ## Signing, in all of them
 

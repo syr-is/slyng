@@ -44,7 +44,7 @@ order: 3
 
 **Server.** A community inside a site, with channels, members and roles.
 
-**Site.** One installation of Slyng or syr, at its own address.
+**Site.** One installation of any software that follows the [specifications](/specs), at its own address. Slyng and syr are two examples.
 
 **syr.** The identity system Slyng is built on. A Slyng site is also a full syr site.
 

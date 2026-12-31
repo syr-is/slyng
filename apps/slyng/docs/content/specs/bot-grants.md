@@ -11,12 +11,12 @@ Today a bot acts as itself, with the roles a server gives it. With a grant, it c
 
 ## Four ways to know someone
 
-| Identity  | What the bot learns                            | Signed by                             | Good for                                                  |
-| --------- | ---------------------------------------------- | ------------------------------------- | --------------------------------------------------------- |
-| `private` | An ID that is only the same for this bot       | The site                              | Remembering someone's settings                            |
-| `server`  | Their profile and roles in one server          | The site                              | Managing the bot in that server                           |
-| `site`    | Their DID, and what they do on this Slyng site | The key their identity gave this site | A moderation network or an economy across a site          |
-| `root`    | Their DID, with a statement from the root key  | The root key, each time               | Proofs that hold anywhere, such as a professional profile |
+| Identity  | What the bot learns                           | Signed by                             | Good for                                                  |
+| --------- | --------------------------------------------- | ------------------------------------- | --------------------------------------------------------- |
+| `private` | An ID that is only the same for this bot      | The site                              | Remembering someone's settings                            |
+| `server`  | Their profile and roles in one server         | The site                              | Managing the bot in that server                           |
+| `site`    | Their DID, and what they do on this site      | The key their identity gave this site | A moderation network or an economy across a site          |
+| `root`    | Their DID, with a statement from the root key | The root key, each time               | Proofs that hold anywhere, such as a professional profile |
 
 - Opening a bot's [dashboard](/specs/dashboards) only gives it the `private` identity. Everything else needs approval.
 - A bot MAY ask for any of them. It MUST say why, and SHOULD ask for the least that works.
@@ -24,16 +24,16 @@ Today a bot acts as itself, with the roles a server gives it. With a grant, it c
 
 ## A key for the bot itself
 
-A bot needs a key of its own to ask for grants and to sign what it does as itself. Slyng throws away a bot's root key when it makes the bot, so that key can't approve another one. Instead:
+A bot needs a key of its own to ask for grants and to sign what it does as itself. Slyng, for one, throws away a bot's root key when it makes the bot, so that key can't approve another one. Instead:
 
-1. The bot's creator makes a key pair, in the browser under `/developers` or with `@slyng/bot`. The private half MUST NOT be sent to the site.
+1. The bot's creator makes a key pair, in the browser on the site's page for developers (`/developers` in Slyng) or with `@slyng/bot`. The private half MUST NOT be sent to the site.
 2. The public half is registered with the bot token, together with a signature by the new key over a text that the site made for this and accepts once.
 3. The site records it as the first grant in the **bot's own key tree**. `did` and `holder` are the bot, `host` and `sites` are only this site, and `issuer` is a key from the site's own DID document.
 
 - Bots that exist before 1.4 do this once. Until then they work as before, with their roles, but can't ask for grants, and the site signs for them.
-- The bot token is only enough for the first key. To replace it, the creator signs in to `/developers`. The old key is then `ended`, or `compromised` from a date that the creator gives if it was stolen, as in [Key status](/specs/key-status#ending-a-key). The creator gets a message each time a key is registered.
+- The bot token is only enough for the first key. To replace it, the creator signs in to the site. The old key is then `ended`, or `compromised` from a date that the creator gives if it was stolen, as in [Key status](/specs/key-status#ending-a-key). The creator gets a message each time a key is registered.
 - This is the only grant that a root key doesn't sign. The site MUST only make it for a bot account that it hosts. A verifier MUST only accept it for actions on this same site, with `holder.id` equal to `did`, and gives `verified_up_to` with this site as the result.
-- On another Slyng site, a bot is another account with another key.
+- On another site, a bot is another account with another key.
 
 ## Asking
 
@@ -65,7 +65,7 @@ The bot makes a new key pair for this person, and signs a request with its [own 
 ```mermaid
 sequenceDiagram
     participant B as Bot
-    participant S as Slyng site
+    participant S as Site
     participant P as Person
     participant H as Their home
     B->>S: Signed request
@@ -83,14 +83,14 @@ sequenceDiagram
 - A grant contains the person's DID, so a request with `abilities` MUST have the `site` identity. For the others `abilities` is empty, and the bot gets a statement or a proof instead of a grant.
 - Each `id` MUST be one from the [table](#abilities), written the same way. Other patterns, such as `*`, are refused.
 - `depth` is how many levels of keys the bot wants to add below its own. The site MUST use `0` unless the person allowed more.
-- `return_to` MUST be on an origin that the bot's creator registered in `/developers`.
+- `return_to` MUST be on an origin that the bot's creator registered at the site.
 - The answer goes to the bot over its own authenticated connection. The browser only carries `state` back, never the grant.
 - The site MUST make the grant from what the person chose, not from what the bot asked for.
 
 ### Asking somewhere else
 
-- **On another Slyng site**, the bot starts over with a new key. The grant from the first site isn't valid there.
-- **Directly at a syr**, a bot's website can use [sign-in between sites](/specs/platform-sign-in), as any website can today. It gets a key for its own origin, which is good for proofs and not for acting on a Slyng site.
+- **On another site**, the bot starts over with a new key. The grant from the first site isn't valid there.
+- **Directly at a person's home**, a bot's website can use [sign-in between sites](/specs/platform-sign-in), as any website can today. It gets a key for its own origin, which is good for proofs and not for acting on a site.
 
 ## The permission screen
 
@@ -159,7 +159,7 @@ At every action the site takes the smallest of:
 
 If someone loses a role, the bot loses what came with it, without anybody touching the grant. A person's owner status counts like any other permission.
 
-Servers get a setting, "Bots may act for members": only bots that are installed here (the default), or none. A site that runs Slyng can also turn it off completely.
+Servers get a setting, "Bots may act for members": only bots that are installed here (the default), or none. Whoever runs the site can also turn it off completely.
 
 ## Signing with the root key
 

@@ -1,15 +1,17 @@
 ---
 title: Sign in with Slyng
-description: How a website outside Slyng lets people sign in with their Slyng site, using OpenID Connect with a code and PKCE.
+description: How any website lets people sign in with their Slyng site, or another site that offers the same, using OpenID Connect with a code and PKCE.
 status: planned
 since: '1.4'
 order: 6
 spec: '0.1'
 ---
 
-With Sign in with Slyng, a website can offer a button that takes people to a Slyng site, asks them what they want to share, and brings them back signed in. It is made for a bot's [dashboard](/specs/dashboards) opened outside Slyng, and works for any other website.
+With Sign in with Slyng, a website can offer a button that takes people to a site, asks them what they want to share, and brings them back signed in. It is made for a bot's [dashboard](/specs/dashboards) opened outside the app, and works for any other website.
 
-It is [OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html) with a small set of choices, so that existing libraries can be used. This page says which choices, and what Slyng adds.
+The name on the button is Slyng's. Other software can offer the same thing under its own name, and everything on this page then applies to it. A website finds what it needs through [discovery](#discovery), so it doesn't have to know which software answers.
+
+It is [OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html) with a small set of choices, so that existing libraries can be used. This page says which choices, and what is added.
 
 ## Is this the right one?
 
@@ -18,8 +20,8 @@ Slyng already has [sign-in between sites](/specs/platform-sign-in), which works 
 |                        | Sign in with Slyng                             | Sign-in between sites                                |
 | ---------------------- | ---------------------------------------------- | ---------------------------------------------------- |
 | Made for               | Dashboards and ordinary websites               | Chat apps and other places people post from          |
-| Who answers            | A Slyng site where the website is registered   | The home of the person's identity                    |
-| Registration           | Once, in `/developers`                         | None                                                 |
+| Who answers            | A site where the website is registered         | The home of the person's identity                    |
+| Registration           | Once, at the site                              | None                                                 |
 | The website learns     | A private ID, and more only if approved        | The person's DID, always                             |
 | The website gets       | Proof of who signed in                         | A key at the person's home that signs content for it |
 | Needs special software | No, any OpenID Connect library that does EdDSA | Yes, for DIDs and key rotation                       |
@@ -28,20 +30,20 @@ If you only want to know who somebody is, use this one.
 
 ## Registering
 
-Every website belongs to a bot account in `/developers`. If you don't need a bot, make one anyway and never add it to a server. The creator sets:
+Every website belongs to a bot account, in Slyng under `/developers`. If you don't need a bot, make one anyway and never add it to a server. The creator sets:
 
 | Setting                  | Rule                                                                          |
 | ------------------------ | ----------------------------------------------------------------------------- |
 | `redirect_uris`          | Up to 10 full addresses. `https` only, without `#`                            |
 | `client_type`            | `confidential` if the website has a server that keeps a secret, else `public` |
-| `backchannel_logout_uri` | Optional. Where Slyng tells the website that someone ended the connection     |
+| `backchannel_logout_uri` | Optional. Where the site tells the website that someone ended the connection  |
 
-- `client_id` is the DID of the bot. That keeps the private ID the same here and inside Slyng.
+- `client_id` is the DID of the bot. That keeps the private ID the same here and inside the app.
 - A confidential website gets a secret, shown once. The site stores only its hash. There can be two at a time, so that you can replace one without an outage.
 - Redirect addresses are compared **character by character**. There are no wildcards, and adding `?` or a slash makes it another address.
 - One exception is for programs on a person's own computer: for `http://127.0.0.1` and `http://[::1]` the port may differ, as in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252).
 
-Registration is per Slyng site. A website that wants people from several sites registers at each and asks "Which Slyng site do you use?". People whose identity lives somewhere else can still sign in: the Slyng site sends them to their home first, as it does today.
+Registration is per site. A website that wants people from several sites registers at each and asks "Which site do you use?". People whose identity lives somewhere else can still sign in: the site sends them to their home first, as it does today.
 
 ## Discovery
 
@@ -76,7 +78,7 @@ The keys at `jwks_uri` are the ones under `authentication` in the site's DID doc
 sequenceDiagram
     participant P as Person
     participant W as Website
-    participant S as Slyng site
+    participant S as Site
     P->>W: Sign in with Slyng
     W->>S: Browser goes to /oauth/authorize
     S->>P: Sign in, if needed
@@ -176,7 +178,7 @@ The scopes are the [four identities](/specs/bot-grants#four-ways-to-know-someone
 ```
 
 - `sub` is always the private ID, whatever else is approved, so an account on the website stays the same if the person shares more later.
-- An email address is never included. Slyng doesn't have a claim for it.
+- An email address is never included. There is no claim for it.
 - `slyng_proof` is a presentation as in [Credentials](/specs/credentials), made for this website and this `nonce`. The person approves it at the home of their root key, each time.
 - **Signing in doesn't let a bot do anything.** To post or moderate for someone, the bot needs a [grant](/specs/bot-grants#asking) of its own.
 
@@ -197,7 +199,7 @@ After that, it starts a session of its own. An account is the pair of `iss` and 
 - **Settings → Connections** lists each website with what it can see and when it was last used. **Remove** ends it at once: access tokens stop working, and the next sign-in asks again.
 - If the website has a `backchannel_logout_uri`, the site sends it a signed logout token, as in [OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). The website MUST then end that person's sessions. The address comes from a stranger, so the site follows it with the same [limits](/specs/key-status#who-does-the-asking) as for hosts, and doesn't follow redirects.
 - A website can end an access token itself at `/oauth/revoke`.
-- What a website already copied stays with it. Slyng can't take that back, and the screen says so.
+- What a website already copied stays with it. The site can't take that back, and the screen says so.
 
 ## Errors
 
@@ -219,7 +221,7 @@ They are the ones of OAuth and OpenID Connect:
 - **A stolen code** is useless without the verifier, which never leaves the website that started.
 - **Open redirects** are prevented by comparing the whole address. A website MUST NOT have a redirect address that forwards to wherever a parameter says.
 - **Mixing up sites** is caught by `iss`, which matters once a website is registered at more than one.
-- **The Slyng site is trusted.** It can sign anyone in as any of its own people. Only `slyng.root` gives proof that doesn't depend on it.
+- **The site is trusted.** It can sign anyone in as any of its own people. Only `slyng.root` gives proof that doesn't depend on it.
 - **Following people around.** Two websites can't compare private IDs. They can still compare whatever people type in, or a DID if both ask for it.
 
 ## Open questions

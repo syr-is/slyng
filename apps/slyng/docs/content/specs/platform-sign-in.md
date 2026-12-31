@@ -8,7 +8,7 @@ order: 20
 
 A person has an account at a **home** and wants to use another **site**. The home asks the person, has their root key sign an approval for a key made for that site, and gives the site a token. The person's side of it is in [Signing in to a site](/identity/sign-in).
 
-This describes what Slyng 1.3 does, as home and as site. syr uses the same endpoints. The proof in the token answer came with Slyng 1.2, and syr doesn't send it yet.
+This describes what Slyng 1.3 does, as home and as site. syr uses the same endpoints, and any other software can take either side. The proof in the token answer came with Slyng 1.2, and syr doesn't send it yet.
 
 ```mermaid
 sequenceDiagram
@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## Finding the home
 
-`GET /.well-known/syr` on the home gives its manifest. The addresses for sign-in are under `platform`:
+`GET /.well-known/syr` on the home gives its manifest. The path and `"name": "syr"` name the protocol, so every home uses them, whatever software it runs. The addresses for sign-in are under `platform`:
 
 ```json
 {

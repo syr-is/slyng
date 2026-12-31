@@ -6,12 +6,12 @@ since: '1.0'
 order: 4
 ---
 
-You need only one account. If you have an identity on a syr or on a Slyng site, you can use it on every other Slyng site.
+You need only one account. If you have an identity on a syr, on a Slyng site, or at another home that follows the [specifications](/specs/platform-sign-in), you can use it on every Slyng site.
 
 ## Sign in with an identity from elsewhere
 
 1. Open the site and choose **Sign in via Syr**.
-2. Enter the address of your home, such as `home.example`. It can be a syr or a Slyng site.
+2. Enter the address of your home, such as `home.example`. It can be a syr, a Slyng site, or any other compatible home.
 3. You land on your home. Sign in there if you aren't already.
 4. Read who is asking, and approve with your password, or on your device if your key is there.
 5. You return to the site, signed in.

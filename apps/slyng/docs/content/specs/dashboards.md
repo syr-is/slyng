@@ -1,26 +1,26 @@
 ---
 title: Dashboards
-description: How a bot's own website opens inside Slyng, what it may find out, and how it is kept away from everything else.
+description: How a bot's own website opens inside a chat app, what it may find out, and how it is kept away from everything else.
 status: planned
 since: '1.4'
 order: 5
 spec: '0.1'
 ---
 
-A dashboard is a web page that belongs to a bot. It could show the settings of a music bot, the board of a game, or statistics about a server. It runs on the **creator's own site**, and Slyng shows it in a frame.
+A dashboard is a web page that belongs to a bot. It could show the settings of a music bot, the board of a game, or statistics about a server. It runs on the **creator's own site**, and the app shows it in a frame.
 
 People can open one from:
 
 - a channel that an admin added for it
 - a call that the bot is in
 - their direct messages with the bot
-- the creator's website, outside Slyng, with [Sign in with Slyng](/specs/sign-in-with-slyng)
+- the creator's website, outside the app, with [Sign in with Slyng](/specs/sign-in-with-slyng)
 
 A dashboard is somebody else's website. So this specification is mostly about what it can't do.
 
 ## Registering one
 
-The creator adds it to the bot in `/developers`:
+The creator adds it to the bot on the site's page for developers:
 
 | Setting    | Meaning                                                   |
 | ---------- | --------------------------------------------------------- |
@@ -29,14 +29,14 @@ The creator adds it to the bot in `/developers`:
 | `origin`   | Taken from `url`. The only origin the frame may ever have |
 | `surfaces` | Where it can open: any of `channel`, `call` and `dm`      |
 
-- `origin` MUST differ from every origin of the Slyng site. It SHOULD be on a different domain altogether, because subdomains can share cookies.
+- `origin` MUST differ from every origin of the site. It SHOULD be on a different domain altogether, because subdomains can share cookies.
 - When the creator changes the origin, everyone gets the first-time screen again.
 
 **In a server**, someone who may manage channels adds a dashboard channel and picks an installed bot. Roles decide who sees that channel, as with any other. If the bot is removed, the channel says so and opens nothing.
 
 ## Opening it
 
-Nothing loads until the person asks for it. The first time, Slyng shows a screen of its own:
+Nothing loads until the person asks for it. The first time, the app shows a screen of its own:
 
 - the bot's name and picture, the dashboard's name, and its domain
 - that this site is run by the bot's creator, who will see the person's IP address as any website does
@@ -47,8 +47,8 @@ Only after **Open** does the frame load. Seeing a dashboard channel, joining a c
 ```mermaid
 sequenceDiagram
     participant P as Person
-    participant S as Slyng app
-    participant A as Slyng site
+    participant S as App
+    participant A as Site
     participant D as Dashboard
     participant B as Its server
     P->>S: Open
@@ -64,7 +64,7 @@ sequenceDiagram
 
 ## The frame
 
-The app never frames the dashboard directly. It frames a small page of the Slyng site, the **wrapper**, and the wrapper frames the dashboard. The wrapper has a policy for this one dashboard:
+The app never frames the dashboard directly. It frames a small page of the site, the **wrapper**, and the wrapper frames the dashboard. The wrapper has a policy for this one dashboard:
 
 ```text
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self';
@@ -82,22 +82,22 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 ></iframe>
 ```
 
-- `allow-same-origin` lets the dashboard keep its own origin, which the checks below need. It is only safe because that origin is never the Slyng site's. An app MUST refuse to open a dashboard where they are equal.
-- Every page of the Slyng site except the wrapper MUST send `frame-ancestors 'none'`, so that a dashboard can't put Slyng into a frame of its own.
-- `allow-top-navigation`, `allow-popups`, `allow-modals` and `allow-downloads` MUST NOT be set. The dashboard can't replace Slyng, open windows, or show browser dialogs.
+- `allow-same-origin` lets the dashboard keep its own origin, which the checks below need. It is only safe because that origin is never the site's. An app MUST refuse to open a dashboard where they are equal.
+- Every page of the site except the wrapper MUST send `frame-ancestors 'none'`, so that a dashboard can't put the site into a frame of its own.
+- `allow-top-navigation`, `allow-popups`, `allow-modals` and `allow-downloads` MUST NOT be set. The dashboard can't replace the app, open windows, or show browser dialogs.
 - Camera, microphone, screen and location are off, and there is no way to ask for them in this version.
 - The address MUST NOT contain a session, a token, or anything about the person.
 
 ### What people see around it
 
-Above the frame, drawn by Slyng and never covered by the dashboard, are the bot's name and picture, the full domain, and buttons to reload, to see permissions, and to close. A domain with letters from several alphabets is shown in its `xn--` form. The frame can't fill the screen, so this bar is always there.
+Above the frame, drawn by the app and never covered by the dashboard, are the bot's name and picture, the full domain, and buttons to reload, to see permissions, and to close. A domain with letters from several alphabets is shown in its `xn--` form. The frame can't fill the screen, so this bar is always there.
 
 ### Desktop and phone apps
 
 Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. The apps have no permission for remote pages today, but they also have no content security policy, and nobody designed them with foreign frames in mind. So:
 
 - An app MUST NOT put a dashboard, or the wrapper, into the webview that has native commands.
-- On desktop it MUST open the wrapper from the Slyng site in a separate webview without any capability, and the app MUST refuse commands from that webview whatever address it shows.
+- On desktop it MUST open the wrapper from the site in a separate webview without any capability, and the app MUST refuse commands from that webview whatever address it shows.
 - That webview isn't signed in, and MUST NOT be given a session. The app gets a ticket from the site and opens the wrapper with it. A ticket works once, within a minute, and only lets the wrapper ask for statements for this person and this dashboard.
 - Where a separate webview isn't possible, the app MUST open the wrapper in the system's browser.
 - The apps MUST get a content security policy that allows no foreign frames before any of this ships.
@@ -121,25 +121,25 @@ Messages between windows can come from anyone, so the first two are checked care
 3. The dashboard MUST check that `event.source` is its parent and `event.origin` is the site.
 4. From then on, both only listen to the channel.
 
-If there is no `hello` within 10 seconds, Slyng shows that the dashboard didn't answer. A second `hello`, as after a reload, starts over with a new channel and a new statement, and closes the old one.
+If there is no `hello` within 10 seconds, the app shows that the dashboard didn't answer. A second `hello`, as after a reload, starts over with a new channel and a new statement, and closes the old one.
 
 ## Messages
 
 Every message is an object with a `type`. Requests have an `id` that the answer repeats.
 
-| From      | `type`          | Members                                            | Meaning                                           |
-| --------- | --------------- | -------------------------------------------------- | ------------------------------------------------- |
-| Slyng     | `init`          | `version`, `site`, `statement`, `theme`, `context` | Everything it needs to start                      |
-| Slyng     | `theme`         | `mode`, `colors`, `font_scale`, `reduced_motion`   | The person changed how Slyng looks                |
-| Slyng     | `context`       | `surface`, `language`, `visible`                   | Something about where it is shown changed         |
-| Slyng     | `resize`        | `width`, `height`                                  | The space there is now                            |
-| Slyng     | `closing`       | `reason`                                           | It is about to go. There is a second to save      |
-| Dashboard | `resize`        | `height`                                           | How tall it would like to be. Slyng may ignore it |
-| Dashboard | `link.open`     | `id`, `url`                                        | Open a link outside                               |
-| Dashboard | `grant.request` | `id`, `request`                                    | Ask for permissions                               |
-| Dashboard | `statement.new` | `id`, `nonce`                                      | Get a new statement                               |
-| Dashboard | `close`         |                                                    | Close the dashboard                               |
-| Both      | `result`        | `id`, and `value` or `error`                       | The answer to a request                           |
+| From      | `type`          | Members                                            | Meaning                                             |
+| --------- | --------------- | -------------------------------------------------- | --------------------------------------------------- |
+| App       | `init`          | `version`, `site`, `statement`, `theme`, `context` | Everything it needs to start                        |
+| App       | `theme`         | `mode`, `colors`, `font_scale`, `reduced_motion`   | The person changed how the app looks                |
+| App       | `context`       | `surface`, `language`, `visible`                   | Something about where it is shown changed           |
+| App       | `resize`        | `width`, `height`                                  | The space there is now                              |
+| App       | `closing`       | `reason`                                           | It is about to go. There is a second to save        |
+| Dashboard | `resize`        | `height`                                           | How tall it would like to be. The app may ignore it |
+| Dashboard | `link.open`     | `id`, `url`                                        | Open a link outside                                 |
+| Dashboard | `grant.request` | `id`, `request`                                    | Ask for permissions                                 |
+| Dashboard | `statement.new` | `id`, `nonce`                                      | Get a new statement                                 |
+| Dashboard | `close`         |                                                    | Close the dashboard                                 |
+| Both      | `result`        | `id`, and `value` or `error`                       | The answer to a request                             |
 
 The `init` message looks like this:
 
@@ -162,12 +162,12 @@ The `init` message looks like this:
 - Both sides MUST check every message against its schema, and ignore an unknown `type`, unknown members, or anything over 16 KB.
 - The wrapper MUST stop listening for a while if it gets more than 20 messages in a second.
 - Colours are for looks. They MUST be the ones of the theme and nothing that identifies a person.
-- `link.open` takes `https` addresses only. Slyng shows the whole address and asks before it opens it in a new tab.
-- **There is no message that reads or does something in Slyng.** The bot does that over its own API, with its own roles or with a [grant](/specs/bot-grants).
+- `link.open` takes `https` addresses only. The app shows the whole address and asks before it opens it in a new tab.
+- **There is no message that reads or does something on the site.** The bot does that over its own API, with its own roles or with a [grant](/specs/bot-grants).
 
 ## Who opened it
 
-The statement is signed by the Slyng site, with a key from its own DID document, as for [receipts](/specs/key-status#receipts-when-it-really-happened):
+The statement is signed by the site, with a key from its own DID document, as for [receipts](/specs/key-status#receipts-when-it-really-happened):
 
 ```json
 {
@@ -204,21 +204,21 @@ The dashboard's **server** MUST check, before it trusts any of it:
 
 Then it makes a session of its own. Many browsers block cookies in a frame from another site, so it needs a cookie with `Partitioned; Secure; SameSite=None`, or a token that it keeps in memory.
 
-The statement is a snapshot. Before a dashboard does something that needs a role, its server MUST ask Slyng again over the bot API, since the person could have lost that role a minute ago.
+The statement is a snapshot. Before a dashboard does something that needs a role, its server MUST ask the site again over the bot API, since the person could have lost that role a minute ago.
 
-A dashboard MUST NOT get, and MUST NOT ask for, a Slyng session, a password, or a recovery code. If you see one doing that, report the bot.
+A dashboard MUST NOT get, and MUST NOT ask for, a session of the site, a password, or a recovery code. If you see one doing that, report the bot.
 
 ## Asking for more
 
 1. The dashboard asks its own server, which signs a [grant request](/specs/bot-grants#asking) with the bot's own key. `person` is the `private_id` of the session.
 2. The dashboard passes it on with `grant.request`. The wrapper doesn't look inside.
-3. The site checks it, and Slyng shows its permission screen **outside** the frame, in the app itself. The dashboard is hidden while it's open. The buttons do nothing for the first half second, so that a click meant for the dashboard can't hit them.
+3. The site checks it, and the app shows its permission screen **outside** the frame, in the app itself. The dashboard is hidden while it's open. The buttons do nothing for the first half second, so that a click meant for the dashboard can't hit them.
 4. The bot gets the grant over its own connection. The dashboard only gets `granted` or `refused`, and the `state` it sent.
 5. After that it can ask for a new statement.
 
 ## For creators
 
-Let only the Slyng sites where your bot is registered frame your page, and only that page:
+Let only the sites where your bot is registered frame your page, and only that page:
 
 ```text
 Content-Security-Policy: frame-ancestors https://chat.example
@@ -234,7 +234,7 @@ Content-Security-Policy: frame-ancestors https://chat.example
 
 | Code                  | When                                                             |
 | --------------------- | ---------------------------------------------------------------- |
-| `unsupported_version` | No version in `hello` is one that Slyng knows                    |
+| `unsupported_version` | No version in `hello` is one that the app knows                  |
 | `invalid_message`     | A request didn't fit its schema                                  |
 | `too_many_messages`   | More than 20 in a second                                         |
 | `not_registered`      | The bot has no dashboard with this origin, or not for this place |
@@ -245,10 +245,10 @@ Content-Security-Policy: frame-ancestors https://chat.example
 
 ## Security
 
-- **A dashboard that turns bad** knows the private ID, the IP address, and what the person approved or typed into it. It can't read Slyng's page, act as the person, or leave its frame.
-- **A page that pretends to be Slyng.** A dashboard can draw a fake sign-in form. The bar with the domain helps, and people who look closely will notice. It won't stop everyone.
+- **A dashboard that turns bad** knows the private ID, the IP address, and what the person approved or typed into it. It can't read the app's page, act as the person, or leave its frame.
+- **A page that pretends to be the app.** A dashboard can draw a fake sign-in form. The bar with the domain helps, and people who look closely will notice. It won't stop everyone.
 - **A stolen statement** works for one dashboard, for minutes, and only for someone who also has the nonce's browser session.
-- **A dishonest Slyng site** can state anything about its own people. A dashboard MUST keep people from different sites apart, and never treat a `private_id` as valid across sites.
+- **A dishonest site** can state anything about its own people. A dashboard MUST keep people from different sites apart, and never treat a `private_id` as valid across sites.
 
 ## Open questions
 
