@@ -75,6 +75,31 @@ export class PlatformController {
 		throw new HttpException({ error, error_description: description }, status);
 	}
 
+	/**
+	 * The code that signs someone in goes to the callback, so that has to be on
+	 * the very site the person is shown and approves.
+	 */
+	private checkCallback(body: { platform_origin: string; callback_url: string }): URL {
+		let origin: URL;
+		let callback: URL;
+		try {
+			origin = new URL(body.platform_origin);
+			callback = new URL(body.callback_url);
+		} catch {
+			throw new HttpException('Invalid platform_origin or callback_url', 400);
+		}
+		if (!['http:', 'https:'].includes(origin.protocol)) {
+			throw new HttpException('platform_origin must use http or https', 400);
+		}
+		if (!['http:', 'https:'].includes(callback.protocol)) {
+			throw new HttpException('callback_url must use http or https', 400);
+		}
+		if (callback.origin !== origin.origin) {
+			throw new HttpException('callback_url origin must match platform_origin', 400);
+		}
+		return origin;
+	}
+
 	// ── Registration + token exchange (called by external platforms) ──
 
 	@Public()
@@ -83,6 +108,7 @@ export class PlatformController {
 	@Post('register')
 	@ApiOperation({ summary: 'Initiate platform delegation — returns consent URL' })
 	async register(@Body() body: PlatformRegisterDto) {
+		this.checkCallback(body);
 		const identity = await this.identities.findByDid(body.did);
 		if (!identity) {
 			this.oauthError(404, 'unknown_did', 'No identity found for this DID on this instance');
@@ -289,23 +315,7 @@ export class PlatformController {
 	async consentDirect(@Req() req: AuthedRequest, @Body() body: PlatformConsentDirectDto) {
 		const account = await this.requireLocalAccount(req);
 
-		let parsedOrigin: URL;
-		let parsedCallback: URL;
-		try {
-			parsedOrigin = new URL(body.platform_origin);
-			parsedCallback = new URL(body.callback_url);
-		} catch {
-			throw new HttpException('Invalid platform_origin or callback_url', 400);
-		}
-		if (!['http:', 'https:'].includes(parsedOrigin.protocol)) {
-			throw new HttpException('platform_origin must use http or https', 400);
-		}
-		if (!['http:', 'https:'].includes(parsedCallback.protocol)) {
-			throw new HttpException('callback_url must use http or https', 400);
-		}
-		if (parsedCallback.origin !== parsedOrigin.origin) {
-			throw new HttpException('callback_url origin must match platform_origin', 400);
-		}
+		const parsedOrigin = this.checkCallback(body);
 
 		const challengeId = randomUUID();
 		const reg: PendingPlatformDelegation = {
