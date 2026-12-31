@@ -5,7 +5,7 @@
 	import NotificationMenu from './notification-menu.svelte';
 	import { getThreads } from '@slyng/app-core/stores/threads.svelte';
 	import { getNotifications } from '@slyng/app-core/stores/notifications.svelte';
-	import { MessagesSquare, BellOff, Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut } from '@lucide/svelte';
+	import { MessagesSquare, BellOff, Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut, Bot } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { Separator } from '@slyng/ui/separator';
 	import { Button } from '@slyng/ui/button';
@@ -207,6 +207,12 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-56">
 			<NotificationMenu serverId={serverState.activeServerId ?? ''} />
+			{#if perms.canManageServer}
+				<DropdownMenu.Item onclick={() => goto('/bots')}>
+					<Bot class="mr-2 h-4 w-4" />
+					Find bots
+				</DropdownMenu.Item>
+			{/if}
 			{#if perms.canCreateInvites}
 				<DropdownMenu.Item onclick={onInvite}>
 					<UserPlus class="mr-2 h-4 w-4" />

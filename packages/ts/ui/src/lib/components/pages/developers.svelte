@@ -48,6 +48,8 @@
 				target="_blank"
 				rel="noopener">Read the docs</a
 			>
+			or
+			<a class="text-primary hover:underline" href="/bots">see the public bots</a>.
 		</p>
 
 		{#if bots?.length}

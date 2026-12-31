@@ -8,7 +8,7 @@
 	import { checkAuth } from '@slyng/app-core/stores/auth.svelte';
 	import { addBotToServer, getBotInstall } from '@slyng/app-core/stores/integrations.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
-	import type { BotInstallView } from '@slyng/types';
+	import { missingPermissions, PERMISSION_LABELS, type BotInstallView } from '@slyng/types';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import PermissionSwitches from '../fragments/developers/permission-switches.svelte';
@@ -26,6 +26,18 @@
 	const asked = $derived(BigInt(bot?.permissions ?? 0));
 	const grantable = $derived(BigInt(server?.grantable ?? 0));
 	const chosen = $derived(asked & grantable & ~refused);
+
+	/** What it says it needs for a command, and wouldn't have. */
+	const broken = $derived.by(() => {
+		if (!bot || !server) return [];
+		const held = chosen | BigInt(server.everyone);
+		return bot.commands.flatMap(({ name, bot_permissions }) => {
+			const missing = missingPermissions(held, BigInt(bot_permissions));
+			return missing.length
+				? [{ name, missing: missing.map((p) => PERMISSION_LABELS[p]).join(', ') }]
+				: [];
+		});
+	});
 
 	onMount(async () => {
 		if (!(await checkAuth())) {
@@ -121,6 +133,19 @@
 							The ones you leave on go into a role for the bot. It can also do what everyone on the
 							server can.
 						</p>
+					</section>
+				{/if}
+
+				{#if broken.length}
+					<section role="status" class="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+						<h2 class="font-medium">Some commands won't work this way</h2>
+						<ul class="mt-1 space-y-1 text-muted-foreground">
+							{#each broken as { name, missing } (name)}
+								<li class="break-words">
+									<span class="font-medium text-foreground">/{name}</span> needs: {missing}
+								</li>
+							{/each}
+						</ul>
 					</section>
 				{/if}
 

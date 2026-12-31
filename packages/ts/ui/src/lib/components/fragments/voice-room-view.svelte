@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { Volume2, MicOff, HeadphoneOff, Maximize2, Minimize2 } from '@lucide/svelte';
+	import { Volume2, Maximize2, Minimize2 } from '@lucide/svelte';
 	import CallEncryption from './call-encryption.svelte';
+	import CallMemberMenu from './call-member-menu.svelte';
+	import CallMemberStatus from './call-member-status.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import * as Avatar from '@slyng/ui/avatar';
-	import { getVoiceState, getChannelUsersFor } from '@slyng/app-core/voice/voice-state.svelte';
+	import { getVoiceState, getChannelUsersFor, type ChannelUser } from '@slyng/app-core/voice/voice-state.svelte';
 	import {
 		joinVoiceChannel, onRemoteVideo, onLocalVideo, MicPermissionError,
 		isCameraOn, isScreenSharing, isSpeaking,
@@ -58,8 +60,7 @@
 		kind: 'avatar' | 'camera' | 'screen';
 		stream: MediaStream | null;
 		isSelf: boolean;
-		selfMute: boolean;
-		selfDeaf: boolean;
+		user: Omit<ChannelUser, 'has_camera' | 'has_screen'>;
 	}
 
 	const tiles = $derived.by<Tile[]>(() => {
@@ -67,29 +68,27 @@
 		const result: Tile[] = [];
 
 		const users = joined
-			? [{ user_id: selfDid, self_mute: voice.selfMute, self_deaf: voice.selfDeaf, is_self: true },
+			? [{ user_id: selfDid, self_mute: voice.selfMute, self_deaf: voice.selfDeaf, server_mute: voice.rights.muted, server_deaf: voice.rights.deafened, is_self: true },
 				...channelUsers.filter((u) => u.user_id !== selfDid).map((u) => ({ ...u, is_self: false }))]
 			: channelUsers.map((u) => ({ ...u, is_self: false }));
 
 		for (const u of users) {
 			const uid = u.user_id;
-			const mute = u.self_mute ?? false;
-			const deaf = u.self_deaf ?? false;
 			const isSelf = u.is_self ?? false;
 
 			const hasCam = isSelf ? !!localCamera : remoteVideos.has(`${uid}:camera` as VideoStreamKey);
 			const hasScreen = isSelf ? !!localScreen : remoteVideos.has(`${uid}:screen` as VideoStreamKey);
 
 			if (!hasCam && !hasScreen) {
-				result.push({ id: `${uid}:avatar`, userId: uid, kind: 'avatar', stream: null, isSelf, selfMute: mute, selfDeaf: deaf });
+				result.push({ id: `${uid}:avatar`, userId: uid, kind: 'avatar', stream: null, isSelf, user: u });
 			} else {
 				if (hasCam) {
 					const stream = isSelf ? localCamera : remoteVideos.get(`${uid}:camera` as VideoStreamKey)?.stream ?? null;
-					result.push({ id: `${uid}:camera`, userId: uid, kind: 'camera', stream, isSelf, selfMute: mute, selfDeaf: deaf });
+					result.push({ id: `${uid}:camera`, userId: uid, kind: 'camera', stream, isSelf, user: u });
 				}
 				if (hasScreen) {
 					const stream = isSelf ? localScreen : remoteVideos.get(`${uid}:screen` as VideoStreamKey)?.stream ?? null;
-					result.push({ id: `${uid}:screen`, userId: uid, kind: 'screen', stream, isSelf, selfMute: mute, selfDeaf: deaf });
+					result.push({ id: `${uid}:screen`, userId: uid, kind: 'screen', stream, isSelf, user: u });
 				}
 			}
 		}
@@ -235,7 +234,7 @@
 			{/if}
 		{/if}
 	</div>
-	{#if joined}
+	{#if joined && voice.rights.speak && !voice.rights.muted}
 		<!-- On wide screens the voice bar beside the channels has this button. -->
 		<PushToTalkButton class="mx-4 mb-4 w-auto py-4 md:hidden" />
 	{/if}
@@ -255,6 +254,7 @@
 			<button type="button" onclick={() => handleExpand(tile.id)} class="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100" title="Expand">
 				<Maximize2 class="h-3.5 w-3.5" />
 			</button>
+			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute left-1 top-1 bg-black/50 text-white" />
 			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-[11px] text-white">
 				<span class="flex items-center gap-1.5 truncate">
 					<Avatar.Root class="h-5 w-5 shrink-0">
@@ -266,8 +266,7 @@
 					{#if tile.kind === 'screen'}<span class="rounded bg-white/20 px-1 py-0.5 text-[9px] uppercase">Screen</span>{/if}
 				</span>
 				<div class="flex shrink-0 gap-1">
-					{#if tile.selfMute}<MicOff class="h-3 w-3 text-red-400" />{/if}
-					{#if tile.selfDeaf}<HeadphoneOff class="h-3 w-3 text-red-400" />{/if}
+					<CallMemberStatus user={tile.user} />
 				</div>
 			</div>
 		{:else}
@@ -278,11 +277,11 @@
 				</Avatar.Root>
 				{#if !compact}<span class="text-xs text-muted-foreground">{name}</span>{/if}
 			</div>
+			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute right-1 top-1" />
 			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between px-2 py-1.5 text-[11px] text-muted-foreground">
 				<span class="truncate">{name}{#if tile.isSelf} (you){/if}</span>
 				<div class="flex shrink-0 gap-1">
-					{#if tile.selfMute}<MicOff class="h-3 w-3 text-red-400" />{/if}
-					{#if tile.selfDeaf}<HeadphoneOff class="h-3 w-3 text-red-400" />{/if}
+					<CallMemberStatus user={tile.user} />
 				</div>
 			</div>
 		{/if}

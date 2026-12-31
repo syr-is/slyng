@@ -1,3 +1,11 @@
+import { PERMISSION_LABELS, type PermissionName } from '@slyng/types';
+
+/** `ATTACH_FILES required` is for programs. People get the name they see in the settings. */
+export function readable(message: string): string {
+	const label = PERMISSION_LABELS[/^([A-Z_]+) required/.exec(message)?.[1] as PermissionName];
+	return label ? `You need the permission "${label}" for this` : message;
+}
+
 /** A refusal from the API, carrying the sentence the server wrote for people. */
 export class ApiError extends Error {
 	constructor(
@@ -17,7 +25,7 @@ export class ApiError extends Error {
 export function toApiError(err: unknown): unknown {
 	if (typeof err !== 'string') return err;
 	const refusal = /^API returned status (\d+): ([\s\S]*)$/.exec(err);
-	return refusal ? new ApiError(refusal[2], Number(refusal[1])) : new ApiError(err);
+	return refusal ? new ApiError(readable(refusal[2]), Number(refusal[1])) : new ApiError(err);
 }
 
 /** Wrap every method of a `{ namespace: { method } }` client with `toApiError`. */

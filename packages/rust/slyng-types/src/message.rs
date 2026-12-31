@@ -268,6 +268,10 @@ pub struct Message {
 	pub deleted_by: Option<String>,
 	pub created_at: String,
 	pub updated_at: String,
+	/// Only in the answer to whoever sent it: the permission without which part
+	/// of it had no effect, such as `MENTION_EVERYONE`.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub missing: Option<String>,
 }
 
 /// Body for `POST /api/channels/:id/messages`.

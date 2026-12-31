@@ -38,6 +38,7 @@
 		disabledReason,
 		waitSeconds = 0,
 		encrypt = false,
+		noFilesReason,
 		onCreatePoll
 	}: {
 		channelId: string;
@@ -51,6 +52,8 @@
 		waitSeconds?: number;
 		/** Encrypt files, and leave out what would tell somebody else about them. */
 		encrypt?: boolean;
+		/** Why files can't be attached here, when they can't. */
+		noFilesReason?: string;
 		/** Leave out where polls can't be posted. */
 		onCreatePoll?: () => void;
 	} = $props();
@@ -238,6 +241,7 @@
 		dragOver = false;
 		const files = e.dataTransfer?.files;
 		if (!files) return;
+		if (files.length && noFilesReason) return void toast.error(noFilesReason);
 		for (const f of Array.from(files)) queueFile(f);
 	}
 
@@ -249,7 +253,8 @@
 			if (item.kind === 'file') {
 				const file = item.getAsFile();
 				if (file) {
-					queueFile(file);
+					if (noFilesReason) toast.error(noFilesReason);
+					else queueFile(file);
 					consumed = true;
 				}
 			}
@@ -319,7 +324,7 @@
 		<div
 			class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/10 text-sm font-medium text-primary"
 		>
-			Drop files to attach
+			{noFilesReason ?? 'Drop files to attach'}
 		</div>
 	{/if}
 
@@ -461,8 +466,9 @@
 			onchange={handleFilePick}
 		/>
 		<button
-			class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground"
-			title="Attach file"
+			class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
+			title={noFilesReason ?? 'Attach file'}
+			disabled={!!noFilesReason}
 			onclick={() => fileInput?.click()}
 		>
 			<Plus class="h-5 w-5" />
@@ -470,8 +476,9 @@
 
 		{#if !encrypt}
 			<button
-				class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground"
-				title="From my syr uploads"
+				class="flex shrink-0 items-center justify-center pb-0.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
+				title={noFilesReason ?? 'From my syr uploads'}
+				disabled={!!noFilesReason}
 				onclick={() => (showSyrPicker = true)}
 			>
 				<Cloud class="h-5 w-5" />
@@ -509,6 +516,7 @@
 				<MediaPicker
 					side="top"
 					align="end"
+					disabled={!!noFilesReason}
 					onpick={handleClipPicked}
 					onpicksaved={handleSavedPicked}
 					triggerClass="size-auto p-0 hover:bg-transparent hover:text-foreground"

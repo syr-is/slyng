@@ -16,6 +16,9 @@ export interface MemberData {
 	role_ids?: string[];
 	/** Can read but not post or speak while this is in the future. */
 	timeout_until?: string | null;
+	/** By a moderator, in the server's calls. */
+	voice_muted?: boolean;
+	voice_deafened?: boolean;
 	roles?: { id: string; name: string; color: string | null; position: number }[];
 	[key: string]: unknown;
 }

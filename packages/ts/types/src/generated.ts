@@ -561,7 +561,8 @@ export const MessageSchema = z.object({
   deleted_at: z.string().optional(),
   deleted_by: z.string().optional(),
   created_at: z.string(),
-  updated_at: z.string()
+  updated_at: z.string(),
+  missing: z.string().optional()
 });
 export type Message = z.infer<typeof MessageSchema>;
 
