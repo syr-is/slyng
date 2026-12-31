@@ -1,6 +1,6 @@
 # Slyng Production Deployment
 
-Deploying Slyng on Dokploy behind Cloudflare, with uploads in Cloudflare R2.
+How slyng.gg itself is deployed: on Dokploy behind Cloudflare, with uploads in Cloudflare R2. To host your own, start with [docs.slyng.gg/hosting](https://docs.slyng.gg/hosting), which has the steps, every setting, backups and upgrades. This file keeps the details and lessons of this one setup.
 
 ---
 
@@ -17,6 +17,7 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 | slyng-api (bots over gRPC) | 5179 | app.slyng.gg/slyng.bot.v1.Bot |
 | slyng-worker (exports and imports) | none | calls slyng-api on 5178, internal only |
 | slyng-landing (public site, optional) | 5176 | slyng.gg |
+| slyng-docs (documentation, optional) | 5177 | docs.slyng.gg |
 | surrealdb | 8000 | internal only |
 | livekit | 7880 | lk.slyng.gg |
 
@@ -120,8 +121,9 @@ Open these ports for LiveKit:
 | slyng-api | app.slyng.gg | /.well-known/did | 5175 | Yes |
 | livekit | lk.slyng.gg | / | 7880 | Yes |
 | slyng-landing | slyng.gg | / | 5176 | Yes |
+| slyng-docs | docs.slyng.gg | / | 5177 | Yes |
 
-The last row is only for the public site. It is off by default: set `COMPOSE_PROFILES=landing` to start it, or add `landing` to the list if you already use `minio`.
+The last two rows are only for the public site. They are off by default: set `COMPOSE_PROFILES=landing` to start them, or add `landing` to the list if you already use `minio`.
 
 **Important**: Path must be `/api` not `/api/*`. Traefik uses `PathPrefix`, not globs.
 
@@ -156,7 +158,7 @@ printf '\0\0\0\0\0' | curl -sS --http2 -D - -o /dev/null --data-binary @- \
 
 `.github/workflows/docker.yml` builds the production images on GitHub and pushes them to GHCR, so the server does not have to:
 
-| Trigger | Tags on `slyng`, `slyng-api`, `slyng-worker` and `slyng-landing` under `ghcr.io/syr-is/` |
+| Trigger | Tags on `slyng`, `slyng-api`, `slyng-worker`, `slyng-landing` and `slyng-docs` under `ghcr.io/syr-is/` |
 |---|---|
 | Pull request to `main` | `pr-<number>` (pull requests from forks build but do not push) |
 | Published release `v1.2.3` | `1.2.3`, `1.2`, `latest` |
@@ -245,7 +247,6 @@ If people wait in the queue, raise `WORKER_JOBS` first, together with `WORKER_CP
 
 ```env
 NODE_ENV=production
-PORT=5174
 PUBLIC_URL=https://app.slyng.gg
 
 SURREALDB_URL=ws://surrealdb:8000/rpc
@@ -255,7 +256,6 @@ SURREALDB_USER=root
 SURREALDB_PASS=<openssl rand -base64 32>
 
 SLYNG_API_PORT=5175
-SLYNG_API_URL=https://app.slyng.gg
 
 S3_PROVIDER=r2
 S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
@@ -310,7 +310,7 @@ Set `COMPOSE_PROFILES=minio`, `S3_PROVIDER=minio`, `S3_ENDPOINT=http://minio:900
 
 - **Cannot use `network_mode: host`** with Dokploy. Dokploy injects its own network, which conflicts. Use explicit port mappings instead.
 - **Keep the UDP port range small** (50000-50100, not 50000-60000). Docker creates a proxy process per port mapping; 10k ports locks up Docker on small VMs.
-- `LIVEKIT_KEYS` env var overrides the keys in `livekit.yaml` at runtime. No need to edit the yaml for different environments.
+- The key comes from the `LIVEKIT_KEYS` env var, which the compose file fills in. `livekit.yaml` has none, so there is no default that could stay behind.
 - `LIVEKIT_NODE_IP` must be the server's public IP so ICE candidates are routable.
 
 ### Cloudflare + Server-to-Server

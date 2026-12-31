@@ -3,6 +3,7 @@
 	import { apps, checked, rows, sources } from '$lib/compare';
 
 	const app = 'https://app.slyng.gg';
+	const docs = 'https://docs.slyng.gg';
 	const repo = 'https://github.com/syr-is/slyng';
 	const latest = `${repo}/releases/latest`;
 	const downloads = [
@@ -43,6 +44,7 @@
 			<a href="#self-host">Self-host</a>
 			<a href="#download">Download</a>
 			<a href="#compare">Compare</a>
+			<a href={docs}>Docs</a>
 			<a href={repo}>GitHub</a>
 		</nav>
 		<a class="button small" href={app}>Open Slyng</a>
@@ -106,7 +108,9 @@
 				<dt>Build a bot</dt>
 				<dd>
 					Slash commands, buttons and pop-up forms, or a bot that plays video in a voice room. Write
-					it in Node and run it on your own computer.
+					it in Node and run it on your own computer. <a href="{docs}/bots"
+						>Start with an example.</a
+					>
 				</dd>
 			</div>
 			<div>
@@ -232,7 +236,7 @@
 			Keep sign-ups open, or close them. People on other servers can still sign in with the ID they
 			already have.
 		</p>
-		<a class="button" href="{repo}/blob/main/DEPLOYMENT.md">Read the deployment guide</a>
+		<a class="button" href="{docs}/hosting">Read the hosting guide</a>
 	</div>
 	<pre aria-label="Commands to start a Slyng server"><code
 			><span class="comment"># get the Compose file</span>
@@ -354,15 +358,54 @@ docker compose -f docker-compose.prod.yml up -d</code
 	</p>
 </section>
 
+<section class="next" id="next">
+	<h2>Planned for 1.4</h2>
+	<p>
+		None of this works yet. The designs are written down in the open, so you can read them and tell
+		us what's wrong before they're built.
+	</p>
+	<dl>
+		<div>
+			<dt>Bots that act for you</dt>
+			<dd>
+				Let a bot post or moderate in your name, for as long as you choose, and stop it whenever you
+				like. <a href="{docs}/specs/bot-grants">Permissions</a>
+			</dd>
+		</div>
+		<div>
+			<dt>See who signed a message</dt>
+			<dd>
+				Follow any message back to the person, through every key and server in between.
+				<a href="{docs}/specs/signed-actions">Signatures</a>
+			</dd>
+		</div>
+		<div>
+			<dt>Dashboards made by bots</dt>
+			<dd>
+				Open a bot's own page in a channel or a call, and sign in to it with your Slyng ID.
+				<a href="{docs}/specs/dashboards">Dashboards</a>
+			</dd>
+		</div>
+		<div>
+			<dt>Better streams</dt>
+			<dd>
+				Pick the quality, the language and the subtitles of a video that a bot or a friend plays.
+				<a href="{docs}/specs/streams">Streams</a>
+			</dd>
+		</div>
+	</dl>
+</section>
+
 <footer>
 	<h2>Bring your people.</h2>
 	<div class="actions">
 		<a class="button" href={app}>Open Slyng</a>
-		<a class="button quiet" href="{repo}/issues">See what's being built</a>
+		<a class="button quiet" href="{docs}/roadmap">See what's planned</a>
 	</div>
 	<nav aria-label="Footer">
 		<a href={repo}>Source code</a>
-		<a href="{repo}/blob/main/DEPLOYMENT.md">Self-hosting</a>
+		<a href={docs}>Docs</a>
+		<a href="{docs}/hosting">Self-hosting</a>
 		<a href="https://github.com/syr-is/syr">The syr protocol</a>
 	</nav>
 </footer>
@@ -824,6 +867,22 @@ docker compose -f docker-compose.prod.yml up -d</code
 	}
 
 	/* ── Footer ─────────────────────────────────────────────── */
+	.next > p {
+		max-width: 38em;
+		margin: 1rem 0 0;
+	}
+
+	.next dl {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+		gap: 1.75rem 3rem;
+		margin: 2.25rem 0 0;
+	}
+
+	.next dd {
+		margin: 0.3rem 0 0;
+	}
+
 	footer {
 		display: grid;
 		grid-template-columns: 1fr auto;

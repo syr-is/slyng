@@ -10,7 +10,7 @@ A bot can join a voice channel, play sound and share a picture there. Everyone i
 
 ## What you need
 
-- **Node.js 22 or newer.**
+- **Node.js 22.18 or newer**, which runs TypeScript files as they are.
 - **ffmpeg** on the computer the bot runs on. The library uses it to open whatever you want to play and turn it into the one format a call can carry. A bot that only joins and listens works without it.
 - **Permission** to read the voice channel and to join calls there.
 - **Enough upload.** The usual picture needs about 2.6 Mbit/s, however many people watch, because the call server passes it on.
@@ -29,7 +29,7 @@ It has to include the encoder `libvpx`. The packages above do. You can check wit
 
 This bot joins the voice channel that you are in.
 
-```typescript file=index.js
+```typescript file=index.ts
 import { Client, CommandBuilder } from '@slyng/bot';
 import { Player } from '@slyng/bot/voice';
 
@@ -83,7 +83,7 @@ await client.login(process.env.SLYNG_TOKEN!);
 ```
 
 ```bash
-node --env-file=.env index.js
+node --env-file=.env index.ts
 ```
 
 `play()` resolves when it starts, and fails with a `PlayerError` if it can't. An error after that arrives as the `error` event. Leave the call when you are done, because a bot can be in one call at a time.
@@ -96,7 +96,7 @@ Play only what you have the right to show to others. An account with a streaming
 
 Files are off by default, so that nobody in a chat can make your bot open one. Turn them on for paths that you choose yourself, never for something a person typed.
 
-```typescript file=index.js
+```typescript file=index.ts
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from '@slyng/bot';
@@ -128,6 +128,12 @@ client.on('error', console.error);
 await client.login(process.env.SLYNG_TOKEN!);
 ```
 
+For a video, pass its path and leave out `audioOnly`:
+
+```javascript
+await player.play('./videos/holiday.mp4', { allowFiles: true });
+```
+
 `audioOnly` leaves out the picture, which saves most of the work and the upload.
 
 ## Pause, seek and volume
@@ -150,7 +156,7 @@ Pass the address of the stream to `play()`, for example an HLS address that ends
 
 You can also give your own ffmpeg arguments. Here they make a test picture with a tone, which is a good way to try out a bot:
 
-```typescript file=index.js
+```typescript file=index.ts
 import { Client } from '@slyng/bot';
 import { Player } from '@slyng/bot/voice';
 

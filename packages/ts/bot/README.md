@@ -11,7 +11,7 @@ Needs Node 20 or later. MIT licensed.
 3. Install the package and run this:
 
 ```sh
-npm install @slyng/bot
+npm install https://github.com/syr-is/slyng/releases/latest/download/slyng-bot.tgz
 ```
 
 ```js

@@ -63,7 +63,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Unit tests
-        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/idp-crypto --filter @slyng/native test
+        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/idp-crypto --filter @slyng/native test
+
+      # They play videos by the clock, so nothing else may run next to them.
+      - name: Bot unit tests
+        run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
 
       - name: Worker unit tests
         run: cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker

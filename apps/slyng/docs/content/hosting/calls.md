@@ -27,7 +27,7 @@ LIVEKIT_API_SECRET=<at least 32 random characters>
 | 7881/tcp        | Sound and video when UDP is blocked | Directly                              |
 | 50000-50100/udp | Sound and video                     | Directly                              |
 
-Open 7881 and the UDP range in the firewall of your server, and in that of your hosting company if it has one. The Compose file also publishes 7880 on all addresses. When the proxy runs on the same machine, you can close it in the firewall of your hosting company. One like `ufw` on the server itself doesn't stop ports that Docker publishes.
+These come on top of 80 and 443 for your proxy. Open 7881 and the UDP range in the firewall of your server, and in that of your hosting company if it has one. The Compose file also publishes 7880 on all addresses. When the proxy runs on the same machine, you can close it in the firewall of your hosting company. One like `ufw` on the server itself doesn't stop ports that Docker publishes.
 
 The UDP range is in `docker/prod/livekit.yaml` and in the Compose file. If you change it, change both. Keep it small, because Docker slows down when it publishes thousands of ports.
 

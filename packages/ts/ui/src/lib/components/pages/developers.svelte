@@ -42,6 +42,12 @@
 		</div>
 		<p class="mb-6 text-sm text-muted-foreground">
 			Bots are accounts for programs you run. They join servers and get roles like anyone else.
+			<a
+				class="text-primary hover:underline"
+				href="https://docs.slyng.gg/bots"
+				target="_blank"
+				rel="noopener">Read the docs</a
+			>
 		</p>
 
 		{#if bots?.length}

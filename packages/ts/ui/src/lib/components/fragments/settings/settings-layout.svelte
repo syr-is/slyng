@@ -2,7 +2,7 @@
 	// Settings pages: the list of sections beside the content, or on a phone in
 	// the drawer that opens with a swipe from the left.
 	import type { Component, Snippet } from 'svelte';
-	import { ArrowLeft, Menu } from '@lucide/svelte';
+	import { ArrowLeft, BookOpen, Menu } from '@lucide/svelte';
 	import { Button } from '@slyng/ui/button';
 	import { IsMobile } from '@slyng/ui/sidebar';
 	import { setPageNav, setPane } from '@slyng/ui/fragments/swipe-layout';
@@ -68,6 +68,15 @@
 				</button>
 			{/each}
 		</nav>
+		<a
+			href="https://docs.slyng.gg"
+			target="_blank"
+			rel="noopener"
+			class="m-2 flex items-center gap-2 rounded-md px-2 py-2.5 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground md:py-1.5"
+		>
+			<BookOpen class="h-4 w-4 shrink-0" />
+			Help and docs
+		</a>
 	</aside>
 {/snippet}
 

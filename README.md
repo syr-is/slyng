@@ -4,6 +4,8 @@ Federated real-time chat on the syr platform. Slyng exists to showcase syr's
 platform-delegation capabilities, and human-driven people discovery as an
 alternative to an algorithmic shared-heap architecture.
 
+**[docs.slyng.gg](https://docs.slyng.gg)** explains how to use Slyng, [host it](https://docs.slyng.gg/hosting), [make bots](https://docs.slyng.gg/bots) and how [identities](https://docs.slyng.gg/identity) work, and has the [specifications](https://docs.slyng.gg/specs). The pages are in [apps/slyng/docs](apps/slyng/docs). This file is for working on Slyng itself.
+
 ## Dev
 
 ```bash
@@ -136,7 +138,6 @@ Download them from the [latest release](https://github.com/syr-is/slyng/releases
 | Windows | [Slyng-windows-x64.exe](https://github.com/syr-is/slyng/releases/latest/download/Slyng-windows-x64.exe)                                                                                                                                                                 |
 | Linux   | [AppImage](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.AppImage), [deb](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.deb), [rpm](https://github.com/syr-is/slyng/releases/latest/download/Slyng-linux-x64.rpm) |
 | iPhone  | [Slyng-ios.ipa](https://github.com/syr-is/slyng/releases/latest/download/Slyng-ios.ipa), see below                                                                                                                                                                      |
-| Android | [Slyng-android.apk](https://github.com/syr-is/slyng/releases/latest/download/Slyng-android.apk)                                                                                                                                                                         |
 
 The app asks for the address of your Slyng server when it first opens.
 
@@ -147,7 +148,7 @@ If a release isn't signed, your system warns you first:
   2. Open System Settings → Privacy & Security, scroll down and choose Open Anyway next to Slyng.
   3. Confirm with Open. Your Mac remembers this.
 - **Windows**: choose More info → Run anyway.
-- **Android**: the file above is missing, because Android doesn't install unsigned apps.
+- **Android**: there is no app to download yet, because it isn't signed. Use Slyng in the browser.
 - **Linux**: nothing to do. Make the AppImage executable with `chmod +x` before opening it.
 
 ### iPhone
@@ -167,6 +168,7 @@ Download the file on your phone, then add it in the store's My Apps tab. From iO
 | ---------------------------- | ------------------------------------------------------ |
 | `apps/slyng/web`             | SvelteKit SPA (web client)                             |
 | `apps/slyng/native`          | Tauri desktop and phone apps                           |
+| `apps/slyng/docs`            | docs.slyng.gg                                          |
 | `apps/slyng/api`             | NestJS API + WS gateway                                |
 | `packages/rust/slyng-worker` | Prepares account exports and imports in the background |
 | `packages/proto`             | How the worker and the API talk (gRPC)                 |
@@ -175,71 +177,13 @@ Download the file on your phone, then add it in the store's My Apps tab. From iO
 
 See `CLAUDE.md` for conventions.
 
-## Encrypted direct messages
+## Features in detail
 
-A direct message between two people can be end-to-end encrypted. Open the conversation, press "Not encrypted" at the top and turn it on. It can't be turned off again, and what was said before stays as it was. Groups, server channels and bots are not encrypted.
-
-How it works:
-
-- Every browser or app makes its own keys and keeps them in IndexedDB, where nothing can read them out. The server gets the public halves.
-- Your first device is trusted by itself. Each later one has to be approved on a device you already use, by comparing a short code. Every change to your devices is signed by a trusted device, and the people you write with check those signatures themselves.
-- A conversation has a random key, sealed for each device of both people. Whenever a device is added or removed, the next message uses a new key. A newly approved device is given the older keys by the one that approved it.
-- Messages, replies, file names and files are encrypted with that key and signed by the device that sent them. Search runs on your device. Notifications only say there is a new message.
-- Each conversation has a 30-digit code that is the same for both people. If it matches, nobody sits in between. If someone starts over without their old devices, the other person is warned and has to accept the new code before writing again.
-
-What it doesn't do:
-
-- The server still sees who writes to whom and when, roughly how long messages are, how big files are, and reactions. It can hold messages back, change their order or show an older version of an edit. The time a message was written is signed too, so an old message sent again under a new date shows both dates. Differences under five minutes are not pointed out.
-- There is no forward secrecy between key changes: someone who gets into a device can read everything that device can.
-- The web app comes from the server. Whoever runs it could ship altered code that gives your messages away.
-- A removed device keeps what it already received. Keys stay in a browser after you sign out, so remove devices you no longer have under Settings, Security.
-- Lose all your devices and the encrypted history is gone. Clearing the browser's data counts as losing that device.
-- Link previews, GIF search and sharing from your syr uploads are not offered, because they would tell others what you share. Encrypted files can be up to 100 MB.
-
-## Bots and webhooks
-
-**A webhook** is an address that posts to one channel. Create it under Server settings → Webhooks, then:
-
-```bash
-curl -H 'content-type: application/json' -d '{"content": "Build passed"}' "$WEBHOOK_URL"
-```
-
-Each address takes 30 messages a minute.
-
-**A bot** is an account for a program. Open `/developers` on your Slyng site to make one, copy its token and add it to a server you manage. It has a name, a picture and roles like any member, and a "Bot" label. The bot itself can run anywhere with Node 20 or later, your own computer included, because it only connects out to your site:
-
-```sh
-npm install @slyng/bot
-```
-
-```js
-import { Client } from "@slyng/bot";
-
-const client = new Client({ url: "https://chat.example" });
-
-client.on("messageCreate", async (message) => {
-  if (message.content === "!ping") await message.reply("Pong!");
-});
-
-await client.login(process.env.SLYNG_TOKEN);
-```
-
-[Its own README](packages/ts/bot/README.md) covers slash commands, buttons, menus, forms, embeds, direct messages, and playing sound and video in calls. `examples/iptv-bot` plays streams from an `.m3u` list in a voice channel.
-
-What to know:
-
-- A bot can do what its roles allow in the servers it is in, and nothing in account settings.
-- It can write first only to people it shares a server with, and that arrives under Message requests. Write to a bot first, or use one of its commands in a direct message, and there is no request.
-- Each bot can have five tokens. Revoking one disconnects whatever uses it and leaves the others working.
-- A bot is private until you make it public. Then anyone with its install link can add it to a server they manage, and choose what it may do there, up to what they may do themselves.
-- Conversations with bots can't be end-to-end encrypted. Calls still are, with a bot in them, but a bot in a call can hear and see it like anyone else there.
-- A bot has its own DID, hosted on the server it was made on. Its signing key is thrown away when it is created, so it can't sign in with a password or move to another server.
-
-`@slyng/bot` talks gRPC. The definition is in [`packages/proto/bot.proto`](packages/proto/bot.proto), so you can make a client in another language. [DEPLOYMENT.md](DEPLOYMENT.md) says how to let it through your proxy. Bots can also use the HTTP API, with `Authorization: Bot <token>`. The API serves its reference at `/reference`, and the WebSocket event numbers are in `packages/ts/types/src/ws.ts`.
-
-## Message requests
-
-The first message from someone who isn't your friend goes to Message requests, without a notification. You see its text, but no pictures or link previews, and can accept, decline or block. They aren't told if you decline.
+- [Encrypted direct messages](https://docs.slyng.gg/using/encrypted-messages), and [their specification](https://docs.slyng.gg/specs/encrypted-messages)
+- [Bots](https://docs.slyng.gg/bots) and [webhooks](https://docs.slyng.gg/bots/webhooks). The library is [packages/ts/bot](packages/ts/bot/README.md), with an example in `examples/iptv-bot`.
+- [Message requests and blocking](https://docs.slyng.gg/using/privacy)
+- [Account exports](https://docs.slyng.gg/using/exports)
+- [What is planned](https://docs.slyng.gg/roadmap)
 
 ## Licence
 

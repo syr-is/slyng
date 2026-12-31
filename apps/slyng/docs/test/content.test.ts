@@ -46,6 +46,9 @@ describe.each(pages.map((p) => [p.slug || 'index', p] as const))('%s', (_, page)
 		);
 		expect(marks.length % 2).toBe(0);
 		expect(blocks(page.body).filter((b) => !b.language)).toEqual([]);
+		expect(
+			blocks(page.body).filter((b) => b.language === 'typescript' && /file=\S+\.m?js/.test(b.info))
+		).toEqual([]);
 	});
 
 	it('links to planned pages only with the word "planned"', () => {

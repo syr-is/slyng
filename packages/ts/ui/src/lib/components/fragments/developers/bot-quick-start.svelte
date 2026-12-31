@@ -2,25 +2,37 @@
 	import { serverAddress } from '@slyng/app-core/stores/integrations.svelte';
 	import CopyBlock from './copy-block.svelte';
 
+	// From the release rather than npm, where it isn't published yet.
+	const install =
+		'npm install https://github.com/syr-is/slyng/releases/latest/download/slyng-bot.tgz';
+
 	const code = `import { Client } from '@slyng/bot';
 
 const client = new Client({ url: '${serverAddress()}' });
 
-client.on('messageCreate', (m) => {
-	if (m.content === '!ping') m.reply('pong');
+client.on('error', console.error);
+client.on('messageCreate', async (message) => {
+	if (message.author.bot) return;
+	if (message.content === '!ping') await message.reply('pong');
 });
 
-client.login(process.env.SLYNG_TOKEN);`;
+await client.login(process.env.SLYNG_TOKEN);`;
 </script>
 
 <h1 class="mb-1 text-xl font-semibold">Quick start</h1>
 <p class="mb-6 text-sm text-muted-foreground">
 	A bot that answers !ping. It runs on your own computer with Node.
+	<a
+		class="text-primary hover:underline"
+		href="https://docs.slyng.gg/bots"
+		target="_blank"
+		rel="noopener">Read the bot docs</a
+	>
 </p>
 <ol class="space-y-6 text-sm">
 	<li class="space-y-2">
 		<p>1. In a new folder, install the package.</p>
-		<CopyBlock text="npm install @slyng/bot" label="install command" />
+		<CopyBlock text={install} label="install command" />
 	</li>
 	<li class="space-y-2">
 		<p>
