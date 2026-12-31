@@ -58,6 +58,90 @@ pub struct Embed {
 	/// Embeddable iframe URL for video platforms (YouTube, Vimeo, etc.).
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub embed_url: Option<String>,
+	/// The rest is only in what a bot wrote, never in a link preview.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub image_url: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub author_name: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub author_icon_url: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub footer: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub timestamp: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub fields: Option<Vec<EmbedField>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct EmbedField {
+	pub name: String,
+	pub value: String,
+	#[serde(default)]
+	pub inline: bool,
+}
+
+/// A row of buttons, or one menu, under a bot's message.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct ComponentRow {
+	pub components: Vec<Component>,
+}
+
+/// `type` is `button` or `select`, which decides the fields that are there.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct Component {
+	#[serde(rename = "type")]
+	pub component_type: String,
+	#[serde(default)]
+	pub disabled: bool,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub custom_id: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub label: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub style: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub url: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub emoji: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub placeholder: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub options: Option<Vec<SelectOption>>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub min_values: Option<u32>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub max_values: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct SelectOption {
+	pub label: String,
+	pub value: String,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub description: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub emoji: Option<String>,
+	#[serde(default)]
+	pub selected: bool,
+}
+
+/// The command or button a message answers.
+#[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]
+#[cfg_attr(target_arch = "wasm32", derive(Tsify))]
+#[cfg_attr(target_arch = "wasm32", tsify(into_wasm_abi, from_wasm_abi))]
+pub struct MessageInteraction {
+	pub id: String,
+	pub name: String,
+	pub user_id: String,
 }
 
 /// Reaction summary attached to a message in list responses.
@@ -149,6 +233,13 @@ pub struct Message {
 	pub embeds: Vec<Embed>,
 	#[serde(default)]
 	pub reactions: Vec<ReactionSummary>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub components: Option<Vec<ComponentRow>>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub interaction: Option<MessageInteraction>,
+	/// Only one person sees it, and it isn't stored.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub ephemeral: Option<bool>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub poll: Option<Poll>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]

@@ -260,6 +260,8 @@ export class AccountDeletionService {
 			`BEGIN TRANSACTION;
 			 ${owned.map((t) => `DELETE ${t} WHERE id.created_by = $did;`).join('\n')}
 			 ${byDid.map((t) => `DELETE ${t} WHERE did = $did;`).join('\n')}
+			 DELETE bot_token WHERE bot_did = $did;
+			 DELETE bot_command WHERE bot_did = $did;
 			 DELETE profile WHERE account_id = $account;
 			 DELETE folder WHERE owner_id = $did;
 			 DELETE identity_registry WHERE identity_did = $did;

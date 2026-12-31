@@ -117,6 +117,50 @@ export type ChannelReorderInput = z.infer<typeof ChannelReorderInputSchema>;
 export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group', 'thread']);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
+export const ComponentSchema = z.object({
+  type: z.string(),
+  disabled: z.boolean(),
+  custom_id: z.string().optional(),
+  label: z.string().optional(),
+  style: z.string().optional(),
+  url: z.string().optional(),
+  emoji: z.string().optional(),
+  placeholder: z.string().optional(),
+  options: z.array(z.object({
+  label: z.string(),
+  value: z.string(),
+  description: z.string().optional(),
+  emoji: z.string().optional(),
+  selected: z.boolean()
+})).optional(),
+  min_values: z.number().optional(),
+  max_values: z.number().optional()
+});
+export type Component = z.infer<typeof ComponentSchema>;
+
+export const ComponentRowSchema = z.object({
+  components: z.array(z.object({
+  type: z.string(),
+  disabled: z.boolean(),
+  custom_id: z.string().optional(),
+  label: z.string().optional(),
+  style: z.string().optional(),
+  url: z.string().optional(),
+  emoji: z.string().optional(),
+  placeholder: z.string().optional(),
+  options: z.array(z.object({
+  label: z.string(),
+  value: z.string(),
+  description: z.string().optional(),
+  emoji: z.string().optional(),
+  selected: z.boolean()
+})).optional(),
+  min_values: z.number().optional(),
+  max_values: z.number().optional()
+}))
+});
+export type ComponentRow = z.infer<typeof ComponentRowSchema>;
+
 export const CreateCategoryInputSchema = z.object({
   name: z.string()
 });
@@ -211,9 +255,26 @@ export const EmbedSchema = z.object({
   thumbnail_url: z.string().optional(),
   site_name: z.string().optional(),
   color: z.string().optional(),
-  embed_url: z.string().optional()
+  embed_url: z.string().optional(),
+  image_url: z.string().optional(),
+  author_name: z.string().optional(),
+  author_icon_url: z.string().optional(),
+  footer: z.string().optional(),
+  timestamp: z.string().optional(),
+  fields: z.array(z.object({
+  name: z.string(),
+  value: z.string(),
+  inline: z.boolean()
+})).optional()
 });
 export type Embed = z.infer<typeof EmbedSchema>;
+
+export const EmbedFieldSchema = z.object({
+  name: z.string(),
+  value: z.string(),
+  inline: z.boolean()
+});
+export type EmbedField = z.infer<typeof EmbedFieldSchema>;
 
 export const EncryptedContentSchema = z.object({
   id: z.string(),
@@ -417,7 +478,17 @@ export const MessageSchema = z.object({
   thumbnail_url: z.string().optional(),
   site_name: z.string().optional(),
   color: z.string().optional(),
-  embed_url: z.string().optional()
+  embed_url: z.string().optional(),
+  image_url: z.string().optional(),
+  author_name: z.string().optional(),
+  author_icon_url: z.string().optional(),
+  footer: z.string().optional(),
+  timestamp: z.string().optional(),
+  fields: z.array(z.object({
+  name: z.string(),
+  value: z.string(),
+  inline: z.boolean()
+})).optional()
 })),
   reactions: z.array(z.object({
   value: z.string(),
@@ -426,6 +497,33 @@ export const MessageSchema = z.object({
   kind: z.string().optional(),
   image_url: z.string().optional()
 })),
+  components: z.array(z.object({
+  components: z.array(z.object({
+  type: z.string(),
+  disabled: z.boolean(),
+  custom_id: z.string().optional(),
+  label: z.string().optional(),
+  style: z.string().optional(),
+  url: z.string().optional(),
+  emoji: z.string().optional(),
+  placeholder: z.string().optional(),
+  options: z.array(z.object({
+  label: z.string(),
+  value: z.string(),
+  description: z.string().optional(),
+  emoji: z.string().optional(),
+  selected: z.boolean()
+})).optional(),
+  min_values: z.number().optional(),
+  max_values: z.number().optional()
+}))
+})).optional(),
+  interaction: z.object({
+  id: z.string(),
+  name: z.string(),
+  user_id: z.string()
+}).optional(),
+  ephemeral: z.boolean().optional(),
   poll: z.object({
   question: z.string(),
   options: z.array(z.object({
@@ -466,6 +564,13 @@ export const MessageSchema = z.object({
   updated_at: z.string()
 });
 export type Message = z.infer<typeof MessageSchema>;
+
+export const MessageInteractionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  user_id: z.string()
+});
+export type MessageInteraction = z.infer<typeof MessageInteractionSchema>;
 
 export const MessageReactionSchema = z.object({
   id: z.string(),
@@ -831,6 +936,15 @@ export const RoleReorderInputSchema = z.object({
   roleIds: z.array(z.string())
 });
 export type RoleReorderInput = z.infer<typeof RoleReorderInputSchema>;
+
+export const SelectOptionSchema = z.object({
+  label: z.string(),
+  value: z.string(),
+  description: z.string().optional(),
+  emoji: z.string().optional(),
+  selected: z.boolean()
+});
+export type SelectOption = z.infer<typeof SelectOptionSchema>;
 
 export const SendMessageInputSchema = z.object({
   content: z.string().optional(),

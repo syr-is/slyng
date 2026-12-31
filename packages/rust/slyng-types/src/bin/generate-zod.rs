@@ -95,6 +95,11 @@ fn main() -> ExitCode {
 	g.add_schema::<MessageType>("MessageType");
 	g.add_schema::<Attachment>("Attachment");
 	g.add_schema::<Embed>("Embed");
+	g.add_schema::<EmbedField>("EmbedField");
+	g.add_schema::<ComponentRow>("ComponentRow");
+	g.add_schema::<Component>("Component");
+	g.add_schema::<SelectOption>("SelectOption");
+	g.add_schema::<MessageInteraction>("MessageInteraction");
 	g.add_schema::<ReactionSummary>("ReactionSummary");
 	g.add_schema::<PollOption>("PollOption");
 	g.add_schema::<Poll>("Poll");

@@ -25,13 +25,14 @@ import { IdpPublicService } from '../idp/idp-public.service';
 import { ProfileService } from '../idp/profile.service';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
 import { ServerService } from '../server/server.service';
-import { BotRepository, type BotRow } from './integration.repository';
+import { BotRepository, BotTokenRepository, type BotRow } from './integration.repository';
 
 @Injectable()
 export class BotService {
 	constructor(
 		private readonly config: ConfigService,
 		private readonly bots: BotRepository,
+		private readonly tokens: BotTokenRepository,
 		private readonly users: UserRepository,
 		private readonly servers: ServerRepository,
 		private readonly members: ServerMemberRepository,
@@ -70,7 +71,8 @@ export class BotService {
 			updated_at: now
 		});
 		const { token, token_hash } = newToken();
-		const row = await this.bots.create({ did, owner_id: owner, token_hash, created_at: now });
+		const row = await this.bots.create({ did, owner_id: owner, created_at: now });
+		await this.tokens.create({ bot_did: did, name: 'First token', token_hash, created_at: now });
 		this.changed(owner, 'bot_create', did);
 		return { bot: await this.view(row), token };
 	}
@@ -86,7 +88,13 @@ export class BotService {
 	async renewToken(owner: string, did: string): Promise<{ token: string }> {
 		const bot = await this.mine(owner, did);
 		const { token, token_hash } = newToken();
-		await this.bots.merge(bot.id, { token_hash });
+		await this.tokens.deleteWhere({ bot_did: bot.did });
+		await this.tokens.create({
+			bot_did: bot.did,
+			name: 'New token',
+			token_hash,
+			created_at: new Date()
+		});
 		this.gateway.endSessions(did, 'This bot has a new token.');
 		this.changed(owner, 'bot_token', did);
 		return { token };

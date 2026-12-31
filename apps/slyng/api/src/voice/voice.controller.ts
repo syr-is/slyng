@@ -2,7 +2,7 @@ import { Controller, Get, Post, Param, Body, Req, HttpException } from '@nestjs/
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { VoiceService } from './voice.service';
 import { LiveKitService } from './livekit.service';
-import { SkipServerAccess } from '../auth/server-access.decorator';
+import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { VoiceTokenDto } from '../dto';
 import { MemberAccessService } from '../auth/member-access.service';
 import type { AuthedRequest } from '../auth/authed-request';
@@ -36,6 +36,7 @@ export class VoiceController {
 
 	@Post('voice/token')
 	@SkipServerAccess()
+	@AllowBots()
 	@ApiOperation({ summary: 'Get a LiveKit room token for a voice channel' })
 	async getToken(@Body() body: VoiceTokenDto, @Req() req: AuthedRequest) {
 		const userId = req.user?.id;
