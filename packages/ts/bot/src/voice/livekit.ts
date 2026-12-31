@@ -57,6 +57,7 @@ const LOST_AFTER_MS = 4000;
 /** The server keeps our place for about this long. The media goes on meanwhile. */
 const RESUME_FOR_MS = 15_000;
 const RESUME_EVERY_MS = 1000;
+const REASON_WAIT_MS = 500;
 /** A token that lasts no longer than this is as good as expired. */
 const SPARE_MS = 5000;
 
@@ -145,7 +146,15 @@ export function claimsOf(token: string): { sub: string; exp?: number } {
 }
 
 /** Errors from asking for a token that trying again won't change. */
-const FINAL_CODES = ['bad_token', 'destroyed', 'forbidden', 'invalid', 'not_found', 'no_bot_api'];
+const FINAL_CODES = [
+	'bad_token',
+	'destroyed',
+	'forbidden',
+	'invalid',
+	'not_found',
+	'not_ready',
+	'no_bot_api'
+];
 
 export function isFinal(error: unknown): error is Error {
 	return error instanceof Error && FINAL_CODES.includes((error as { code?: string }).code ?? '');
@@ -415,7 +424,9 @@ export class LiveKitConnection extends EventEmitter<Events> {
 				retransmissionHistory: { maxPackets: 2048, minRetransmitIntervalMs: 20 }
 			});
 		const send = (message: SignalRequest['message']) => this.send(message);
-		const lost = () => this.close('the connection was lost', false);
+		// When the server removes someone, this goes first and the reason follows.
+		const lost = () =>
+			setTimeout(() => this.close('the connection was lost', false), REASON_WAIT_MS);
 		this.publisher = new Peer(connect(), SignalTarget.PUBLISHER, send, lost);
 		this.subscriber = new Peer(connect(), SignalTarget.SUBSCRIBER, send, lost);
 

@@ -220,9 +220,10 @@ export class Call extends EventEmitter<CallEvents> {
 		return this.currentCode;
 	}
 
-	leave(): void {
-		this.livekit.close();
-		this.end('left');
+	/** `reason` is only for your own `closed` listeners. */
+	leave(reason = 'left'): void {
+		this.livekit.close(reason);
+		this.end(reason);
 	}
 
 	/** Share a picture, the way people share their screen. Takes VP8 frames. */

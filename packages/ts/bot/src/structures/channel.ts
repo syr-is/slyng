@@ -326,7 +326,9 @@ export class VoiceChannel extends TextChannel {
 			getAccess: (publicKey) => client.rpc.call('GetVoiceToken', { channelId, publicKey })
 		});
 		client.setVoiceState({ channelId });
+		const forget = client._onDestroy(() => connection.leave('the bot disconnected'));
 		connection.once('closed', () => {
+			forget();
 			if (client.voiceState?.channelId === channelId) client.setVoiceState(null);
 		});
 		return connection;
