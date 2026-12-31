@@ -37,7 +37,7 @@ import {
 	open,
 	seal,
 	type SealingKeyPair
-} from '../crypto/sealing';
+} from '@slyng/call-keys/sealing';
 
 const MESSAGE_LABEL = 'slyng message v1';
 const FILE_LABEL = 'slyng file v1';

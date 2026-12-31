@@ -1,0 +1,34 @@
+{
+	"name": "@slyng/call-keys",
+	"version": "0.0.1",
+	"private": true,
+	"license": "MIT",
+	"description": "The keys behind Slyng's encrypted calls, for the apps and for bots.",
+	"type": "module",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./sealing": {
+			"types": "./dist/sealing.d.ts",
+			"default": "./dist/sealing.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"sideEffects": false,
+	"scripts": {
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"check": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"tsup": "^8.5.1",
+		"typescript": "^5.9.2",
+		"vitest": "^4.0.18"
+	}
+}

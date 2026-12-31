@@ -15,6 +15,7 @@ COPY apps/slyng/web/package.json ./apps/slyng/web/
 COPY packages/ts/types/package.json ./packages/ts/types/
 COPY packages/ts/ui/package.json ./packages/ts/ui/
 COPY packages/ts/app-core/package.json ./packages/ts/app-core/
+COPY packages/ts/call-keys/package.json ./packages/ts/call-keys/
 COPY packages/ts/client/package.json ./packages/ts/client/
 
 # No `inject-workspace-packages` here — the web image emits a static
@@ -53,6 +54,7 @@ RUN ./scripts/install-wasm-bindgen.sh
 # package's tsc resolves its workspace deps via the symlinks pnpm
 # established at install time, picking up dist/ as it lands.
 RUN pnpm --filter @slyng/types build
+RUN pnpm --filter @slyng/call-keys build
 RUN pnpm --filter @slyng/client build
 RUN pnpm --filter @slyng/app-core build
 RUN pnpm --filter @slyng/ui build

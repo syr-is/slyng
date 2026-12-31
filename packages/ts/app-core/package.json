@@ -120,6 +120,7 @@
 	},
 	"dependencies": {
 		"@simplewebauthn/browser": "^14.2.0",
+		"@slyng/call-keys": "workspace:*",
 		"@slyng/client": "workspace:*",
 		"@slyng/types": "workspace:*",
 		"livekit-client": "^2.18.3"
