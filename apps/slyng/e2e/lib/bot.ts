@@ -12,6 +12,7 @@ export interface BotReport {
 	heard: Record<string, { packets: number; quiet: number; peak: number }>;
 	/** Pictures decoded so far, by who sent them. */
 	seen: Record<string, { frames: number; moved: number }>;
+	state: 'idle' | 'buffering' | 'playing' | 'paused';
 	/** CPU time over real time, without ffmpeg. */
 	load: number;
 }
@@ -49,6 +50,7 @@ export function startCallBot(token: string, channelId: string, env: Record<strin
 				quiet: packets ? heard.reduce((sum, h) => sum + h.quiet, 0) / packets : 0
 			};
 		},
+		tell: (command: 'pause' | 'resume') => child.stdin.write(`${command}\n`),
 		leave() {
 			child.stdin.end();
 			return exited;
@@ -111,5 +113,57 @@ export function picture(page: Page): Promise<{ width: number; bars: number; movi
 			return [...bar].every((on, c) => (on === '1' ? after[at + c] > 180 : after[at + c] < 75));
 		});
 		return { width: video.videoWidth, bars: bars.length, moving: (moved * 4) / after.length };
+	});
+}
+
+/**
+ * How much later the beep of `startStation` is heard than its flash is seen,
+ * in milliseconds. The middle of what several of them say.
+ */
+export function soundDelay(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		const video = [...document.querySelectorAll('video')]
+			.filter((el) => !el.muted && el.videoWidth)
+			.sort((a, b) => b.videoWidth - a.videoWidth)[0];
+		const canvas = document.createElement('canvas');
+		[canvas.width, canvas.height] = [64, 36];
+		const picture = canvas.getContext('2d', { willReadFrequently: true })!;
+		const flashes: number[] = [];
+		let bright = true;
+		let watching = true;
+		const look = () => {
+			picture.drawImage(video, 0, 0, canvas.width, canvas.height);
+			const now = picture.getImageData(32, 14, 1, 1).data[0] > 128;
+			if (now && !bright) flashes.push(performance.now());
+			bright = now;
+			if (watching) video.requestVideoFrameCallback(look);
+		};
+		video.requestVideoFrameCallback(look);
+
+		const context = new AudioContext();
+		await context.resume();
+		const analyser = context.createAnalyser();
+		[analyser.fftSize, analyser.smoothingTimeConstant] = [1024, 0];
+		for (const el of document.querySelectorAll('audio')) {
+			if (el.srcObject) context.createMediaStreamSource(el.srcObject as MediaStream).connect(analyser);
+		}
+		const levels = new Float32Array(analyser.frequencyBinCount);
+		const beeps: number[] = [];
+		let loud = true;
+		const listening = setInterval(() => {
+			analyser.getFloatFrequencyData(levels);
+			const now = levels[Math.round((3000 * analyser.fftSize) / context.sampleRate)] > -40;
+			if (now && !loud) beeps.push(performance.now());
+			loud = now;
+		}, 5);
+		await new Promise((r) => setTimeout(r, 11_000));
+		watching = false;
+		clearInterval(listening);
+		await context.close();
+		const delays = flashes
+			.map((at) => beeps.map((b) => b - at).sort((a, b) => Math.abs(a) - Math.abs(b))[0])
+			.filter((delay) => delay !== undefined && Math.abs(delay) < 1000)
+			.sort((a, b) => a - b);
+		return delays.length < 3 ? NaN : delays[Math.floor(delays.length / 2)];
 	});
 }

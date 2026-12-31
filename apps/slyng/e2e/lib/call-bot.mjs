@@ -1,13 +1,14 @@
 /**
  * A bot in a call, run as a program of its own. It plays a test picture and a
- * tone, and prints a line of JSON about what it sees and hears every half
- * second. Closing its input makes it leave.
+ * tone, or SOURCE, and prints a line of JSON about what it sees and hears every
+ * half second. It takes `pause` and `resume` on its input, and leaves when that
+ * is closed.
  */
 
 import { spawn } from 'node:child_process';
-import { Call, createAudioDecoder, play } from '@slyng/bot/voice';
+import { Call, createAudioDecoder, Player } from '@slyng/bot/voice';
 
-const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, TONE = '440' } = process.env;
+const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, SOURCE, TONE = '440' } = process.env;
 const authorization = `Bot ${TOKEN}`;
 const WIDTH = 64;
 const HEIGHT = 36;
@@ -104,14 +105,18 @@ await new Promise((ready) => {
 send(7, { channel_id: CHANNEL_ID, self_mute: false, self_deaf: false });
 
 const picture = 'testsrc2=size=1280x720:rate=30';
-const playback = await play(call, [
-	...['-re', '-f', 'lavfi', '-i', picture],
-	...['-re', '-f', 'lavfi', '-i', `sine=frequency=${TONE}:sample_rate=48000`]
-]);
-playback.done.catch((error) => {
+const player = new Player(call);
+player.on('error', (error) => {
 	console.error(error);
 	process.exit(1);
 });
+const testCard = {
+	input: [
+		...['-f', 'lavfi', '-i', picture],
+		...['-f', 'lavfi', '-i', `sine=frequency=${TONE}:sample_rate=48000`]
+	]
+};
+await player.play(SOURCE ?? testCard, { allowLocal: true });
 send(7, { channel_id: CHANNEL_ID, has_camera: false, has_screen: true });
 
 let cpu = process.cpuUsage();
@@ -123,15 +128,18 @@ const report = setInterval(() => {
 	since = performance.now();
 	const seen = Object.fromEntries([...screens].map(([did, { seen }]) => [did, { ...seen }]));
 	const { members, code, undecryptable } = call;
+	const { state } = player;
 	const load = (used.user + used.system) / 1000 / ms;
-	console.log(JSON.stringify({ members, code: code.join(' '), undecryptable, heard, seen, load }));
+	console.log(JSON.stringify({ members, code: code.join(' '), undecryptable, heard, seen, load, state }));
 	heard = {};
 }, 500);
 
-process.stdin.resume();
+process.stdin.setEncoding('utf8').on('data', (text) => {
+	for (const command of text.trim().split('\n')) player[command]();
+});
 process.stdin.on('end', async () => {
 	clearInterval(report);
-	await playback.stop();
+	await player.stop();
 	call.leave();
 	for (const screen of screens.values()) screen.close();
 	ws.close();

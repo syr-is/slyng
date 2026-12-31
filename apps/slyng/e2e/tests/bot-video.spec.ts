@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { picture, startCallBot, tones } from '../lib/bot';
+import { picture, soundDelay, startCallBot, tones } from '../lib/bot';
 import { eavesdrop, framesShown, received } from '../lib/call';
 import { makeServer, signUp, type Person } from '../lib/people';
+import { startStation } from '../lib/station';
 
 const TONE = 440;
 
@@ -96,6 +97,49 @@ test('a bot shares video and sound, and hears people, as others come and go', as
 		});
 	} finally {
 		bot.kill();
+	}
+});
+
+test('a bot plays a live stream, with sound and picture together', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const { people, space, token } = await setUp(['Maren']);
+	const hers = await people[0].open(browser, space.url('Workbench'));
+	await join(hers);
+	const station = await startStation();
+	const bot = startCallBot(token, space.channels.Workbench, { SOURCE: station.url });
+	const inSync = async (when: string) => {
+		await showsBot(hers);
+		// New timings take a moment to reach her browser.
+		await hers.waitForTimeout(6000);
+		const delay = await soundDelay(hers);
+		test.info().annotations.push({ type: `sound after picture, ${when}`, description: `${delay} ms` });
+		expect(Math.abs(delay), when).toBeLessThan(150);
+	};
+	const state = (name: string) =>
+		expect.poll(() => bot.last?.state, { timeout: 40_000 }).toBe(name);
+
+	try {
+		await test.step('from the start', () => inSync('at first'));
+		await test.step('after a pause', async () => {
+			bot.tell('pause');
+			await state('paused');
+			await hers.waitForTimeout(4000);
+			expect((await picture(hers)).moving).toBe(0);
+			bot.tell('resume');
+			await state('playing');
+			await inSync('after a pause');
+		});
+		await test.step('after the station was away', async () => {
+			station.setAway(true);
+			await state('buffering');
+			await hers.waitForTimeout(4000);
+			station.setAway(false);
+			await state('playing');
+			await inSync('after a stall');
+		});
+	} finally {
+		bot.kill();
+		station.stop();
 	}
 });
 
