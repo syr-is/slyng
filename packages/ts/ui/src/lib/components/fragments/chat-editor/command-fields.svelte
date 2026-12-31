@@ -150,9 +150,9 @@
 	function searchFor(option: ValueOption) {
 		if (option.autocomplete) {
 			return async (text: string) =>
-				(await suggestValues(channelId, entry, { ...values, [option.name]: text }, option.name)).map(
-					(c) => ({ value: c.value, label: c.name })
-				);
+				(
+					await suggestValues(channelId, entry, { ...values, [option.name]: text }, option.name)
+				).map((c) => ({ value: c.value, label: c.name }));
 		}
 		return (text: string) => {
 			const query = text.trim().toLowerCase().replace(/^[@#]/, '');
@@ -292,7 +292,9 @@
 						{/if}
 						<p
 							id="{id}-hint"
-							class="mt-0.5 text-xs break-words {error ? 'text-destructive' : 'text-muted-foreground'}"
+							class="mt-0.5 text-xs break-words {error
+								? 'text-destructive'
+								: 'text-muted-foreground'}"
 						>
 							{error ?? hint}
 						</p>

@@ -128,7 +128,8 @@
 		});
 	});
 	$effect(() => {
-		if (open) list?.querySelector(`#${CSS.escape(`${id}-${index}`)}`)?.scrollIntoView({ block: 'nearest' });
+		if (open)
+			list?.querySelector(`#${CSS.escape(`${id}-${index}`)}`)?.scrollIntoView({ block: 'nearest' });
 	});
 </script>
 

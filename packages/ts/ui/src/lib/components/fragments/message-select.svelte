@@ -23,9 +23,7 @@
 	const many = $derived(most > 1);
 
 	// Compared as text: messages are new objects each time anything in the channel changes.
-	const given = $derived(
-		JSON.stringify(options.filter((o) => o.selected).map((o) => o.value))
-	);
+	const given = $derived(JSON.stringify(options.filter((o) => o.selected).map((o) => o.value)));
 	let sent = $derived<string[]>(JSON.parse(given));
 	let picked = $derived<string[]>(sent);
 	const unsent = $derived(many && [...picked].sort().join('\n') !== [...sent].sort().join('\n'));

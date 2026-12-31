@@ -29,7 +29,9 @@ class Bot {
 		await new Promise<void>((ready, failed) => {
 			ws.onerror = () => failed(new Error('the bot could not connect'));
 			ws.onopen = () =>
-				ws.send(JSON.stringify({ event: 'message', data: { op: 1, d: { token: `Bot ${token}` } } }));
+				ws.send(
+					JSON.stringify({ event: 'message', data: { op: 1, d: { token: `Bot ${token}` } } })
+				);
 			ws.onmessage = ({ data }) => {
 				const { op, d } = JSON.parse(String(data));
 				if (op === WsOp.READY) ready();
@@ -86,7 +88,13 @@ test('a command is picked, filled in and answered, and its buttons work', async 
 				components: [
 					{
 						components: [
-							{ type: 'button', custom_id: 'skip', label: 'Skip', style: 'primary', disabled: false }
+							{
+								type: 'button',
+								custom_id: 'skip',
+								label: 'Skip',
+								style: 'primary',
+								disabled: false
+							}
 						]
 					},
 					{

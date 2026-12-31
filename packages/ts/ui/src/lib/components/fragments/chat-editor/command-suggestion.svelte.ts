@@ -26,11 +26,7 @@ export class CommandSuggestion {
 	});
 	index = $derived(Math.min(this.#index, Math.max(0, this.items.length - 1)));
 
-	constructor(
-		id: string,
-		channelId: () => string | null,
-		pick: (match: CommandMatch) => void
-	) {
+	constructor(id: string, channelId: () => string | null, pick: (match: CommandMatch) => void) {
 		this.id = id;
 		this.#channelId = channelId;
 		this.#pick = pick;

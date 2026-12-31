@@ -39,13 +39,13 @@
 </script>
 
 <div
-	class="relative w-fit max-w-md min-w-0 rounded-md border-l-4 border-primary bg-muted/30 p-3 [overflow-wrap:anywhere]"
+	class="relative max-w-md rounded-md border-l-4 border-primary bg-muted/30 p-3 [overflow-wrap:anywhere]"
 	style={color ? `border-left-color: ${color}` : ''}
 >
 	{#if onClear}
 		<button
 			onclick={onClear}
-			class="absolute right-1 top-1 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-destructive group-hover:opacity-100 tap:opacity-100"
+			class="absolute top-1 right-1 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-destructive tap:opacity-100"
 			title="Remove embed"
 		>
 			<X class="h-3.5 w-3.5" />
