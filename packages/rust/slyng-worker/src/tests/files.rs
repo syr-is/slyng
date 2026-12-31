@@ -15,8 +15,9 @@ use std::{
     io::{Read, Seek, Write},
 };
 use syr_crypto_core::{
-    canonicalize, create_rotation_statement, derive_did, encode_multibase, encode_root_multibase,
-    generate_root_keypair, sign, RotationStatement,
+    canonicalize, create_genesis, create_root_rotation, create_rotation_statement, derive_did,
+    did_from_genesis, encode_multibase, encode_root_multibase, generate_root_keypair, sign,
+    sign_root, GenesisRecord,
 };
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
@@ -30,7 +31,8 @@ type Keys = ([u8; 32], [u8; 32]);
 struct Person {
     did: String,
     current: Keys,
-    rotations: Vec<RotationStatement>,
+    genesis: Option<GenesisRecord>,
+    rotations: Vec<Value>,
 }
 
 fn person() -> Person {
@@ -38,7 +40,22 @@ fn person() -> Person {
     Person {
         did: derive_did(&current.0),
         current,
+        genesis: None,
         rotations: vec![],
+    }
+}
+
+/// Someone with the new kind of ID, who has replaced their key once.
+fn hashed() -> Person {
+    let (first, now) = (generate_root_keypair(), generate_root_keypair());
+    let at = "2027-01-01T10:00:00Z";
+    let genesis = create_genesis(&first.1, at, "0123456789abcdef").unwrap();
+    let step = create_root_rotation(&genesis, &[], &now.1, &first.1, at).unwrap();
+    Person {
+        did: did_from_genesis(&genesis).unwrap(),
+        current: now,
+        genesis: Some(genesis),
+        rotations: vec![json!(step)],
     }
 }
 
@@ -50,7 +67,8 @@ fn rotated() -> Person {
     Person {
         did: old.did,
         current: new,
-        rotations: vec![step],
+        genesis: None,
+        rotations: vec![json!(step)],
     }
 }
 
@@ -64,7 +82,10 @@ fn export_with(who: &Person, unsigned: bool, aegis: Value) -> (Vec<u8>, Value) {
     let mut archive = Archive::new(file.try_clone().unwrap());
     let post = json!([{ "local_id": "01A", "record": { "title": "Hi \"you\" \u{1F600}" } }]);
     archive.json("records/posts.json", &post).unwrap();
-    let identity = json!({ "did": who.did, "rotation_chain": who.rotations, "aegis": aegis });
+    let mut identity = json!({ "did": who.did, "rotation_chain": who.rotations, "aegis": aegis });
+    if let Some(genesis) = &who.genesis {
+        identity["genesis"] = json!(genesis);
+    }
     archive.json("identity.json", &identity).unwrap();
     let asset = format!("assets/uploads/{}/posts/\"é", who.did);
     archive.start(&asset, Kind::Asset(5)).unwrap();
@@ -100,10 +121,11 @@ fn signed(who: &Person, change: impl FnOnce(&mut Manifest)) -> Vec<u8> {
 
     let mut manifest: Manifest = serde_json::from_slice(&bytes[start..start + len]).unwrap();
     let payload = canonicalize(&manifest).unwrap();
-    let signature = sign(payload.as_bytes(), &who.current.1).unwrap();
+    let by_both = sign_root(payload.as_bytes(), &who.current.1).unwrap();
     manifest.signature = Some(Signature {
         signed_payload_json: payload,
-        signature: encode_multibase(&signature),
+        signature: by_both.signature,
+        pq_signature: who.genesis.is_some().then_some(by_both.pq_signature),
         signing_key: encode_root_multibase(&who.current.0),
     });
     change(&mut manifest);
@@ -148,7 +170,7 @@ fn refused(result: Result<Bundle>, why: &str) {
 
 #[test]
 fn signed_file_reads_back() {
-    for who in [person(), rotated()] {
+    for who in [person(), rotated(), hashed()] {
         let bytes = signed(&who, |_| ());
         let mut zip = ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
         for i in 0..zip.len() {
@@ -157,7 +179,7 @@ fn signed_file_reads_back() {
         }
         let mut bundle = check(&bytes).unwrap();
         assert_eq!((&bundle.did, bundle.verification), (&who.did, "signed"));
-        assert_eq!(bundle.root_key, who.current.0);
+        assert_eq!(bundle.rotations, who.rotations);
         let mut posts = vec![];
         bundle
             .items("records/posts.json", |post, _| {
@@ -205,6 +227,34 @@ fn wrong_signatures_are_refused() {
     let mut old = rotated();
     old.current = person().current;
     refused(check(&signed(&old, |_| ())), "signature");
+}
+
+#[test]
+fn the_new_kind_of_id_needs_both_signatures_and_its_record() {
+    let who = hashed();
+    let other = signed(&hashed(), |_| ());
+    assert!(check(&other).is_ok());
+    refused(
+        check(&signed(&who, |m| {
+            m.signature.as_mut().unwrap().pq_signature = None
+        })),
+        "signature",
+    );
+    let stranger = generate_root_keypair();
+    refused(
+        check(&signed(&who, |m| {
+            let s = m.signature.as_mut().unwrap();
+            let forged = sign_root(s.signed_payload_json.as_bytes(), &stranger.1).unwrap();
+            s.pq_signature = Some(forged.pq_signature);
+        })),
+        "signature",
+    );
+    let mut without = hashed();
+    without.genesis = None;
+    refused(check(&signed(&without, |_| ())), "key history");
+    let mut swapped = hashed();
+    swapped.genesis = hashed().genesis;
+    refused(check(&signed(&swapped, |_| ())), "key history");
 }
 
 #[test]
@@ -275,7 +325,6 @@ fn old_files_are_checked_by_their_digest() {
     let files: [(&str, &[u8]); 2] = [("records/posts.json", b"[]"), ("identity.json", b"{}")];
     let bundle = check(&v1(&who.did, &files)).unwrap();
     assert_eq!(bundle.verification, "legacy-unverified");
-    assert_eq!(bundle.root_key, who.current.0);
 
     let good = v1(&who.did, &files);
     let mut changed = ZipArchive::new(std::io::Cursor::new(good)).unwrap();
@@ -340,22 +389,30 @@ fn too_much_is_refused() {
 fn links_point_here() {
     let links = Links {
         base: "https://here/b".into(),
-        folder: "uploads/d/".into(),
-        keys: ["uploads/d/a", "uploads/d/abc"].map(String::from).into(),
+        folder: "uploads/new/".into(),
+        from: vec!["uploads/new/".into(), "uploads/d/".into()],
+        keys: ["uploads/d/a", "uploads/d/abc", "uploads/new/b"]
+            .map(String::from)
+            .into(),
+        ids: Default::default(),
     };
     for (text, expected) in [
-        ("https://old/uploads/d/abc", "https://here/b/uploads/d/abc"),
+        (
+            "https://old/uploads/d/abc",
+            "https://here/b/uploads/new/abc",
+        ),
+        ("https://old/uploads/new/b", "https://here/b/uploads/new/b"),
         (
             "https://old/uploads/d/a?x=1&y=2",
-            "https://here/b/uploads/d/a",
+            "https://here/b/uploads/new/a",
         ),
         (
             "see ![](http://old/s3/uploads/d/abc), ok",
-            "see ![](https://here/b/uploads/d/abc), ok",
+            "see ![](https://here/b/uploads/new/abc), ok",
         ),
         (
             "https://p/?url=https://old/uploads/d/a",
-            "https://here/b/uploads/d/a",
+            "https://here/b/uploads/new/a",
         ),
         (
             "https://old/uploads/d/zzz http://x",
@@ -372,7 +429,9 @@ fn records_never_say_who_owns_them() {
     let links = Links {
         base: "https://here".into(),
         folder: "uploads/d/".into(),
+        from: vec!["uploads/d/".into()],
         keys: Default::default(),
+        ids: Default::default(),
     };
     let record = |key: &str| {
         let item = json!({ "local_id": "1", "record": {
@@ -392,6 +451,30 @@ fn records_never_say_who_owns_them() {
     assert_eq!(record("uploads/d/1"), [date(), ("key".to_owned(), false)]);
     assert!(record_of(json!({ "local_id": 1, "record": {} }), &links).is_none());
     assert!(record_of(json!("x"), &links).is_none());
+}
+
+#[test]
+fn people_who_moved_go_by_their_new_id() {
+    let links = Links {
+        base: "https://here".into(),
+        folder: "uploads/did:syr:new/".into(),
+        from: vec!["uploads/did:syr:old/".into()],
+        keys: Default::default(),
+        ids: [("did:syr:old".to_owned(), "did:syr:new".to_owned())].into(),
+    };
+    let item = json!({ "local_id": "1", "record": {
+        "post_did": "did:syr:old", "ancestor_chain": ["did:syr:old:01A", "did:syr:else:01B"],
+        "content": "I was did:syr:old", "key": "uploads/did:syr:old/library/1",
+    }});
+    let (_, record) = record_of(item, &links).unwrap();
+    let record: Value = record.deserialized().unwrap();
+    assert_eq!(
+        record,
+        json!({
+            "post_did": "did:syr:new", "ancestor_chain": ["did:syr:new:01A", "did:syr:else:01B"],
+            "content": "I was did:syr:old", "key": "uploads/did:syr:new/library/1",
+        })
+    );
 }
 
 #[test]
