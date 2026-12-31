@@ -499,6 +499,9 @@ message MessageBody {
   repeated Attachment attachments = 3;
   repeated Embed embeds = 4;
   repeated ComponentRow components = 5;
+  // When it changes a message: take all of them away.
+  bool clear_embeds = 6;
+  bool clear_components = 7;
 }
 // Sets every part it has. Clear embeds or buttons with the two flags.
 message EditMessageRequest {
