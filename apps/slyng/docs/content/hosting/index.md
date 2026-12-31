@@ -126,6 +126,10 @@ All of these go to `chat.example.com`, except the last. If you run SeaweedFS, ad
 | Everything else                        | 5174                                |
 | `lk.example.com`, all paths            | 7880                                |
 
+::: planned 1.4
+[Dashboards](/specs/dashboards) need `/.well-known/did.json` to go to 5175 as well, where the site publishes its key. A route for everything that starts with `/.well-known/did` already has it. In the Caddyfile below, add `/.well-known/did.json` to the line with `@api`.
+:::
+
 `/ws` and LiveKit use WebSockets. Send only those two `.well-known` paths to the API, because your certificates may need the others.
 
 The simplest proxy is [Caddy](https://caddyserver.com), which gets certificates by itself.

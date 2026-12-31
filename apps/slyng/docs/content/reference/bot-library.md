@@ -252,4 +252,8 @@ The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `s
 | `createAudioDecoder()`                  | Turns Opus packets into samples. Use one for each person                                                            |
 | `isPublicAddress(ip)`                   | Whether an IP address is on the internet                                                                            |
 
+::: planned 1.4
+`verifyDashboardLaunch(statement, { site, audience, bot, nonce })` comes from `@slyng/bot/dashboard` and checks [who opened your dashboard](/bots/dashboards#who-opened-it). Its errors are a `LaunchError`.
+:::
+
 Errors of the player are a `PlayerError` with a [code of their own](/bots/voice-and-video#what-the-player-may-open).

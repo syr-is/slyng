@@ -56,7 +56,7 @@ A bot is run by whoever made it, on their own computer. The site can't check wha
 If you host your own Slyng and bots can't connect, see [bots on your site](/hosting/bots).
 
 ::: planned 1.4
-Bots will be able to have [dashboards](/specs/dashboards), which are web pages of their own that open from Slyng. Every site gets a list of public bots.
+Bots will be able to have [dashboards](/bots/dashboards), which are web pages of their own that open from Slyng. Every site gets a list of public bots.
 :::
 
 ::: draft

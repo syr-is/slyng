@@ -19,6 +19,10 @@ Open the menu on the server's name, choose **Server Settings** and then **Channe
 - **Text** channels are for messages, files, polls and threads.
 - **Voice** channels are for calls with sound, cameras and shared screens.
 
+::: planned 1.4
+A third kind, **Dashboard**, shows the [website of a bot](/bots/dashboards) in this server. The app opens it only when someone asks.
+:::
+
 Categories group channels under a heading. Drag channels and categories to put them in order.
 
 When you edit a text channel you can give it a **Topic**, which shows at the top, and turn on **Slow mode**. Slow mode makes people wait between messages, from 5 seconds up to 6 hours. It doesn't slow down webhooks or people who have Manage Messages or Manage Channels.
