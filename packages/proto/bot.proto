@@ -1,0 +1,824 @@
+// SPDX-License-Identifier: MIT
+// The bot API. Send `authorization: Bot <token>` with every call.
+//
+// Ids are strings such as `channel:abc`, people are DIDs, times are ISO 8601
+// and permissions are the bitmask as a decimal string. A call can do exactly
+// what the same bot could do over HTTP. Errors use the usual gRPC codes, and
+// RESOURCE_EXHAUSTED carries `retry-after-ms` in its trailing metadata.
+syntax = "proto3";
+
+package slyng.bot.v1;
+
+service Bot {
+  // Everything the bot may see, as it happens. Write `Hello` first and
+  // `Heartbeat` every 30 seconds. Presence, typing and voice go the same way.
+  rpc Connect(stream ClientFrame) returns (stream ServerFrame);
+
+  rpc GetMe(Empty) returns (User);
+  rpc GetUser(UserRef) returns (User);
+
+  rpc ListServers(Empty) returns (ServerList);
+  rpc GetServer(ServerRef) returns (Server);
+  rpc UpdateServer(UpdateServerRequest) returns (Server);
+  rpc LeaveServer(ServerRef) returns (Empty);
+
+  rpc ListChannels(ServerRef) returns (ChannelList);
+  rpc CreateChannel(CreateChannelRequest) returns (Channel);
+  rpc UpdateChannel(UpdateChannelRequest) returns (Channel);
+  rpc DeleteChannel(ChannelRef) returns (Empty);
+  rpc ReorderChannels(ReorderRequest) returns (Empty);
+  rpc ListCategories(ServerRef) returns (CategoryList);
+  rpc CreateCategory(CreateCategoryRequest) returns (Category);
+  rpc UpdateCategory(UpdateCategoryRequest) returns (Category);
+  rpc DeleteCategory(CategoryRef) returns (Empty);
+
+  // Direct messages. The bot has to share a server with someone to write
+  // first, and that lands in their message requests.
+  rpc OpenDirectMessage(UserRef) returns (Channel);
+  rpc ListDirectMessages(Empty) returns (ChannelList);
+
+  rpc ListMessages(ListMessagesRequest) returns (MessageList);
+  rpc SearchMessages(SearchMessagesRequest) returns (MessageList);
+  rpc GetMessage(MessageRef) returns (Message);
+  rpc SendMessage(SendMessageRequest) returns (Message);
+  rpc EditMessage(EditMessageRequest) returns (Message);
+  rpc DeleteMessage(MessageRef) returns (Empty);
+  rpc PurgeMessages(PurgeMessagesRequest) returns (Empty);
+  rpc AddReaction(ReactionRequest) returns (Empty);
+  rpc RemoveReaction(ReactionRequest) returns (Empty);
+  rpc ListPins(ChannelRef) returns (MessageList);
+  rpc PinMessage(MessageRef) returns (Empty);
+  rpc UnpinMessage(MessageRef) returns (Empty);
+
+  rpc CreatePoll(CreatePollRequest) returns (Message);
+  rpc EndPoll(MessageRef) returns (Empty);
+  rpc ListPollVoters(ListPollVotersRequest) returns (PollVoterList);
+
+  rpc ListThreads(ChannelRef) returns (ThreadList);
+  rpc CreateThread(CreateThreadRequest) returns (Thread);
+  rpc UpdateThread(UpdateThreadRequest) returns (Thread);
+
+  rpc ListMembers(ListMembersRequest) returns (MemberList);
+  rpc KickMember(MemberReasonRequest) returns (Empty);
+  rpc BanMember(BanMemberRequest) returns (Empty);
+  rpc UnbanMember(MemberRef) returns (Empty);
+  rpc ListBans(ListMembersRequest) returns (BanList);
+  rpc TimeoutMember(TimeoutMemberRequest) returns (Empty);
+  rpc RemoveTimeout(MemberRef) returns (Empty);
+
+  rpc ListRoles(ServerRef) returns (RoleList);
+  rpc CreateRole(CreateRoleRequest) returns (Role);
+  rpc UpdateRole(UpdateRoleRequest) returns (Role);
+  rpc DeleteRole(RoleRef) returns (Empty);
+  rpc AddMemberRole(MemberRoleRequest) returns (Empty);
+  rpc RemoveMemberRole(MemberRoleRequest) returns (Empty);
+  rpc GetMyPermissions(PermissionsRequest) returns (PermissionsResponse);
+  rpc ListOverrides(ServerRef) returns (OverrideList);
+  rpc SetOverride(SetOverrideRequest) returns (Override);
+  rpc DeleteOverride(OverrideRef) returns (Empty);
+
+  rpc ListInvites(ServerRef) returns (InviteList);
+  rpc CreateInvite(CreateInviteRequest) returns (Invite);
+  rpc DeleteInvite(InviteRef) returns (Empty);
+
+  rpc ListEmojis(ServerRef) returns (EmojiList);
+
+  // Upload in three steps: ask for an address, PUT the bytes there, finish.
+  // The attachment that comes back goes into `SendMessage`.
+  rpc StartUpload(StartUploadRequest) returns (StartUploadResponse);
+  rpc FinishUpload(FinishUploadRequest) returns (Attachment);
+
+  // Replaces the whole set: for one server, or everywhere without `server_id`.
+  rpc SetCommands(SetCommandsRequest) returns (CommandList);
+  rpc ListCommands(CommandScope) returns (CommandList);
+
+  // Answer within 3 seconds, or defer and take up to 15 minutes.
+  rpc RespondToInteraction(InteractionResponse) returns (InteractionResponseResult);
+  rpc SendFollowUp(FollowUpRequest) returns (Message);
+  rpc EditInteractionMessage(EditInteractionMessageRequest) returns (Message);
+  rpc DeleteInteractionMessage(InteractionMessageRef) returns (Empty);
+
+  // The media itself goes through LiveKit, end-to-end encrypted.
+  rpc GetVoiceToken(VoiceTokenRequest) returns (VoiceTokenResponse);
+  rpc ListVoiceStates(ServerRef) returns (VoiceStateList);
+}
+
+message Empty {}
+
+// ── The live connection ────────────────────────────────────────────────────
+
+message ClientFrame {
+  oneof frame {
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    SetPresence presence = 3;
+    StartTyping typing = 4;
+    SetVoiceState voice = 5;
+  }
+}
+
+message Hello {
+  // Carry on after a short break: both from the last connection.
+  optional string session_id = 1;
+  optional uint64 last_sequence = 2;
+}
+message Heartbeat {}
+message SetPresence {
+  string status = 1; // online, idle, dnd or invisible
+  optional string custom_status = 2;
+  optional string custom_emoji = 3;
+}
+message StartTyping { string channel_id = 1; }
+// Without a channel the bot leaves the call.
+message SetVoiceState {
+  optional string channel_id = 1;
+  optional bool self_mute = 2;
+  optional bool self_deaf = 3;
+  optional bool has_camera = 4;
+  optional bool has_screen = 5;
+}
+
+message ServerFrame {
+  // Counts up with every event, for resuming. 0 for heartbeats.
+  uint64 sequence = 1;
+  oneof event {
+    Ready ready = 2;
+    Heartbeat heartbeat = 3;
+    Resumed resumed = 4;
+    Disconnected disconnected = 5;
+    Message message_create = 10;
+    Message message_update = 11;
+    MessageRef message_delete = 12;
+    ReactionEvent reaction_add = 13;
+    ReactionEvent reaction_remove = 14;
+    PinEvent pin_add = 15;
+    PinEvent pin_remove = 16;
+    PollEvent poll_update = 17;
+    TypingEvent typing_start = 18;
+    ThreadEvent thread_update = 19;
+    Channel channel_create = 20;
+    Channel channel_update = 21;
+    DeletedEvent channel_delete = 22;
+    Category category_create = 23;
+    Category category_update = 24;
+    DeletedEvent category_delete = 25;
+    Role role_create = 26;
+    Role role_update = 27;
+    DeletedEvent role_delete = 28;
+    Member member_update = 30; // also someone who just joined
+    MemberRef member_remove = 31;
+    Presence presence_update = 32;
+    UserRef user_update = 33;
+    Server server_create = 34; // the bot was added
+    Server server_update = 35;
+    ServerRef server_delete = 36; // deleted, or the bot was taken out
+    ServerRef invites_update = 37;
+    ServerRef emojis_update = 38;
+    ServerRef overrides_update = 39;
+    VoiceStateEvent voice_state_update = 40;
+    Interaction interaction_create = 50;
+  }
+}
+
+message Ready {
+  string session_id = 1;
+  User user = 2;
+  repeated Server servers = 3;
+  repeated Channel channels = 4; // every channel the bot can read
+  repeated Presence presences = 5;
+  repeated VoiceState voice_states = 6;
+}
+message Resumed {}
+// The connection ends after this. `reconnect` is false when the token was
+// revoked or the bot was deleted.
+message Disconnected {
+  string reason = 1;
+  bool reconnect = 2;
+}
+
+message ReactionEvent {
+  string channel_id = 1;
+  string message_id = 2;
+  string user_id = 3;
+  string value = 4;
+  optional string kind = 5;
+  optional string image_url = 6;
+}
+message PinEvent {
+  string channel_id = 1;
+  string message_id = 2;
+  optional string pinned_by = 3;
+  optional string pinned_at = 4;
+}
+message PollEvent {
+  string channel_id = 1;
+  string message_id = 2;
+  optional PollResults poll_results = 3;
+  optional string ends_at = 4;
+}
+message TypingEvent {
+  string channel_id = 1;
+  string user_id = 2;
+}
+message ThreadEvent {
+  Thread thread = 1;
+  optional string sender_id = 2;
+}
+message DeletedEvent {
+  string id = 1;
+  string server_id = 2;
+}
+// `action` is join, leave or state_update.
+message VoiceStateEvent {
+  string action = 1;
+  VoiceState state = 2;
+}
+
+// ── References ─────────────────────────────────────────────────────────────
+
+message UserRef { string user_id = 1; }
+message ServerRef { string server_id = 1; }
+message ChannelRef { string channel_id = 1; }
+message CategoryRef { string category_id = 1; }
+message RoleRef { string role_id = 1; }
+message MessageRef {
+  string channel_id = 1;
+  string message_id = 2;
+}
+message MemberRef {
+  string server_id = 1;
+  string user_id = 2;
+}
+message OverrideRef {
+  string server_id = 1;
+  string override_id = 2;
+}
+message InviteRef {
+  string server_id = 1;
+  string code = 2;
+}
+
+// ── People and servers ─────────────────────────────────────────────────────
+
+message User {
+  string id = 1; // the DID
+  optional string username = 2;
+  optional string display_name = 3;
+  optional string avatar_url = 4;
+  optional string bio = 5;
+  bool bot = 6;
+}
+message Presence {
+  string user_id = 1;
+  string status = 2;
+  optional string custom_status = 3;
+  optional string custom_emoji = 4;
+}
+message Server {
+  string id = 1;
+  string name = 2;
+  optional string icon_url = 3;
+  optional string banner_url = 4;
+  optional string description = 5;
+  string owner_id = 6;
+  uint32 member_count = 7;
+  string created_at = 8;
+}
+message ServerList { repeated Server items = 1; }
+message UpdateServerRequest {
+  string server_id = 1;
+  optional string name = 2;
+  optional string icon_url = 3;
+  optional string banner_url = 4;
+  optional string description = 5;
+}
+message Member {
+  string server_id = 1;
+  string user_id = 2;
+  optional string nickname = 3;
+  repeated string role_ids = 4;
+  optional string joined_at = 5;
+  optional string timeout_until = 6;
+}
+message MemberList {
+  repeated Member items = 1;
+  uint32 total = 2;
+}
+message ListMembersRequest {
+  string server_id = 1;
+  optional uint32 limit = 2;
+  optional uint32 offset = 3;
+  optional string query = 4;
+}
+message MemberReasonRequest {
+  string server_id = 1;
+  string user_id = 2;
+  optional string reason = 3;
+}
+message BanMemberRequest {
+  string server_id = 1;
+  string user_id = 2;
+  optional string reason = 3;
+  optional uint32 delete_seconds = 4;
+}
+message TimeoutMemberRequest {
+  string server_id = 1;
+  string user_id = 2;
+  uint32 seconds = 3;
+  optional string reason = 4;
+}
+message Ban {
+  string user_id = 1;
+  string banned_by = 2;
+  string banned_at = 3;
+  optional string reason = 4;
+}
+message BanList {
+  repeated Ban items = 1;
+  uint32 total = 2;
+}
+
+// ── Channels ───────────────────────────────────────────────────────────────
+
+message Channel {
+  string id = 1;
+  string type = 2; // text, voice, direct, group or thread
+  optional string name = 3;
+  optional string topic = 4;
+  optional string server_id = 5;
+  optional string category_id = 6;
+  uint32 position = 7;
+  optional uint32 slow_mode_seconds = 8;
+  optional string last_message_at = 9;
+  string created_at = 10;
+  optional string other_user_id = 11; // direct messages
+  optional string parent_id = 12; // threads
+}
+message ChannelList { repeated Channel items = 1; }
+message CreateChannelRequest {
+  string server_id = 1;
+  string name = 2;
+  optional string type = 3;
+  optional string category_id = 4;
+}
+// An empty `category_id` takes the channel out of its category.
+message UpdateChannelRequest {
+  string channel_id = 1;
+  optional string name = 2;
+  optional string topic = 3;
+  optional string category_id = 4;
+  optional uint32 slow_mode_seconds = 5;
+}
+message ReorderRequest {
+  string server_id = 1;
+  repeated string ids = 2;
+  optional string category_id = 3;
+}
+message Category {
+  string id = 1;
+  string server_id = 2;
+  string name = 3;
+  uint32 position = 4;
+}
+message CategoryList { repeated Category items = 1; }
+message CreateCategoryRequest {
+  string server_id = 1;
+  string name = 2;
+}
+message UpdateCategoryRequest {
+  string category_id = 1;
+  string name = 2;
+}
+message Thread {
+  string id = 1;
+  string parent_id = 2;
+  optional string root_message_id = 3;
+  string name = 4;
+  string created_by = 5;
+  uint32 message_count = 6;
+  optional string last_message_at = 7;
+  string active_until = 8;
+}
+message ThreadList { repeated Thread items = 1; }
+message CreateThreadRequest {
+  string channel_id = 1;
+  string message_id = 2;
+  string name = 3;
+}
+message UpdateThreadRequest {
+  string thread_id = 1;
+  optional string name = 2;
+  optional bool archived = 3;
+}
+
+// ── Messages ───────────────────────────────────────────────────────────────
+
+message Message {
+  string id = 1;
+  string channel_id = 2;
+  string sender_id = 3;
+  string type = 4;
+  string content = 5;
+  repeated string reply_to = 6;
+  repeated Attachment attachments = 7;
+  repeated Embed embeds = 8;
+  repeated ComponentRow components = 9;
+  repeated Reaction reactions = 10;
+  optional Poll poll = 11;
+  optional PollResults poll_results = 12;
+  optional Thread thread = 13;
+  optional MessageInteraction interaction = 14;
+  bool pinned = 15;
+  bool deleted = 16;
+  bool ephemeral = 17; // only one person sees it, and it isn't stored
+  optional string edited_at = 18;
+  string created_at = 19;
+  repeated string mentions = 20;
+}
+message MessageList { repeated Message items = 1; }
+// The interaction a message answers.
+message MessageInteraction {
+  string id = 1;
+  string name = 2;
+  string user_id = 3;
+}
+message Attachment {
+  string url = 1;
+  string filename = 2;
+  string mime_type = 3;
+  uint64 size = 4;
+  optional uint32 width = 5;
+  optional uint32 height = 6;
+}
+message Embed {
+  optional string title = 1;
+  optional string description = 2;
+  optional string url = 3;
+  optional string color = 4; // #rrggbb
+  optional string thumbnail_url = 5;
+  optional string image_url = 6;
+  optional string author_name = 7;
+  optional string author_icon_url = 8;
+  optional string footer = 9;
+  optional string timestamp = 10;
+  repeated EmbedField fields = 11;
+  optional string site_name = 12; // link previews
+  optional string embed_url = 13; // link previews
+}
+message EmbedField {
+  string name = 1;
+  string value = 2;
+  bool inline = 3;
+}
+message Reaction {
+  string value = 1;
+  uint32 count = 2;
+  bool me = 3;
+  optional string kind = 4;
+  optional string image_url = 5;
+}
+message ListMessagesRequest {
+  string channel_id = 1;
+  optional uint32 limit = 2;
+  optional string before = 3;
+  optional string after = 4;
+}
+message SearchMessagesRequest {
+  string server_id = 1;
+  string query = 2;
+  optional uint32 limit = 3;
+  optional uint32 offset = 4;
+}
+message SendMessageRequest {
+  string channel_id = 1;
+  MessageBody body = 2;
+}
+message MessageBody {
+  optional string content = 1;
+  repeated string reply_to = 2;
+  repeated Attachment attachments = 3;
+  repeated Embed embeds = 4;
+  repeated ComponentRow components = 5;
+}
+// Sets every part it has. Clear embeds or buttons with the two flags.
+message EditMessageRequest {
+  string channel_id = 1;
+  string message_id = 2;
+  optional string content = 3;
+  repeated Embed embeds = 4;
+  repeated ComponentRow components = 5;
+  bool clear_embeds = 6;
+  bool clear_components = 7;
+}
+message PurgeMessagesRequest {
+  string server_id = 1;
+  string user_id = 2;
+  uint32 seconds = 3; // how far back
+}
+message ReactionRequest {
+  string channel_id = 1;
+  string message_id = 2;
+  string value = 3;
+  optional string kind = 4;
+  optional string image_url = 5;
+}
+message Poll {
+  string question = 1;
+  repeated PollOption options = 2;
+  bool multiple = 3;
+  bool anonymous = 4;
+  string ends_at = 5;
+}
+message PollOption {
+  string id = 1;
+  string text = 2;
+}
+message PollResults {
+  repeated PollCount counts = 1;
+  uint32 voters = 2;
+}
+message PollCount {
+  string option = 1;
+  uint32 count = 2;
+}
+message CreatePollRequest {
+  string channel_id = 1;
+  string question = 2;
+  repeated string options = 3;
+  bool multiple = 4;
+  bool anonymous = 5;
+  uint32 hours = 6;
+}
+message ListPollVotersRequest {
+  string channel_id = 1;
+  string message_id = 2;
+  string option = 3;
+  optional uint32 limit = 4;
+  optional uint32 offset = 5;
+}
+message PollVoter {
+  string user_id = 1;
+  string created_at = 2;
+}
+message PollVoterList {
+  repeated PollVoter items = 1;
+  uint32 total = 2;
+}
+message StartUploadRequest {
+  string filename = 1;
+  string mime_type = 2;
+  uint64 size = 3;
+  optional string channel_id = 4;
+}
+message StartUploadResponse {
+  string upload_id = 1;
+  string signed_url = 2;
+  string final_url = 3;
+  uint64 max_bytes = 4;
+}
+message FinishUploadRequest {
+  string upload_id = 1;
+  optional uint32 width = 2;
+  optional uint32 height = 3;
+}
+
+// ── Roles, permissions, invites, emoji ─────────────────────────────────────
+
+message Role {
+  string id = 1;
+  string server_id = 2;
+  string name = 3;
+  optional string color = 4;
+  uint32 position = 5;
+  string permissions_allow = 6;
+  string permissions_deny = 7;
+  bool is_default = 8;
+}
+message RoleList { repeated Role items = 1; }
+message CreateRoleRequest {
+  string server_id = 1;
+  string name = 2;
+  optional string color = 3;
+  optional string permissions_allow = 4;
+  optional string permissions_deny = 5;
+}
+message UpdateRoleRequest {
+  string role_id = 1;
+  optional string name = 2;
+  optional string color = 3;
+  optional string permissions_allow = 4;
+  optional string permissions_deny = 5;
+}
+message MemberRoleRequest {
+  string server_id = 1;
+  string user_id = 2;
+  string role_id = 3;
+}
+message PermissionsRequest {
+  string server_id = 1;
+  optional string channel_id = 2;
+}
+message PermissionsResponse { string permissions = 1; }
+message Override {
+  string id = 1;
+  string server_id = 2;
+  string scope_type = 3; // server, category or channel
+  optional string scope_id = 4;
+  string target_type = 5; // role or user
+  string target_id = 6;
+  string allow = 7;
+  string deny = 8;
+}
+message OverrideList { repeated Override items = 1; }
+message SetOverrideRequest {
+  string server_id = 1;
+  string scope_type = 2;
+  optional string scope_id = 3;
+  string target_type = 4;
+  string target_id = 5;
+  string allow = 6;
+  string deny = 7;
+}
+message Invite {
+  string code = 1;
+  string server_id = 2;
+  string created_by = 3;
+  optional string expires_at = 4;
+  uint32 max_uses = 5;
+  uint32 uses = 6;
+  optional string label = 7;
+}
+message InviteList { repeated Invite items = 1; }
+message CreateInviteRequest {
+  string server_id = 1;
+  optional uint32 max_uses = 2;
+  optional uint32 expires_in = 3; // seconds
+  optional string label = 4;
+}
+message Emoji {
+  string id = 1;
+  string shortcode = 2;
+  string url = 3;
+}
+message EmojiList { repeated Emoji items = 1; }
+
+// ── Commands and interactions ──────────────────────────────────────────────
+
+message Command {
+  string id = 1; // set by the server
+  optional string server_id = 2;
+  string name = 3;
+  string description = 4;
+  repeated CommandOption options = 5;
+  // Who may use it: permissions as a bitmask. Everyone when absent.
+  optional string required_permissions = 6;
+  bool direct_messages = 7; // also usable in a DM with the bot
+}
+message CommandOption {
+  // string, integer, number, boolean, user, channel, role or subcommand
+  string type = 1;
+  string name = 2;
+  string description = 3;
+  bool required = 4;
+  repeated CommandChoice choices = 5;
+  bool autocomplete = 6;
+  optional double min = 7; // the value, or the length of a string
+  optional double max = 8;
+  repeated CommandOption options = 9; // of a subcommand
+}
+message CommandChoice {
+  string name = 1;
+  OptionValue value = 2;
+}
+message OptionValue {
+  oneof value {
+    string text = 1;
+    double number = 2;
+    bool boolean = 3;
+  }
+}
+message CommandScope { optional string server_id = 1; }
+message SetCommandsRequest {
+  optional string server_id = 1;
+  repeated Command commands = 2;
+}
+message CommandList { repeated Command items = 1; }
+
+message ComponentRow { repeated Component components = 1; }
+message Component {
+  string type = 1; // button or select
+  // Comes back in the interaction. Absent only for link buttons.
+  optional string custom_id = 2;
+  bool disabled = 3;
+  optional string label = 4;
+  optional string style = 5; // primary, secondary, success, danger or link
+  optional string url = 6;
+  optional string emoji = 7;
+  optional string placeholder = 8;
+  repeated SelectOption options = 9;
+  optional uint32 min_values = 10;
+  optional uint32 max_values = 11;
+}
+message SelectOption {
+  string label = 1;
+  string value = 2;
+  optional string description = 3;
+  optional string emoji = 4;
+  bool selected = 5;
+}
+
+message Form {
+  string custom_id = 1;
+  string title = 2;
+  repeated FormField fields = 3;
+}
+message FormField {
+  string custom_id = 1;
+  string label = 2;
+  string style = 3; // short or paragraph
+  optional string placeholder = 4;
+  optional string value = 5;
+  bool required = 6;
+  optional uint32 min_length = 7;
+  optional uint32 max_length = 8;
+}
+
+message Interaction {
+  string id = 1;
+  string type = 2; // command, component, form or autocomplete
+  string channel_id = 3;
+  optional string server_id = 4;
+  string user_id = 5;
+  string created_at = 6;
+  // What that person may do in the channel.
+  optional string permissions = 7;
+  // command and autocomplete
+  optional string command_id = 8;
+  optional string command_name = 9;
+  optional string subcommand = 10;
+  repeated InteractionOption options = 11;
+  optional string focused = 12; // the option being typed
+  // component and form
+  optional string custom_id = 13;
+  repeated string values = 14;
+  optional Message message = 15;
+  map<string, string> fields = 16;
+}
+message InteractionOption {
+  string name = 1;
+  OptionValue value = 2;
+}
+
+message InteractionResponse {
+  string interaction_id = 1;
+  oneof response {
+    InteractionMessage message = 2;
+    DeferMessage defer = 3;
+    InteractionMessage update = 4; // changes the message with the button
+    Empty defer_update = 5;
+    Form form = 6;
+    Choices choices = 7;
+  }
+}
+message InteractionMessage {
+  MessageBody body = 1;
+  bool ephemeral = 2;
+}
+message DeferMessage { bool ephemeral = 1; }
+message Choices { repeated CommandChoice items = 1; }
+message InteractionResponseResult { optional Message message = 1; }
+message FollowUpRequest {
+  string interaction_id = 1;
+  InteractionMessage message = 2;
+}
+// Without `message_id` it is the first answer, which also fills in a deferred one.
+message EditInteractionMessageRequest {
+  string interaction_id = 1;
+  optional string message_id = 2;
+  MessageBody body = 3;
+}
+message InteractionMessageRef {
+  string interaction_id = 1;
+  optional string message_id = 2;
+}
+
+// ── Voice ──────────────────────────────────────────────────────────────────
+
+message VoiceState {
+  string user_id = 1;
+  optional string channel_id = 2;
+  optional string server_id = 3;
+  bool self_mute = 4;
+  bool self_deaf = 5;
+  bool has_camera = 6;
+  bool has_screen = 7;
+}
+message VoiceStateList { repeated VoiceState items = 1; }
+message VoiceTokenRequest {
+  string channel_id = 1;
+  string public_key = 2; // for the call's encryption
+}
+message VoiceTokenResponse {
+  string token = 1;
+  string url = 2;
+}

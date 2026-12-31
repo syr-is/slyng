@@ -61,7 +61,14 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS bot SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_bot_did ON TABLE bot COLUMNS did UNIQUE;
 			DEFINE INDEX IF NOT EXISTS idx_bot_owner ON TABLE bot COLUMNS owner_id;
-			DEFINE INDEX IF NOT EXISTS idx_bot_token ON TABLE bot COLUMNS token_hash UNIQUE;
+			-- It was on the bot itself while a bot had one token.
+			REMOVE INDEX IF EXISTS idx_bot_token ON TABLE bot;
+			DEFINE TABLE IF NOT EXISTS bot_token SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_bot_token_hash ON TABLE bot_token COLUMNS token_hash UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_bot_token_bot ON TABLE bot_token COLUMNS bot_did;
+			DEFINE TABLE IF NOT EXISTS bot_command SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_bot_command_bot ON TABLE bot_command COLUMNS bot_did;
+			DEFINE INDEX IF NOT EXISTS idx_bot_command_server ON TABLE bot_command COLUMNS server_id;
 
 			DEFINE TABLE IF NOT EXISTS webhook SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_server ON TABLE webhook COLUMNS server_id;
@@ -288,6 +295,16 @@ export class DbService implements OnModuleDestroy {
 
 		// Backfill pre-existing rows that were created before new fields were added.
 		await this.db.query(`UPDATE server_ban SET active = true WHERE active = NONE;`);
+		// One token per bot became several.
+		await this.db.query(`
+			BEGIN TRANSACTION;
+			FOR $bot IN (SELECT * FROM bot WHERE token_hash != NONE) {
+				CREATE bot_token SET bot_did = $bot.did, name = 'First token',
+					token_hash = $bot.token_hash, created_at = $bot.created_at;
+				UPDATE $bot.id SET token_hash = NONE;
+			};
+			COMMIT TRANSACTION;
+		`);
 		await this.db.query(`UPDATE message SET deleted = false WHERE deleted = NONE;`);
 		await this.db.query(`UPDATE channel SET deleted = false WHERE deleted = NONE;`);
 		await this.db.query(`UPDATE server_role SET deleted = false WHERE deleted = NONE;`);

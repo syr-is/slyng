@@ -1,6 +1,6 @@
-import { BOT_TOKEN_PREFIX } from '@slyng/types';
+import { BOT_TOKEN_PREFIX, stringToRecordId } from '@slyng/types';
 import { hashToken } from '../common/access-token';
-import { BotRepository } from '../integration/integration.repository';
+import { BotTokenRepository } from '../integration/integration.repository';
 import { HttpException, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { isValidSyrDid } from '@slyng/idp-crypto';
 import { ConfigService } from '@nestjs/config';
@@ -24,7 +24,7 @@ export class AuthService implements OnApplicationBootstrap {
 		private readonly config: ConfigService,
 		private readonly users: UserRepository,
 		private readonly sessions: PlatformSessionRepository,
-		private readonly bots: BotRepository
+		private readonly botTokens: BotTokenRepository
 	) {}
 
 	getPlatformOrigin(): string {
@@ -403,10 +403,16 @@ export class AuthService implements OnApplicationBootstrap {
 	}
 
 	/** The bot behind `Bot <token>`, as sent in a header or to the WebSocket. */
-	async findBot(credentials: string): Promise<{ did: string } | null> {
+	async findBot(credentials: string): Promise<{ did: string; token_id: string } | null> {
 		if (!credentials.startsWith(BOT_TOKEN_PREFIX)) return null;
 		const token = credentials.slice(BOT_TOKEN_PREFIX.length).trim();
-		return this.bots.findOne({ token_hash: hashToken(token) });
+		const row = await this.botTokens.findOne({ token_hash: hashToken(token) });
+		if (!row) return null;
+		// Every request passes here, so note it down once a minute at most.
+		if (Date.now() - new Date(row.last_used_at ?? 0).getTime() > 60_000) {
+			await this.botTokens.merge(row.id, { last_used_at: new Date() });
+		}
+		return { did: row.bot_did, token_id: stringToRecordId.encode(row.id) };
 	}
 
 	async getSession(sessionId: string) {

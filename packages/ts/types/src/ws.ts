@@ -104,5 +104,17 @@ export const WsOp = {
 	SUBSCRIBED: 70,
 
 	/** News of your own export or import: a whole `Transfer`. */
-	TRANSFER_UPDATE: 71
+	TRANSFER_UPDATE: 71,
+
+	/** A message request was accepted, declined or arrived: `{ channel_id, state }`. */
+	DM_REQUEST_UPDATE: 72,
+
+	/** Someone used a bot's command, button, menu or form. Only to that bot. */
+	INTERACTION_CREATE: 73,
+
+	/** What became of an interaction: an `InteractionUpdate`, only to whoever used it. */
+	INTERACTION_UPDATE: 74,
+
+	/** Which commands there are changed: fetch them again. */
+	COMMANDS_UPDATE: 75
 } as const;
