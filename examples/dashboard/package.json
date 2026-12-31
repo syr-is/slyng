@@ -1,0 +1,17 @@
+{
+  "name": "slyng-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small dashboard for a Slyng bot.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env server.js"
+  },
+  "dependencies": {
+    "@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.0/slyng-bot.tgz"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
