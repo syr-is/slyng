@@ -10,12 +10,16 @@ export const API_URL = `http://localhost:${API_PORT}`;
 /** Where each server's own slyng-worker calls in. */
 const WORKER_PORT = 5278;
 const OTHER_WORKER_PORT = 5279;
+/** Where bots connect over gRPC. */
+export const BOT_PORT = 5280;
+const OTHER_BOT_PORT = 5281;
 
 /** Test-only values. They match `infra/` and never leave this machine. */
 export const apiEnv: Record<string, string> = {
 	NODE_ENV: 'development',
 	SLYNG_API_PORT: String(API_PORT),
 	WORKER_GRPC_PORT: String(WORKER_PORT),
+	BOT_GRPC_PORT: String(BOT_PORT),
 	API_GRPC_URL: `http://localhost:${WORKER_PORT}`,
 	SLYNG_RATE_LIMIT: 'off',
 	SLYNG_REGISTRATION_MODE: 'open',
@@ -46,6 +50,7 @@ export const otherApiEnv: Record<string, string> = {
 	...apiEnv,
 	SLYNG_API_PORT: String(OTHER_API_PORT),
 	WORKER_GRPC_PORT: String(OTHER_WORKER_PORT),
+	BOT_GRPC_PORT: String(OTHER_BOT_PORT),
 	API_GRPC_URL: `http://localhost:${OTHER_WORKER_PORT}`,
 	SURREALDB_DATABASE: 'e2e_other',
 	S3_BUCKET: 'slyng-other',

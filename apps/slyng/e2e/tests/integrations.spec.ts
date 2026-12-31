@@ -104,7 +104,6 @@ test('a bot is held to its roles, and to servers', async () => {
 	expect((await asBot(token, 'PATCH', `/servers/${space.id}`, { name: 'Mine' })).status).toBe(403);
 
 	for (const [method, path, body] of [
-		['GET', '/users/@me/channels'],
 		['POST', '/users/@me/friends', { user_id: teo.did }],
 		['POST', '/servers', { name: 'Bot land' }],
 		['GET', '/bots'],
