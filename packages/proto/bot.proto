@@ -821,6 +821,8 @@ message VoiceStateList { repeated VoiceState items = 1; }
 message VoiceTokenRequest {
   string channel_id = 1;
   string public_key = 2; // for the call's encryption
+  // SHA-256 of the ML-KEM-768 key, in base64url. Needed since 1.4.
+  string pq_key_hash = 3;
 }
 message VoiceTokenResponse {
   string token = 1;

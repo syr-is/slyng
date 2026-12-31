@@ -64,10 +64,11 @@ export interface CallEvents {
 export interface JoinOptions {
 	channelId: string;
 	/**
-	 * Swap our public key for a way in, with `POST /api/voice/token`. Called
-	 * again whenever the connection has to be made anew.
+	 * Swap our public key and the hash of our ML-KEM key for a way in, with
+	 * `POST /api/voice/token`. Called again whenever the connection has to be
+	 * made anew.
 	 */
-	getAccess(publicKey: string): Promise<{ url: string; token: string }>;
+	getAccess(publicKey: string, pqKeyHash: string): Promise<{ url: string; token: string }>;
 }
 
 export interface VideoOptions {
@@ -127,9 +128,10 @@ export class Call extends EventEmitter<CallEvents> {
 
 	/** With the same key pair each time, so the code to compare stays the same. */
 	private async connect(): Promise<void> {
-		const { url, token } = await this.getAccess(this.pair.publicKey);
+		const { publicKey, pqKeyHash } = this.pair;
+		const { url, token } = await this.getAccess(publicKey, pqKeyHash);
 		this.ownDid = claimsOf(token).sub;
-		const renew = async () => (await this.getAccess(this.pair.publicKey)).token;
+		const renew = async () => (await this.getAccess(publicKey, pqKeyHash)).token;
 		const livekit = await LiveKitConnection.connect(url, token, renew);
 		if (this.state === 'closed') {
 			livekit.close();

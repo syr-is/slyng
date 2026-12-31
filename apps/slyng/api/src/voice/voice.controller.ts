@@ -9,6 +9,8 @@ import type { AuthedRequest } from '../auth/authed-request';
 
 /** An uncompressed P-256 point in base64url. */
 const CALL_KEY = /^B[A-Za-z0-9_-]{86}$/;
+/** SHA-256 in base64url. */
+const HASH = /^[A-Za-z0-9_-]{43}$/;
 
 @ApiTags('voice')
 @Controller()
@@ -50,9 +52,18 @@ export class VoiceController {
 		// Anyone still on a version without encryption gets this, not a call
 		// where nobody can hear them.
 		if (!CALL_KEY.test(body.public_key)) throw new HttpException('Invalid call key', 400);
+		// One person without the second key, and all of the call could be opened
+		// later by whoever recorded it.
+		if (!HASH.test(body.pq_key_hash ?? '')) {
+			throw new HttpException('Update Slyng to join calls. In a browser, reload the page.', 400);
+		}
 
 		const roomName = this.livekit.roomNameForChannel(body.channel_id);
-		const metadata = JSON.stringify({ did: userId, public_key: body.public_key });
+		const metadata = JSON.stringify({
+			did: userId,
+			public_key: body.public_key,
+			pq_key_hash: body.pq_key_hash
+		});
 		const token = await this.livekit.generateToken(
 			userId,
 			roomName,
