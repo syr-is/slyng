@@ -22,6 +22,7 @@ Federated real-time chat on the **syr platform**. Users authenticate via their s
 | `packages/ts/app-core` | Runtime-configurable API host helpers (`@slyng/app-core/host`). Future home for shared API client / WS / stores extracted from the web app. |
 | `packages/ts/call-keys` | The keys behind encrypted calls: sealing, codes, and getting everyone's key to everyone else. Shared by the apps and bots. MIT, so it can't import other `@slyng` packages. |
 | `packages/ts/bot` | `@slyng/bot`, for people who write bots. MIT. `src/voice/` joins encrypted calls from Node. |
+| `examples` | Bots to start from. Stand-alone projects, not part of the workspace. MIT. |
 
 ## Stack
 
