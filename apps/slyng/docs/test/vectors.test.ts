@@ -26,7 +26,8 @@ describe('key tree test vectors', () => {
 		await expect(`${JSON.stringify(jsonSchema(), null, '\t')}\n`).toMatchFileSnapshot(
 			'../static/schemas/key-trees.json'
 		);
-		for (const { evidence } of published.cases as unknown as { evidence: Evidence }[]) {
+		const wellFormed = published.cases.filter((c) => c.expected.reason !== 'bad_format');
+		for (const { evidence } of wellFormed as unknown as { evidence: Evidence }[]) {
 			schemas.Action.parse(evidence.action);
 			evidence.grants.forEach((grant) => schemas.Grant.parse(grant));
 			evidence.revocations.forEach((one) => schemas.Revocation.parse(one));
@@ -38,5 +39,7 @@ describe('key tree test vectors', () => {
 		expect(covers('messages.*', 'messages.send')).toBe(true);
 		expect(covers('messages.*', 'messagesx.send')).toBe(false);
 		expect(covers('messages.send', 'messages.*')).toBe(false);
+		expect(covers('*', 'tree.publish')).toBe(false);
+		expect(covers('tree.*', 'tree.publish')).toBe(false);
 	});
 });

@@ -64,7 +64,7 @@
 				},
 				"host": {
 					"type": "string",
-					"format": "uri",
+					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Where to ask about the status of this grant"
 				},
 				"sites": {
@@ -75,7 +75,7 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"format": "uri",
+								"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
 								"description": "Origin of a site, such as https://chat.example"
 							},
 							{
@@ -236,7 +236,7 @@
 				},
 				"host": {
 					"type": "string",
-					"format": "uri",
+					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"host_key": {
@@ -297,7 +297,7 @@
 				},
 				"site": {
 					"type": "string",
-					"format": "uri",
+					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"action": {
@@ -372,7 +372,7 @@
 				},
 				"site": {
 					"type": "string",
-					"format": "uri",
+					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"site_key": {
@@ -421,8 +421,13 @@
 				},
 				"site": {
 					"type": "string",
-					"format": "uri",
+					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
+				},
+				"person": {
+					"type": "string",
+					"pattern": "^(pid_[A-Za-z0-9_-]{43}|did:syr:z[1-9A-HJ-NP-Za-km-z]+)$",
+					"description": "Who is asked: their private ID, or their DID if the bot knows it"
 				},
 				"identity": {
 					"type": "string",
@@ -467,6 +472,12 @@
 						"type": "string"
 					}
 				},
+				"depth": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 2,
+					"description": "How many levels of keys it wants to add"
+				},
 				"suggested_days": {
 					"anyOf": [
 						{
@@ -481,7 +492,7 @@
 				},
 				"return_to": {
 					"type": "string",
-					"format": "uri"
+					"pattern": "^https:\\/\\/"
 				},
 				"state": {
 					"type": "string",
@@ -513,8 +524,10 @@
 				"bot",
 				"key",
 				"site",
+				"person",
 				"identity",
 				"abilities",
+				"depth",
 				"suggested_days",
 				"issued_at",
 				"expires_at",

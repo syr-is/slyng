@@ -22,9 +22,22 @@ Today a bot acts as itself, with the roles a server gives it. With a grant, it c
 - A bot MAY ask for any of them. It MUST say why, and SHOULD ask for the least that works.
 - The private ID is `HMAC-SHA-256(site secret, bot DID + "\n" + person's DID)`, written as `pid_` and base64url. Two bots can't find out from it that they know the same person.
 
+## A key for the bot itself
+
+A bot needs a key of its own to ask for grants and to sign what it does as itself. Slyng throws away a bot's root key when it makes the bot, so that key can't approve another one. Instead:
+
+1. The bot's creator makes a key pair, in the browser under `/developers` or with `@slyng/bot`. The private half MUST NOT be sent to the site.
+2. The public half is registered with the bot token, together with a signature by the new key over a text that the site made for this and accepts once.
+3. The site records it as the first grant in the **bot's own key tree**. `did` and `holder` are the bot, `host` and `sites` are only this site, and `issuer` is a key from the site's own DID document.
+
+- Bots that exist before 1.4 do this once. Until then they work as before, with their roles, but can't ask for grants, and the site signs for them.
+- The bot token is only enough for the first key. To replace it, the creator signs in to `/developers`. The old key is revoked, and the creator gets a message each time a key is registered.
+- This is the only grant that a root key doesn't sign. The site MUST only make it for a bot account that it hosts. A verifier MUST only accept it for actions on this same site, with `holder.id` equal to `did`, and gives `verified_up_to` with this site as the result.
+- On another Slyng site, a bot is another account with another key.
+
 ## Asking
 
-The bot makes a key pair, and signs a request with its **own** identity:
+The bot makes a new key pair for this person, and signs a request with its [own key](#a-key-for-the-bot-itself):
 
 ```json
 {
@@ -32,11 +45,13 @@ The bot makes a key pair, and signs a request with its **own** identity:
 	"bot": "did:syr:z6Mk…",
 	"key": "z6Mk…",
 	"site": "https://chat.example",
+	"person": "pid_…",
 	"identity": "site",
 	"abilities": [
 		{ "id": "messages.send", "why": "To post your scores", "required": true },
 		{ "id": "servers.read", "why": "To suggest where to post", "required": false }
 	],
+	"depth": 0,
 	"suggested_days": 30,
 	"return_to": "https://bot.example/done",
 	"state": "…",
@@ -63,6 +78,11 @@ sequenceDiagram
 ```
 
 - A request lasts at most 10 minutes and works once.
+- `person` is who the bot is asking: their private ID, or their DID if the bot knows it. The site MUST refuse the request if somebody else is signed in. Otherwise a stranger could pass their own request on, and get your grant into their account at the bot.
+- `key` MUST be new. The site MUST refuse one that is already in a grant.
+- A grant contains the person's DID, so a request with `abilities` MUST have the `site` identity. For the others `abilities` is empty, and the bot gets a statement or a proof instead of a grant.
+- Each `id` MUST be one from the [table](#abilities), written the same way. Other patterns, such as `*`, are refused.
+- `depth` is how many levels of keys the bot wants to add below its own. The site MUST use `0` unless the person allowed more.
 - `return_to` MUST be on an origin that the bot's creator registered in `/developers`.
 - The answer goes to the bot over its own authenticated connection. The browser only carries `state` back, never the grant.
 - The site MUST make the grant from what the person chose, not from what the bot asked for.
@@ -80,6 +100,7 @@ The site draws it, never the bot. It MUST show:
 - which identity it gets, and in plain words what that tells the bot
 - each ability as a switch of its own, with the bot's reason marked as the bot's words
 - the servers it covers
+- whether the bot may pass this on to other programs, as a switch that starts off
 - how long: one day, 30 days, 90 days or until revoked, with 30 days chosen at first, whatever the bot suggests
 - where to end it later
 
@@ -88,7 +109,7 @@ It MUST also follow these rules:
 - Abilities marked as sensitive below start switched off, each with its own warning.
 - Refusing something optional MUST NOT stop the rest. Refusing something required ends the request, and the bot learns only that it was refused.
 - "Until revoked" says that it won't end by itself.
-- Nothing is approved by closing the screen, and it can't be shown inside a frame.
+- Nothing is approved by closing the screen, and it can't be shown inside a frame. The buttons do nothing for the first half second after the screen appears or gets the focus back.
 - After a refusal, the same bot can't ask the same person again for an hour.
 
 ## Abilities
@@ -121,7 +142,9 @@ Reading messages also shows the bot what other people wrote, who never agreed to
 ### Never, whatever anyone clicks
 
 - Passwords, recovery codes, second factors, private keys, sessions
-- Granting, extending or approving anything, for itself or for another bot
+- Granting, extending or approving anything, for itself or for another bot. A key the person let it [pass on](/specs/key-trees#a-key-can-only-pass-on-what-it-has) is the only exception
+- Anything that would outlast the grant, such as giving a role to a bot, adding a bot, or making a webhook
+- Issuing credentials in someone's name (`credentials.issue`), or publishing their key tree (`tree.publish`)
 - Signing with the root key without asking each time
 - Exporting, moving or deleting the account
 - [Encrypted conversations](/specs/encrypted-messages), and joining a call without being seen
@@ -173,6 +196,8 @@ A bot MUST stop using a grant after `grant_revoked` or `grant_expired`, and MUST
 
 ## Open questions
 
+- Should `messages.send` only cover messages that the bot itself sent? As written, a bot could edit or delete everything a person ever wrote.
+- Should new bots get a root key that their creator keeps, so that their signatures can be checked without trusting the site?
 - Should `messages.read` tell a channel's members that someone's bot reads along, as in direct messages?
 - Are 30 days right as the first choice for a bot that people use every day?
 - How should the creator of a bot prove who they are: a domain, a credential, or both?

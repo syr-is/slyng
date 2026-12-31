@@ -43,4 +43,6 @@ The planned specifications share these rules with what Slyng already does for si
 4. The **ID** of a statement is `sha256-` and the unpadded base64url SHA-256 of the same bytes.
 5. Every planned statement has a `type` with its version, such as `slyng.grant/0.1`. Software MUST refuse a `type` it doesn't know, and unknown members, and MUST NOT accept a statement of one type where another is expected.
 
+The planned [credentials](/specs/credentials) and presentations are the exception. They follow the W3C rules for `type`, IDs, unknown members and what a signature covers. The requests on that page follow the rules above.
+
 The [schemas](/schemas/key-trees.json) and [test vectors](/vectors/key-trees.json) for key trees are files you can use in your own tests.

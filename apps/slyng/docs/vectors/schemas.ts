@@ -14,7 +14,10 @@ const signature = z
 	.string()
 	.regex(/^z[1-9A-HJ-NP-Za-km-z]+$/)
 	.describe('Ed25519 signature as multibase');
-const origin = z.url().describe('Origin of a site, such as https://chat.example');
+const origin = z
+	.string()
+	.regex(/^https:\/\/[a-z0-9.:[\]-]+$/)
+	.describe('Origin of a site, such as https://chat.example');
 const time = z.iso.datetime();
 const nonce = z.string().min(16).max(64);
 
@@ -99,6 +102,10 @@ export const schemas = {
 			bot: did.describe("The bot's own identity"),
 			key: key.describe('A key the bot made for this'),
 			site: origin,
+			person: z
+				.string()
+				.regex(/^(pid_[A-Za-z0-9_-]{43}|did:syr:z[1-9A-HJ-NP-Za-km-z]+)$/)
+				.describe('Who is asked: their private ID, or their DID if the bot knows it'),
 			identity: z.enum(['private', 'server', 'site', 'root']),
 			abilities: z
 				.array(
@@ -110,8 +117,12 @@ export const schemas = {
 				)
 				.max(50),
 			servers: z.array(z.string()).max(100).optional(),
+			depth: z.number().int().min(0).max(2).describe('How many levels of keys it wants to add'),
 			suggested_days: z.number().int().min(1).max(90).nullable(),
-			return_to: z.url().optional(),
+			return_to: z
+				.string()
+				.regex(/^https:\/\//)
+				.optional(),
 			state: z.string().max(512).optional(),
 			issued_at: time,
 			expires_at: time,

@@ -71,7 +71,7 @@ Slyng already makes the first level when you [sign in to a site](/specs/platform
 
 ### Abilities
 
-An ability is words separated by dots, from general to particular. `messages.*` covers `messages.send` and everything else that begins with `messages.`. `*` covers all abilities. Nothing else is a pattern.
+An ability is words separated by dots, from general to particular. `messages.*` covers `messages.send` and everything else that begins with `messages.`. `*` covers all abilities, apart from two that no pattern covers. `tree.publish` has to be named. `credentials.issue` MUST NOT be in any grant, because [people issue credentials with their root key only](/specs/credentials#issuers-and-their-keys). Nothing else is a pattern.
 
 ## A key can only pass on what it has
 
@@ -83,8 +83,11 @@ A grant with a `parent` MUST fit inside that parent:
 4. If the parent has `servers`, the child has them too, and each is one of the parent's.
 5. It starts at or after the parent's `issued_at`, and before the parent's end.
 6. It doesn't end after the parent. `null` is later than any date.
+7. Its `host` is the site that holds the parent's key. If the parent's holder isn't a site, it is the parent's `host`.
 
 A verifier MUST refuse a branch where any grant breaks one of these. A branch MUST NOT have more than 6 grants.
+
+Because of rule 7, a site hosts every grant below its own key, and can end each of them. It MUST refuse a key whose grant it hasn't stored. Otherwise someone with a stolen key could pass it on, and name a host of their own that never reports an end.
 
 ## The first level
 
@@ -94,7 +97,8 @@ A site's own key is made by the identity's home, as it is today. Until homes sig
 
 - `holder` of kind `site`, and `sites` with only its `platform_origin`
 - all abilities, a `depth` of 3, and no end
-- the approval's own text and signature as the thing to check
+- the approval's own text and signature as the thing to check, and the SHA-256 of that text as its ID
+- the home that the person signed in from as its `host`
 
 One site's key is never accepted on another site. To act on a second site, a bot asks there again. That way it is always clear where something was allowed and where it happened.
 
@@ -127,14 +131,15 @@ A site that hosts a grant below the first level SHOULD tell the home about it, a
 The tree says which sites and bots someone uses, which is nobody else's business.
 
 - Only the person may read their whole tree.
-- Anyone who has the ID of a grant may read that grant and the ones above it. IDs can't be guessed.
-- The head may be public, since the digest doesn't give anything away.
+- Anyone who has the ID of a grant may read that grant and the ones above it. IDs can't be guessed. But every signed message names one, so whoever can read a message can read its branch.
+- That's why a grant MUST NOT say more than it has to. The `id` of a `device` is random, and its name is only shown to the person. A site SHOULD make one grant for each server, so that a message in one server doesn't show the others.
+- The head may be public. The digest doesn't say what is in the tree, though `seq` and `updated_at` show when it changes.
 
-| Request                            | Answer                                                                            |
-| ---------------------------------- | --------------------------------------------------------------------------------- |
-| `GET {key_tree}`                   | The latest head                                                                   |
-| `GET {key_tree}/branch/{grant id}` | The grant and those above it, their revocations and a [status](/specs/key-status) |
-| `GET {key_tree}/all`               | Everything. Only for the person themselves                                        |
+| Request                            | Answer                                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `GET {key_tree}`                   | The latest head                                                                                       |
+| `GET {key_tree}/branch/{grant id}` | The grant and those above it, their revocations, the rotation chain and a [status](/specs/key-status) |
+| `GET {key_tree}/all`               | Everything. Only for the person themselves                                                            |
 
 `key_tree` is a new endpoint in the [identity manifest](/specs/platform-sign-in).
 
@@ -156,9 +161,11 @@ The DID stays the same. An export contains the tree, and the new home publishes 
 - **A stolen key further down** can do what its grant says, until it ends or somebody above it revokes it. Short times and few abilities keep that small.
 - **Mixing up statements.** Homes sign arbitrary JSON for sites today. The `type` keeps a post from being read as a grant. A home MUST NOT sign an object whose `type` starts with `slyng.` for a site without checking that it's a grant or action the site may make.
 - **Fake branches.** All that a verifier trusts at the start is the DID, which contains the first root key.
+- **A replaced root key** still fits the DID. A thief who has it can sign a new branch, name a host of their own, and leave out the rotation. So a verifier MUST remember the longest rotation chain it has seen for a DID, MUST refuse a shorter one, and MUST ask the home it knows for that DID, not only the host in the grant.
 
 ## Open questions
 
+- How does a verifier that has never seen a DID find its real home? Until that is solved, such a verifier can be fooled with a root key that was stolen and then replaced.
 - Should people who signed in before 1.4 approve their site's key again, since they never agreed that it could pass anything on?
 - Is a `depth` of 3 below a site enough, or already too much?
 - Should the head be sent to a public log, so that a home can't show different trees to different people?

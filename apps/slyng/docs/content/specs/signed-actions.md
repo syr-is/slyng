@@ -34,18 +34,21 @@ Every message, reaction or ban gets a signature by the key that did it. Anyone c
 | `site`         | The only site that may accept it                                  |
 | `action`       | The ability it uses                                               |
 | `target`       | IDs of what it is about: `server`, `channel`, `message`, `member` |
-| `body_hash`    | Hash of the content in canonical form, or `null`                  |
+| `body_hash`    | Hash of the body in canonical form, or `null` if there is none    |
 
 The signature covers a hash and not the content. So a message can be deleted while the record of who sent it stays correct, and a proof can be passed on without showing the text.
 
 ### What the body is
 
-| Action             | Body                                                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `messages.send`    | `content`, `attachments` (hash and size of each), `embeds`, `components`, `reply_to`, in the form they were sent |
-| Editing a message  | The same, with `edits` set to the ID of the action before it                                                     |
-| Encrypted message  | The encrypted text as it was sent. The site can't read it, and neither can someone who checks the signature      |
-| `members.moderate` | `kind`, `reason`, `until`                                                                                        |
+| Action             | Body                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `messages.send`    | `kind` (`send`), `content`, `attachments` (hash and size of each), `embeds`, `components`, `reply_to`, in the form they were sent |
+| Editing a message  | The same, with `kind` set to `edit` and `edits` set to the ID of the action before it                                             |
+| Encrypted message  | The encrypted text as it was sent. The site can't read it, and neither can someone who checks the signature                       |
+| `members.moderate` | `kind`, such as `ban`, `reason`, `until`                                                                                          |
+
+- If an ability covers several things, such as adding and removing a reaction, the body MUST have a `kind` that says which one it is, and `body_hash` MUST NOT be `null`.
+- Every body has a `salt` with at least 16 random characters. Without it, anyone could find out a short text by trying hashes. The salt is stored with the content, shown only to people who may read it, and deleted with it.
 
 ## What a site does
 
@@ -53,7 +56,7 @@ For each action, a site MUST:
 
 1. check it as [described for verification](/specs/key-status#checking-a-signature), with the current time
 2. refuse a `nonce` it has seen from this key in the last 15 minutes
-3. check that the body fits `body_hash`, and that the request does what `action` and `target` say
+3. check that the body fits `body_hash`, that the request does what `action`, `target` and `kind` say, and that the channel or message really is in that server
 4. check what the person and the server allow [at that moment](/specs/bot-grants#what-it-can-really-do)
 5. do it, write a receipt, and store action and receipt together
 
@@ -73,7 +76,7 @@ Older messages have no signature. They're shown as "Not signed", without any ala
 
 ## Bots are always recognisable
 
-The **site** decides whether something was automated, by who holds the key. A bot can't leave it out or fake it.
+The **site** decides whether something was automated, by who holds the key. A bot can't leave it out or fake it. Every key below a bot's key counts as that bot, whatever `holder` in its grant says.
 
 ```json
 {
@@ -104,14 +107,14 @@ The three-dot menu of every message has it, and so do entries in the audit log. 
 - Details are folded away: the full keys, the grant, times, and **Copy proof**.
 - If someone may end one of the keys, the button for it is right there.
 
-**Copy proof** gives the action, receipt, grants, revocations and rotation chain as one JSON object. It has the members of `evidence` in the [test vectors](/vectors/key-trees.json), so it can be checked without Slyng.
+**Copy proof** gives the action, receipt, grants, revocations and rotation chain as one JSON object. It has the members of `evidence` in the [test vectors](/vectors/key-trees.json), so it can be checked without Slyng's software. Whoever checks it MUST [get the revocations, rotations and site keys from the hosts](/specs/key-status#security), and not from the copy.
 
 ## Over the API
 
 - **gRPC**: calls that act for someone carry the action in the metadata `slyng-action-bin`, as canonical JSON. The normal request is unchanged.
 - **HTTP**: the same in the header `Slyng-Action`, as base64url.
 - `@slyng/bot` signs by itself: `client.as(grant).channels.send(…)`.
-- A bot acting as itself signs with its own identity, and needs no grant from anyone.
+- A bot acting as itself signs with its [own key](/specs/bot-grants#a-key-for-the-bot-itself). `did` is the bot, and `grant` is the entry in the bot's own key tree. It needs no grant from a person.
 
 ## Security
 

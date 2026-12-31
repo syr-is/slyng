@@ -10,7 +10,7 @@ const site = sirv(root, {
 	etag: true,
 	setHeaders(res, path) {
 		if (path.endsWith('.md')) res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-		if (path.endsWith('.proto')) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+		if (/\.(txt|proto)$/.test(path)) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
 		if (/\.(json|md|txt|proto)$/.test(path)) res.setHeader('Access-Control-Allow-Origin', '*');
 		if (path.startsWith('/_app/immutable/')) {
 			res.setHeader('Cache-Control', 'public,max-age=31536000,immutable');

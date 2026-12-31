@@ -102,7 +102,7 @@ export function makeVectors() {
 				site: SITE,
 				action: 'messages.send',
 				target: { server: 'server:books', channel: 'channel:general' },
-				body_hash: `sha256-${createHash('sha256').update('{"content":"Hello"}').digest('base64url')}`,
+				body_hash: `sha256-${createHash('sha256').update('{"content":"Hello","kind":"send","salt":"c2FsdC1mb3ItaGVsbG8x"}').digest('base64url')}`,
 				issued_at: '2027-02-10T12:00:00Z',
 				nonce: 'YWN0aW9uLW5vbmNlLTAx',
 				...changes
@@ -174,7 +174,13 @@ export function makeVectors() {
 		'host-silent',
 		"The home of the site's key doesn't answer.",
 		{ unreachable: [HOME] },
-		{ result: 'verified_up_to', host: HOME }
+		{ result: 'verified_up_to', host: SITE }
+	);
+	add(
+		'all-silent',
+		'Neither the site nor the home answers, so only the signatures are known.',
+		{ unreachable: [HOME, SITE] },
+		{ result: 'verified_up_to', host: null }
 	);
 	add(
 		'expired-later',
@@ -245,7 +251,7 @@ export function makeVectors() {
 		'The bot is given more than the key above it has.',
 		(() => {
 			const S2 = siteGrant({ abilities: ['messages.send'] });
-			return chain(S2, botGrant(S2, { abilities: ['messages.send', 'members.ban'] }));
+			return chain(S2, botGrant(S2, { abilities: ['messages.send', 'members.moderate'] }));
 		})(),
 		invalid('too_many_abilities')
 	);
@@ -270,7 +276,7 @@ export function makeVectors() {
 	add(
 		'ability-missing',
 		'The bot tries to ban someone, which it was never allowed to.',
-		chain(S, B, { action: 'members.ban' }),
+		chain(S, B, { action: 'members.moderate' }),
 		invalid('ability_missing')
 	);
 	add(
@@ -297,6 +303,80 @@ export function makeVectors() {
 		invalid('bad_signature')
 	);
 
+	add(
+		'revoked-live',
+		'A key was reported stolen with a date still to come. It ends at once anyway.',
+		{
+			receipt: undefined,
+			revocations: [end(B, site, 'compromised', '2027-02-10T12:00:00Z', '2027-02-20T00:00:00Z')],
+			now: '2027-02-10T12:00:00Z'
+		},
+		{ result: 'revoked', grant: idOf(B) }
+	);
+	add(
+		'since-too-late',
+		'The date in `since` is after the revocation, which counts from its own date then.',
+		{
+			revocations: [end(B, site, 'compromised', '2027-02-10T11:00:00Z', '2027-02-20T00:00:00Z')]
+		},
+		{ result: 'revoked', grant: idOf(B) }
+	);
+	add(
+		'wrong-host',
+		'A stolen key passes itself on, and names a host that will never report an end.',
+		chain(S, botGrant(S, { host: 'https://evil.example' })),
+		invalid('wrong_host')
+	);
+	add(
+		'not-started',
+		'The grant only starts next month.',
+		chain(S, botGrant(S, { issued_at: '2027-03-01T00:00:00Z' })),
+		invalid('not_started')
+	);
+	add(
+		'wrong-form',
+		'The action has a member that nobody knows.',
+		{ action: { ...A, extra: 'x' } as Signed<Action> },
+		invalid('bad_format')
+	);
+
+	const own = (changes: Partial<Grant> = {}) =>
+		seal<Grant>(
+			{
+				type: 'slyng.grant/0.1',
+				did: deriveDid(helper.raw),
+				issuer: siteKey.public_key,
+				parent: null,
+				key: bot.public_key,
+				holder: { kind: 'bot', id: deriveDid(helper.raw) },
+				host: SITE,
+				sites: [SITE],
+				abilities: ['*'],
+				depth: 0,
+				issued_at: '2027-02-01T00:00:00Z',
+				expires_at: null,
+				nonce: 'b3duLWtleS1ub25jZS0x',
+				...changes
+			},
+			siteKey
+		);
+	const asItself = (grant: Signed<Grant>) => {
+		const action = act(grant, { did: grant.did });
+		return { grants: [grant], action, receipt: receive(action) };
+	};
+	add(
+		'bot-as-itself',
+		'A bot signs with its own key, which only its site vouches for.',
+		asItself(own()),
+		{ result: 'verified_up_to', host: SITE }
+	);
+	add(
+		'site-poses-as-root',
+		'A site signs a first grant for a person, as if it had their root key.',
+		asItself(own({ did })),
+		invalid('not_the_root')
+	);
+
 	const hop = {
 		did,
 		seq: 1,
@@ -309,6 +389,16 @@ export function makeVectors() {
 		'root-replaced-later',
 		'The root key was replaced after this message, which stays good.',
 		{ rotations, now: '2027-02-16T00:00:00Z' },
+		{ result: 'verified' }
+	);
+	add(
+		'old-root-revokes',
+		'The replaced root key calls an old grant stolen. It has no say any more.',
+		{
+			rotations,
+			revocations: [end(S, root, 'compromised', '2027-02-16T00:00:00Z')],
+			now: '2027-02-17T00:00:00Z'
+		},
 		{ result: 'verified' }
 	);
 	add(

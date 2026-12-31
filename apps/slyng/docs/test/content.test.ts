@@ -81,7 +81,7 @@ it('has code samples that fit the bot library', { timeout: 60_000 }, () => {
 	const samples = new Map<string, string>();
 	for (const page of pages.filter((p) => p.status === 'available')) {
 		blocks(page.body)
-			.filter((b) => b.language === 'typescript' && b.code.includes("'@slyng/bot'"))
+			.filter((b) => b.language === 'typescript' && b.code.includes("'@slyng/bot"))
 			.forEach((b, i) =>
 				samples.set(
 					path.join(bot, 'src', `docs__${page.slug.replaceAll('/', '_')}_${i}.ts`),
@@ -99,7 +99,7 @@ it('has code samples that fit the bot library', { timeout: 60_000 }, () => {
 		types: ['node'],
 		typeRoots: [path.join(here, 'node_modules/@types')],
 		baseUrl: bot,
-		paths: { '@slyng/bot': ['src/index.ts'] }
+		paths: { '@slyng/bot': ['src/index.ts'], '@slyng/bot/voice': ['src/voice/index.ts'] }
 	};
 	const host = ts.createCompilerHost(options);
 	const { readFile, fileExists, getSourceFile } = host;
@@ -122,7 +122,7 @@ describe('the files for AI tools', () => {
 	it('list every page once, and mark what is planned', () => {
 		const index = llmsIndex();
 		for (const page of pages.filter((p) => p.slug)) {
-			const lines = index.split('\n').filter((l) => l.includes(`/${page.slug}.md)`));
+			const lines = index.split('\n').filter((l) => l.includes(`docs.slyng.gg/${page.slug}.md)`));
 			expect(lines, page.slug).toHaveLength(1);
 			expect(lines[0].includes('not usable yet'), page.slug).toBe(page.status === 'planned');
 		}

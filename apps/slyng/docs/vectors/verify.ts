@@ -12,6 +12,7 @@ import {
 	verifyRotationChain,
 	type RotationStatement
 } from '../../../../packages/ts/idp-crypto/dist/index.mjs';
+import { schemas } from './schemas';
 
 export type Signed<T> = T & { signature: string };
 
@@ -80,7 +81,7 @@ export interface Evidence {
 
 export type Result =
 	| { result: 'verified' }
-	| { result: 'verified_up_to'; host: string }
+	| { result: 'verified_up_to'; host: string | null }
 	| { result: 'expired' }
 	| { result: 'revoked'; grant: string }
 	| { result: 'invalid'; reason: string };
@@ -106,9 +107,14 @@ const signedBy = (statement: { signature: string }, key: string) =>
 		decodePublicKey(key)
 	).catch(() => false);
 
+/** Too powerful to be given by accident, so no pattern covers them. */
+const NAMED_ONLY = ['tree.publish', 'credentials.issue'];
+
 /** `*` covers all, `messages.*` covers `messages.send`. */
 export const covers = (wide: string, narrow: string) =>
-	wide === '*' || wide === narrow || (wide.endsWith('.*') && narrow.startsWith(wide.slice(0, -1)));
+	wide === narrow ||
+	(!NAMED_ONLY.includes(narrow) &&
+		(wide === '*' || (wide.endsWith('.*') && narrow.startsWith(wide.slice(0, -1)))));
 
 const allCovered = (wide: string[], narrow: string[]) =>
 	narrow.every((n) => wide.some((w) => covers(w, n)));
@@ -130,13 +136,27 @@ export function exceeds(child: Grant, parent: Grant): string | undefined {
 		return 'issued_outside_parent';
 	}
 	if (end(child) > end(parent)) return 'outlives_parent';
+	if (child.host !== (parent.holder.kind === 'site' ? parent.holder.id : parent.host)) {
+		return 'wrong_host';
+	}
 }
 
 export async function verify(evidence: Evidence): Promise<Result> {
 	const { action, grants, rotations, revocations, receipt, unreachable } = evidence;
 	const invalid = (reason: string): Result => ({ result: 'invalid', reason });
 
-	// 1. The action and its grant belong together.
+	// 1. Everything has the right form, and the action and its grant belong together.
+	if (
+		!schemas.Action.safeParse(action).success ||
+		!grants.every((g) => schemas.Grant.safeParse(g).success) ||
+		!revocations.every((r) => schemas.Revocation.safeParse(r).success) ||
+		(receipt && !schemas.Receipt.safeParse(receipt).success)
+	) {
+		return invalid('bad_format');
+	}
+	if (grants.some((g) => g.abilities.includes('credentials.issue'))) {
+		return invalid('too_many_abilities');
+	}
 	const [leaf] = grants;
 	if (!leaf || grants.length > MAX_GRANTS) return invalid('bad_chain');
 	if (action.did !== leaf.did || action.key !== leaf.key || action.grant !== idOf(leaf)) {
@@ -174,7 +194,8 @@ export async function verify(evidence: Evidence): Promise<Result> {
 		if (!(await signedBy(grant, grant.issuer))) return invalid('bad_signature');
 	}
 
-	// 4. The top one is signed by the root key of that time.
+	// 4. The top one is signed by the root key of that time. A bot's own key is
+	// the exception: its site signs for it, and only for itself.
 	const top = grants.at(-1)!;
 	if (top.parent !== null) return invalid('bad_chain');
 	try {
@@ -184,7 +205,13 @@ export async function verify(evidence: Evidence): Promise<Result> {
 	}
 	const roots = [genesisRootMultibase(top.did), ...rotations.map((r) => r.newRoot)];
 	const turn = roots.indexOf(top.issuer);
-	if (turn < 0) return invalid('not_the_root');
+	const bySite =
+		top.holder.kind === 'bot' &&
+		top.holder.id === top.did &&
+		top.host === action.site &&
+		top.sites.every((s) => s === action.site) &&
+		!!evidence.site_keys[action.site]?.includes(top.issuer);
+	if (turn < 0 && !bySite) return invalid('not_the_root');
 	if (rotations[turn] && at >= time(rotations[turn].rotatedAt)) return invalid('root_replaced');
 
 	// 5. The key may do this, there.
@@ -199,22 +226,29 @@ export async function verify(evidence: Evidence): Promise<Result> {
 		for (const revocation of revocations.filter((r) => r.grant === id)) {
 			const own = revocation.issuer === grant.key;
 			if (revocation.did !== grant.did || (!own && !above.includes(revocation.issuer))) continue;
+			// A root key that was replaced has no say any more.
+			const next = rotations[roots.indexOf(revocation.issuer)];
+			if (next && time(revocation.revoked_at) >= time(next.rotatedAt)) continue;
 			// A stolen key may end itself, but not rewrite what came before.
 			if (own && revocation.mode === 'compromised') continue;
 			if (!(await signedBy(revocation, revocation.issuer))) continue;
 			const from =
 				revocation.mode === 'compromised' ? (revocation.since ?? '') : revocation.revoked_at;
-			// Without a usable date, everything the key ever did is in doubt.
-			if (!(at < time(from))) return { result: 'revoked', grant: id };
+			// Whatever `since` says, nothing new is accepted. Without a date,
+			// everything the key ever did is in doubt.
+			if (!receipt || !(at < Math.min(time(from), time(revocation.revoked_at))))
+				return { result: 'revoked', grant: id };
 		}
 	}
 
-	// 7. It hadn't run out by then.
+	// 7. It had started, and hadn't run out by then.
+	if (grants.some((g) => at < time(g.issued_at) - MAX_SKEW_MS)) return invalid('not_started');
 	if (grants.some((g) => at >= end(g))) return invalid('expired');
 
-	// 8. Say which host didn't answer, starting from the root.
-	const silent = [...grants].reverse().find((g) => unreachable.includes(g.host));
-	if (silent) return { result: 'verified_up_to', host: silent.host };
+	// 8. From the key up, say which host was the last to answer.
+	const silent = grants.findIndex((g) => unreachable.includes(g.host));
+	if (silent >= 0) return { result: 'verified_up_to', host: grants[silent - 1]?.host ?? null };
+	if (turn < 0) return { result: 'verified_up_to', host: top.host };
 	return grants.some((g) => time(evidence.now) >= end(g))
 		? { result: 'expired' }
 		: { result: 'verified' };
