@@ -60,6 +60,6 @@ The exact format is in [The did:syr method](/specs/did-syr).
 
 If you want two parts of your life kept apart, [use two identities](/identity/trust#when-a-second-identity-is-right).
 
-::: planned 1.4
-Bots are planned to get a [private ID](/specs/bot-grants) for people who open their dashboard, which is different for every bot. The list of sites and bots that you use is planned to be readable only by you.
+::: draft
+The list of sites and bots that you use could become readable only by you. See [key trees](/identity/key-trees).
 :::

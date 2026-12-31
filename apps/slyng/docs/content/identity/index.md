@@ -60,8 +60,8 @@ Some words that you may meet in the syr documentation:
 - [Recovery and new keys](/identity/rotation-and-recovery): forgotten passwords and stolen keys
 - [Trust](/identity/trust): what others can believe about you, and when to use a second identity
 
-::: planned 1.4
-Slyng 1.4 is planned to let keys pass on a limited part of their power, so that a bot can act for you and you can stop it at any time. Read about [key trees](/identity/key-trees) and [credentials](/identity/credentials), which let you prove something that another party says about you.
+::: draft
+Keys could pass on a limited part of their power, so that a bot can act for you and you can stop it at any time. Read about [key trees](/identity/key-trees) and [credentials](/identity/credentials), which let you prove something that another party says about you.
 :::
 
 If you are writing software, the exact rules are in [Sign-in between sites](/specs/platform-sign-in).

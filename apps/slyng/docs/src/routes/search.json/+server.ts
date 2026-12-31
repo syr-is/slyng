@@ -10,7 +10,7 @@ export const GET = () =>
 		pages.flatMap((page) => {
 			const { html } = render(page.body);
 			const section = SECTIONS.find((s) => s.id === page.section)?.title ?? 'Slyng docs';
-			const planned = page.status === 'planned';
+			const label = page.status === 'planned' ? 'Planned' : page.status === 'draft' ? 'Draft' : '';
 			return html.split(/(?=<h[23] )/).map((part, i) => {
 				const id = /^<h[23] id="([^"]*)"/.exec(part)?.[1];
 				const text = (s: string) =>
@@ -32,7 +32,7 @@ export const GET = () =>
 					page: page.title,
 					heading,
 					section,
-					planned,
+					label,
 					text: i ? body : `${page.description} ${body}`
 				};
 			});

@@ -8,7 +8,7 @@
 		page: string;
 		heading: string;
 		section: string;
-		planned: boolean;
+		label: string;
 		text: string;
 	}
 
@@ -34,7 +34,7 @@
 			const entries = (await (await fetch('/search.json')).json()) as Entry[];
 			const made = new MiniSearch<Entry>({
 				fields: ['heading', 'page', 'text'],
-				storeFields: ['href', 'page', 'heading', 'section', 'planned'],
+				storeFields: ['href', 'page', 'heading', 'section', 'label'],
 				searchOptions: {
 					boost: { heading: 4, page: 3 },
 					prefix: true,
@@ -99,8 +99,8 @@
 					>
 						<span>{result.heading || result.page}</span>
 						<small>
-							{result.section}{result.heading ? ` · ${result.page}` : ''}{result.planned
-								? ' · Planned'
+							{result.section}{result.heading ? ` · ${result.page}` : ''}{result.label
+								? ` · ${result.label}`
 								: ''}
 						</small>
 					</a>

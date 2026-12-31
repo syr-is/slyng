@@ -42,7 +42,7 @@ describe.each(pages.map((p) => [p.slug || 'index', p] as const))('%s', (_, page)
 	it('closes its boxes and says what language its code is in', () => {
 		const marks = [...prose.matchAll(/^::: *(.*)$/gm)].map(([, name]) => name);
 		marks.forEach((name, i) =>
-			expect(name).toMatch(i % 2 ? /^$/ : /^(note|warning|planned 1\.\d+)$/)
+			expect(name).toMatch(i % 2 ? /^$/ : /^(note|warning|draft|planned 1\.\d+)$/)
 		);
 		expect(marks.length % 2).toBe(0);
 		expect(blocks(page.body).filter((b) => !b.language)).toEqual([]);
@@ -51,21 +51,22 @@ describe.each(pages.map((p) => [p.slug || 'index', p] as const))('%s', (_, page)
 		).toEqual([]);
 	});
 
-	it('links to planned pages only with the word "planned"', () => {
-		if (page.status === 'planned') return;
+	it.each(['planned', 'draft'] as const)('links to %s pages only with that word', (status) => {
+		if (page.status !== 'available') return;
+		const word = new RegExp(`\\b${status}`, 'i');
 		// A box or a paragraph, list entry or table row is what people read at once.
 		const parts = prose.split(/\n\n|\n(?=[-|]|\d+\. )/);
 		let inBox = false;
 		let heading = '';
 		const silent = parts.filter((part) => {
 			if (/^#+ /.test(part)) heading = part;
-			if (/^::: planned/m.test(part)) inBox = true;
-			const covered = inBox || /planned/i.test(part) || /planned/i.test(heading);
+			if (new RegExp(`^::: ${status}`, 'm').test(part)) inBox = true;
+			const covered = inBox || word.test(part) || word.test(heading);
 			if (/^:::$/m.test(part)) inBox = false;
 			return (
 				!covered &&
 				[...part.matchAll(/\]\((\/[^)#]*)/g)].some(
-					([, to]) => pages.find((p) => `/${p.slug}` === to)?.status === 'planned'
+					([, to]) => pages.find((p) => `/${p.slug}` === to)?.status === status
 				)
 			);
 		});
@@ -75,7 +76,7 @@ describe.each(pages.map((p) => [p.slug || 'index', p] as const))('%s', (_, page)
 	it('is honest in Markdown too', () => {
 		const text = toMarkdown(page);
 		expect(text).toContain(`Source: https://docs.slyng.gg/${page.slug}`);
-		if (page.status === 'planned') expect(text).toContain(`does not work in Slyng ${RELEASE}`);
+		if (page.status !== 'available') expect(text).toContain(`does not work in Slyng ${RELEASE}`);
 	});
 });
 
@@ -122,15 +123,15 @@ it('has code samples that fit the bot library', { timeout: 60_000 }, () => {
 });
 
 describe('the files for AI tools', () => {
-	it('list every page once, and mark what is planned', () => {
+	it('list every page once, and mark what is planned or a draft', () => {
 		const index = llmsIndex();
 		for (const page of pages.filter((p) => p.slug)) {
 			const lines = index.split('\n').filter((l) => l.includes(`docs.slyng.gg/${page.slug}.md)`));
 			expect(lines, page.slug).toHaveLength(1);
-			expect(lines[0].includes('not usable yet'), page.slug).toBe(page.status === 'planned');
+			expect(lines[0].includes('not usable yet'), page.slug).toBe(page.status !== 'available');
 		}
 		expect(index.startsWith('# Slyng\n\n> ')).toBe(true);
-		expect(bundle()).toContain('Never tell someone a planned feature works today');
+		expect(bundle()).toContain('Never tell someone a planned or draft feature works today');
 	});
 });
 
@@ -145,6 +146,9 @@ describe('front matter', () => {
 		expect(() => readPage('/content/bots/a.md', front('extra: 1\n'))).toThrow('extra');
 		expect(() => readPage('/content/bots/a.md', front().replace('"1.0"', '"1.9"'))).toThrow(
 			'since 1.9'
+		);
+		expect(() => readPage('/content/bots/a.md', front().replace('available', 'draft'))).toThrow(
+			'drafts have no'
 		);
 		expect(() => readPage('/content/bots/a.md', front().replace('Text', '# Text'))).toThrow(
 			'heading'

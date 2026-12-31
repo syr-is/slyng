@@ -63,6 +63,6 @@ Message keys have nothing to do with your password. Getting your account back wi
 
 A bot has a DID like anyone else, but no usable root key: Slyng throws the secret half away when the bot is made. The bot signs in with a token. That's why a bot can't move to another site.
 
-::: planned 1.4
-Each browser and app is planned to have a key that signs your messages, and bots are planned to sign what they do. See [key trees](/identity/key-trees).
+::: draft
+Each browser and app could have a key that signs your messages, and bots could sign what they do. See [key trees](/identity/key-trees).
 :::

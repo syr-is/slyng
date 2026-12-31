@@ -1,8 +1,7 @@
 ---
 title: Key trees
 description: How one root key gives limited powers to other keys, so that the root key can stay out of daily use.
-status: planned
-since: '1.4'
+status: draft
 order: 1
 spec: '0.1'
 ---
@@ -166,7 +165,7 @@ The DID stays the same. An export contains the tree, and the new home publishes 
 ## Open questions
 
 - How does a verifier that has never seen a DID find its real home? Until that is solved, such a verifier can be fooled with a root key that was stolen and then replaced.
-- Should people who signed in before 1.4 approve their site's key again, since they never agreed that it could pass anything on?
+- Should people who signed in before this approve their site's key again, since they never agreed that it could pass anything on?
 - Is a `depth` of 3 below a site enough, or already too much?
 - Should the head be sent to a public log, so that a home can't show different trees to different people?
 

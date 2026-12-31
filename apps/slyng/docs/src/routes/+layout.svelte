@@ -69,11 +69,11 @@
 		{#each data.sections as section (section.title)}
 			<p>{section.title}</p>
 			<ul>
-				{#each section.pages as { href, title, planned } (href)}
+				{#each section.pages as { href, title, label } (href)}
 					<li>
 						<a {href} aria-current={page.url.pathname === href ? 'page' : undefined}>
 							<span>{title}</span>
-							{#if planned}<small>Planned</small>{/if}
+							{#if label}<small>{label}</small>{/if}
 						</a>
 					</li>
 				{/each}

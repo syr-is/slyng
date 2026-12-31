@@ -14,13 +14,13 @@ People can open one from:
 - a channel that an admin added for it
 - a call that the bot is in
 - their direct messages with the bot
-- the creator's website, outside the app, with [Sign in with Slyng](/specs/sign-in-with-slyng)
+- a tab of their browser
 
 A dashboard is somebody else's website. So this specification is mostly about what it can't do.
 
 ## Registering one
 
-The creator adds it to the bot on the site's page for developers:
+The creator adds one website to the bot, on the site's page for developers:
 
 | Setting    | Meaning                                                   |
 | ---------- | --------------------------------------------------------- |
@@ -94,14 +94,13 @@ Above the frame, drawn by the app and never covered by the dashboard, are the bo
 
 ### Desktop and phone apps
 
-Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. The apps have no permission for remote pages today, but they also have no content security policy, and nobody designed them with foreign frames in mind. So:
+Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. So these apps MUST NOT show a dashboard, or the wrapper, inside the app. They open it in the system's browser:
 
-- An app MUST NOT put a dashboard, or the wrapper, into the webview that has native commands.
-- On desktop it MUST open the wrapper from the site in a separate webview without any capability, and the app MUST refuse commands from that webview whatever address it shows.
-- That webview isn't signed in, and MUST NOT be given a session. The app gets a ticket from the site and opens the wrapper with it. A ticket works once, within a minute, and only lets the wrapper ask for statements for this person and this dashboard.
-- Where a separate webview isn't possible, the app MUST open the wrapper in the system's browser.
-- The apps MUST get a content security policy that allows no foreign frames before any of this ships.
-- A test MUST load a hostile page this way on every system and show that it reaches no command.
+1. The app gets a **ticket** from the site, for this person, this bot and this place.
+2. It opens the wrapper in the system's browser with the ticket in the part of the address after `#`, which isn't sent to servers.
+3. The wrapper trades the ticket for the right to ask for statements for this one dashboard, and removes it from the address.
+
+A ticket works once and within a minute. The browser doesn't get a session of the site.
 
 ## Shaking hands
 
@@ -127,19 +126,19 @@ If there is no `hello` within 10 seconds, the app shows that the dashboard didn'
 
 Every message is an object with a `type`. Requests have an `id` that the answer repeats.
 
-| From      | `type`          | Members                                            | Meaning                                             |
-| --------- | --------------- | -------------------------------------------------- | --------------------------------------------------- |
-| App       | `init`          | `version`, `site`, `statement`, `theme`, `context` | Everything it needs to start                        |
-| App       | `theme`         | `mode`, `colors`, `font_scale`, `reduced_motion`   | The person changed how the app looks                |
-| App       | `context`       | `surface`, `language`, `visible`                   | Something about where it is shown changed           |
-| App       | `resize`        | `width`, `height`                                  | The space there is now                              |
-| App       | `closing`       | `reason`                                           | It is about to go. There is a second to save        |
-| Dashboard | `resize`        | `height`                                           | How tall it would like to be. The app may ignore it |
-| Dashboard | `link.open`     | `id`, `url`                                        | Open a link outside                                 |
-| Dashboard | `grant.request` | `id`, `request`                                    | Ask for permissions                                 |
-| Dashboard | `statement.new` | `id`, `nonce`                                      | Get a new statement                                 |
-| Dashboard | `close`         |                                                    | Close the dashboard                                 |
-| Both      | `result`        | `id`, and `value` or `error`                       | The answer to a request                             |
+| From      | `type`            | Members                                            | Meaning                                             |
+| --------- | ----------------- | -------------------------------------------------- | --------------------------------------------------- |
+| App       | `init`            | `version`, `site`, `statement`, `theme`, `context` | Everything it needs to start                        |
+| App       | `theme`           | `mode`, `colors`, `font_scale`, `reduced_motion`   | The person changed how the app looks                |
+| App       | `context`         | `surface`, `language`, `visible`                   | Something about where it is shown changed           |
+| App       | `resize`          | `width`, `height`                                  | The space there is now                              |
+| App       | `closing`         | `reason`                                           | It is about to go. There is a second to save        |
+| Dashboard | `resize`          | `height`                                           | How tall it would like to be. The app may ignore it |
+| Dashboard | `link.open`       | `id`, `url`                                        | Open a link outside                                 |
+| Dashboard | `profile.request` | `id`                                               | Ask who the person is                               |
+| Dashboard | `statement.new`   | `id`, `nonce`                                      | Get a new statement                                 |
+| Dashboard | `close`           |                                                    | Close the dashboard                                 |
+| Both      | `result`          | `id`, and `value` or `error`                       | The answer to a request                             |
 
 The `init` message looks like this:
 
@@ -163,11 +162,11 @@ The `init` message looks like this:
 - The wrapper MUST stop listening for a while if it gets more than 20 messages in a second.
 - Colours are for looks. They MUST be the ones of the theme and nothing that identifies a person.
 - `link.open` takes `https` addresses only. The app shows the whole address and asks before it opens it in a new tab.
-- **There is no message that reads or does something on the site.** The bot does that over its own API, with its own roles or with a [grant](/specs/bot-grants).
+- **There is no message that reads or does something on the site.** The bot does that over its own API, with its own roles.
 
 ## Who opened it
 
-The statement is signed by the site, with a key from its own DID document, as for [receipts](/specs/key-status#receipts-when-it-really-happened):
+The statement is signed by the site, with an Ed25519 key that the site made for itself and publishes at `/.well-known/did.json`:
 
 ```json
 {
@@ -187,13 +186,7 @@ The statement is signed by the site, with a key from its own DID document, as fo
 
 `private_id` is the same each time this person opens something of this bot, and different for every other bot. It is all a dashboard gets without asking.
 
-If the person has approved more for this bot, the site adds what the [identity](/specs/bot-grants#four-ways-to-know-someone) covers:
-
-| Approved identity | Members added                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `server`          | `server`, `channel`, `roles` and `profile`, only in a server that the grant covers |
-| `site`            | `did`                                                                              |
-| `root`            | Nothing. A proof from the root key is asked for separately, each time              |
+If the person agreed to share their profile with this bot, the statement also has `profile`, with `did`, `username`, `display_name` and `avatar`.
 
 The dashboard's **server** MUST check, before it trusts any of it:
 
@@ -208,13 +201,13 @@ The statement is a snapshot. Before a dashboard does something that needs a role
 
 A dashboard MUST NOT get, and MUST NOT ask for, a session of the site, a password, or a recovery code. If you see one doing that, report the bot.
 
-## Asking for more
+## Asking who it is
 
-1. The dashboard asks its own server, which signs a [grant request](/specs/bot-grants#asking) with the bot's own key. `person` is the `private_id` of the session.
-2. The dashboard passes it on with `grant.request`. The wrapper doesn't look inside.
-3. The site checks it, and the app shows its permission screen **outside** the frame, in the app itself. The dashboard is hidden while it's open. The buttons do nothing for the first half second, so that a click meant for the dashboard can't hit them.
-4. The bot gets the grant over its own connection. The dashboard only gets `granted` or `refused`, and the `state` it sent.
-5. After that it can ask for a new statement.
+1. The dashboard sends `profile.request`.
+2. The app asks the person, **outside** the frame, and names the bot and what it would get. The buttons do nothing for the first half second, so that a click meant for the dashboard can't hit them.
+3. If they agree, the answer is a new statement with `profile`. If not, it's the error `refused`.
+
+The person can take this back in their settings. Later statements then have no `profile`, though the creator may have kept what they got.
 
 ## For creators
 
@@ -252,9 +245,8 @@ Content-Security-Policy: frame-ancestors https://chat.example
 
 ## Open questions
 
-- A dashboard in a call can't tell that two people are in the same call unless they share their `server` identity. Should there be a private ID for places too?
-- Can the separate webview be shown inside the main window on every desktop system, or does it need a window of its own?
-- Should a server be able to approve the `server` identity for all its members in a dashboard channel? It would save a screen, and it would decide for people who weren't asked.
+- A dashboard in a call can't tell that two people are in the same call unless they share their profiles. Should there be a private ID for places too?
+- Can desktop apps show a dashboard safely in a webview of its own? It would have to be out of reach of every native command.
 - Will games need sound, full screen or the microphone enough to be worth the risk?
 
 ## Changes

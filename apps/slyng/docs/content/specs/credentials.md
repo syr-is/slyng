@@ -1,8 +1,7 @@
 ---
 title: Credentials and presentations
 description: How issuers sign statements about someone, how that person shows them to a chosen site once, and how a verifier checks and rejects them.
-status: planned
-since: '1.4'
+status: draft
 order: 7
 spec: '0.1'
 ---
@@ -67,7 +66,7 @@ Credentials and presentations are the exception to two of the [shared signing ru
 - An issuer SHOULD make one credential for each fact, because a holder can't show a part of one.
 - A credential SHOULD be at most 16 KB.
 
-The second context names the terms that this profile adds. Its file will be published with 1.4. Software MUST keep its own copies of the contexts it knows, and MUST NOT fetch one while checking.
+The second context names the terms that this profile adds. Its file isn't published yet. Software MUST keep its own copies of the contexts it knows, and MUST NOT fetch one while checking.
 
 ### Making the signature
 
@@ -321,7 +320,7 @@ The person asked gets the exact reason. The asker of a refused request learns on
 ## Open questions
 
 - Bots have a key of their own, but can't rely on a root key, which Slyng throws away. So they can issue credentials and ask for them, but can't present any. Is that needed?
-- Today's `did:syr` documents call the current root key `#root`. Should 1.4 list each key under its full name, as a `Multikey`, so that other software can check these credentials?
+- Today's `did:syr` documents call the current root key `#root`. Should they list each key under its full name, as a `Multikey`, so that other software can check these credentials?
 - Should a holder be able to show only some of the claims? That needs another cryptosuite.
 - Should presentations with a pairwise ID be possible, so that two verifiers can't compare?
 - Should credentials be part of an [account export](/specs/exports)?

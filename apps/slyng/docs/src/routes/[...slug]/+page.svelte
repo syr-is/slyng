@@ -100,6 +100,16 @@
 						</p>
 					</div>
 				</aside>
+			{:else if about.status === 'draft'}
+				<aside class="box draft">
+					<p class="box-title">Draft, not scheduled</p>
+					<div>
+						<p>
+							This is an idea that is still being worked out. Nobody is building it yet, no release
+							is planned for it, and it may change completely.
+						</p>
+					</div>
+				</aside>
 			{/if}
 		</div>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

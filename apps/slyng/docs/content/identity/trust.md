@@ -28,11 +28,11 @@ syr's design describes trust in layers, and Slyng follows it. The bottom one is 
 
 ```mermaid
 flowchart BT
-    A["Anyone can have an identity<br/>works today"] --> B["Others vouch for you<br/>a server, a club, an employer<br/>planned for 1.4"]
+    A["Anyone can have an identity<br/>works today"] --> B["Others vouch for you<br/>a server, a club, an employer<br/>a draft"]
     B --> C["Proof of a legal identity<br/>only if someone issues it and you want it"]
 ```
 
-The upper layers need [credentials](/identity/credentials), which are planned for 1.4. Slyng won't check anyone's passport. It only plans the format in which someone else could confirm that they did.
+The upper layers need [credentials](/identity/credentials), which are a draft. Slyng won't check anyone's passport. The draft only describes the format in which someone else could confirm that they did.
 
 ## Why people keep one identity
 
@@ -72,8 +72,8 @@ A second identity to get around a ban is something else. Moderators may ban that
 
 A bot has its own DID and roles, and does only what those roles allow. A person may have made it for one evening or for years, and Slyng doesn't check who that is. Look at what it asks for before you add it, and give it a small role. [What a bot can see and do](/bots#what-a-bot-can-see-and-do) has more.
 
-::: planned 1.4
-Three planned additions make trust easier to check, and give you more say in what is connected:
+::: draft
+Three ideas would make trust easier to check, and give you more say in what is connected:
 
 - [Key trees](/identity/key-trees) show whether a message was signed by a person, or by a bot that they allowed to act for them.
 - [Credentials](/identity/credentials) let you show what somebody else says about you, such as "member since 2025", to a place that you choose.

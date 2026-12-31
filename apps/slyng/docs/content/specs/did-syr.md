@@ -107,5 +107,5 @@ A DID document isn't signed. Only the key in the ID, the list of root keys and s
 - The same ID everywhere means that people can be recognised everywhere. That is the purpose, and also [the price](/identity/trust#the-price-people-can-connect-the-dots).
 
 ::: planned 1.4
-[Post-quantum keys](/specs/post-quantum) are planned to give every identity a second root key, and new identities an ID that contains a hash instead of a key. Existing IDs stay as they are.
+[Post-quantum keys](/specs/post-quantum) are planned to give identities a second root key, and an ID that contains a hash instead of a key. Accounts that exist can [move to one](/roadmap/post-quantum-migration).
 :::

@@ -1,8 +1,7 @@
 ---
 title: Credentials, explained
 description: How you could show something that a server, employer or website says about you, and prove it in a place that has never heard of them.
-status: planned
-since: '1.4'
+status: draft
 order: 7
 ---
 

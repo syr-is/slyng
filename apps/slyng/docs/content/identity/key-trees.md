@@ -1,8 +1,7 @@
 ---
 title: Key trees, explained
 description: How your root key could let sites, devices and bots act for you with limits, how others check that, and what it means when a key ends.
-status: planned
-since: '1.4'
+status: draft
 order: 2
 ---
 
@@ -14,7 +13,7 @@ A key tree works in the same way. The root key is at the top, and every key belo
 
 Slyng 1.3 has the first step. When you [sign in to a site](/identity/sign-in), your root key approves one key for that site. The approval has no limits besides the site, no end date, and nothing below it.
 
-The plan for 1.4 adds the levels under it:
+The draft adds the levels under it:
 
 ```mermaid
 flowchart TD
@@ -61,7 +60,7 @@ To check a message, software follows the tree from the key that signed it up to 
 - the site says that the bot's key was allowed and hadn't been revoked
 - nobody can say right now whether you have revoked the site's key
 
-The honest answer is "Verified up to `chat.example`". Slyng is planned to show it in those words, and never the same way as a full check. This will be in the menu of every message, under **Who signed this**.
+The honest answer is "Verified up to `chat.example`". Slyng would show it in those words, and never the same way as a full check. This will be in the menu of every message, under **Who signed this**.
 
 This is about showing old messages. For **doing** something new, a site has to refuse if a host above doesn't answer. There is one exception, which lets people go on chatting for up to a day while their home is down.
 
