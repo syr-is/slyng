@@ -1,0 +1,528 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://docs.slyng.gg/schemas/key-trees.json",
+	"title": "Slyng key trees, version 0.1",
+	"description": "Planned for Slyng 1.4, may change.",
+	"$defs": {
+		"Grant": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "slyng.grant/0.1"
+				},
+				"did": {
+					"type": "string",
+					"pattern": "^did:syr:z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "The identity at the top of the tree"
+				},
+				"issuer": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "The key that signs this grant"
+				},
+				"parent": {
+					"anyOf": [
+						{
+							"type": "string",
+							"pattern": "^sha256-[A-Za-z0-9_-]{43}$",
+							"description": "SHA-256 of the canonical statement without its signature"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "The grant of the issuer. Null if the issuer is the root key"
+				},
+				"key": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "The key that gets the abilities"
+				},
+				"holder": {
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"enum": [
+								"site",
+								"device",
+								"bot",
+								"person"
+							]
+						},
+						"id": {
+							"type": "string",
+							"maxLength": 256
+						}
+					},
+					"required": [
+						"kind",
+						"id"
+					],
+					"additionalProperties": false
+				},
+				"host": {
+					"type": "string",
+					"format": "uri",
+					"description": "Where to ask about the status of this grant"
+				},
+				"sites": {
+					"minItems": 1,
+					"maxItems": 20,
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string",
+								"format": "uri",
+								"description": "Origin of a site, such as https://chat.example"
+							},
+							{
+								"type": "string",
+								"const": "*"
+							}
+						]
+					}
+				},
+				"servers": {
+					"minItems": 1,
+					"maxItems": 100,
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"abilities": {
+					"minItems": 1,
+					"maxItems": 100,
+					"type": "array",
+					"items": {
+						"type": "string",
+						"maxLength": 64
+					}
+				},
+				"depth": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 5,
+					"description": "How many levels of keys may follow"
+				},
+				"issued_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"expires_at": {
+					"anyOf": [
+						{
+							"type": "string",
+							"format": "date-time",
+							"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "Null means until it is revoked"
+				},
+				"nonce": {
+					"type": "string",
+					"minLength": 16,
+					"maxLength": 64
+				},
+				"signature": {
+					"type": "string",
+					"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 signature as multibase"
+				}
+			},
+			"required": [
+				"type",
+				"did",
+				"issuer",
+				"parent",
+				"key",
+				"holder",
+				"host",
+				"sites",
+				"abilities",
+				"depth",
+				"issued_at",
+				"expires_at",
+				"nonce",
+				"signature"
+			],
+			"additionalProperties": false,
+			"description": "One key gives another a part of what it may do"
+		},
+		"Revocation": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "slyng.revocation/0.1"
+				},
+				"did": {
+					"type": "string",
+					"pattern": "^did:syr:z[1-9A-HJ-NP-Za-km-z]+$"
+				},
+				"grant": {
+					"type": "string",
+					"pattern": "^sha256-[A-Za-z0-9_-]{43}$",
+					"description": "SHA-256 of the canonical statement without its signature"
+				},
+				"issuer": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "The key itself, or any key above it"
+				},
+				"mode": {
+					"type": "string",
+					"enum": [
+						"ended",
+						"compromised"
+					]
+				},
+				"revoked_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"since": {
+					"description": "Only for compromised: from when nothing can be trusted",
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"signature": {
+					"type": "string",
+					"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 signature as multibase"
+				}
+			},
+			"required": [
+				"type",
+				"did",
+				"grant",
+				"issuer",
+				"mode",
+				"revoked_at",
+				"signature"
+			],
+			"additionalProperties": false,
+			"description": "Ends a grant and everything below it"
+		},
+		"Status": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "slyng.status/0.1"
+				},
+				"grant": {
+					"type": "string",
+					"pattern": "^sha256-[A-Za-z0-9_-]{43}$",
+					"description": "SHA-256 of the canonical statement without its signature"
+				},
+				"state": {
+					"type": "string",
+					"enum": [
+						"active",
+						"expired",
+						"revoked",
+						"unknown"
+					]
+				},
+				"host": {
+					"type": "string",
+					"format": "uri",
+					"description": "Origin of a site, such as https://chat.example"
+				},
+				"host_key": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 public key as multibase"
+				},
+				"checked_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"valid_until": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"signature": {
+					"type": "string",
+					"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 signature as multibase"
+				}
+			},
+			"required": [
+				"type",
+				"grant",
+				"state",
+				"host",
+				"host_key",
+				"checked_at",
+				"valid_until",
+				"signature"
+			],
+			"additionalProperties": false,
+			"description": "A host's signed answer about one grant"
+		},
+		"Action": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "slyng.action/0.1"
+				},
+				"did": {
+					"type": "string",
+					"pattern": "^did:syr:z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "The person this is done for"
+				},
+				"key": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 public key as multibase"
+				},
+				"grant": {
+					"type": "string",
+					"pattern": "^sha256-[A-Za-z0-9_-]{43}$",
+					"description": "SHA-256 of the canonical statement without its signature"
+				},
+				"site": {
+					"type": "string",
+					"format": "uri",
+					"description": "Origin of a site, such as https://chat.example"
+				},
+				"action": {
+					"type": "string",
+					"maxLength": 64
+				},
+				"target": {
+					"type": "object",
+					"propertyNames": {
+						"type": "string"
+					},
+					"additionalProperties": {
+						"type": "string"
+					}
+				},
+				"body_hash": {
+					"anyOf": [
+						{
+							"type": "string",
+							"pattern": "^sha256-[A-Za-z0-9_-]{43}$",
+							"description": "SHA-256 of the canonical statement without its signature"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "SHA-256 of the canonical body. Null if there is none"
+				},
+				"issued_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"nonce": {
+					"type": "string",
+					"minLength": 16,
+					"maxLength": 64
+				},
+				"signature": {
+					"type": "string",
+					"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 signature as multibase"
+				}
+			},
+			"required": [
+				"type",
+				"did",
+				"key",
+				"grant",
+				"site",
+				"action",
+				"target",
+				"body_hash",
+				"issued_at",
+				"nonce",
+				"signature"
+			],
+			"additionalProperties": false,
+			"description": "Something a key does, once"
+		},
+		"Receipt": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "slyng.receipt/0.1"
+				},
+				"action": {
+					"type": "string",
+					"pattern": "^sha256-[A-Za-z0-9_-]{43}$",
+					"description": "SHA-256 of the canonical statement without its signature"
+				},
+				"site": {
+					"type": "string",
+					"format": "uri",
+					"description": "Origin of a site, such as https://chat.example"
+				},
+				"site_key": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 public key as multibase"
+				},
+				"received_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"signature": {
+					"type": "string",
+					"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 signature as multibase"
+				}
+			},
+			"required": [
+				"type",
+				"action",
+				"site",
+				"site_key",
+				"received_at",
+				"signature"
+			],
+			"additionalProperties": false,
+			"description": "The site saw this action at this time, and accepted it"
+		},
+		"GrantRequest": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"type": "string",
+					"const": "slyng.grant-request/0.1"
+				},
+				"bot": {
+					"type": "string",
+					"pattern": "^did:syr:z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "The bot's own identity"
+				},
+				"key": {
+					"type": "string",
+					"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "A key the bot made for this"
+				},
+				"site": {
+					"type": "string",
+					"format": "uri",
+					"description": "Origin of a site, such as https://chat.example"
+				},
+				"identity": {
+					"type": "string",
+					"enum": [
+						"private",
+						"server",
+						"site",
+						"root"
+					]
+				},
+				"abilities": {
+					"maxItems": 50,
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"maxLength": 64
+							},
+							"why": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 200
+							},
+							"required": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"id",
+							"why",
+							"required"
+						],
+						"additionalProperties": false
+					}
+				},
+				"servers": {
+					"maxItems": 100,
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"suggested_days": {
+					"anyOf": [
+						{
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 90
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"return_to": {
+					"type": "string",
+					"format": "uri"
+				},
+				"state": {
+					"type": "string",
+					"maxLength": 512
+				},
+				"issued_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"expires_at": {
+					"type": "string",
+					"format": "date-time",
+					"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+				},
+				"nonce": {
+					"type": "string",
+					"minLength": 16,
+					"maxLength": 64
+				},
+				"signature": {
+					"type": "string",
+					"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
+					"description": "Ed25519 signature as multibase"
+				}
+			},
+			"required": [
+				"type",
+				"bot",
+				"key",
+				"site",
+				"identity",
+				"abilities",
+				"suggested_days",
+				"issued_at",
+				"expires_at",
+				"nonce",
+				"signature"
+			],
+			"additionalProperties": false,
+			"description": "A bot asks a person for a grant"
+		}
+	}
+}

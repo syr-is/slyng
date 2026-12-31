@@ -1,0 +1,45 @@
+{
+	"name": "@slyng/docs",
+	"private": true,
+	"version": "0.0.1",
+	"license": "AGPL-3.0-only",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev --host --port 5177",
+		"build": "vite build",
+		"start": "node server.js",
+		"prepare": "svelte-kit sync || echo ''",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "vitest run",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"vectors": "vitest run test/vectors.test.ts -u"
+	},
+	"dependencies": {
+		"sirv": "^3.0.2"
+	},
+	"devDependencies": {
+		"@fontsource-variable/geist": "^6.0.1",
+		"@fontsource-variable/geist-mono": "^6.0.1",
+		"@sveltejs/adapter-static": "^3.0.8",
+		"@sveltejs/kit": "^2.43.2",
+		"@sveltejs/vite-plugin-svelte": "^6.2.0",
+		"@types/markdown-it": "^14.1.2",
+		"@types/node": "^24.0.0",
+		"markdown-it": "^14.1.0",
+		"markdown-it-anchor": "^9.2.0",
+		"markdown-it-container": "^4.0.0",
+		"mermaid": "^11.12.2",
+		"minisearch": "^7.2.0",
+		"prettier": "catalog:",
+		"prettier-plugin-svelte": "catalog:",
+		"shiki": "^3.13.0",
+		"svelte": "^5.39.5",
+		"svelte-check": "^4.3.2",
+		"typescript": "^5.9.2",
+		"vite": "^7.1.7",
+		"vitest": "^3.2.4",
+		"yaml": "^2.8.1",
+		"zod": "catalog:"
+	}
+}

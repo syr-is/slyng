@@ -1,0 +1,2196 @@
+{
+	"spec": "0.1",
+	"about": "Test vectors for the planned key tree specifications (Slyng 1.4). They may change until then. The seeds are public, so never use these keys.",
+	"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+	"keys": [
+		{
+			"name": "root",
+			"seed": "c90f67af1b47f72f9450dfaa8bc2076f475a756ac023280be9c372e134ff54cd",
+			"public_key": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz"
+		},
+		{
+			"name": "new root",
+			"seed": "8b61c481f3f7c81f86297223bf129b23e61df75db20fc98f63018abff92c0360",
+			"public_key": "z6MkgH9XzF73ifhwubCFZPt6dzYeXU82oK51v55jMzPnwfCn"
+		},
+		{
+			"name": "site delegate",
+			"seed": "f25d3b328c015d3a48697e3f8adc6a65cc540b3cfdef9ce4b90f04b35d099ad1",
+			"public_key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe"
+		},
+		{
+			"name": "bot",
+			"seed": "4fd621c0ea3ceb9053ee7ab360518aaf56791eb2714fdcdb85e8e2aea80b9b77",
+			"public_key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS"
+		},
+		{
+			"name": "bot helper",
+			"seed": "4560afe3371e509d87604e43d3522b690bf3a365d5b9be69ca3ed1082bc7fdcf",
+			"public_key": "z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+		},
+		{
+			"name": "site receipts",
+			"seed": "86b6e22ca32e927f601636e42cb61608d17b758dd5e412f51caf6d9c80945066",
+			"public_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+		}
+	],
+	"cases": [
+		{
+			"name": "valid",
+			"about": "A bot posts for someone, from root key to message.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		},
+		{
+			"name": "valid-live",
+			"about": "The same as it arrives, before the site has written a receipt.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-10T12:00:01Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		},
+		{
+			"name": "host-silent",
+			"about": "The home of the site's key doesn't answer.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [
+					"https://home.example"
+				],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified_up_to",
+				"host": "https://home.example"
+			}
+		},
+		{
+			"name": "expired-later",
+			"about": "The grant has run out since, but was good when the bot used it.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-04-01T00:00:00Z"
+			},
+			"expected": {
+				"result": "expired"
+			}
+		},
+		{
+			"name": "used-after-expiry",
+			"about": "The bot goes on after its grant ran out.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-03-04T00:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3A7rB9AWyKzjPrdmWwzSaBq2K7HnCcWqH4S7V7tvVgdaMoCsa37wHVUsNfAtS6M2v5nRnpXoWxGTPH8NbXaz4y9v"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-BAH-bSJSLFQQWV-wtwa_UD8-8meb7L5NW0YCDTsujwg",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-03-04T00:00:01Z",
+					"signature": "zAiCTiHpCLq4GWSgeCqPC4oBtn8DPN6TPUjAZ3vmJpCrSvwFC8uss6joxFusfbskk2fgpLtv2agVaXof5yZdsZLp"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-03-05T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "expired"
+			}
+		},
+		{
+			"name": "ended-later",
+			"about": "The person ended the grant the day after. What came before stays good.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [
+					{
+						"type": "slyng.revocation/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"mode": "ended",
+						"revoked_at": "2027-02-11T00:00:00Z",
+						"signature": "z4NREZwvLWGVoKra5PF5h2MMZYmmRpepJBZbsbC2SM8eRTFaNyZffPD2JyfcYZyzhzhtfevp5VGCV56mHW27L692u"
+					}
+				],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-12T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		},
+		{
+			"name": "ended-before",
+			"about": "The person ended the grant, and the bot tries again.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [
+					{
+						"type": "slyng.revocation/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"mode": "ended",
+						"revoked_at": "2027-02-10T11:00:00Z",
+						"signature": "z54XkmecYSr8Mrs4TZ7WUEaPPAhrJDFNdPQBR2DyHDaoVWQSxYBBdoxMBVPZZkV2BpPfhUUt1qpLyvvGEVLXdg9PG"
+					}
+				],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "revoked",
+				"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4"
+			}
+		},
+		{
+			"name": "compromised",
+			"about": "The key turned out to be stolen before this message.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [
+					{
+						"type": "slyng.revocation/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"mode": "compromised",
+						"revoked_at": "2027-02-12T00:00:00Z",
+						"since": "2027-02-09T00:00:00Z",
+						"signature": "z4xC7VMkvgQgjFvGC5kU6K56s5vwJtEe7dQcN9rdHCR9L3dqfaSGiA9gAncrXeq5B7YFfrceq6ePFYo3n3o8SJcm6"
+					}
+				],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-13T00:00:00Z"
+			},
+			"expected": {
+				"result": "revoked",
+				"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4"
+			}
+		},
+		{
+			"name": "parent-revoked",
+			"about": "The root key ended the site's key, which ends the bot's as well.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [
+					{
+						"type": "slyng.revocation/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"grant": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"mode": "ended",
+						"revoked_at": "2027-02-05T00:00:00Z",
+						"signature": "z3uUVN26ewAh7W7CkKdQbyMBdTtau3cjKQxNxFUDWedeAtf34hdqY8KexUrr4gp6QLpZBSBRgbEWVqK3LeroHNNKt"
+					}
+				],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "revoked",
+				"grant": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg"
+			}
+		},
+		{
+			"name": "revoked-by-stranger",
+			"about": "A key from outside the branch has no say, so this changes nothing.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [
+					{
+						"type": "slyng.revocation/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+						"issuer": "z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68",
+						"mode": "ended",
+						"revoked_at": "2027-02-05T00:00:00Z",
+						"signature": "z4fVmCu1bH9JYsGM1cHvypbjpZJR5qrwpvQWpqYNMKNenH9h5TL9BU6NUSaX7ZgphNsofBaogFxiihCdvjDn5R33e"
+					}
+				],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		},
+		{
+			"name": "rewrites-own-past",
+			"about": "A key can end itself, but not call its own past stolen.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [
+					{
+						"type": "slyng.revocation/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+						"issuer": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"mode": "compromised",
+						"revoked_at": "2027-02-12T00:00:00Z",
+						"since": "2027-01-01T00:00:00Z",
+						"signature": "z6yieeENBQCXupqEMghbwYKhUA5R9vA8e2qvufSN1ZixbuQpQdPL2DKRRZZ6cyjyYEs6QbNN5KaivwnCEfS4mF73"
+					}
+				],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		},
+		{
+			"name": "no-receipt",
+			"about": "An old message nobody wrote down when it came.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "no_receipt"
+			}
+		},
+		{
+			"name": "too-many-abilities",
+			"about": "The bot is given more than the key above it has.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-DsxRUtcX8OOTHBqplDnuIbOsLM76BJQetT1eHmiUlXo",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3yVRReDivjq4od9TwJzeczWzaNvsDP3rfoLdWHrmFfGSwnycuhKhXteyAQW8PtJPD2Q6MhM9JB8NvkbwaR94cHCT"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-dtUmWNGrZYUxwqzo0quY-T-JJA_h5njBTYiXGPDCk0g",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"members.ban"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z4zK9TJHCcAYe63DbzP9mfY585j2nLubs3J9EBAfKxw7tZ4L312p7nUmodJ3BoswGeAiRzidwadBd44fzQagzZc2z"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"messages.send"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "z29Xgvn9yaLeZYwasZSvtfpNA7P8NapdMQXiMKtGKF3oh1Pv8jU7yNzcYv6BFPghJo4BES1k3fEwMGPh94tZtswKc"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-GhftSNu7GQcLq7bA5j29DnnIq8QY8aSICa4-EtVJtMU",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z2ErRhyuXUqwMM4geCgDqRA5eFLM2feRjfmSG4UctN6uuLKbq4o6Vted4wz7J5uAwXsbMac7dPK3Mjp3JhRoap8bu"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "too_many_abilities"
+			}
+		},
+		{
+			"name": "outlives-parent",
+			"about": "The bot is given more time than the key above it has.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-r_k3B64j6_E-NSxGA2BZnfQWL9PQJM5g9rciGCbIhrA",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "zNorrHJ48HbxfAZw7uPACKBdqpssTxfQXkjjrDnXEKM4uQJKkSoMksaioSp9fdky5F5VRjvN2GRiq76hYz6QDihA"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-SSab2t7dqcxJhX1TM7umJ5ygOtNA6PjLhPDu2agb9L8",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z2LUJ1cfbCPv5g1rSEHLzTouTeQsSLB7j88NnAHYFYzL3HrN1kmGHAZ4RF4nbZ5tpx9pNbR3LXEL5fatgEKq6RPSr"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": "2027-02-20T00:00:00Z",
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "z4gtVVUz958Z68r4Qa4tk6YHSK24nZWmLiSv8Nic8QxkQWQhvU2zpaq8XGcVdaQTtCZSEo9cvst52W5R3emRzSi6e"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-wa6bjf2Gxu6UyLdVQd31RiuDuJeB-bDj9QGnAxZKakg",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z5pEkFkwfSCwJxauS19uYeRk8mvG5xwTwSKnjEFmub7iUhoN2snnG5U7aQvsjmME61dzA3J83eZu9MVcQ9oEASTUm"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "outlives_parent"
+			}
+		},
+		{
+			"name": "too-deep",
+			"about": "The site's key may not pass anything on.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-LTCC-uktaeUMc65gs11f14gXZCq9ZhwLz9MnyI6YyBM",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z5TnqYysLtrQ3xoGadV4DF8pzoDtK6DVzB7SgujhHioGqrCqCF2TJMFFgZpGkt1Dj9HaG3dNu5QZJTLSpT31jUySh"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-U3Q1JQtWPaHQjkvOoUhYafXHfyP0H-8xkLGDzJRu5gk",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 0,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z637BE2Qhre3Fj3wkb89HbSSym8uhpEwss77bv5daFPWQitjZnb4uuESWD4JtoeHg4yxnCk51Nyu4wEsr8mTTnnBD"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 0,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "z3LBQn8EJFGkWdakhziya7rHHFWiS4vmsFLSkDuQgUffnhjo6FN7ERaoy2hb5FbH9TkkcGVrNJ9mDrUBLqLyynUXb"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-LE7WWt_e8iyQdnI1pl8V-chIzQ_Ftosz1weTqk3QgMQ",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z3CE6C7VV8MUwfDe53SLjRhShS1Hf7vJkfR918iv8bcoKUnppFFFcz7VisjD5Jp4aR71Q1JoPZcZYywV6ZDVdQWWE"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "too_deep"
+			}
+		},
+		{
+			"name": "ability-missing",
+			"about": "The bot tries to ban someone, which it was never allowed to.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "members.ban",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z5ujx6Y1USBoFy9z6EocdniKvkkDosRyCTJ8PDKgK2QVMnSn1mf4DhmJqrzUCVkBNnuwEFZ8bYZoyrqRATKUzwShE"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-qgLlgp03g2cYr6xjk0B4hCJ6uWePBmibJoR2OCBauWk",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4WYC2HGRMjbPbyCJZo25UmQwAULxQ2eEm6mKsf5mtNQCuuccdvG8kTfNuaPaMGNNv7PMCJUsnYxZN9EXGSwHAYkE"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "ability_missing"
+			}
+		},
+		{
+			"name": "wrong-site",
+			"about": "A grant for one site is used on another.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-Pl-79vYzsyiSXAmNJVkzMc80bYCHcerbiRILe_8N7sQ",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3msGSf3kM1SqCoVmuVSUcW3d9cDjs2VrZb162o18zjKkYTcpWmeh5sMsV2jKvG63h79xAm9PCQ42EyusWaE643Tn"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-NIAYXsqGq2elGYIQs74QUVDRHtmPwKSWQyiz3a7a1AQ",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://other.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "zDiFK3YbKbZKiPFS9f8Du6HTjkBCeZykSqcyEBexX2YYxHNjEEUza5MWUYRSZpoUsc5mnqP5oVNrdor1KkkVQA4W"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://other.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "z5CVXvRzZB4Jk5QgHjP45TSv4fYRRPK4m1E5J8Bk2XWoGh1B2QrPRhjWRuMtHJaUbGBpg9c4KSsgQGwUzyXjYS5Nc"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-I5lYoZDfXE4CgavXoF3Np8ovmkrq6c9A1paFox51R2U",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "zNz1DCbmMGefeJUUcwDth9Zey9uJN4mSdsctBoWMmQLjU9r629SUhaURRd7nT5K3EDJFmVBJdXUUeFy3owyceLDt"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "wrong_site"
+			}
+		},
+		{
+			"name": "wrong-server",
+			"about": "A grant for one server is used in another.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:films",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z38Tt2ie14iVVow4CGShdokZcJm35aVD86hhNU5fkjQQsuWdsaLjNsHccChwkduW7wj7ifhhByz7Ugi5iTSj7NeCo"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-YaiKqzZ2wqZrF51lB4BZUY0RU7-HLHf4KRXxCaJu8Zk",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z2EvcA9JexZZ8NEFG9ZXL7FhZtngTPdfvWx65S8pTsUvHyrSZqaRsUX8PRg96U8Amdsd6kLcRUhkYynfSaDZE1juF"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "wrong_server"
+			}
+		},
+		{
+			"name": "changed-after-signing",
+			"about": "Somebody changed the action after it was signed.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:news"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-11T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "bad_signature"
+			}
+		},
+		{
+			"name": "root-replaced-later",
+			"about": "The root key was replaced after this message, which stays good.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-10T12:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3gp7GRyjZMgP3sZzEGFHKospAxHRqfwwNdHcD4cPsPUbMV6LXGThuw4HB4NjN946d4PQbF6rZJrHfH468JDn8Nkj"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [
+					{
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"seq": 1,
+						"prevRoot": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"newRoot": "z6MkgH9XzF73ifhwubCFZPt6dzYeXU82oK51v55jMzPnwfCn",
+						"rotatedAt": "2027-02-15T00:00:00Z",
+						"signature": "z3EyzJa7NhcahDKfxwJ13NFJn6ZoPvjb9xYLVUdVnYnLmpiLGYm1EhkkuCbBtRcnoUovqEUB76QFbiF3NKA4CheyS"
+					}
+				],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-Xdeh-_X96Bf0iB01acpErc6DrhFJz8fI53rouQ9fYns",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-10T12:00:01Z",
+					"signature": "z4M7qsz9pgsCbk4sJbi95P934kQpWpcYC8xsHVvqoafpa9iFJDm55run4Kq8TrxnENBAsuxcV2H9HE2u6BAmSx57n"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-16T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		},
+		{
+			"name": "root-replaced-before",
+			"about": "The root key was replaced, and the old branch is still being used.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-bIm-ZTDwjfMGSHwwojj697l0V4-47uJXThgnsxp6cV4",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-16T00:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z2Zha5fBEe5f6LJe2n6ZcDJWHpk76hZwNksfGVHHwoMsFswP7e8nk5HEWCBzM7X59xkjKbtaK8nCMqVsycY8tmF79"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-P5ew5szdZYPLTsNCVoGClgM-lelkQm8TekYG2JQHZfg",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-01T00:00:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z3tvdkjBSorcp1FuHfAreSCU2AAvHCKRgQ53Cz86MuUuKpW7QssMx3iTeJQJK74qUcMzZRHCR9Kk34tSk8xncCJiE"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-01-01T00:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "zDHoSMp2SZgEfjepZkgAFSQnhwCw5ENNYVuD17G4F3dcDMZ17yfV52qF3uEARddJzTzBzJrLzKZkb7NZZKKpNubJ"
+					}
+				],
+				"rotations": [
+					{
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"seq": 1,
+						"prevRoot": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"newRoot": "z6MkgH9XzF73ifhwubCFZPt6dzYeXU82oK51v55jMzPnwfCn",
+						"rotatedAt": "2027-02-15T00:00:00Z",
+						"signature": "z3EyzJa7NhcahDKfxwJ13NFJn6ZoPvjb9xYLVUdVnYnLmpiLGYm1EhkkuCbBtRcnoUovqEUB76QFbiF3NKA4CheyS"
+					}
+				],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-nk3bJ17mHXMxHeUk1kcfWuN01CNrey0-yVYbkSKLYjE",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-16T00:00:01Z",
+					"signature": "z292oLrQWC7WGedEDg7MbSbtZS9LezsD8vwdbZ4DeSUGYn1wrLyCATxG1eSsGu76zYjr9TrLmcUsEWyhiqsrz5D1F"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-17T00:00:00Z"
+			},
+			"expected": {
+				"result": "invalid",
+				"reason": "root_replaced"
+			}
+		},
+		{
+			"name": "approved-again",
+			"about": "After that, the new root key approved the same keys again.",
+			"evidence": {
+				"action": {
+					"type": "slyng.action/0.1",
+					"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+					"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+					"grant": "sha256-utZ_GFEq2Okqed6huqFuZ9RNf56U53QYM6MwEuGSgGY",
+					"site": "https://chat.example",
+					"action": "messages.send",
+					"target": {
+						"server": "server:books",
+						"channel": "channel:general"
+					},
+					"body_hash": "sha256-RGO0aMlNOZ3W5UDfPAVciMfEv0IxidXmPZxrfBB1E44",
+					"issued_at": "2027-02-16T00:00:00Z",
+					"nonce": "YWN0aW9uLW5vbmNlLTAx",
+					"signature": "z3yMvM3rAxPajfbyHyemk4QCyLjWjPexeN1ysKW6wssqnwKQLNpaUfUnyYSryAM143BaJdqVAdzyc7gYQ9tHReEKT"
+				},
+				"grants": [
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"parent": "sha256-WbwjCXrcin6RfGJ5mLE1ZFXYkvqg47brJJe3r8d9Oqk",
+						"key": "z6MkpLL9N5e1UQHKJSv3N2PgbjKFME7wHoHpWpW19SVe5WBS",
+						"holder": {
+							"kind": "bot",
+							"id": "did:syr:z6MknLMgpsZcnMH14JbA7mE1fDwwLojQpDqz84tm9iQXMf68"
+						},
+						"host": "https://chat.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"servers": [
+							"server:books"
+						],
+						"abilities": [
+							"messages.send",
+							"reactions.*"
+						],
+						"depth": 1,
+						"issued_at": "2027-02-15T01:01:00Z",
+						"expires_at": "2027-03-03T00:00:00Z",
+						"nonce": "Ym90LW5vbmNlLTAwMDAx",
+						"signature": "z62s2p4nG7cCm7aUAsJtzn93h2BoeqctyLerUrojvUxxd6UgF7KVzJtfYyNAD9fkVm4jvemNqnAenbCcCWhJDFqAq"
+					},
+					{
+						"type": "slyng.grant/0.1",
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"issuer": "z6MkgH9XzF73ifhwubCFZPt6dzYeXU82oK51v55jMzPnwfCn",
+						"parent": null,
+						"key": "z6MksWqVTVD39NgAwscA2LCQm7a4uqYy57y9FwnqaXzD4LDe",
+						"holder": {
+							"kind": "site",
+							"id": "https://chat.example"
+						},
+						"host": "https://home.example",
+						"sites": [
+							"https://chat.example"
+						],
+						"abilities": [
+							"*"
+						],
+						"depth": 3,
+						"issued_at": "2027-02-15T01:00:00Z",
+						"expires_at": null,
+						"nonce": "c2l0ZS1ub25jZS0wMDAx",
+						"signature": "z55ZsuGjE7bmM2V2aWU2ugLy11K63hVzBsBa1Xsfc74ZDMnjne8a2xyMPMvD3eidTRNCf6mcuMkLfJ8XMPVtTBE1d"
+					}
+				],
+				"rotations": [
+					{
+						"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"seq": 1,
+						"prevRoot": "z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
+						"newRoot": "z6MkgH9XzF73ifhwubCFZPt6dzYeXU82oK51v55jMzPnwfCn",
+						"rotatedAt": "2027-02-15T00:00:00Z",
+						"signature": "z3EyzJa7NhcahDKfxwJ13NFJn6ZoPvjb9xYLVUdVnYnLmpiLGYm1EhkkuCbBtRcnoUovqEUB76QFbiF3NKA4CheyS"
+					}
+				],
+				"revocations": [],
+				"receipt": {
+					"type": "slyng.receipt/0.1",
+					"action": "sha256-nwX7rufGaJyhQebIqQ9cf7-qoqVrTkWhWHMYIj9WRYA",
+					"site": "https://chat.example",
+					"site_key": "z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR",
+					"received_at": "2027-02-16T00:00:01Z",
+					"signature": "z2DkoRqDqFAm1a64TMhFsuJnnjmEHfxZgMCp1fytaxdevXmT1TQP2WG4QB9kmL8fY6QoH1hJ8tBYUAXrdDBvBiNVH"
+				},
+				"site_keys": {
+					"https://chat.example": [
+						"z6Mkoqvdk6XPvf3DyooXs3fqUXLEb7DNnU8wWQWa9RFkiipR"
+					]
+				},
+				"unreachable": [],
+				"now": "2027-02-17T00:00:00Z"
+			},
+			"expected": {
+				"result": "verified"
+			}
+		}
+	]
+}

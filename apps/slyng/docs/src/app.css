@@ -1,0 +1,338 @@
+/*
+ * The app's shadcn theme (slate), as in apps/slyng/landing/src/app.css, so
+ * this site can build without the UI package. Keep them in step.
+ */
+:root {
+	color-scheme: light dark;
+
+	--radius: 0.625rem;
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.129 0.042 264.695);
+	--card: oklch(1 0 0);
+	--primary: oklch(0.208 0.042 265.755);
+	--primary-foreground: oklch(0.984 0.003 247.858);
+	--muted: oklch(0.968 0.007 247.896);
+	--muted-foreground: oklch(0.51 0.046 257.417);
+	--border: oklch(0.929 0.013 255.508);
+	--ring: oklch(0.704 0.04 256.788);
+
+	--sans: 'Geist Variable', system-ui, sans-serif;
+	--mono: 'Geist Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+	--gutter: clamp(1.25rem, 5vw, 3rem);
+	--amber: oklch(0.55 0.13 70);
+	--amber-soft: oklch(0.97 0.035 85);
+}
+
+/* Twice, as the system's choice and as the reader's. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--background: oklch(0.129 0.042 264.695);
+		--foreground: oklch(0.984 0.003 247.858);
+		--card: oklch(0.208 0.042 265.755);
+		--primary: oklch(0.929 0.013 255.508);
+		--primary-foreground: oklch(0.208 0.042 265.755);
+		--muted: oklch(0.279 0.041 260.031);
+		--muted-foreground: oklch(0.704 0.04 256.788);
+		--border: oklch(1 0 0 / 10%);
+		--ring: oklch(0.551 0.027 264.364);
+		--amber: oklch(0.82 0.13 80);
+		--amber-soft: oklch(0.27 0.045 75);
+	}
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--background: oklch(0.129 0.042 264.695);
+	--foreground: oklch(0.984 0.003 247.858);
+	--card: oklch(0.208 0.042 265.755);
+	--primary: oklch(0.929 0.013 255.508);
+	--primary-foreground: oklch(0.208 0.042 265.755);
+	--muted: oklch(0.279 0.041 260.031);
+	--muted-foreground: oklch(0.704 0.04 256.788);
+	--border: oklch(1 0 0 / 10%);
+	--ring: oklch(0.551 0.027 264.364);
+	--amber: oklch(0.82 0.13 80);
+	--amber-soft: oklch(0.27 0.045 75);
+}
+
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	border-color: var(--border);
+}
+
+html {
+	scroll-padding-top: 5rem;
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--background);
+	color: var(--foreground);
+	font-family: var(--sans);
+	font-size: 1rem;
+	line-height: 1.65;
+	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	margin: 0;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	line-height: 1.25;
+	text-wrap: balance;
+}
+
+a {
+	color: inherit;
+	text-underline-offset: 0.25em;
+}
+
+button,
+input {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	cursor: pointer;
+}
+
+:focus-visible {
+	outline: 3px solid var(--ring);
+	outline-offset: 2px;
+	border-radius: calc(var(--radius) - 4px);
+}
+
+/* What the Markdown of a page turns into. */
+.prose > * + * {
+	margin-top: 1.1rem;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose .box div {
+	margin-bottom: 0;
+}
+
+.prose p {
+	margin-top: 0;
+	text-wrap: pretty;
+	overflow-wrap: break-word;
+}
+
+.prose > p {
+	margin-top: 1.1rem;
+}
+
+.prose h2 {
+	margin-top: 3rem;
+	font-size: 1.5rem;
+}
+
+.prose h3 {
+	margin-top: 2.25rem;
+	font-size: 1.175rem;
+}
+
+.prose h4 {
+	margin-top: 1.75rem;
+	font-size: 1rem;
+}
+
+.prose :is(h2, h3, h4) a {
+	text-decoration: none;
+}
+
+.prose :is(h2, h3, h4) a:hover {
+	text-decoration: underline;
+}
+
+.prose :is(ul, ol) {
+	padding-left: 1.4rem;
+}
+
+.prose li + li {
+	margin-top: 0.4rem;
+}
+
+.prose li::marker {
+	color: var(--muted-foreground);
+}
+
+.prose li > :is(ul, ol) {
+	margin-top: 0.4rem;
+}
+
+.prose code {
+	font-family: var(--mono);
+	font-size: 0.875em;
+}
+
+.prose :not(pre) > code {
+	padding: 0.15em 0.35em;
+	border-radius: 0.35rem;
+	background: var(--muted);
+	overflow-wrap: anywhere;
+}
+
+.prose hr {
+	border: 0;
+	border-top: 1px solid var(--border);
+}
+
+.prose blockquote {
+	margin-inline: 0;
+	padding-left: 1rem;
+	border-left: 3px solid var(--border);
+	color: var(--muted-foreground);
+}
+
+.prose .code {
+	position: relative;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
+.prose .file {
+	display: block;
+	padding: 0.5rem 1rem;
+	border-bottom: 1px solid var(--border);
+	color: var(--muted-foreground);
+	font-family: var(--mono);
+	font-size: 0.8rem;
+}
+
+.prose pre {
+	margin: 0;
+	padding: 0.9rem 1rem;
+	overflow-x: auto;
+	font-family: var(--mono);
+	font-size: 0.875rem;
+	line-height: 1.6;
+	tab-size: 2;
+}
+
+.prose pre code {
+	font-size: inherit;
+}
+
+.copy {
+	position: absolute;
+	top: 0.4rem;
+	right: 0.4rem;
+	z-index: 1;
+	padding: 0.2rem 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 0.4rem;
+	background: var(--background);
+	font-size: 0.8rem;
+}
+
+@media (hover: hover) {
+	.copy {
+		opacity: 0;
+	}
+
+	.code:hover .copy,
+	.copy:focus-visible {
+		opacity: 1;
+	}
+}
+
+.shiki,
+.shiki span {
+	color: var(--shiki-light);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) :is(.shiki, .shiki span) {
+		color: var(--shiki-dark);
+	}
+}
+
+:root[data-theme='dark'] :is(.shiki, .shiki span) {
+	color: var(--shiki-dark);
+}
+
+.prose .table {
+	overflow-x: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.prose table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.925rem;
+}
+
+.prose :is(th, td) {
+	padding: 0.6rem 0.9rem;
+	text-align: left;
+	vertical-align: top;
+	min-width: 7rem;
+}
+
+.prose th {
+	background: var(--muted);
+	font-weight: 600;
+}
+
+.prose tbody tr + tr :is(th, td) {
+	border-top: 1px solid var(--border);
+}
+
+.prose .diagram {
+	overflow-x: auto;
+	padding: 1rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.prose .diagram pre {
+	padding: 0;
+	text-align: center;
+}
+
+.prose .diagram svg {
+	max-width: 100%;
+	height: auto;
+}
+
+.box {
+	padding: 0.9rem 1.1rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--card);
+}
+
+.box div > * + * {
+	margin-top: 0.7rem;
+}
+
+.box .box-title {
+	margin: 0 0 0.25rem;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.box:is(.warning, .planned) {
+	border-color: transparent;
+	background: var(--amber-soft);
+}
+
+.box:is(.warning, .planned) .box-title {
+	color: var(--amber);
+}
