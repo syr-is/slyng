@@ -38,6 +38,7 @@ let currentChannelId: string | null = null;
 let muted = false;
 let deafened = false;
 let stopTalkKey: (() => void) | null = null;
+/** By track, as the same person can send their microphone and their screen's sound. */
 const audioElements = new Map<string, HTMLMediaElement>();
 
 function selfDid(): string {
@@ -156,7 +157,6 @@ export async function leaveVoiceChannel(): Promise<void> {
 		const [uid, src] = key.split(':') as [string, VideoSource];
 		dispatchRemoteVideo(uid, src, null);
 	}
-	for (const uid of [...activeRemoteAudios.keys()]) dispatchRemoteAudio(uid, null);
 
 	dispatchLocalStream(null);
 	dispatchLocalVideo();
@@ -317,13 +317,10 @@ export async function setCameraDevice(): Promise<void> {
 export type VideoSource = 'camera' | 'screen';
 export type VideoStreamKey = `${string}:${VideoSource}`;
 type VideoListener = (key: VideoStreamKey, userId: string, source: VideoSource, stream: MediaStream | null) => void;
-type AudioListener = (userId: string, stream: MediaStream | null) => void;
 type LocalStreamListener = (stream: MediaStream | null) => void;
 
 const videoListeners = new Set<VideoListener>();
 const activeRemoteVideos = new Map<VideoStreamKey, MediaStream>();
-const activeRemoteAudios = new Map<string, MediaStream>();
-const remoteAudioListeners = new Set<AudioListener>();
 const localStreamListeners = new Set<LocalStreamListener>();
 const localVideoListeners = new Set<LocalStreamListener>();
 
@@ -334,12 +331,6 @@ export function onRemoteVideo(fn: VideoListener): () => void {
 		fn(key, uid, src, stream);
 	}
 	return () => videoListeners.delete(fn);
-}
-
-export function onRemoteAudio(fn: AudioListener): () => void {
-	remoteAudioListeners.add(fn);
-	for (const [userId, stream] of activeRemoteAudios) fn(userId, stream);
-	return () => remoteAudioListeners.delete(fn);
 }
 
 export function onLocalStream(fn: LocalStreamListener): () => void {
@@ -356,7 +347,6 @@ export function onLocalVideo(fn: LocalStreamListener): () => void {
 }
 
 export function getRemoteVideoStreams(): Map<VideoStreamKey, MediaStream> { return new Map(activeRemoteVideos); }
-export function getRemoteAudioElement(_userId: string): HTMLAudioElement | undefined { return undefined; }
 
 function getLocalVideoStream(): MediaStream | null {
 	if (!room) return null;
@@ -392,12 +382,6 @@ function dispatchRemoteVideo(userId: string, source: VideoSource, stream: MediaS
 	for (const fn of videoListeners) fn(key, userId, source, stream);
 }
 
-function dispatchRemoteAudio(userId: string, stream: MediaStream | null) {
-	if (stream) activeRemoteAudios.set(userId, stream);
-	else activeRemoteAudios.delete(userId);
-	for (const fn of remoteAudioListeners) fn(userId, stream);
-}
-
 function dispatchLocalStream(stream: MediaStream | null) {
 	for (const fn of localStreamListeners) fn(stream);
 }
@@ -417,9 +401,8 @@ function wireRoomEvents(r: Room) {
 			const el = track.attach();
 			el.style.display = 'none';
 			document.body.appendChild(el);
-			audioElements.set(uid, el);
+			audioElements.set(pub.trackSid, el);
 			if (deafened) el.muted = true;
-			dispatchRemoteAudio(uid, track.mediaStream ?? null);
 		} else if (track.kind === Track.Kind.Video) {
 			const source: VideoSource = pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, track.mediaStream ?? null);
@@ -429,9 +412,8 @@ function wireRoomEvents(r: Room) {
 	r.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		if (track.kind === Track.Kind.Audio) {
-			const el = audioElements.get(uid);
-			if (el) { el.pause(); el.remove(); audioElements.delete(uid); }
-			dispatchRemoteAudio(uid, null);
+			const el = audioElements.get(_pub.trackSid);
+			if (el) { el.pause(); el.remove(); audioElements.delete(_pub.trackSid); }
 		} else if (track.kind === Track.Kind.Video) {
 			const source: VideoSource = _pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, null);
@@ -442,7 +424,6 @@ function wireRoomEvents(r: Room) {
 		const uid = participant.identity;
 		dispatchRemoteVideo(uid, 'camera', null);
 		dispatchRemoteVideo(uid, 'screen', null);
-		dispatchRemoteAudio(uid, null);
 	});
 
 	r.on(RoomEvent.Disconnected, () => {
@@ -456,7 +437,6 @@ function wireRoomEvents(r: Room) {
 			const [uid, src] = key.split(':') as [string, VideoSource];
 			dispatchRemoteVideo(uid, src, null);
 		}
-		for (const uid of [...activeRemoteAudios.keys()]) dispatchRemoteAudio(uid, null);
 		dispatchLocalStream(null);
 		dispatchLocalVideo();
 	});
