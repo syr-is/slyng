@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CALL_KEY } from '../lib/call';
-import { API_URL } from '../lib/env';
+import { API_URL, apiEnv } from '../lib/env';
 import { makeServer, say, signUp, type Person } from '../lib/people';
 import { pushService } from '../lib/push';
 import { row, send } from '../lib/ui';
@@ -55,7 +55,7 @@ for (const [size, options] of [
 			content: 'is the lathe still for sale? http://localhost/stranger-page',
 			attachments: [
 				{
-					url: 'http://localhost:8353/slyng/stranger.png',
+					url: `${apiEnv.S3_PUBLIC_URL}/stranger.png`,
 					filename: 'stranger.png',
 					mime_type: 'image/png',
 					size: 10

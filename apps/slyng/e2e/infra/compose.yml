@@ -1,6 +1,6 @@
 # Throwaway services for the end-to-end tests. Ports are offset from the dev
 # stack's, so both can run at once. Nothing is kept between runs.
-name: slyng-e2e
+name: slyng-e2e${E2E_SHIFT:-}
 services:
   surrealdb:
     image: surrealdb/surrealdb:v2.6
@@ -8,7 +8,7 @@ services:
     # same row through at once now and then, which RocksDB refuses.
     user: root
     command: start --log warn --user root --pass slyng-e2e rocksdb:/tmp/e2e.db
-    ports: ['127.0.0.1:8120:8000']
+    ports: ['127.0.0.1:${E2E_DB_PORT:-8120}:8000']
     healthcheck:
       test: ['CMD', '/surreal', 'is-ready', '--endpoint', 'http://localhost:8000']
       interval: 1s
@@ -18,7 +18,7 @@ services:
     image: chrislusf/seaweedfs:4.57
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
     volumes: ['./s3.json:/etc/seaweedfs/s3.json:ro']
-    ports: ['127.0.0.1:8353:8333']
+    ports: ['127.0.0.1:${E2E_S3_PORT:-8353}:8333']
     healthcheck:
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/healthz']
       interval: 1s
@@ -26,9 +26,9 @@ services:
 
   livekit:
     image: livekit/livekit-server:v1.9
-    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1 --udp-port 7892
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1 --udp-port ${E2E_UDP_PORT:-7892}
     ports:
-      - '127.0.0.1:7890:7880'
-      - '127.0.0.1:7892:7892/udp'
+      - '127.0.0.1:${E2E_CALL_PORT:-7890}:7880'
+      - '127.0.0.1:${E2E_UDP_PORT:-7892}:${E2E_UDP_PORT:-7892}/udp'
     environment:
       LIVEKIT_KEYS: 'e2ekey: slyng-e2e-livekit-secret-0000000000'

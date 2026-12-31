@@ -1320,6 +1320,10 @@ export const MovedStatementSchema = z.strictObject({
 });
 export type MovedStatement = z.infer<typeof MovedStatementSchema>;
 
+/** `WsOp.IDENTITY_CHANGED`. Whatever is kept under `from` belongs to `to` now. */
+export const IdentityChangedSchema = z.object({ from: DidSyrSchema, to: DidSyrSchema });
+export type IdentityChanged = z.infer<typeof IdentityChangedSchema>;
+
 /** An ordered rotation chain for a single DID (seq 1..n). */
 export const RotationChainSchema = z.array(RotationStatementSchema);
 export type RotationChain = z.infer<typeof RotationChainSchema>;

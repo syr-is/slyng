@@ -73,6 +73,41 @@ export const loadConversation = (
 export const saveConversation = (me: string, known: KnownConversation) =>
 	run('conversations', 'readwrite', (s) => s.put(known, under(me, known.channel)));
 
+/**
+ * After our own ID changed. The device, the people and the conversations we knew
+ * are the same ones. Does nothing for an ID that this browser doesn't know, or
+ * when the new one has a device already.
+ */
+export async function changeOwner(from: string, to: string): Promise<void> {
+	const transaction = (await connect()).transaction(
+		['devices', 'people', 'conversations'],
+		'readwrite'
+	);
+	const devices = transaction.objectStore('devices');
+	const old = devices.get(from);
+	const taken = devices.count(to);
+	taken.onsuccess = () => {
+		if (!old.result || taken.result) return;
+		devices.put(old.result, to);
+		devices.delete(from);
+		for (const name of ['people', 'conversations']) {
+			const store = transaction.objectStore(name);
+			const cursor = store.openCursor(mine(from));
+			cursor.onsuccess = () => {
+				const row = cursor.result;
+				if (!row) return;
+				store.put(row.value, to + String(row.key).slice(from.length));
+				row.delete();
+				row.continue();
+			};
+		}
+	};
+	return new Promise((resolve, reject) => {
+		transaction.oncomplete = () => resolve();
+		transaction.onabort = () => reject(transaction.error);
+	});
+}
+
 const mine = (me: string) => IDBKeyRange.bound(under(me, ''), under(me, '\uffff'));
 
 export const allPeople = (me: string): Promise<KnownPerson[]> =>

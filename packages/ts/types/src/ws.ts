@@ -116,5 +116,8 @@ export const WsOp = {
 	INTERACTION_UPDATE: 74,
 
 	/** Which commands there are changed: fetch them again. */
-	COMMANDS_UPDATE: 75
+	COMMANDS_UPDATE: 75,
+
+	/** Someone has a new ID, an `IdentityChanged`. Goes to everyone who is connected. */
+	IDENTITY_CHANGED: 76
 } as const;

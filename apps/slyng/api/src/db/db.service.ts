@@ -114,6 +114,8 @@ export class DbService implements OnModuleDestroy {
 
 			DEFINE TABLE IF NOT EXISTS user SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_user_did ON TABLE user COLUMNS did UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_alias_did ON TABLE identity_alias COLUMNS did UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_alias_to ON TABLE identity_alias COLUMNS to UNIQUE;
 
 			DEFINE TABLE IF NOT EXISTS platform_session SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_session_user ON TABLE platform_session COLUMNS user_id;
