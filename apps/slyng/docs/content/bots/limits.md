@@ -3,7 +3,7 @@ title: Limits and errors
 description: How many requests, messages, commands, buttons and files a bot can use, and which error codes tell you what went wrong.
 status: available
 since: '1.3'
-order: 9
+order: 10
 ---
 
 These are the limits in Slyng 1.3. Most of them come back as an error with an explanation when you go over them.

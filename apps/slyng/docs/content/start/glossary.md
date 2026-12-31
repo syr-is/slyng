@@ -38,6 +38,8 @@ order: 3
 
 **Recovery code.** The code you get when you make a local account. It lets you set a new password.
 
+**Public bot.** A bot that anyone can add to a server they manage, on the site where it was made. New bots are private. See [Private and public bots](/bots/sharing).
+
 **Registry.** A service that helps others find which home an identity lives on. See [Registry](/specs/registry).
 
 **Role.** A named set of permissions in a server. See [Roles and permissions](/using/roles).

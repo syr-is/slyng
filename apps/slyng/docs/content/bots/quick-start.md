@@ -15,6 +15,8 @@ You will make a bot that answers `!ping` with "Pong!". You need a Slyng account,
 3. Copy the token that appears, or save it as a file. You see it only once.
 4. Open **Servers** on the bot's page and add the bot to your server.
 
+The bot is private, so only you can add it anywhere. You can [make it public](/bots/sharing) later.
+
 One person can have 25 bots.
 
 ## 2. Install the library

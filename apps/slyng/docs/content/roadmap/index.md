@@ -15,7 +15,7 @@ The current release is mostly about bots.
 - **[Bots](/bots)** connect to a Slyng site from anywhere, over [gRPC or HTTP](/reference/bot-api). A [library for Node](/bots/quick-start) does most of the work.
 - **[Commands](/bots/commands), [buttons, menus and forms](/bots/interactions)**, with answers that only one person sees.
 - **[Bots in calls](/bots/voice-and-video)** hear and play sound and video. Calls stay end-to-end encrypted. There is an [example that plays lists of channels](/bots/iptv).
-- **A page for developers** at `/developers` on every site, with several tokens per bot and links to install it.
+- **A page for developers** at `/developers` on every site, with several tokens per bot and links to [install public ones](/bots/sharing).
 - **Message requests**: a first message from a stranger waits until you accept it.
 - **These docs**, with the exact rules for [call keys](/specs/call-keys), [encrypted messages](/specs/encrypted-messages) and [account exports](/specs/exports).
 

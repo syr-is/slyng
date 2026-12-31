@@ -3,7 +3,7 @@ title: Sound and video
 description: Make a bot join a call and play music, films or live streams from a web address or a file on the computer it runs on.
 status: available
 since: '1.3'
-order: 6
+order: 7
 ---
 
 A bot can join a voice channel, play sound and share a picture there. Everyone in the call sees and hears the same thing at the same time. The picture appears like a shared screen.

@@ -3,7 +3,7 @@ title: Commands
 description: Give a bot commands such as /roll, with options, choices, suggestions while typing, subcommands and permissions.
 status: available
 since: '1.3'
-order: 3
+order: 4
 ---
 
 When someone types `/` in a channel, Slyng shows the commands of the bots there. You say once which commands your bot has, and get an event each time someone uses one.

@@ -3,7 +3,7 @@ title: Buttons, menus and forms
 description: Add buttons, select menus and forms to a bot's messages, and answer them in time, privately or later.
 status: available
 since: '1.3'
-order: 4
+order: 5
 ---
 
 Using a command, pressing a button, picking from a menu and sending a form are all called interactions. Each one arrives as `interactionCreate`, and your bot answers it.
