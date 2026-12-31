@@ -285,6 +285,16 @@ button {
 	min-width: 7rem;
 }
 
+/* Wide enough to read on a phone, where the table scrolls sideways. */
+.prose td:last-child {
+	min-width: 16rem;
+}
+
+.prose td:first-child code {
+	overflow-wrap: normal;
+	white-space: nowrap;
+}
+
 .prose th {
 	background: var(--muted);
 	font-weight: 600;

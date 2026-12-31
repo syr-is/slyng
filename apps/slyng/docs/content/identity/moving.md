@@ -6,7 +6,7 @@ since: '1.0'
 order: 5
 ---
 
-You can change the site that hosts your identity and keep the same ID. On other sites you stay in your servers, with your roles, friends and messages, because all of that belongs to your DID.
+You can change the site that hosts your identity and keep the same ID. Other sites go on recognising you by that ID, so there you keep your servers, roles, friends and messages. What you had on the old home itself doesn't move, except for what the table below lists.
 
 ## Before you start
 
@@ -32,7 +32,7 @@ The file contains your key, locked with your password. Keep it private. If you c
 
 ## What comes along
 
-| Comes with you                                       | Stays where it is                                       |
+| Comes with you                                       | Stays where it is, for the same DID                     |
 | ---------------------------------------------------- | ------------------------------------------------------- |
 | Your DID and root key                                | Messages, which belong to the site they were sent on    |
 | Profile, posts, stories, emoji, GIFs, files, follows | Memberships, roles and friends on each site             |

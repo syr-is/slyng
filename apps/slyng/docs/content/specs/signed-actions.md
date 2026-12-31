@@ -72,7 +72,7 @@ People don't approve each message. Their app does it for them:
 
 If the app can't keep a key, the site signs with its own key. That is shown as "Signed by chat.example for Ines", since it proves less.
 
-Older messages have no signature. They're shown as "Not signed", without any alarm.
+Messages from before 1.4 have no signature that others can check, except [encrypted direct messages](/specs/encrypted-messages), which the devices of both people check. The rest are shown as "Not signed", without any alarm.
 
 ## Bots are always recognisable
 

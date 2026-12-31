@@ -54,6 +54,12 @@ Files and pictures in chats without encryption have a web address of their own. 
 
 Moderators of a server have nothing to do with this list. They see what their [role](/using/roles) lets them see in their own server.
 
+In 1.3, messages in servers, groups and ordinary direct messages aren't signed. That someone wrote something is the word of the site. Encrypted direct messages are signed by the device that sent them, and the other person's app checks that.
+
+::: planned 1.4
+[Signed actions](/specs/signed-actions) let anyone check who wrote a message.
+:::
+
 ## What other websites can see
 
 Pictures and link previews from other websites come through your site, so those websites don't see your address. There are three exceptions. Video players, such as YouTube's, connect to their own website directly, and so does the GIF search. A file that is too big for your site to pass on loads directly only if you agree.
