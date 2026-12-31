@@ -69,6 +69,8 @@ const CHANGES_ACCESS = new Set<number>([
 	WsOp.CATEGORY_UPDATE,
 	WsOp.CATEGORY_DELETE,
 	WsOp.MEMBER_UPDATE,
+	// Also when one comes back from the trash.
+	WsOp.ROLE_CREATE,
 	WsOp.ROLE_UPDATE,
 	WsOp.ROLE_DELETE,
 	WsOp.PERMISSION_OVERRIDE_UPDATE
