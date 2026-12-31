@@ -30,6 +30,15 @@ export {
   verifyRotationChain,
   genesisKeyFromDid,
   genesisRootMultibase,
+  isHashDid,
+  createIdentity,
+  didFromGenesis,
+  signRoot,
+  verifyByRoot,
+  currentRoot,
+  createRootRotation,
+  createMoved,
+  verifyMoved,
 } from "./wasm-adapter.js";
 
 export {
@@ -55,5 +64,15 @@ export type { AegisKdfParams, AegisBundle } from "./aegis.js";
 export { createSigil, decryptSigil } from "./sigil.js";
 export type { SigilKdf, SigilEnc, SigilObject } from "./sigil.js";
 
-export type { Keypair, RotationStatement, RotationChain } from "./types.js";
+export type {
+  Keypair,
+  RotationStatement,
+  RotationChain,
+  RootSignature,
+  GenesisRecord,
+  RootRotation,
+  MovedStatement,
+  CurrentRoot,
+  RootHistory,
+} from "./types.js";
 export * from "./utils.js";

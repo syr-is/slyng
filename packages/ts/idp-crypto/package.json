@@ -44,8 +44,9 @@
     "format:check": "prettier --check .",
     "lint": "prettier --check ."
   },
-  "dependencies": {},
   "devDependencies": {
+    "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "^0.8.2",
     "@types/node": "^20",
     "prettier": "catalog:",
     "tsup": "^8.5.1",

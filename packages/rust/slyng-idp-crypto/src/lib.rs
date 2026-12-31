@@ -9,7 +9,13 @@ use syr_crypto_core::{
         decode_multibase, decode_private_key, decode_public_key, derive_did, encode_multibase,
         encode_private_key, ED25519_MULTICODEC_PREFIX, ED25519_PRIV_MULTICODEC_PREFIX,
     },
+    identity::{
+        create_genesis, create_moved, create_root_rotation, current_root, did_from_genesis,
+        is_hash_did, verify_by_root, verify_moved, CurrentRoot, GenesisRecord, MovedStatement,
+        RootRotation,
+    },
     keys::{constant_time_equal, generate_device_keypair, generate_root_keypair, sign, verify},
+    pq::sign_root,
     rotation::{
         create_rotation_statement, genesis_key_from_did, genesis_root_multibase,
         verify_rotation_chain, RotationStatement,
@@ -183,6 +189,99 @@ pub fn genesis_root_multibase_wasm(did: &str) -> Result<String, JsValue> {
     genesis_root_multibase(did).map_err(|e| JsValue::from_str(&e))
 }
 
+// ---- Two root keys, and IDs that contain a hash ----
+
+fn text(e: impl ToString) -> JsValue {
+    JsValue::from_str(&e.to_string())
+}
+
+fn seed_of(bytes: &[u8]) -> Result<[u8; 32], JsValue> {
+    bytes.try_into().map_err(|_| text("Seed must be 32 bytes"))
+}
+
+fn json(value: &impl serde::Serialize) -> Result<String, JsValue> {
+    serde_json::to_string(value).map_err(text)
+}
+
+#[wasm_bindgen]
+pub fn is_hash_did_wasm(did: &str) -> bool {
+    is_hash_did(did)
+}
+
+#[wasm_bindgen]
+pub fn sign_root_wasm(payload: &[u8], seed: &[u8]) -> Result<String, JsValue> {
+    json(&sign_root(payload, &seed_of(seed)?).map_err(text)?)
+}
+
+#[wasm_bindgen]
+pub fn verify_by_root_wasm(
+    payload: &[u8],
+    signature: &str,
+    pq_signature: Option<String>,
+    root_json: &str,
+) -> bool {
+    serde_json::from_str::<CurrentRoot>(root_json)
+        .is_ok_and(|root| verify_by_root(payload, signature, pq_signature.as_deref(), &root))
+}
+
+#[wasm_bindgen]
+pub fn create_genesis_wasm(seed: &[u8], created_at: &str, nonce: &str) -> Result<String, JsValue> {
+    json(&create_genesis(&seed_of(seed)?, created_at, nonce).map_err(text)?)
+}
+
+#[wasm_bindgen]
+pub fn did_from_genesis_wasm(genesis_json: &str) -> Result<String, JsValue> {
+    let genesis: GenesisRecord = serde_json::from_str(genesis_json).map_err(text)?;
+    did_from_genesis(&genesis).map_err(text)
+}
+
+#[wasm_bindgen]
+pub fn current_root_wasm(
+    did: &str,
+    genesis_json: Option<String>,
+    rotations_json: &str,
+) -> Result<String, JsValue> {
+    json(&current_root(did, genesis_json.as_deref(), rotations_json).map_err(text)?)
+}
+
+#[wasm_bindgen]
+pub fn create_root_rotation_wasm(
+    genesis_json: &str,
+    rotations_json: &str,
+    new_seed: &[u8],
+    seed: &[u8],
+    rotated_at: &str,
+) -> Result<String, JsValue> {
+    let genesis: GenesisRecord = serde_json::from_str(genesis_json).map_err(text)?;
+    let rotations: Vec<RootRotation> = serde_json::from_str(rotations_json).map_err(text)?;
+    let rotation = create_root_rotation(
+        &genesis,
+        &rotations,
+        &seed_of(new_seed)?,
+        &seed_of(seed)?,
+        rotated_at,
+    )
+    .map_err(text)?;
+    json(&rotation)
+}
+
+#[wasm_bindgen]
+pub fn create_moved_wasm(
+    did: &str,
+    to: &str,
+    moved_at: &str,
+    seed: &[u8],
+) -> Result<String, JsValue> {
+    json(&create_moved(did, to, moved_at, &seed_of(seed)?).map_err(text)?)
+}
+
+#[wasm_bindgen]
+pub fn verify_moved_wasm(moved_json: &str, root_json: &str) -> bool {
+    let moved = serde_json::from_str::<MovedStatement>(moved_json);
+    let root = serde_json::from_str::<CurrentRoot>(root_json);
+    matches!((moved, root), (Ok(moved), Ok(root)) if verify_moved(&moved, &root))
+}
+
 // ---- Sigil ----
 
 #[wasm_bindgen]
@@ -240,11 +339,13 @@ pub fn parse_did_wasm(did: &str) -> Result<JsValue, JsValue> {
 pub fn build_did_document_wasm(
     did: &str,
     public_key_multibase: &str,
+    pq_public_key_multibase: Option<String>,
     service_endpoint: Option<String>,
 ) -> Result<String, JsValue> {
     let input = BuildDidDocumentInput {
         did,
         public_key_multibase,
+        pq_public_key_multibase: pq_public_key_multibase.as_deref(),
         service_endpoint: service_endpoint.as_deref(),
     };
     let doc = build_did_document(input);
