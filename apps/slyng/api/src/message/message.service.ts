@@ -18,6 +18,7 @@ import {
 	type Encrypted,
 	type MessageEdit,
 	type MessageInteraction,
+	type MessageOrder,
 	type PollResults,
 	type ReactionSummary
 } from '@slyng/types';
@@ -27,8 +28,10 @@ import { NotificationService } from '../notification/notification.service';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import {
+	ChannelParticipantRepository,
 	ChannelRepository,
 	ChannelReadStateRepository,
+	isAccepted,
 	type ChannelRow
 } from '../channel/channel.repository';
 import { ServerMemberRepository } from '../server/server.repository';
@@ -44,11 +47,28 @@ import {
 	type PollRow,
 	type PollVoteRow,
 	type MessageReactionRow,
-	type MessageRow
+	type MessageRow,
+	type MessageSearchFilters
 } from './message.repository';
+import { MessageMarksService } from './message-marks.service';
+import { cursorToPlace, placeToCursor, searchPage } from './message-search';
 import { countVotes } from './poll-results';
 import { SlowMode } from './slow-mode';
 import { reactionId, summariseReactions } from './reactions';
+
+export interface MessageSearch extends MessageSearchFilters {
+	/** Only in these. */
+	channels?: string[];
+	since?: Date;
+	until?: Date;
+	order?: MessageOrder;
+	/** Where the page before this one ended. */
+	cursor?: string;
+	limit?: number;
+	offset?: number;
+	/** A search that takes long may stop before the page is full. */
+	partial?: boolean;
+}
 
 @Injectable()
 export class MessageService {
@@ -70,6 +90,8 @@ export class MessageService {
 		private readonly notifications: NotificationService,
 		private readonly threads: ThreadService,
 		private readonly encryption: EncryptionService,
+		private readonly marks: MessageMarksService,
+		private readonly participants: ChannelParticipantRepository,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -259,89 +281,98 @@ export class MessageService {
 	}
 
 	/**
-	 * Server-wide message search (the channel search bar). Scoped to the
-	 * channels the actor can READ — resolved from the same permission tree the
-	 * client renders — so a result never leaks from a channel they can't see.
-	 *
-	 * Soft-deleted messages are excluded entirely: the trash view (VIEW_TRASH)
-	 * is the surface for removed content, and excluding them here means search
-	 * can never surface a masked/leaked row regardless of the caller's perms.
-	 *
-	 * SQL handles the cheap predicates (content, sender, channel, dates,
-	 * pinned). `has:` needs attachment/embed/URL introspection, so it's applied
-	 * in JS over the fetched set — mirroring `findBySender`'s fetch-then-slice,
-	 * which also sidesteps the SurrealDB `GROUP ALL` total quirk.
+	 * Search the channels of a server that the actor can read, and the threads
+	 * in them. Who may read what is settled once, before looking at messages.
 	 */
-	async searchInServer(
-		serverId: string,
-		actorUserId: string,
-		options: {
-			limit?: number;
-			offset?: number;
-			q?: string;
-			sender_id?: string;
-			channel_id?: string;
-			has?: string[];
-			pinned?: boolean;
-			mentions?: string;
-			since?: Date;
-			until?: Date;
-		} = {}
-	): Promise<{ items: any[]; total: number }> {
-		const limit = Math.min(options.limit ?? 25, 50);
-		const offset = options.offset ?? 0;
-
-		// Channels the actor can READ, from the same tree the client renders.
+	async searchInServer(serverId: string, actorUserId: string, search: MessageSearch) {
 		const tree = await this.roleService.buildPermissionTree(actorUserId, serverId);
-		const readable = [...tree.uncategorized, ...tree.categories.flatMap((c) => c.channels)].filter(
-			(c) => c.can_view
+		const readable = new Set(
+			[...tree.uncategorized, ...tree.categories.flatMap((c) => c.channels)]
+				.filter((c) => c.can_view)
+				.map((c) => c.id)
 		);
-		if (!readable.length) return { items: [], total: 0 };
+		// Narrowed to some channels, or threads, but only ones the actor can read.
+		const wanted = search.channels?.length
+			? search.channels.filter((id) => id.startsWith('channel:'))
+			: [...readable];
+		const channels = (await this.channels.findByIds(wanted)).filter(
+			(c) => !c.deleted && readable.has(stringToRecordId.encode(c.parent_id ?? c.id))
+		);
+		const known = new Set(channels.map((c) => stringToRecordId.encode(c.id)));
+		const threads = (await this.channels.findThreadsOf(channels.map((c) => c.id))).filter(
+			(c) => !known.has(stringToRecordId.encode(c.id))
+		);
+		return this.search([...channels, ...threads], search);
+	}
 
-		const nameById = new Map<string, string>(readable.map((c) => [c.id, c.name]));
-		let readableIds = readable.map((c) => c.id);
-
-		// `in:` narrows to a single channel — but only one the actor can read.
-		if (options.channel_id?.trim()) {
-			const [row] = await this.channels.findByIds([options.channel_id]);
-			const scope = row?.parent_id ? stringToRecordId.encode(row.parent_id) : options.channel_id;
-			if (!nameById.has(scope) || row?.deleted) return { items: [], total: 0 };
-			nameById.set(options.channel_id, row?.name ?? '');
-			readableIds = [options.channel_id];
-		}
-
-		const channelRefs = readableIds.map((id) => stringToRecordId.decode(id));
-		for (const thread of await this.channels.findThreadsOf(channelRefs)) {
-			nameById.set(stringToRecordId.encode(thread.id), thread.name ?? '');
-			channelRefs.push(thread.id);
-		}
-
-		// SQL-expressible predicates live in the repository; only `has:` (which
-		// needs attachment/embed introspection) is applied here.
-		let allRows = await this.messages.searchInChannels(channelRefs, {
-			q: options.q,
-			sender_id: options.sender_id,
-			mentions: options.mentions,
-			pinned: options.pinned,
-			since: options.since,
-			until: options.until
+	/** Search one conversation. What is encrypted in it stays out: only its people can read that. */
+	async searchInConversation(channelId: string, actorUserId: string, search: MessageSearch) {
+		const channel = await this.channels.findById(channelId);
+		const side = await this.participants.findOne({
+			channel_id: stringToRecordId.decode(channelId),
+			user_id: actorUserId
 		});
+		if (!channel || !side) throw new BadRequestException('Search the server instead');
+		if (!isAccepted(side)) throw new ForbiddenException('Accept the message request first');
+		return this.search([channel], search);
+	}
 
-		// `has:` predicates are AND-combined (Discord semantics).
-		const has = (options.has ?? []).map((h) => h.toLowerCase()).filter(Boolean);
-		if (has.length) {
-			allRows = allRows.filter((row) => has.every((h) => this.messageHas(row, h)));
-		}
+	private async search(channels: ChannelRow[], search: MessageSearch) {
+		const { since, until, cursor, order = 'newest', partial, ...filters } = search;
+		const limit = Math.min(Math.max(search.limit ?? 25, 1), 50);
+		// Bots and older apps still ask for pages by number.
+		const offset = cursor ? 0 : Math.max(search.offset ?? 0, 0);
+		const after = cursor ? cursorToPlace(cursor) : undefined;
+		if (after === null) throw new BadRequestException('That cursor is not valid');
 
-		const total = allRows.length;
-		const pageRows = allRows.slice(offset, offset + limit);
+		const made = Math.min(...channels.map((c) => new Date(c.created_at).getTime()));
+		const first = Math.max(made, since?.getTime() ?? 0);
+		const last = Math.min(Date.now(), until?.getTime() ?? Infinity);
+		const { rows, next } = !channels.length
+			? { rows: [] }
+			: await searchPage({
+					read: (stretch) => {
+						const [from, to] = [stretch.after.at, stretch.end]
+							.map((date) => date.getTime())
+							.sort((a, b) => a - b);
+						// Leaves out channels that were quiet, with a minute to spare as this
+						// is noted after the message.
+						const active = channels.filter(
+							(c) =>
+								new Date(c.created_at).getTime() <= to &&
+								(!c.last_message_at || new Date(c.last_message_at).getTime() + 60_000 >= from)
+						);
+						const refs = active.map((c) => c.id);
+						return this.messages.searchStretch(refs, filters, stretch, order);
+					},
+					matches: async (row) => {
+						if (row.kinds) return true;
+						const { kinds, from_bot } = await this.marks.of(row);
+						return (
+							(!filters.has?.length || filters.has.some((kind) => kinds.includes(kind))) &&
+							(!filters.author || from_bot === (filters.author === 'bots'))
+						);
+					},
+					first: new Date(first),
+					last: new Date(last),
+					order,
+					after,
+					limit: offset + limit,
+					partial
+				});
 
-		const enriched = await this.enrich(pageRows);
-		const withChannel = enriched.map((m) => ({
+		const names = new Map(channels.map((c) => [stringToRecordId.encode(c.id), c.name ?? null]));
+		const items = (await this.enrich(rows.slice(offset))).map((m) => ({
 			...m,
-			channel_name: nameById.get(stringToRecordId.encode(m.channel_id as RecordId)) ?? null
+			channel_name: names.get(stringToRecordId.encode(m.channel_id)) ?? null
 		}));
-		return { items: withChannel, total };
+		return {
+			items,
+			...(next ? { next: placeToCursor(next), reached: next.at } : {}),
+			// Older apps offer more while they have fewer than this. Counting them all
+			// would mean reading every message.
+			total: rows.length + (next ? 1 : 0)
+		};
 	}
 
 	/**
@@ -414,7 +445,6 @@ export class MessageService {
 	 */
 	private static readonly MENTION_INBOX_CANDIDATES = 500;
 
-	private static readonly URL_RE = /https?:\/\/\S+/i;
 	private static readonly MENTION_RE = /<@([^\s<>]+)>/g;
 
 	/** Extract raw `<@did>` / `<@everyone>` tokens from message content. */
@@ -528,30 +558,6 @@ export class MessageService {
 				});
 			})
 		);
-	}
-
-	/** Backing check for a single `has:` predicate. */
-	private messageHas(row: MessageRow, kind: string): boolean {
-		const attachments = Array.isArray(row.attachments) ? row.attachments : [];
-		const embeds = Array.isArray(row.embeds) ? row.embeds : [];
-		switch (kind) {
-			case 'file':
-				return attachments.length > 0;
-			case 'image':
-				return attachments.some(
-					(a) => typeof a?.mime_type === 'string' && a.mime_type.startsWith('image/')
-				);
-			case 'video':
-				return attachments.some(
-					(a) => typeof a?.mime_type === 'string' && a.mime_type.startsWith('video/')
-				);
-			case 'embed':
-				return embeds.length > 0;
-			case 'link':
-				return embeds.length > 0 || MessageService.URL_RE.test(String(row.content ?? ''));
-			default:
-				return true;
-		}
 	}
 
 	/**
@@ -697,7 +703,7 @@ export class MessageService {
 			? await this.resolveMentions(content, senderId, serverIdForCh, channelId)
 			: { mentions: [], recipients: [] };
 
-		const message = await this.messages.create({
+		const row = {
 			channel_id: channelRef,
 			sender_id: senderId,
 			type: 'text',
@@ -710,7 +716,8 @@ export class MessageService {
 			reply_to: replyRefs,
 			created_at: now,
 			updated_at: now
-		});
+		};
+		const message = await this.messages.create({ ...row, ...(await this.marks.of(row)) });
 
 		await this.channels.merge(channelRef, { last_message_at: now });
 		if (channel?.type === 'direct') await this.requests.sent(channel, senderId);
@@ -744,6 +751,7 @@ export class MessageService {
 					if (now && !now.deleted && !now.embeds?.length) {
 						const updated = await this.messages.merge(message.id as RecordId, {
 							embeds,
+							...(await this.marks.of({ ...now, embeds })),
 							updated_at: new Date()
 						});
 						const [updEnriched] = await this.enrich([updated]);
@@ -817,15 +825,17 @@ export class MessageService {
 			throw new BadRequestException('That would leave the message empty');
 		}
 
+		// Encrypting an older message takes all of it out of reach.
+		const changes = encrypted
+			? { content: '', encrypted, attachments: [], embeds: [], reply_to: [] }
+			: {
+					...(content === undefined ? {} : { content }),
+					...(embeds ? { embeds } : {}),
+					...(components ? { components } : {})
+				};
 		const updated = await this.messages.merge(messageId, {
-			// Encrypting an older message takes all of it out of reach.
-			...(encrypted
-				? { content: '', encrypted, attachments: [], embeds: [], reply_to: [] }
-				: {
-						...(content === undefined ? {} : { content }),
-						...(embeds ? { embeds } : {}),
-						...(components ? { components } : {})
-					}),
+			...changes,
+			...(await this.marks.of({ ...existing, ...changes })),
 			// A bot switching off its buttons is nothing to point out.
 			...(content === undefined && !encrypted ? {} : { edited_at: new Date() }),
 			updated_at: new Date()
@@ -846,6 +856,7 @@ export class MessageService {
 
 		const updated = await this.messages.merge(messageId, {
 			embeds: [],
+			...(await this.marks.of({ ...existing, embeds: [] })),
 			updated_at: new Date()
 		});
 		const [enriched] = await this.enrich([updated]);
@@ -886,6 +897,12 @@ export class MessageService {
 			updated_at: now
 		});
 
+		if (this.gateway && !serverId) {
+			this.gateway.emitToChannel(chId, {
+				op: WsOp.MESSAGE_DELETE,
+				d: { id: messageId, channel_id: chId }
+			});
+		}
 		if (this.gateway && serverId) {
 			// Per-subscriber broadcast: privileged viewers get the full un-masked
 			// row as MESSAGE_UPDATE (keeps the row visible + respects their local

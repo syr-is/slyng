@@ -435,7 +435,11 @@ message Message {
   string created_at = 19;
   repeated string mentions = 20;
 }
-message MessageList { repeated Message items = 1; }
+message MessageList {
+  repeated Message items = 1;
+  // Only after a search that has more: pass it as `cursor` for the next page.
+  optional string next = 2;
+}
 // The interaction a message answers.
 message MessageInteraction {
   string id = 1;
@@ -487,8 +491,25 @@ message ListMessagesRequest {
 message SearchMessagesRequest {
   string server_id = 1;
   string query = 2;
+  // At most 50.
   optional uint32 limit = 3;
   optional uint32 offset = 4;
+  // Any of these. An empty list leaves it open.
+  repeated string sender_ids = 5;
+  repeated string channel_ids = 6;
+  repeated string mentions = 7;
+  // link, image, video, audio, file, embed or poll.
+  repeated string has = 8;
+  // people or bots.
+  optional string author = 9;
+  optional bool pinned = 10;
+  // Times. Both are included.
+  optional string since = 11;
+  optional string until = 12;
+  // newest (the default) or oldest.
+  optional string order = 13;
+  // `next` of the page before. Better than `offset`, as new messages don't move it.
+  optional string cursor = 14;
 }
 message SendMessageRequest {
   string channel_id = 1;

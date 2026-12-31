@@ -129,6 +129,7 @@ import {
 	TotpConfirmSchema,
 	PasswordChangeSchema,
 	PasswordConfirmSchema,
+	MessageSearchQuerySchema,
 	PollCreateSchema,
 	PollVoteSchema,
 	ReportCloseSchema,
@@ -323,6 +324,7 @@ const EditMessageSchema = BotMessagePartsSchema.extend({
 export class EditMessageDto extends dto(EditMessageSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
+export class MessageSearchDto extends dto(MessageSearchQuerySchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}
 export class PollVoteDto extends dto(PollVoteSchema) {}
 export class PinMessageDto extends dto(PinMessageInputSchema) {}
