@@ -1,4 +1,15 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, Query, Req, HttpException } from '@nestjs/common';
+import {
+	Controller,
+	Get,
+	Post,
+	Put,
+	Delete,
+	Param,
+	Body,
+	Query,
+	Req,
+	HttpException
+} from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { MemberService } from './member.service';
 import { MessageService } from '../message/message.service';
@@ -60,15 +71,16 @@ export class MemberController {
 		@Param('serverId') serverId: string,
 		@Param('userId') targetUserId: string,
 		@Query('delete_seconds') deleteSeconds: string | undefined,
-		@Req() req: AuthedRequest
+		@Req() req: AuthedRequest,
+		@Query('reason') reason?: string
 	) {
 		const actor = req.user?.id;
 		if (!actor) throw new HttpException('Unauthorized', 401);
 		try {
 			const parsed = deleteSeconds !== undefined ? parseFloat(deleteSeconds) : undefined;
 			await this.memberService.kick(serverId, targetUserId, actor, {
-				deleteMessageSeconds:
-					parsed === undefined || Number.isNaN(parsed) ? undefined : parsed
+				reason: typeof reason === 'string' ? reason.slice(0, 512) : undefined,
+				deleteMessageSeconds: parsed === undefined || Number.isNaN(parsed) ? undefined : parsed
 			});
 			return { success: true };
 		} catch (err) {
@@ -188,7 +200,7 @@ export class MemberController {
 
 	@Get('servers/:serverId/members/:userId/messages')
 	@RequirePermission('MANAGE_MESSAGES')
-	@ApiOperation({ summary: 'Paginated list of a user\'s messages across the server' })
+	@ApiOperation({ summary: "Paginated list of a user's messages across the server" })
 	async memberMessages(
 		@Param('serverId') serverId: string,
 		@Param('userId') targetUserId: string,
@@ -206,7 +218,7 @@ export class MemberController {
 
 	@Get('servers/:serverId/members/:userId/message-stats')
 	@RequirePermission('MANAGE_MESSAGES')
-	@ApiOperation({ summary: 'Totals / first / last for a user\'s messages in a server' })
+	@ApiOperation({ summary: "Totals / first / last for a user's messages in a server" })
 	async memberMessageStats(
 		@Param('serverId') serverId: string,
 		@Param('userId') targetUserId: string
@@ -216,7 +228,7 @@ export class MemberController {
 
 	@Post('servers/:serverId/members/:userId/purge')
 	@RequirePermission('MANAGE_MESSAGES')
-	@ApiOperation({ summary: 'Bulk delete a user\'s messages in the server (no kick/ban)' })
+	@ApiOperation({ summary: "Bulk delete a user's messages in the server (no kick/ban)" })
 	async purgeMember(
 		@Param('serverId') serverId: string,
 		@Param('userId') targetUserId: string,
@@ -225,7 +237,12 @@ export class MemberController {
 	) {
 		const actorId = req.user?.id;
 		if (!actorId) throw new HttpException('Unauthorized', 401);
-		await this.memberService.purgeMessagesPublic(serverId, targetUserId, body.delete_seconds, actorId);
+		await this.memberService.purgeMessagesPublic(
+			serverId,
+			targetUserId,
+			body.delete_seconds,
+			actorId
+		);
 		return { success: true };
 	}
 

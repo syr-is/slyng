@@ -79,7 +79,8 @@ class FakeSight {
 	conversations = async () => [
 		{ id: 'channel:dm', type: 'direct', other_user_id: 'did:syr:teo', others: ['did:syr:teo'] }
 	];
-	callsIn = () => [];
+	calls: Record<string, Fields[]> = {};
+	callsIn = (id: string) => this.calls[id] ?? [];
 }
 
 let http: Server;
@@ -284,9 +285,18 @@ describe('the stream', () => {
 		const bot = connect();
 		await bot.next('ready');
 		sight.servers.set('server:b', ['channel:b']);
+		sight.calls['server:b'] = [
+			{ user_id: 'did:syr:teo', channel_id: 'channel:b', server_id: 'server:b' },
+			{ user_id: 'did:syr:ines', channel_id: 'channel:hidden', server_id: 'server:b' }
+		];
 		gateway.emit('server:b', WsOp.MEMBER_UPDATE, { server_id: 'server:b', user_id: BOT });
 		await bot.next('server_create');
 		await bot.next('channel_create');
+		// Who was in a call there already, where it can see.
+		await bot.next('voice_state_update');
+		expect(bot.of('voice_state_update')).toMatchObject([
+			{ action: 'join', state: { user_id: 'did:syr:teo', channel_id: 'channel:b' } }
+		]);
 		sight.servers.delete('server:b');
 		gateway.emit('server:b', WsOp.MEMBER_REMOVE, { server_id: 'server:b', user_id: BOT });
 		expect((await bot.next('server_delete')).server_delete.server_id).toBe('server:b');

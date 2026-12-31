@@ -106,11 +106,17 @@ function explain(log: string, code: number | null): string {
 	return withoutAddresses([...new Set(lines)].slice(-3).join('; ')) || `exit code ${code}`;
 }
 
+/** Windows takes `HTTP_PROXY` and `http_proxy` for the same, and keeps only one. */
+function withEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
+	const others = Object.entries(process.env).filter(([name]) => !(name.toLowerCase() in env));
+	return { ...Object.fromEntries(others), ...env };
+}
+
 export function runFfmpeg(options: FfmpegOptions): Decoded {
 	const { ffmpeg = 'ffmpeg', picture, sound, stream, env } = options;
 	const child = spawn(ffmpeg, ffmpegArguments(options), {
 		stdio: [stream ? 'pipe' : 'ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
-		env: { ...process.env, ...env },
+		env: withEnv(env),
 		windowsHide: true
 	});
 	if (stream && child.stdin) {

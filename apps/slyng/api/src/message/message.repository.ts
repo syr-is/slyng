@@ -125,7 +125,9 @@ export interface SenderMessageStats {
 @Injectable()
 export class MessageRepository extends BaseRepository<MessageRow> {
 	protected tableName = 'message';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 
 	/**
 	 * Channel-message page query with an optional `created_at < $before`
@@ -137,7 +139,7 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 	 */
 	async findByChannelBefore(
 		channelRef: RecordId,
-		options: { before?: Date; after?: Date; limit?: number } = {}
+		options: { before?: Date; after?: Date; limit?: number; includeDeleted?: boolean } = {}
 	): Promise<MessageRow[]> {
 		const limit = options.limit ?? 50;
 		const bindings: Record<string, unknown> = { channel_id: channelRef };
@@ -150,6 +152,8 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 			bindings.after = options.after;
 			clauses.push('created_at > $after');
 		}
+		// Left out here rather than afterwards, or a page comes up short and looks like the last.
+		if (!options.includeDeleted) clauses.push('deleted != true');
 		// Reading forwards takes the oldest of what follows, still newest first.
 		const forwards = options.after && !options.before;
 		const sql = `SELECT * FROM ${this.tableName} WHERE ${clauses.join(
@@ -173,7 +177,11 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 	): Promise<MessageRow[]> {
 		if (!channelRefs.length) return [];
 		const bindings: Record<string, unknown> = { channels: channelRefs };
-		const where = ['channel_id IN $channels', '(deleted = NONE OR deleted = false)', 'encrypted = NONE'];
+		const where = [
+			'channel_id IN $channels',
+			'(deleted = NONE OR deleted = false)',
+			'encrypted = NONE'
+		];
 		if (filters.q?.trim()) {
 			bindings.q = filters.q.trim().toLowerCase();
 			where.push('string::lowercase(content) CONTAINS $q');
@@ -353,11 +361,7 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 	 * `@everyone`), newest first, excluding the reader's own. Bounded by
 	 * `limit` in SQL — the inbox never needs the full history.
 	 */
-	async findMentioning(
-		channelRefs: RecordId[],
-		did: string,
-		limit = 500
-	): Promise<MessageRow[]> {
+	async findMentioning(channelRefs: RecordId[], did: string, limit = 500): Promise<MessageRow[]> {
 		if (!channelRefs.length) return [];
 		const result = await this.db.query<[MessageRow[]]>(
 			`SELECT * FROM ${this.tableName}
@@ -375,7 +379,9 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 @Injectable()
 export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 	protected tableName = 'poll_vote';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 
 	async findForMessages(messageRefs: RecordId[]): Promise<PollVoteRow[]> {
 		if (!messageRefs.length) return [];
@@ -414,7 +420,9 @@ export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 @Injectable()
 export class MessageReactionRepository extends BaseRepository<MessageReactionRow> {
 	protected tableName = 'message_reaction';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 
 	/** Reactions on a page of messages, oldest first, so pills keep their order. */
 	async findForMessages(messageRefs: RecordId[]): Promise<MessageReactionRow[]> {
@@ -430,5 +438,7 @@ export class MessageReactionRepository extends BaseRepository<MessageReactionRow
 @Injectable()
 export class PinnedMessageRepository extends BaseRepository<PinnedMessageRow> {
 	protected tableName = 'pinned_message';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }

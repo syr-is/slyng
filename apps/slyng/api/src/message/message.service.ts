@@ -1,6 +1,26 @@
-import { BadRequestException, Injectable, Optional, Logger, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
+import {
+	BadRequestException,
+	Injectable,
+	Optional,
+	Logger,
+	ForbiddenException,
+	HttpException,
+	NotFoundException
+} from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, hasPermission, stringToRecordId, type ComponentRow, type Embed, type Encrypted, type MessageEdit, type MessageInteraction, type PollResults, type ReactionSummary } from '@slyng/types';
+import {
+	Permissions,
+	WsOp,
+	hasPermission,
+	stringToRecordId,
+	type ComponentRow,
+	type Embed,
+	type Encrypted,
+	type MessageEdit,
+	type MessageInteraction,
+	type PollResults,
+	type ReactionSummary
+} from '@slyng/types';
 import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
 import { NotificationService } from '../notification/notification.service';
@@ -76,7 +96,11 @@ export class MessageService {
 		} as T;
 	}
 
-	private async canRevealRemoved(userId: string | undefined, serverId: string | null, channelId?: string): Promise<boolean> {
+	private async canRevealRemoved(
+		userId: string | undefined,
+		serverId: string | null,
+		channelId?: string
+	): Promise<boolean> {
 		if (!userId || !serverId) return false;
 		return this.roleService.hasPermission(
 			userId,
@@ -212,10 +236,7 @@ export class MessageService {
 
 		const channelIds = channels.map((c) => c.id as RecordId);
 		const nameByChannel = new Map<string, string>(
-			channels.map((c) => [
-				stringToRecordId.encode(c.id as RecordId),
-				c.name as string
-			])
+			channels.map((c) => [stringToRecordId.encode(c.id as RecordId), c.name as string])
 		);
 
 		const allRows = await this.messages.findTrashedInChannels(channelIds, {
@@ -232,8 +253,7 @@ export class MessageService {
 		const enriched = await this.enrich(pageRows);
 		const withChannel = enriched.map((m) => ({
 			...m,
-			channel_name:
-				nameByChannel.get(stringToRecordId.encode(m.channel_id as RecordId)) ?? null
+			channel_name: nameByChannel.get(stringToRecordId.encode(m.channel_id as RecordId)) ?? null
 		}));
 		return { items: withChannel, total };
 	}
@@ -273,10 +293,9 @@ export class MessageService {
 
 		// Channels the actor can READ, from the same tree the client renders.
 		const tree = await this.roleService.buildPermissionTree(actorUserId, serverId);
-		const readable = [
-			...tree.uncategorized,
-			...tree.categories.flatMap((c) => c.channels)
-		].filter((c) => c.can_view);
+		const readable = [...tree.uncategorized, ...tree.categories.flatMap((c) => c.channels)].filter(
+			(c) => c.can_view
+		);
 		if (!readable.length) return { items: [], total: 0 };
 
 		const nameById = new Map<string, string>(readable.map((c) => [c.id, c.name]));
@@ -320,8 +339,7 @@ export class MessageService {
 		const enriched = await this.enrich(pageRows);
 		const withChannel = enriched.map((m) => ({
 			...m,
-			channel_name:
-				nameById.get(stringToRecordId.encode(m.channel_id as RecordId)) ?? null
+			channel_name: nameById.get(stringToRecordId.encode(m.channel_id as RecordId)) ?? null
 		}));
 		return { items: withChannel, total };
 	}
@@ -599,32 +617,20 @@ export class MessageService {
 		const limit = Math.min(options.limit || 50, 100);
 		const channelRef = stringToRecordId.decode(channelId);
 
-		// Push the `before` cutoff into the SQL so the DB returns the
-		// page strictly older than the cursor. The previous shape —
-		// fetch-latest-N then filter — silently returned [] for every
-		// scroll-up page because the in-memory filter ran on the
-		// already-trimmed top-N set.
-		const all = await this.messages.findByChannelBefore(channelRef, {
-			before: await this.moment(channelId, options.before),
-			after: await this.moment(channelId, options.after),
-			limit
-		});
-
 		// Viewer-aware deletion filter.
 		// Callers who lack VIEW_REMOVED_MESSAGES, OR callers who have it but
-		// didn't request include_deleted, get deleted rows stripped entirely —
-		// the timeline looks seamless (Block 13). Masking preserved only for
+		// didn't request include_deleted, don't get deleted rows at all — the
+		// timeline looks seamless (Block 13). Masking preserved only for
 		// privileged callers when they explicitly pass include_deleted.
 		const serverId = await this.getServerIdForChannel(channelRef);
 		const reveal = await this.canRevealRemoved(actorUserId, serverId, channelId);
-		const includeDeleted = !!options.includeDeleted && reveal;
-		const postDeletedFilter = includeDeleted
-			? all
-			: all.filter((m) => !m.deleted);
-		const enriched = await this.forViewer(
-			await this.enrich(postDeletedFilter),
-			actorUserId
-		);
+		const all = await this.messages.findByChannelBefore(channelRef, {
+			before: await this.moment(channelId, options.before),
+			after: await this.moment(channelId, options.after),
+			limit,
+			includeDeleted: !!options.includeDeleted && reveal
+		});
+		const enriched = await this.forViewer(await this.enrich(all), actorUserId);
 		// Even when includeDeleted is true for a privileged caller, run through
 		// maskIfDeleted as a no-op safety (reveal=true means no mask). Cheap.
 		const masked = enriched.map((m) => this.maskIfDeleted(m as any, reveal));
@@ -686,9 +692,7 @@ export class MessageService {
 		// row (drives inbox + `mentions:` search). Only server channels — DM
 		// mentions aren't a concept here.
 		const serverIdForCh =
-			channel && channel.type !== 'direct'
-				? await this.getServerIdForChannel(channelRef)
-				: null;
+			channel && channel.type !== 'direct' ? await this.getServerIdForChannel(channelRef) : null;
 		const { mentions, recipients } = serverIdForCh
 			? await this.resolveMentions(content, senderId, serverIdForCh, channelId)
 			: { mentions: [], recipients: [] };
@@ -732,18 +736,21 @@ export class MessageService {
 		if (channel) this.notifications.messageSent(message, channel, recipients);
 
 		if (this.embedService && !extra.embeds?.length) {
-			this.embedService.resolveFromContent(content).then(async (embeds) => {
-				// Meanwhile a bot may have put its own there.
-				const now = embeds.length > 0 ? await this.messages.findById(message.id) : null;
-				if (now && !now.deleted && !now.embeds?.length) {
-					const updated = await this.messages.merge(message.id as RecordId, {
-						embeds,
-						updated_at: new Date()
-					});
-					const [updEnriched] = await this.enrich([updated]);
-					this.gateway?.emitToChannel(channelId, { op: WsOp.MESSAGE_UPDATE, d: updEnriched });
-				}
-			}).catch(() => {});
+			this.embedService
+				.resolveFromContent(content)
+				.then(async (embeds) => {
+					// Meanwhile a bot may have put its own there.
+					const now = embeds.length > 0 ? await this.messages.findById(message.id) : null;
+					if (now && !now.deleted && !now.embeds?.length) {
+						const updated = await this.messages.merge(message.id as RecordId, {
+							embeds,
+							updated_at: new Date()
+						});
+						const [updEnriched] = await this.enrich([updated]);
+						this.gateway?.emitToChannel(channelId, { op: WsOp.MESSAGE_UPDATE, d: updEnriched });
+					}
+				})
+				.catch(() => {});
 		}
 
 		return enriched;
@@ -863,7 +870,12 @@ export class MessageService {
 		const serverId = await this.getServerIdForChannel(chId);
 		if (!isOwn) {
 			if (!serverId) throw new Error("Cannot delete others' messages");
-			await this.roleService.requirePermission(actorUserId, serverId, Permissions.MANAGE_MESSAGES, chId);
+			await this.roleService.requirePermission(
+				actorUserId,
+				serverId,
+				Permissions.MANAGE_MESSAGES,
+				chId
+			);
 		}
 
 		const now = new Date();
@@ -964,8 +976,7 @@ export class MessageService {
 	async hardDelete(messageId: string, actorUserId: string) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
-		if (!existing.deleted)
-			throw new Error('Message must be in trash before hard delete');
+		if (!existing.deleted) throw new Error('Message must be in trash before hard delete');
 
 		const chId = stringToRecordId.encode(existing.channel_id);
 		const serverId = await this.getServerIdForChannel(chId);
@@ -1036,7 +1047,14 @@ export class MessageService {
 		}));
 	}
 
-	async addReaction(channelId: string, messageId: string, userId: string, kind: string, value: string, imageUrl?: string) {
+	async addReaction(
+		channelId: string,
+		messageId: string,
+		userId: string,
+		kind: string,
+		value: string,
+		imageUrl?: string
+	) {
 		const now = new Date();
 		const msgRef = stringToRecordId.decode(messageId);
 		const mine = { message_id: msgRef, user_id: userId, value };
@@ -1061,7 +1079,14 @@ export class MessageService {
 		if (this.gateway) {
 			this.gateway.emitToChannel(channelId, {
 				op: WsOp.REACTION_ADD,
-				d: { channel_id: channelId, message_id: messageId, user_id: userId, kind, value, image_url: imageUrl }
+				d: {
+					channel_id: channelId,
+					message_id: messageId,
+					user_id: userId,
+					kind,
+					value,
+					image_url: imageUrl
+				}
 			});
 		}
 	}
@@ -1149,9 +1174,7 @@ export class MessageService {
 		const serverId = await this.getServerIdForChannel(channelRef);
 		const reveal = await this.canRevealRemoved(actorUserId, serverId, channelId);
 		const includeDeleted = !!options.includeDeleted && reveal;
-		const filtered = includeDeleted
-			? messages
-			: messages.filter((m) => !m.deleted);
+		const filtered = includeDeleted ? messages : messages.filter((m) => !m.deleted);
 		const seen = await this.forViewer(await this.enrich(filtered), actorUserId);
 		return seen.map((m) => this.maskIfDeleted(m as any, reveal));
 	}

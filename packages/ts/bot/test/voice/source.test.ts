@@ -109,18 +109,18 @@ describe('the gate', () => {
 		expect(asked).toContain('/a.ts');
 	});
 
-	it('refuses direct requests for local addresses, tunnels too', async () => {
+	it('refuses direct requests for local addresses, encrypted ones too', async () => {
 		const gate = new URL(await gateAddress());
 		const { request } = await import('node:http');
 		const status = (method: string, path: string) =>
 			new Promise<number>((done) => {
 				const { hostname: host, port } = gate;
 				const ask = request({ host, port, method, path });
-				ask.on('response', (r) => done(r.statusCode!)).on('connect', (r) => done(r.statusCode!));
+				ask.on('response', (r) => done(r.statusCode!));
 				ask.end();
 			});
 		expect(await status('GET', 'http://127.0.0.1:1/')).toBe(403);
 		expect(await status('GET', '/')).toBe(403);
-		expect(await status('CONNECT', 'home.example:443')).toBe(403);
+		expect(await status('GET', 'http://_tls.home.example/')).toBe(403);
 	});
 });

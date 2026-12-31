@@ -11,6 +11,8 @@ export async function loadChannels(source) {
   const remote = /^https?:/i.test(source);
   const entries = await parsePlaylist(
     remote ? source : await readFile(source, "utf8"),
+    // You chose the address of the list yourself, in .env.
+    { allowLocal: true },
   );
   return entries.map((entry, index) => ({
     ...entry,

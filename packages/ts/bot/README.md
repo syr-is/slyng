@@ -183,9 +183,9 @@ Playing needs [ffmpeg](https://ffmpeg.org) on the computer the bot runs on: `bre
 - `allowFiles: true` allows files.
 - `allowLocal: true` allows addresses on this computer and its network.
 
-ffmpeg follows redirects and the addresses inside playlists by itself. Without `allowLocal`, all of that goes through a small proxy in the bot that checks each address again. With it nothing is checked, so don't combine it with addresses from others. Your own ffmpeg arguments are never checked.
+ffmpeg follows redirects and the addresses inside playlists by itself. Without `allowLocal`, all of that goes through a small proxy in the bot that checks each address again, and the certificates of https servers. With it nothing is checked, so don't combine it with addresses from others. Your own ffmpeg arguments are never checked.
 
-**Lists of channels.** `parsePlaylist(textOrAddress)` reads `.m3u` files into `{ name, group, logo, url, id }`. A single stream is also called `.m3u8`; `isHls(text)` tells them apart. The [IPTV bot](https://github.com/syr-is/slyng/tree/main/examples/iptv-bot) is built on this.
+**Lists of channels.** `parsePlaylist(textOrAddress)` reads `.m3u` files into `{ name, group, logo, url, id }`. A single stream is also called `.m3u8`; `isHls(text)` tells them apart. It refuses local addresses in the same way, and takes `{ allowLocal: true }` for a list you picked yourself. The [IPTV bot](https://github.com/syr-is/slyng/tree/main/examples/iptv-bot) is built on this.
 
 **When the connection breaks**, the call emits `reconnecting`, gets back in by itself and emits `reconnected`. A file waits meanwhile, a live stream goes on. `closed` means it is over: you left, the bot was removed or may not join anymore, or five minutes of trying didn't help.
 

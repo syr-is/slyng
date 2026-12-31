@@ -7,7 +7,7 @@ import type { Call, Output } from './call';
 import type { Encoded } from './containers';
 import { runFfmpeg, type Decoded, type Picture } from './ffmpeg';
 import type { Kind } from './frame-crypto';
-import { gateAddress } from './gate';
+import { GATED, gateAddress, throughGate } from './gate';
 import { PlayerError } from './player-error';
 import { Playout } from './playout';
 import { checkSource, type SourceRules } from './source';
@@ -59,7 +59,7 @@ const RETRY_MS = [1000, 2000, 4000, 8000, 15_000, 30_000];
 const MAX_RETRIES = 8;
 /** After playing for so long, earlier failures don't count anymore. */
 const STEADY_MS = 30_000;
-const NETWORK = 'http,https,tcp,tls,crypto,httpproxy';
+const NETWORK = 'http,https,tcp,tls,crypto';
 
 interface Session {
 	/** ffmpeg's arguments up to `-i`, given where to start. */
@@ -229,14 +229,17 @@ export class Player extends EventEmitter<PlayerEvents> {
 	private async prepare(session: Session, source: PlaySource): Promise<void> {
 		const { options } = session;
 		if (typeof source === 'string' || source instanceof URL) {
-			const { input, remote } = await checkSource(source, options);
+			const checked = await checkSource(source, options);
+			const { remote } = checked;
+			const gated = remote && !options.allowLocal;
+			const input = gated ? throughGate(checked.input) : checked.input;
 			session.remote = remote;
 			session.seekable = true;
-			if (remote && !options.allowLocal) {
+			if (gated) {
 				session.env = { http_proxy: await gateAddress(), no_proxy: '' };
 			}
 			session.input = (start, tolerant) => [
-				...['-protocol_whitelist', remote ? NETWORK : 'file,crypto'],
+				...['-protocol_whitelist', gated ? GATED : remote ? NETWORK : 'file,crypto'],
 				...(remote
 					? [
 							...['-rw_timeout', '15000000', '-reconnect', '1', '-reconnect_streamed', '1'],

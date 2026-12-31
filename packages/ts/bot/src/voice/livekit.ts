@@ -418,6 +418,8 @@ export class LiveKitConnection extends EventEmitter<Events> {
 					urls.map((each) => ({ urls: each, username, credential }))
 				),
 				iceUseDefaultStunServer: false,
+				// LiveKit pads to test the connection. Dropped later, those would leave gaps.
+				filterProbePaddingOnReceiveRtp: true,
 				iceGatheringCompletion: 'standard',
 				iceAdditionalHostAddresses: local ? ['127.0.0.1'] : undefined,
 				// A keyframe alone can fill the default of 128.

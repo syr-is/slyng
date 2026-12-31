@@ -83,16 +83,19 @@ describe('parsePlaylist', () => {
 		await expect(parsePlaylist(media)).rejects.toThrow('single stream');
 	});
 
+	const allowLocal = true;
 	it('loads one from an address', async () => {
 		const url = await serve('#EXTM3U\n#EXTINF:-1,One\n../one.ts');
-		const [one] = await parsePlaylist(url);
+		const [one] = await parsePlaylist(url, { allowLocal });
 		expect(one.url).toBe(new URL('/one.ts', url).href);
-		await expect(parsePlaylist(url, { maxBytes: 10 })).rejects.toThrow('bigger');
+		await expect(parsePlaylist(url, { allowLocal, maxBytes: 10 })).rejects.toThrow('bigger');
 	});
 
 	it('says what is wrong with an address', async () => {
-		await expect(parsePlaylist(await serve('no', 404))).rejects.toThrow('404');
+		await expect(parsePlaylist(await serve('no', 404), { allowLocal })).rejects.toThrow('404');
 		server?.close();
-		await expect(parsePlaylist(await serve('<!doctype html><p>Hi'))).rejects.toThrow('web page');
+		await expect(
+			parsePlaylist(await serve('<!doctype html><p>Hi'), { allowLocal })
+		).rejects.toThrow('web page');
 	});
 });
