@@ -64,8 +64,7 @@ export class BotService {
 		await this.users.create({
 			did,
 			syr_instance_url: this.config.get('PUBLIC_URL', 'http://localhost:5174'),
-			// A bot only sees servers, so it would never read these.
-			allow_dms: 'closed',
+			allow_dms: 'open',
 			allow_friend_requests: 'closed',
 			created_at: now,
 			updated_at: now

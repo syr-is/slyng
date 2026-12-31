@@ -35,6 +35,7 @@ import {
 import { ChatGateway } from '../gateway/chat.gateway';
 import { IdpAuditService, type IdpAuditAction } from '../idp/idp-audit.service';
 import { DmPolicyService, dmRefusal } from '../relation/dm-policy.service';
+import { DmRequestService } from '../relation/dm-request.service';
 import {
 	ConversationEpochRepository,
 	ConversationKeyRepository,
@@ -66,6 +67,7 @@ export class EncryptionService {
 		private readonly channels: ChannelRepository,
 		private readonly participants: ChannelParticipantRepository,
 		private readonly policy: DmPolicyService,
+		private readonly dmRequests: DmRequestService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway
 	) {}
@@ -279,6 +281,12 @@ export class EncryptionService {
 			}
 			const check = await this.policy.canDM(did, other);
 			if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
+			if ((await this.dmRequests.isBot(did)) || (await this.dmRequests.isBot(other))) {
+				throw new BadRequestException("Conversations with bots can't be encrypted");
+			}
+			if (await this.participants.isPending(channel.id)) {
+				throw new ForbiddenException('They have to accept your message first');
+			}
 
 			const statement = parseSigned(EpochSchema, input);
 			if (statement?.channel !== channelId) throw new BadRequestException('This is not a valid key');

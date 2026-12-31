@@ -32,6 +32,7 @@ import {
 	CreateChannelInputSchema,
 	AddGroupMemberSchema,
 	CreateDmInputSchema,
+	DmRequestAnswerSchema,
 	CreateGroupSchema,
 	CreateThreadSchema,
 	AddBotSchema,
@@ -236,6 +237,7 @@ export class CreateChannelDto extends dto(CreateChannelInputSchema) {}
 export class UpdateChannelDto extends dto(UpdateChannelInputSchema) {}
 export class ChannelReorderDto extends dto(ChannelReorderInputSchema) {}
 export class CreateDmDto extends dto(CreateDmInputSchema) {}
+export class DmRequestAnswerDto extends dto(DmRequestAnswerSchema) {}
 
 // ── Bots and webhooks ───────────────────────────────────────────────
 

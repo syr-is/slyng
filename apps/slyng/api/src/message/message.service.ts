@@ -8,15 +8,13 @@ import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import {
 	ChannelRepository,
-	ChannelParticipantRepository,
 	ChannelReadStateRepository,
 	type ChannelRow
 } from '../channel/channel.repository';
 import { ServerMemberRepository } from '../server/server.repository';
 import { UserRepository } from '../auth/user.repository';
 import { RoleService } from '../role/role.service';
-import { dmRefusal } from '../relation/dm-policy.service';
-import { RelationService } from '../relation/relation.service';
+import { DmRequestService } from '../relation/dm-request.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import {
 	MessageRepository,
@@ -43,12 +41,11 @@ export class MessageService {
 		private readonly votes: PollVoteRepository,
 		private readonly pins: PinnedMessageRepository,
 		private readonly channels: ChannelRepository,
-		private readonly participants: ChannelParticipantRepository,
 		private readonly readStates: ChannelReadStateRepository,
 		private readonly members: ServerMemberRepository,
 		private readonly users: UserRepository,
 		private readonly roleService: RoleService,
-		private readonly relations: RelationService,
+		private readonly requests: DmRequestService,
 		private readonly audit: AuditLogService,
 		private readonly notifications: NotificationService,
 		private readonly threads: ThreadService,
@@ -635,19 +632,9 @@ export class MessageService {
 		const now = new Date();
 		const channelRef = stringToRecordId.decode(channelId);
 
-		// DM policy + block gate. Only applies to 1:1 DMs; group DMs skipped
-		// in v1 (policy fan-out is complex). Group DMs are rare enough that
-		// deferring the check doesn't create a safety hole — participants
-		// voluntarily joined.
+		// Groups need no such check: people only join them through friends.
 		const channel = await this.channels.findById(channelRef as any);
-		if (channel && channel.type === 'direct') {
-			const parts = await this.participants.findMany({ channel_id: channelRef });
-			const other = parts.find((p) => p.user_id !== senderId);
-			if (other?.user_id) {
-				const check = await this.relations.canDM(senderId, other.user_id);
-				if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
-			}
-		}
+		if (channel?.type === 'direct') await this.requests.admit(channel, senderId);
 
 		await this.encryption.checkMessage(channel, senderId, extra.encrypted);
 		if (extra.encrypted && extra.encrypted.kind !== 'message') {
@@ -693,6 +680,7 @@ export class MessageService {
 		});
 
 		await this.channels.merge(channelRef, { last_message_at: now });
+		if (channel?.type === 'direct') await this.requests.sent(channel, senderId);
 		if (channel?.type === 'thread') await this.threads.messageSent(channel, senderId, recipients);
 
 		const [enriched] = await this.enrich([message]);

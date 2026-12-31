@@ -1,38 +1,17 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { EyeOff, Check, X, MessageSquare } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { api } from '@slyng/app-core/api';
-	import { normalizeDmChannel } from '@slyng/app-core/stores/normalize';
+	import { getConversations } from '@slyng/app-core/stores/conversations.svelte';
 	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 
 	const relations = getRelations();
-	let dms = $state<
-		Array<{
-			id: string;
-			type: string;
-			other_user_id: string | null;
-			other_user_instance_url?: string | null;
-			is_ignored: boolean;
-		}>
-	>([]);
-
-	async function refreshDms() {
-		try {
-			const list = await api.users.dmChannels();
-			dms = list.map(normalizeDmChannel).filter((c) => c.is_ignored);
-		} catch {
-			/* best-effort */
-		}
-	}
-
-	onMount(() => {
-		void refreshDms();
-	});
+	const conversations = getConversations();
+	const dms = $derived(conversations.list.filter((c) => c.is_ignored));
 
 	// Incoming friend requests from ignored users — kept out of the main
 	// Requests tab but still actionable here. User can accept + stay ignored.
@@ -46,7 +25,6 @@
 		try {
 			await api.relations.unignore(did);
 			toast.success('Unignored');
-			void refreshDms();
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed');
 		}

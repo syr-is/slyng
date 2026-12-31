@@ -114,8 +114,9 @@ test('a bot is held to its roles, and to servers', async () => {
 	] as [string, string, unknown?][]) {
 		expect((await asBot(token, method, path, body)).status, `${method} ${path}`).toBe(403);
 	}
-	const dm = await teo.call('POST', '/users/@me/channels', { recipient_id: bot.did });
-	expect(dm.status).toBeGreaterThanOrEqual(400);
+	// They share a server, so it may write to Teo.
+	const opened = await asBot(token, 'POST', '/users/@me/channels', { recipient_id: teo.did });
+	expect(opened.status).toBe(201);
 	const login = { username: bot.username, password: 'Aa1aaaaaaaaaaaa' };
 	expect((await request('POST', '/auth/local/login', login)).status).toBe(401);
 
