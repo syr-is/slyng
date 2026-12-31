@@ -13,7 +13,8 @@
 		"test": "vitest run",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
-		"vectors": "vitest run test/vectors.test.ts -u"
+		"vectors": "vitest run test/vectors.test.ts -u",
+		"openapi": "node openapi.mjs"
 	},
 	"dependencies": {
 		"sirv": "^3.0.2"

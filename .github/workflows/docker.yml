@@ -1,6 +1,6 @@
 name: Docker
 
-# Builds the four production images.
+# Builds the five production images.
 #   Pull request → ghcr.io/syr-is/<image>:pr-<number>
 #   Release      → ghcr.io/syr-is/<image>:<version>, :<major>.<minor> and :latest
 # A prerelease (v1.2.0-rc.1) gets its version tag only, never :latest.
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [slyng, slyng-api, slyng-worker, slyng-landing]
+        image: [slyng, slyng-api, slyng-worker, slyng-landing, slyng-docs]
         arch: [amd64, arm64]
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [slyng, slyng-api, slyng-worker, slyng-landing]
+        image: [slyng, slyng-api, slyng-worker, slyng-landing, slyng-docs]
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
 

@@ -52,6 +52,13 @@ jobs:
       - name: Bot API definition is up to date
         run: node scripts/generate-bot-proto.mjs --check
 
+      - name: Docs
+        run: |
+          pnpm --filter @slyng/docs check
+          pnpm --filter @slyng/docs openapi --check
+          pnpm --filter @slyng/docs test
+          pnpm --filter @slyng/docs build
+
       - name: Install ffmpeg, which bots play videos with
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 

@@ -10,7 +10,7 @@ export const load = () => ({
 			.filter((p) => p.section === id)
 			.map(({ slug, title, status }) => ({
 				href: `/${slug}`,
-				title,
+				title: slug === id ? 'Overview' : title,
 				planned: status === 'planned'
 			}))
 	})).filter((s) => s.pages.length)

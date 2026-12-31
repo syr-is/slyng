@@ -1,7 +1,7 @@
 // Serves the built site. Tools that prefer Markdown get it, either by asking
 // for `page.md` or by sending `Accept: text/markdown`.
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import sirv from 'sirv';
 
@@ -17,6 +17,9 @@ const site = sirv(root, {
 		}
 	}
 });
+
+/** The app itself, which then says that there's no such page. */
+const missing = readFileSync(join(root, '404.html'));
 
 /** The Markdown version of a page, or null if this isn't a page. */
 function markdownOf(pathname) {
@@ -41,6 +44,10 @@ createServer((req, res) => {
 		if (accept.includes('text/markdown') && !accept.includes('text/html')) req.url = markdown;
 	}
 	site(req, res, () => {
+		if ((req.headers.accept ?? '').includes('text/html')) {
+			res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+			return res.end(missing);
+		}
 		res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
 		res.end('There is no page here. All of them are listed at /llms.txt\n');
 	});
