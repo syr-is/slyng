@@ -14,14 +14,18 @@ import {
 	DataPacket_Kind,
 	Encryption_Type,
 	LeaveRequest,
+	LeaveRequest_Action,
 	ParticipantInfo_State,
 	SessionDescription,
 	SignalRequest,
 	SignalResponse,
 	SignalTarget,
+	SyncState,
+	TrackPublishedResponse,
 	TrackSource,
 	TrackType,
 	TrickleRequest,
+	UpdateSubscription,
 	UserPacket,
 	VideoLayer,
 	VideoQuality,
@@ -32,6 +36,7 @@ import {
 import {
 	MediaStreamTrack,
 	RTCPeerConnection,
+	useNACK,
 	useOPUS,
 	useSdesMid,
 	useTransportWideCC,
@@ -46,6 +51,11 @@ import type { Kind } from './frame-crypto';
 const PROTOCOL = 15;
 const CONNECT_TIMEOUT_MS = 15_000;
 const KEYFRAME_EVERY_MS = 1000;
+/** How long a connection for media may be silent before we make a new one. */
+const LOST_AFTER_MS = 4000;
+/** The server keeps our place for about this long. The media goes on meanwhile. */
+const RESUME_FOR_MS = 15_000;
+const RESUME_EVERY_MS = 1000;
 
 export interface OutgoingTrack {
 	source: TrackSource;
@@ -67,8 +77,12 @@ interface Events {
 	left: [ParticipantInfo];
 	data: [from: string, topic: string | undefined, payload: Uint8Array];
 	rtp: [RemoteTrack, RtpPacket];
-	/** Not coming back: join again with a new token. */
-	closed: [reason: string];
+	/** The channel for messages works from here on. */
+	reachable: [];
+	/** Back with the server after a moment without it. The media went on. */
+	resumed: [];
+	/** This connection is done for. `final` when joining again won't be allowed. */
+	closed: [reason: string, final: boolean];
 }
 
 /** One of the two connections, holding back candidates that come too early. */
@@ -79,15 +93,21 @@ class Peer {
 		readonly pc: RTCPeerConnection,
 		private readonly target: SignalTarget,
 		send: (message: SignalRequest['message']) => void,
-		onFailed: () => void
+		onLost: () => void
 	) {
 		pc.onIceCandidate.subscribe((candidate) => {
 			if (!candidate) return;
 			const candidateInit = JSON.stringify(candidate.toJSON());
 			send({ case: 'trickle', value: new TrickleRequest({ candidateInit, target }) });
 		});
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		pc.connectionStateChange.subscribe((state) => {
-			if (state === 'failed') onFailed();
+			if (state === 'connected' || state === 'closed') {
+				clearTimeout(timer);
+				timer = undefined;
+			}
+			if (state === 'disconnected') timer ??= setTimeout(onLost, LOST_AFTER_MS);
+			if (state === 'failed') onLost();
 		});
 	}
 
@@ -108,6 +128,50 @@ class Peer {
 	}
 }
 
+/** The server answered, and the answer was no. */
+class Refused extends Error {}
+
+/** Connects, and waits for the first answer. With `sid`, gets back to that visit. */
+function open(
+	base: string,
+	token: string,
+	sid?: string
+): Promise<{ ws: WebSocket; first: SignalResponse; rest: SignalResponse[] }> {
+	const query = new URLSearchParams({
+		access_token: token,
+		auto_subscribe: '1',
+		sdk: 'node',
+		protocol: String(PROTOCOL),
+		...(sid ? { reconnect: '1', sid } : {})
+	});
+	const ws = new WebSocket(`${base}/rtc?${query}`);
+	ws.binaryType = 'arraybuffer';
+	return new Promise((resolve, reject) => {
+		const rest: SignalResponse[] = [];
+		const fail = (reason: string, Kind: new (message: string) => Error = Error) => {
+			clearTimeout(timer);
+			reject(new Kind(`Could not join the call: ${reason}`));
+			ws.close();
+		};
+		const timer = setTimeout(() => fail('no answer'), CONNECT_TIMEOUT_MS);
+		ws.onerror = () => {};
+		ws.onclose = () => fail('the server is away or refused the token');
+		ws.onmessage = ({ data }) => {
+			const response = SignalResponse.fromBinary(new Uint8Array(data as ArrayBuffer));
+			const { case: kind } = response.message;
+			if (kind === 'leave') return fail('the server refused', Refused);
+			if (kind !== 'join' && kind !== 'reconnect') {
+				rest.push(response);
+				return;
+			}
+			clearTimeout(timer);
+			// Nothing is lost before `follow` takes over: that happens before
+			// the next message can be handled.
+			resolve({ ws, first: response, rest });
+		};
+	});
+}
+
 export class LiveKitConnection extends EventEmitter<Events> {
 	/** Everyone else here, by the `sid` of this visit. */
 	private readonly people = new Map<string, ParticipantInfo>();
@@ -120,50 +184,96 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	private receiving: Promise<void> = Promise.resolve();
 	private answered?: (sdp: string) => void;
 	private readonly published = new Map<string, (track: TrackInfo) => void>();
+	private readonly outgoing = new Map<RTCRtpSender, TrackPublishedResponse>();
 	private readonly listening = new WeakSet<MediaStreamTrack>();
 	private readonly keyframeAsked = new Map<string, number>();
 	private pingTimer?: ReturnType<typeof setInterval>;
 	private closed = false;
+	private lastHeard = Date.now();
+	private resuming = false;
+	/** What we wanted to say while the server was away. */
+	private readonly unsent: SignalRequest['message'][] = [];
+	/** Which visit of ours this is, for getting back to it. */
+	private sid = '';
 
-	private constructor(private readonly ws: WebSocket) {
+	private constructor(
+		private ws: WebSocket,
+		private readonly base: string,
+		private token: string
+	) {
 		super();
 	}
 
 	static async connect(url: string, token: string): Promise<LiveKitConnection> {
-		const query = new URLSearchParams({
-			access_token: token,
-			auto_subscribe: '1',
-			sdk: 'node',
-			protocol: String(PROTOCOL)
-		});
+		if (typeof WebSocket === 'undefined') throw new Error('Calls need Node.js 22 or newer');
 		const base = url.replace(/^http/, 'ws').replace(/\/$/, '');
-		const ws = new WebSocket(`${base}/rtc?${query}`);
-		ws.binaryType = 'arraybuffer';
-		const connection = new LiveKitConnection(ws);
-		const early: SignalResponse[] = [];
-		const join = await new Promise<JoinResponse>((resolve, reject) => {
-			const fail = (reason: string) => {
-				reject(new Error(`Could not join the call: ${reason}`));
-				ws.close();
-			};
-			const timer = setTimeout(() => fail('no answer'), CONNECT_TIMEOUT_MS);
-			ws.onclose = () => fail('the server refused the token');
-			ws.onmessage = ({ data }) => {
-				const response = SignalResponse.fromBinary(new Uint8Array(data as ArrayBuffer));
-				if (response.message.case !== 'join') {
-					early.push(response);
-					return;
-				}
-				clearTimeout(timer);
-				resolve(response.message.value);
-				ws.onmessage = (event) =>
-					connection.handle(SignalResponse.fromBinary(new Uint8Array(event.data as ArrayBuffer)));
-				ws.onclose = () => connection.close('the server went away');
-			};
-		});
-		connection.start(join, url);
-		for (const response of early) connection.handle(response);
+		const { ws, first, rest } = await open(base, token);
+		const connection = new LiveKitConnection(ws, base, token);
+		if (first.message.case !== 'join') {
+			ws.close();
+			throw new Error('Could not join the call: unexpected answer');
+		}
+		connection.start(first.message.value);
+		connection.follow(ws, rest);
 		return connection;
+	}
+
+	/** Take what this socket says from now on, after what it said already. */
+	private follow(ws: WebSocket, rest: SignalResponse[]): void {
+		this.ws = ws;
+		this.lastHeard = Date.now();
+		for (const response of rest) this.handle(response);
+		ws.onmessage = ({ data }) => {
+			this.lastHeard = Date.now();
+			this.handle(SignalResponse.fromBinary(new Uint8Array(data as ArrayBuffer)));
+		};
+		ws.onclose = () => void this.resume();
+	}
+
+	/**
+	 * Losing the server doesn't stop the media, which takes another way, so
+	 * try to pick up where we were before starting over.
+	 */
+	private async resume(): Promise<void> {
+		if (this.closed || this.resuming) return;
+		this.resuming = true;
+		const since = Date.now();
+		for (let first = true; Date.now() - since < RESUME_FOR_MS; first = false) {
+			if (!first) await new Promise((done) => setTimeout(done, RESUME_EVERY_MS));
+			if (this.closed) return;
+			const back = await open(this.base, this.token, this.sid).catch((error: Error) => error);
+			if (back instanceof Refused) break;
+			if (back instanceof Error) continue;
+			if (this.closed || back.first.message.case !== 'reconnect') {
+				back.ws.close();
+				break;
+			}
+			this.resuming = false;
+			this.ws = back.ws;
+			this.send({ case: 'syncState', value: this.state() });
+			for (const message of this.unsent.splice(0)) this.send(message);
+			this.follow(back.ws, back.rest);
+			this.emit('resumed');
+			return;
+		}
+		this.resuming = false;
+		this.close('the server went away', false);
+	}
+
+	private state(): SyncState {
+		const { publisher, subscriber } = this;
+		const describe = (d: { type: string; sdp: string } | null) =>
+			d ? new SessionDescription({ type: d.type, sdp: d.sdp }) : undefined;
+		return new SyncState({
+			answer: describe(subscriber.pc.localDescription),
+			offer: describe(publisher.pc.localDescription),
+			subscription: new UpdateSubscription({ subscribe: false }),
+			publishTracks: [...this.outgoing.values()]
+		});
+	}
+
+	get isClosed(): boolean {
+		return this.closed;
 	}
 
 	get participants(): ParticipantInfo[] {
@@ -171,17 +281,17 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	}
 
 	/** Leave, or note that we were made to. */
-	close(reason = 'left'): void {
+	close(reason = 'left', final = true): void {
 		if (this.closed) return;
 		this.closed = true;
 		clearInterval(this.pingTimer);
 		if (this.ws.readyState === WebSocket.OPEN) {
 			this.send({ case: 'leave', value: new LeaveRequest() });
-			this.ws.close();
 		}
+		this.ws.close();
 		void this.publisher.pc.close();
 		void this.subscriber.pc.close();
-		this.emit('closed', reason);
+		this.emit('closed', reason, final);
 	}
 
 	async sendData(to: string, topic: string, payload: Uint8Array): Promise<void> {
@@ -222,13 +332,15 @@ export class LiveKitConnection extends EventEmitter<Events> {
 						})
 			})
 		});
-		await this.orClosed(accepted);
+		const track = await this.orClosed(accepted);
+		this.outgoing.set(sender, new TrackPublishedResponse({ cid, track }));
 		await this.negotiate();
 		return sender;
 	}
 
 	async unpublish(sender: RTCRtpSender): Promise<void> {
 		if (this.closed) return;
+		this.outgoing.delete(sender);
 		this.publisher.pc.removeTrack(sender);
 		await this.negotiate();
 	}
@@ -243,13 +355,14 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		void receiver.sendRtcpPLI(receiver.track.ssrc);
 	}
 
-	private start(join: JoinResponse, url: string): void {
+	private start(join: JoinResponse): void {
+		this.sid = join.participant?.sid ?? '';
 		for (const person of join.otherParticipants) this.people.set(person.sid, person);
 
-		const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+		const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(this.base).hostname);
 		const connect = () =>
 			new RTCPeerConnection({
-				codecs: { audio: [useOPUS()], video: [useVP8()] },
+				codecs: { audio: [useOPUS({ rtcpFeedback: [useNACK()] })], video: [useVP8()] },
 				headerExtensions: {
 					audio: [useSdesMid(), useTransportWideCC()],
 					video: [useSdesMid(), useTransportWideCC()]
@@ -261,33 +374,41 @@ export class LiveKitConnection extends EventEmitter<Events> {
 				iceGatheringCompletion: 'standard',
 				iceAdditionalHostAddresses: local ? ['127.0.0.1'] : undefined,
 				// A keyframe alone can fill the default of 128.
-				retransmissionHistory: { maxPackets: 1024 }
+				retransmissionHistory: { maxPackets: 2048, minRetransmitIntervalMs: 20 }
 			});
 		const send = (message: SignalRequest['message']) => this.send(message);
-		const failed = () => this.close('the connection was lost');
-		this.publisher = new Peer(connect(), SignalTarget.PUBLISHER, send, failed);
-		this.subscriber = new Peer(connect(), SignalTarget.SUBSCRIBER, send, failed);
+		const lost = () => this.close('the connection was lost', false);
+		this.publisher = new Peer(connect(), SignalTarget.PUBLISHER, send, lost);
+		this.subscriber = new Peer(connect(), SignalTarget.SUBSCRIBER, send, lost);
 
-		this.subscriber.pc.onDataChannel.subscribe((channel) =>
-			channel.onMessage.subscribe((data) => this.receiveData(data))
-		);
+		this.subscriber.pc.onDataChannel.subscribe((channel) => {
+			channel.onMessage.subscribe((data) => this.receiveData(data));
+			if (channel.label === '_reliable') this.emit('reachable');
+		});
 
 		this.publisher.pc.createDataChannel('_lossy', { ordered: false, maxRetransmits: 0 });
 		this.reliable = this.publisher.pc.createDataChannel('_reliable', { ordered: true });
 		this.reliableOpen = new Promise((resolve) =>
 			this.reliable.stateChanged.subscribe((state) => state === 'open' && resolve())
 		);
-		this.negotiate().catch(() => this.close('the connection could not be set up'));
+		this.negotiate().catch(() => this.close('the connection could not be set up', false));
 
-		this.pingTimer = setInterval(
-			() => this.send({ case: 'ping', value: BigInt(Date.now()) }),
-			(join.pingInterval || 10) * 1000
-		);
+		const { pingInterval = 5, pingTimeout = 15 } = join;
+		this.pingTimer = setInterval(() => {
+			this.send({ case: 'ping', value: BigInt(Date.now()) });
+			// A dead connection can look open for minutes.
+			if (this.resuming || Date.now() - this.lastHeard < pingTimeout * 1000) return;
+			this.ws.onclose = null;
+			this.ws.close();
+			void this.resume();
+		}, pingInterval * 1000);
 	}
 
 	private send(message: SignalRequest['message']): void {
 		if (this.ws.readyState === WebSocket.OPEN) {
 			this.ws.send(new SignalRequest({ message }).toBinary());
+		} else if (message.case !== 'ping') {
+			this.unsent.push(message);
 		}
 	}
 
@@ -312,15 +433,21 @@ export class LiveKitConnection extends EventEmitter<Events> {
 			case 'update':
 				for (const person of message.value.participants) this.update(person);
 				break;
-			case 'leave':
-				this.close('the server ended the call');
+			case 'refreshToken':
+				this.token = message.value;
 				break;
+			case 'leave': {
+				const { action } = message.value;
+				if (action === LeaveRequest_Action.RESUME) this.ws.close();
+				else this.close('the server ended the call', action !== LeaveRequest_Action.RECONNECT);
+				break;
+			}
 		}
 	}
 
 	private inOrder(task: () => Promise<void>): void {
 		this.receiving = this.receiving.then(task).catch((error: Error) => {
-			if (!this.closed) this.close(`the connection could not be set up (${error.message})`);
+			if (!this.closed) this.close(`the connection could not be set up (${error.message})`, false);
 		});
 	}
 
@@ -348,13 +475,21 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		return next;
 	}
 
-	/** Don't wait for the server any longer than we are connected to it. */
+	/** Don't wait for the server forever, or longer than we are connected to it. */
 	private orClosed<T>(answer: Promise<T>): Promise<T> {
 		return new Promise((resolve, reject) => {
-			const stop = (reason: string) => reject(new Error(`Call ended: ${reason}`));
+			const timer = setTimeout(
+				() => this.close('the server stopped answering', false),
+				CONNECT_TIMEOUT_MS
+			);
+			const stop = (reason: string) => {
+				clearTimeout(timer);
+				reject(new Error(`Call ended: ${reason}`));
+			};
 			if (this.closed) return stop('left');
 			this.once('closed', stop);
 			void answer.then((value) => {
+				clearTimeout(timer);
 				this.off('closed', stop);
 				resolve(value);
 			});

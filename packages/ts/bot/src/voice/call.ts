@@ -1,11 +1,16 @@
 /** An encrypted Slyng call, as a bot takes part in it. */
 
 import { EventEmitter } from 'node:events';
-import { CallKeyExchange, createCallKeyPair, type CallMember } from '@slyng/call-keys';
+import {
+	CallKeyExchange,
+	createCallKeyPair,
+	type CallKeyPair,
+	type CallMember
+} from '@slyng/call-keys';
 import { TrackSource } from '@livekit/protocol';
 import { OpusRtpPayload, RtpHeader, RtpPacket, Vp8Packetizer, type RTCRtpSender } from 'werift';
 import { FrameCrypto, isKeyframe, type Kind } from './frame-crypto';
-import { LiveKitConnection, type RemoteTrack } from './livekit';
+import { LiveKitConnection, type OutgoingTrack, type RemoteTrack } from './livekit';
 import { Vp8Assembler } from './vp8';
 
 export type { CallMember };
@@ -42,13 +47,20 @@ export interface CallEvents {
 	/** Someone's sound. `createAudioDecoder` turns it into samples. */
 	audio: [MediaFrame];
 	video: [VideoFrame];
-	/** We are out of the call, by our own choice or not. */
+	/** The connection broke. Nothing gets through until `reconnected`. */
+	reconnecting: [reason: string];
+	/** Back in the call, still sending what we were sending. */
+	reconnected: [];
+	/** We are out of the call for good, by our own choice or not. */
 	closed: [reason: string];
 }
 
 export interface JoinOptions {
 	channelId: string;
-	/** Swap our public key for a way in, with `POST /api/voice/token`. */
+	/**
+	 * Swap our public key for a way in, with `POST /api/voice/token`. Called
+	 * again whenever the connection has to be made anew.
+	 */
 	getAccess(publicKey: string): Promise<{ url: string; token: string }>;
 }
 
@@ -67,6 +79,21 @@ export interface Output {
 	close(): Promise<void>;
 }
 
+/** Something we send, which outlives the connection it goes over. */
+interface Outgoing {
+	kind: Kind;
+	track: OutgoingTrack;
+	sender?: RTCRtpSender;
+	onKeyframeNeeded?(): void;
+}
+
+/** Waiting times between attempts to get back in, the last one over and over. */
+const RETRY_MS = [0, 1000, 2000, 4000, 5000];
+/** After this long without getting back in, give up. */
+const GIVE_UP_MS = 5 * 60_000;
+/** Errors from `getAccess` that trying again won't change. */
+const FINAL_CODES = ['bad_token', 'destroyed', 'forbidden', 'not_found', 'no_bot_api'];
+
 const didIn = (token: string): string =>
 	JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub;
 
@@ -77,48 +104,110 @@ export class Call extends EventEmitter<CallEvents> {
 	private currentCode: string[] = [];
 	private readonly video = new Map<string, { frames: Vp8Assembler; broken: boolean }>();
 
+	private readonly crypto = new FrameCrypto();
+	private readonly outgoing = new Set<Outgoing>();
+	private livekit!: LiveKitConnection;
+	private keys!: CallKeyExchange;
+	private state: 'connected' | 'reconnecting' | 'closed' = 'reconnecting';
+	private ownDid = '';
+
 	private constructor(
 		readonly channelId: string,
-		/** Who we are in the call. */
-		readonly did: string,
-		private readonly livekit: LiveKitConnection,
-		private readonly crypto: FrameCrypto,
-		private readonly keys: CallKeyExchange
+		private readonly pair: CallKeyPair,
+		private readonly getAccess: JoinOptions['getAccess']
 	) {
 		super();
 	}
 
 	static async join({ channelId, getAccess }: JoinOptions): Promise<Call> {
-		const pair = await createCallKeyPair();
-		const { url, token } = await getAccess(pair.publicKey);
-		const did = didIn(token);
-		const crypto = new FrameCrypto();
+		const call = new Call(channelId, await createCallKeyPair(), getAccess);
+		await call.connect();
+		return call;
+	}
+
+	/** With the same key pair each time, so the code to compare stays the same. */
+	private async connect(): Promise<void> {
+		const { url, token } = await this.getAccess(this.pair.publicKey);
+		this.ownDid = didIn(token);
 		const livekit = await LiveKitConnection.connect(url, token);
-		const keys = new CallKeyExchange(channelId, did, pair, {
+		if (this.state === 'closed') {
+			livekit.close();
+			return;
+		}
+		this.livekit = livekit;
+		const keys = (this.keys = new CallKeyExchange(this.channelId, this.did, this.pair, {
 			send: (to, topic, data) => livekit.sendData(to, topic, data),
-			setKey: (of, key, own) => (own ? crypto.setOwnKey(key) : crypto.setKey(of, key)),
+			setKey: (of, key, own) => (own ? this.crypto.setOwnKey(key) : this.crypto.setKey(of, key)),
 			onMembers: (members) => {
-				call.currentMembers = members;
-				call.emit('members', members);
+				this.currentMembers = members;
+				this.emit('members', members);
 			},
 			onCode: (code) => {
-				call.currentCode = code;
-				call.emit('code', code);
+				this.currentCode = code;
+				this.emit('code', code);
 			}
-		});
-		const call = new Call(channelId, did, livekit, crypto, keys);
+		}));
 		livekit
 			.on('joined', (person) => keys.joined(person))
 			.on('left', (person) => keys.left(person))
 			.on('data', (from, topic, payload) => keys.receive(from, topic, payload))
-			.on('rtp', (track, packet) => call.receive(track, packet))
-			.on('closed', (reason) => {
+			// What was sent to us before this is gone.
+			.on('reachable', () => keys.reconnected())
+			.on('resumed', () => keys.reconnected())
+			.on('rtp', (track, packet) => this.receive(track, packet))
+			.on('closed', (reason, final) => {
 				keys.stop();
-				call.emit('closed', reason);
+				this.video.clear();
+				for (const out of this.outgoing) out.sender = undefined;
+				if (final) this.end(reason);
+				// Broken before it was up: whoever is in `connect` deals with it.
+				else if (this.state === 'connected') void this.reconnect(reason);
 			});
 		await keys.start();
 		keys.connected(livekit.participants);
-		return call;
+		await Promise.all([...this.outgoing].map((out) => this.publish(out)));
+		if (livekit.isClosed) throw new Error('The connection was lost again');
+		this.state = 'connected';
+	}
+
+	private async reconnect(reason: string): Promise<void> {
+		this.state = 'reconnecting';
+		this.emit('reconnecting', reason);
+		const since = Date.now();
+		for (let attempt = 0; this.state === 'reconnecting'; attempt++) {
+			const wait = RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
+			// Not all at once, when the server was away for everyone.
+			await new Promise((done) => setTimeout(done, wait * (0.75 + Math.random() / 2)));
+			if (this.state !== 'reconnecting') return;
+			try {
+				await this.connect();
+			} catch (error) {
+				const { code, message } = error as { code?: string; message: string };
+				if (FINAL_CODES.includes(code ?? '') || Date.now() - since > GIVE_UP_MS) {
+					this.livekit.close();
+					this.end(`${reason}, and there was no way back: ${message}`);
+				}
+			}
+		}
+		if (this.isConnected) this.emit('reconnected');
+	}
+
+	private end(reason: string): void {
+		if (this.state === 'closed') return;
+		this.state = 'closed';
+		this.currentMembers = [];
+		this.currentCode = [];
+		this.emit('closed', reason);
+	}
+
+	/** Who we are in the call. */
+	get did(): string {
+		return this.ownDid;
+	}
+
+	/** False while getting back in after losing the connection, and at the end. */
+	get isConnected(): boolean {
+		return this.state === 'connected';
 	}
 
 	/** Everyone else in the call. */
@@ -133,47 +222,68 @@ export class Call extends EventEmitter<CallEvents> {
 
 	leave(): void {
 		this.livekit.close();
+		this.end('left');
 	}
 
 	/** Share a picture, the way people share their screen. Takes VP8 frames. */
-	async publishVideo({ onKeyframeNeeded, ...options }: VideoOptions): Promise<Output> {
-		const source = TrackSource.SCREEN_SHARE;
-		const sender = await this.livekit.publish('video', { source, name: 'video', ...options });
-		if (onKeyframeNeeded) sender.onKeyFrameRequest.subscribe(() => onKeyframeNeeded());
+	publishVideo({ onKeyframeNeeded, ...options }: VideoOptions): Promise<Output> {
+		const track = { source: TrackSource.SCREEN_SHARE, name: 'video', ...options };
 		const packets = new Vp8Packetizer();
-		return this.output(sender, 'video', 90, (data, time) => packets.packetize(data, time));
+		return this.output({ kind: 'video', track, onKeyframeNeeded }, 90, (data, time) =>
+			packets.packetize(data, time)
+		);
 	}
 
 	/** The sound that goes with it. Takes Opus packets. */
-	async publishAudio(): Promise<Output> {
-		const source = TrackSource.SCREEN_SHARE_AUDIO;
-		const sender = await this.livekit.publish('audio', { source, name: 'audio' });
+	publishAudio(): Promise<Output> {
+		const track = { source: TrackSource.SCREEN_SHARE_AUDIO, name: 'audio' };
 		let sequenceNumber = 0;
-		return this.output(sender, 'audio', 48, (data, timestamp) => {
+		return this.output({ kind: 'audio', track }, 48, (data, timestamp) => {
 			sequenceNumber = (sequenceNumber + 1) & 0xffff;
 			return [new RtpPacket(new RtpHeader({ sequenceNumber, timestamp, payloadType: 96 }), data)];
 		});
 	}
 
-	private output(
-		sender: RTCRtpSender,
-		kind: Kind,
+	private async publish(out: Outgoing): Promise<void> {
+		const { livekit } = this;
+		const sender = await livekit.publish(out.kind, out.track);
+		// Closed or reconnected while the server was thinking about it.
+		if (!this.outgoing.has(out)) return livekit.unpublish(sender);
+		if (livekit !== this.livekit) return;
+		out.sender = sender;
+		const { onKeyframeNeeded } = out;
+		if (onKeyframeNeeded) sender.onKeyFrameRequest.subscribe(() => onKeyframeNeeded());
+	}
+
+	private async output(
+		out: Outgoing,
 		ticksPerMs: number,
 		packetize: (data: Buffer, timestamp: number) => RtpPacket[]
-	): Output {
-		let open = true;
+	): Promise<Output> {
+		if (this.state === 'closed') throw new Error('Not in the call anymore');
+		this.outgoing.add(out);
+		// While reconnecting, or if that starts now, it is published on return.
+		if (this.isConnected) {
+			await this.publish(out).catch((error: Error) => {
+				if (this.state === 'closed') throw error;
+			});
+		}
 		return {
 			write: (frame, time) => {
-				if (!open || !frame.length) return;
+				const { sender } = out;
+				if (!sender || !frame.length) return;
 				const timestamp = Math.round(time * ticksPerMs) >>> 0;
-				for (const packet of packetize(this.crypto.encrypt(kind, frame), timestamp)) {
+				for (const packet of packetize(this.crypto.encrypt(out.kind, frame), timestamp)) {
 					void sender.sendRtp(packet).catch(() => {});
 				}
 			},
 			close: async () => {
-				if (!open) return;
-				open = false;
-				await this.livekit.unpublish(sender);
+				const { sender } = out;
+				out.sender = undefined;
+				if (this.outgoing.delete(out) && sender) {
+					// If it fails, the connection is gone and the track with it.
+					await this.livekit.unpublish(sender).catch(() => {});
+				}
 			}
 		};
 	}
