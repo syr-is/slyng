@@ -3,7 +3,7 @@ import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ChannelService } from './channel.service';
 import { MessageService } from '../message/message.service';
 import { RequirePermission } from '../auth/require-permission.decorator';
-import { SkipServerAccess } from '../auth/server-access.decorator';
+import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { PaginatedQuery, type DateRangeOptions } from '../common/pagination';
 import { ChannelReorderDto, CreateChannelDto, CreateDmDto, UpdateChannelDto } from '../dto';
 import { ChannelTypeSchema } from '@slyng/types';
@@ -206,6 +206,7 @@ export class ChannelController {
 
 	@Get('users/@me/channels')
 	@SkipServerAccess()
+	@AllowBots()
 	@ApiOperation({ summary: 'List DM channels for current user' })
 	async listDMs(@Req() req: AuthedRequest) {
 		const userId = req.user?.id;
@@ -215,6 +216,7 @@ export class ChannelController {
 
 	@Post('users/@me/channels')
 	@SkipServerAccess()
+	@AllowBots()
 	@ApiOperation({ summary: 'Create or get DM channel' })
 	async createDM(@Body() body: CreateDmDto, @Req() req: AuthedRequest) {
 		const userId = req.user?.id;
