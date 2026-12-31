@@ -1,5 +1,6 @@
 import { BOT_TOKEN_PREFIX, stringToRecordId } from '@slyng/types';
 import { hashToken } from '../common/access-token';
+import { describeError } from '../common/describe-error';
 import { BotTokenRepository } from '../integration/integration.repository';
 import { HttpException, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { isValidSyrDid } from '@slyng/idp-crypto';
@@ -410,7 +411,9 @@ export class AuthService implements OnApplicationBootstrap {
 		if (!row) return null;
 		// Every request passes here, so note it down once a minute at most.
 		if (Date.now() - new Date(row.last_used_at ?? 0).getTime() > 60_000) {
-			await this.botTokens.merge(row.id, { last_used_at: new Date() });
+			await this.botTokens
+				.merge(row.id, { last_used_at: new Date() })
+				.catch((err) => this.logger.warn(`Could not note a bot token's use: ${describeError(err)}`));
 		}
 		return { did: row.bot_did, token_id: stringToRecordId.encode(row.id) };
 	}

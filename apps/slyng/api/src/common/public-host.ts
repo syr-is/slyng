@@ -11,7 +11,8 @@ export function privateHostsAllowed(config: ConfigService): boolean {
 
 /** Whether an address someone gave us is safe for the server to call. */
 export function isPublicHost(host: string, allowPrivate: boolean): boolean {
-	const h = host.toLowerCase();
+	// URLs keep IPv6 addresses in brackets.
+	const h = host.toLowerCase().replace(/^\[|\]$/g, '');
 	// slyng's own docker-internal service names — always blocked
 	// (minio = current object store; seaweedfs kept for the fallback provider)
 	if (
@@ -70,6 +71,7 @@ function isAlwaysBlockedV6(ip: string): boolean {
 	const h = ip.toLowerCase();
 	if (h.startsWith('fe80:')) return true; // link-local
 	if (h.startsWith('ff')) return true; // multicast
+	if (h.startsWith('::ffff:')) return true; // an IPv4 address in disguise
 	return false;
 }
 
@@ -79,3 +81,30 @@ function isPrivateV6(ip: string): boolean {
 	if (h === '::1' || h === '::') return true;
 	return h.startsWith('fc') || h.startsWith('fd');
 }
+
+/**
+ * Fetches an address someone gave us, checking every redirect as well: a
+ * harmless one can point at a private one. `check` gives the address to really
+ * call, or null to refuse.
+ */
+export async function fetchChecked(
+	target: URL,
+	init: RequestInit,
+	check: (url: URL) => URL | null
+): Promise<Response> {
+	let url = target;
+	for (let hops = 0; hops < 5; hops++) {
+		const allowed = check(url);
+		if (!allowed) throw new Error(`${url.host} is not an address to call`);
+		const res = await fetch(allowed, { ...init, redirect: 'manual' });
+		const next = res.status >= 300 && res.status < 400 && res.headers.get('location');
+		if (!next) return res;
+		await res.body?.cancel();
+		url = new URL(next, url);
+	}
+	throw new Error('Too many redirects');
+}
+
+/** The usual check, for addresses that are never our own. */
+export const publicOnly = (allowPrivate: boolean) => (url: URL) =>
+	/^https?:$/.test(url.protocol) && isPublicHost(url.hostname, allowPrivate) ? url : null;

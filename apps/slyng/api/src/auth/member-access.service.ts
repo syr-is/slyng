@@ -192,15 +192,22 @@ export class MemberAccessService {
 	/**
 	 * May this user join the call in this channel? Server channels need both
 	 * READ_MESSAGES and CONNECT; a group needs participation, and a direct
-	 * message also needs the other person to accept messages from this one.
+	 * message also needs both people to have accepted it, and the other person
+	 * to accept messages from this one.
 	 */
 	async canJoinCall(userId: string, channelId: string): Promise<boolean> {
 		const flags = Permissions.READ_MESSAGES | Permissions.CONNECT;
 		if (!(await this.channelsGranting(userId, [channelId], flags)).has(channelId)) return false;
 		const channel = await this.channels.findById(channelId);
 		if (channel?.type !== 'direct') return true;
+		if (await this.isPending(channelId)) return false;
 		const other = (await this.participantsOf(channelId)).find((did) => did !== userId);
 		return !other || (await this.dmPolicy.canDM(userId, other)).allowed;
+	}
+
+	async channelsOf(serverId: string): Promise<string[]> {
+		const rows = await this.channels.findMany({ server_id: stringToRecordId.decode(serverId) });
+		return rows.map((c) => stringToRecordId.encode(c.id));
 	}
 
 	/** The direct and group messages this person is in. */
@@ -215,6 +222,11 @@ export class MemberAccessService {
 			channel_id: stringToRecordId.decode(channelId)
 		});
 		return rows.map((p) => p.user_id);
+	}
+
+	/** A direct message that someone in it has yet to accept, or declined. */
+	isPending(channelId: string): Promise<boolean> {
+		return this.participants.isPending(stringToRecordId.decode(channelId));
 	}
 
 	/** Direct and group messages have no server, so being in them is the whole check. */

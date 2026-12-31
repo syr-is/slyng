@@ -14,8 +14,15 @@
 	const {
 		channelId,
 		name,
-		security
-	}: { channelId: string; name: string; security: ConversationSecurity } = $props();
+		security,
+		blocker
+	}: {
+		channelId: string;
+		name: string;
+		security: ConversationSecurity;
+		/** Why it can't be turned on here, if it can't. */
+		blocker?: string;
+	} = $props();
 
 	const devices = getDevices();
 	let open = $state(false);
@@ -64,6 +71,11 @@
 					should be the same for both of you.
 				</p>
 			{/if}
+		{:else if blocker}
+			<Dialog.Header>
+				<Dialog.Title>Not encrypted</Dialog.Title>
+				<Dialog.Description>{blocker}</Dialog.Description>
+			</Dialog.Header>
 		{:else}
 			<Dialog.Header>
 				<Dialog.Title>Turn on encryption?</Dialog.Title>

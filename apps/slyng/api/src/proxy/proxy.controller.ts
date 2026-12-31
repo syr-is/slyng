@@ -11,7 +11,7 @@ import {
 import type { AuthedRequest } from '../auth/authed-request';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
-import { isPublicHost, privateHostsAllowed } from '../common/public-host';
+import { fetchChecked, isPublicHost, privateHostsAllowed } from '../common/public-host';
 import { Public } from '../auth/public.decorator';
 import { Readable } from 'node:stream';
 import type { Response, Request } from 'express';
@@ -115,18 +115,17 @@ export class ProxyController {
 
 		const parsed = this.validateUrl(target);
 		if (!parsed) throw new HttpException('Invalid or disallowed URL', HttpStatus.FORBIDDEN);
-		const fetchUrl = this.toInternal(parsed);
 
 		const ctrl = new AbortController();
 		const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
 
 		let upstream: globalThis.Response;
 		try {
-			upstream = await fetch(fetchUrl.toString(), {
-				signal: ctrl.signal,
-				redirect: 'follow',
-				headers: this.forwardHeaders(req)
-			});
+			upstream = await fetchChecked(
+				parsed,
+				{ signal: ctrl.signal, headers: this.forwardHeaders(req) },
+				this.allowed
+			);
 		} catch (err) {
 			clearTimeout(timer);
 			this.logger.warn(
@@ -137,9 +136,7 @@ export class ProxyController {
 
 		if (!upstream.ok || !upstream.body) {
 			clearTimeout(timer);
-			this.logger.warn(
-				`proxy upstream non-ok url=${parsed.toString()} status=${upstream.status}`
-			);
+			this.logger.warn(`proxy upstream non-ok url=${parsed.toString()} status=${upstream.status}`);
 			// Clients tell a deleted account from a home server that is down.
 			const gone = upstream.status === 404 || upstream.status === 410;
 			throw new HttpException(
@@ -175,6 +172,9 @@ export class ProxyController {
 		);
 		if (Number.isFinite(declaredLen)) res.setHeader('Content-Length', String(declaredLen));
 		res.setHeader('Cache-Control', 'private, max-age=60');
+		// It comes from our address, so a page or script in it must not run as ours.
+		res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+		res.setHeader('X-Content-Type-Options', 'nosniff');
 
 		let sent = 0;
 		const nodeStream = Readable.fromWeb(upstream.body as any);
@@ -212,18 +212,16 @@ export class ProxyController {
 
 		const parsed = this.validateUrl(target);
 		if (!parsed) throw new HttpException('Invalid or disallowed URL', HttpStatus.FORBIDDEN);
-		const fetchUrl = this.toInternal(parsed);
 
 		const ctrl = new AbortController();
 		const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
 
 		try {
-			const head = await fetch(fetchUrl.toString(), {
-				method: 'HEAD',
-				signal: ctrl.signal,
-				redirect: 'follow',
-				headers: this.forwardHeaders(req)
-			});
+			const head = await fetchChecked(
+				parsed,
+				{ method: 'HEAD', signal: ctrl.signal, headers: this.forwardHeaders(req) },
+				this.allowed
+			);
 			clearTimeout(timer);
 
 			const lenHeader = head.headers.get('content-length');
@@ -286,7 +284,10 @@ export class ProxyController {
 			this.buckets.set(did, bucket);
 		}
 		const elapsed = (now - bucket.last) / 1000;
-		bucket.tokens = Math.min(this.RATE_CAPACITY, bucket.tokens + elapsed * this.RATE_REFILL_PER_SEC);
+		bucket.tokens = Math.min(
+			this.RATE_CAPACITY,
+			bucket.tokens + elapsed * this.RATE_REFILL_PER_SEC
+		);
 		bucket.last = now;
 		if (bucket.tokens < 1) return false;
 		bucket.tokens -= 1;
@@ -311,6 +312,11 @@ export class ProxyController {
 		if (!isPublicHost(parsed.hostname, this.allowPrivate)) return null;
 		return parsed;
 	}
+
+	private readonly allowed = (url: URL): URL | null => {
+		const ok = this.validateUrl(url.toString());
+		return ok && this.toInternal(ok);
+	};
 
 	private isSelfOrigin(url: URL): boolean {
 		return this.selfRewrites.some((r) => r.publicOrigin === url.origin);

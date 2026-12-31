@@ -1,11 +1,28 @@
 <script lang="ts">
 	import { ChartBarBig, Plus, Smile, Send, X, FileIcon, ImageIcon, Loader2, Cloud, Reply } from '@lucide/svelte';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { sendTyping } from '@slyng/app-core/stores/ws.svelte';
 	import EmojiPicker from './emoji-picker.svelte';
 	import MediaPicker from './media-picker.svelte';
 	import SyrUploadPicker from './syr-upload-picker.svelte';
 	import MessageEditor from './chat-editor/message-editor.svelte';
+	import BotForm from './bot-form.svelte';
+	import CommandFields from './chat-editor/command-fields.svelte';
+	import CommandSuggestionPopup from './chat-editor/command-suggestion-popup.svelte';
+	import { CommandSuggestion } from './chat-editor/command-suggestion.svelte.js';
+	import {
+		botProfile,
+		closeForm,
+		commandsIn,
+		forgetRun,
+		getInteractions,
+		loadCommands,
+		type CommandEntry,
+		type CommandRun,
+		type OptionValues
+	} from '@slyng/app-core/stores/interactions.svelte';
+	import { displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import type { ClipItem } from '@slyng/types';
 	import { uploadFile, type Attachment, type UploadHandle } from '@slyng/app-core/upload/upload-client';
 	import { proxied } from '@slyng/app-core/utils/proxy';
@@ -67,10 +84,59 @@
 				pending.some((p) => !!p.attachment))
 	);
 
+	// ── Commands ──
+	const interactions = getInteractions();
+	const uid = $props.id();
+	// The server can't pass on what it can't read, so there are none when encrypted.
+	const commandChannel = $derived(encrypt || disabled ? null : channelId);
+	let command = $state<{ channelId: string; entry: CommandEntry; initial: OptionValues } | null>(
+		null
+	);
+	const filling = $derived(command?.channelId === channelId ? command : null);
+	/** The command as it is now, if the bot changed it meanwhile. */
+	const fillingEntry = $derived(
+		filling && (commandsIn(channelId).find((e) => e.key === filling.entry.key) ?? filling.entry)
+	);
+	const suggestion = new CommandSuggestion(
+		`${uid}-commands`,
+		() => commandChannel,
+		({ entry, rest }) => {
+			command = {
+				channelId,
+				entry,
+				initial: rest ? { [entry.options[0].name]: rest } : {}
+			};
+		}
+	);
+
+	$effect(() => {
+		if (commandChannel) void loadCommands(commandChannel);
+	});
+
+	/** Back to the text it was picked from. */
+	async function leaveCommand() {
+		command = null;
+		suggestion.dismiss();
+		await tick();
+		editorRef?.focus();
+	}
+	async function commandSent() {
+		command = null;
+		editorRef?.clear();
+		await tick();
+		editorRef?.focus();
+	}
+	function runAgain(run: CommandRun) {
+		forgetRun(run.id);
+		command = { channelId, entry: run.entry, initial: run.values };
+	}
+
 	// `oninput` fires after the editor doc changes — keystrokes, paste, IME,
 	// autocomplete. Fire typing on the first input, then throttle so we don't
 	// flood the WS.
 	function handleInput() {
+		suggestion.type(editorRef?.getText() ?? '');
+		if (commandChannel && suggestion.typing) return;
 		const now = Date.now();
 		// Re-arm faster than the receiver's 3.5s auto-clear so sustained
 		// typers stay lit; new typers light up immediately.
@@ -235,7 +301,7 @@
 </div>
 {:else}
 <div
-	class="relative flex max-h-[40vh] shrink-0 flex-col border-t border-border px-4 pb-4 pt-2"
+	class="relative flex {filling ? 'max-h-[60dvh]' : 'max-h-[40vh]'} shrink-0 flex-col border-t border-border px-4 pb-4 pt-2"
 	ondragenter={(e) => {
 		e.preventDefault();
 		dragOver = true;
@@ -257,6 +323,50 @@
 		</div>
 	{/if}
 
+	{#each interactions.runsIn(channelId) as run (run.id)}
+		{@const bot = displayName(botProfile(run.entry.bot_did), run.entry.bot_did)}
+		<div
+			role="status"
+			class="mb-2 flex min-h-9 items-center gap-2 rounded-md bg-muted/50 px-3 py-1 text-xs text-muted-foreground"
+		>
+			{#if run.failed}
+				<span class="min-w-0 flex-1 break-words">{bot} didn't respond to /{run.entry.name}</span>
+				<button
+					onclick={() => runAgain(run)}
+					class="shrink-0 rounded px-2 py-1 font-medium text-foreground hover:bg-accent tap:py-2.5"
+				>
+					Try again
+				</button>
+				<button
+					onclick={() => forgetRun(run.id)}
+					aria-label="Dismiss"
+					class="shrink-0 rounded p-1 hover:bg-accent tap:p-2.5"
+				>
+					<X class="h-3.5 w-3.5" />
+				</button>
+			{:else}
+				<Loader2 class="h-3 w-3 shrink-0 animate-spin" />
+				<span class="min-w-0 break-words">{bot} is working on /{run.entry.name}</span>
+			{/if}
+		</div>
+	{/each}
+
+	{#if filling && fillingEntry}
+		{#key filling}
+			<CommandFields
+				{channelId}
+				entry={fillingEntry}
+				initial={filling.initial}
+				onSent={commandSent}
+				onCancel={leaveCommand}
+			/>
+		{/key}
+	{:else}
+		<CommandSuggestionPopup {suggestion} />
+	{/if}
+
+	<!-- Out of sight while a command is filled in, so what was written is still there after. -->
+	<div class={filling ? 'hidden' : 'contents'}>
 	{#if replyTo.length > 0}
 		<div class="mb-2 flex flex-col gap-1">
 			<div class="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
@@ -385,6 +495,9 @@
 				placeholder="Message {channelName || 'channel'}"
 				onEnter={submit}
 				oninput={handleInput}
+				onKey={(e) => suggestion.onKeyDown(e)}
+				listId={suggestion.id}
+				activeId={suggestion.activeId}
 			/>
 		</div>
 
@@ -426,6 +539,8 @@
 		{/if}
 	</div>
 
+	</div>
+
 	{#if waitSeconds > 0}
 		<p class="pt-1.5 text-xs text-muted-foreground">
 			Slow mode is on. You can post again in <span class="tabular-nums">{waitSeconds}s</span>.
@@ -454,4 +569,10 @@
 	{/if}
 </div>
 
+{/if}
+
+{#if interactions.form?.channelId === channelId}
+	{#key interactions.form.id}
+		<BotForm open={interactions.form} onClose={closeForm} />
+	{/key}
 {/if}

@@ -14,6 +14,7 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
 |-----------|------|--------|
 | slyng (SPA, sirv) | 5174 | app.slyng.gg |
 | slyng-api (NestJS) | 5175 | app.slyng.gg/api, app.slyng.gg/ws |
+| slyng-api (bots over gRPC) | 5179 | app.slyng.gg/slyng.bot.v1.Bot |
 | slyng-worker (exports and imports) | none | calls slyng-api on 5178, internal only |
 | slyng-landing (public site, optional) | 5176 | slyng.gg |
 | surrealdb | 8000 | internal only |
@@ -48,6 +49,10 @@ Browser → Cloudflare → Traefik (Dokploy) → Docker containers
   - Name: `Allow platform APIs`
   - Expression: `(http.request.uri.path contains "/api/platform/")`
   - Action: Skip all WAF components
+
+### gRPC
+
+Turn on **Network → gRPC** for the domain. Bots connect over gRPC, and without this Cloudflare answers them with an error. The app itself works either way.
 
 ### LiveKit
 
@@ -127,6 +132,24 @@ slyng's local identity provider. They must route to slyng-api, not the SPA.
 Do NOT route all of `/.well-known` — ACME HTTP-01 challenges and other
 well-known consumers may need the default handling.
 
+**Bots over gRPC**: bots connect to `app.slyng.gg` on port 443, and Traefik
+passes `/slyng.bot.v1.Bot` on to port 5179 of slyng-api. That needs HTTP/2
+without TLS (`h2c`) behind Traefik, which a domain in Dokploy can't be set to,
+so the route is in the labels of `docker-compose.prod.yml`. Don't add it as a
+domain. Dokploy's own domains for slyng-api keep working next to it.
+
+- Set `BOT_GRPC_HOST` if your app isn't at `app.slyng.gg`.
+- Set `BOT_GRPC_ROUTER` to another name if two Slyngs share one Traefik.
+- The certificate is the one Traefik already has for the app's domain.
+- slyng-api has to be on Dokploy's network, which it is as soon as it has a domain.
+
+To check it, `curl` should print `grpc-status: 16`, which means no token was sent:
+
+```
+printf '\0\0\0\0\0' | curl -sS --http2 -D - -o /dev/null --data-binary @- \
+  -H 'content-type: application/grpc' -H 'te: trailers' https://app.slyng.gg/slyng.bot.v1.Bot/GetMe
+```
+
 ---
 
 ## Prebuilt images
@@ -143,7 +166,7 @@ Release tags must be semver, or the release build has no tag to push. Every tag 
 
 The app images are not tied to a domain: the SPA calls its API on the same origin, and everything else is read from the environment at runtime.
 
-`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.2.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login. Versions from before `slyng-worker` existed have no image for it, so to go back to one of them, use the Compose file of that version too.
+`docker-compose.prod.yml` pulls these images and never builds. `SLYNG_VERSION` picks the version (default `latest`); pin it, for example `SLYNG_VERSION=1.3.0`, and change it to upgrade or roll back. The packages must be public, or the server needs a GHCR login. Versions from before `slyng-worker` existed have no image for it, so to go back to one of them, use the Compose file of that version too.
 
 ---
 

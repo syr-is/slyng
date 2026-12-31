@@ -28,13 +28,21 @@
 		disabled = false,
 		empty = $bindable(true),
 		onEnter,
-		oninput
+		onKey,
+		oninput,
+		listId,
+		activeId
 	}: {
 		placeholder?: string;
 		disabled?: boolean;
 		empty?: boolean;
 		onEnter?: () => void;
+		/** Gets keys before the editor does. Return true to keep one. */
+		onKey?: (event: KeyboardEvent) => boolean;
 		oninput?: () => void;
+		/** A list being chosen from while the focus stays here, and the choice in it. */
+		listId?: string;
+		activeId?: string;
 	} = $props();
 
 	let element = $state<HTMLDivElement>();
@@ -45,6 +53,9 @@
 		if (!editor) return '';
 		const md = (editor as Editor & { getMarkdown?: () => string }).getMarkdown?.();
 		return (md ?? editor.getText()).trim();
+	}
+	export function getText(): string {
+		return editor?.getText() ?? '';
 	}
 	export function clear(): void {
 		editor?.commands.clearContent(true);
@@ -99,6 +110,11 @@
 				handleKeyDown: (_view, event) => {
 					// Enter sends; Shift+Enter is a newline. When the emoji popup is open,
 					// Enter belongs to it (pick the highlighted item), so yield.
+					const picking = emojiSuggestion.items.length || mentionSuggestion.items.length;
+					if (!picking && onKey?.(event)) {
+						event.preventDefault();
+						return true;
+					}
 					if (event.key === 'Enter' && !event.shiftKey) {
 						if (emojiSuggestion.open || mentionSuggestion.open) return false;
 						event.preventDefault();
@@ -120,6 +136,17 @@
 
 	$effect(() => {
 		editor?.setEditable(!disabled, false);
+	});
+
+	$effect(() => {
+		const attributes = {
+			'aria-controls': activeId && listId,
+			'aria-activedescendant': activeId
+		};
+		for (const [name, value] of Object.entries(attributes)) {
+			if (value) editor?.view.dom.setAttribute(name, value);
+			else editor?.view.dom.removeAttribute(name);
+		}
 	});
 </script>
 

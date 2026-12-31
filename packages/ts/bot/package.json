@@ -1,0 +1,62 @@
+{
+	"name": "@slyng/bot",
+	"version": "1.3.0",
+	"description": "Make bots for Slyng: messages, commands, buttons and forms.",
+	"license": "MIT",
+	"homepage": "https://github.com/syr-is/slyng/tree/main/packages/ts/bot#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/syr-is/slyng.git",
+		"directory": "packages/ts/bot"
+	},
+	"keywords": [
+		"slyng",
+		"bot",
+		"chat"
+	],
+	"type": "module",
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist"
+	],
+	"sideEffects": false,
+	"scripts": {
+		"gen": "node scripts/generate-types.mjs",
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"check": "tsc --noEmit",
+		"test": "vitest run",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"prepublishOnly": "tsup"
+	},
+	"dependencies": {
+		"@grpc/grpc-js": "^1.14.7",
+		"@grpc/proto-loader": "^0.8.1"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.7",
+		"prettier": "catalog:",
+		"tsup": "^8.5.1",
+		"typescript": "^5.9.2",
+		"vitest": "^4.0.18"
+	},
+	"engines": {
+		"node": ">=20"
+	}
+}

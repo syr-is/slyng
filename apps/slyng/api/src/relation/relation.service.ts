@@ -6,22 +6,20 @@ import {
 	NotFoundException,
 	BadRequestException
 } from '@nestjs/common';
-import { RecordId } from 'surrealdb';
 import {
 	WsOp,
-	stringToRecordId,
 	type AllowDms,
 	type AllowFriendRequests
 } from '@slyng/types';
 
 import { DmPolicyService, type CanDmResult } from './dm-policy.service';
+import { DmRequestService } from './dm-request.service';
 import {
 	FriendshipRepository,
 	UserBlockRepository,
 	UserIgnoreRepository
 } from './relation.repository';
 import { UserRepository } from '../auth/user.repository';
-import { ServerMemberRepository } from '../server/server.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
 
 export interface RelationsSnapshot {
@@ -46,8 +44,8 @@ export class RelationService {
 		private readonly blocks: UserBlockRepository,
 		private readonly ignores: UserIgnoreRepository,
 		private readonly users: UserRepository,
-		private readonly members: ServerMemberRepository,
 		private readonly policy: DmPolicyService,
+		private readonly requests: DmRequestService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -81,15 +79,7 @@ export class RelationService {
 
 	/** At least one shared server row — used for the 'mutual' friend-request policy. */
 	async sharedServer(a: string, b: string): Promise<boolean> {
-		const aMembers = await this.members.findMany({ user_id: a });
-		if (!aMembers.length) return false;
-		const aServerIds = new Set(
-			aMembers.map((m) => stringToRecordId.encode(m.server_id as RecordId))
-		);
-		const bMembers = await this.members.findMany({ user_id: b });
-		return bMembers.some((m) =>
-			aServerIds.has(stringToRecordId.encode(m.server_id as RecordId))
-		);
+		return (await this.requests.serversInCommon(a, b)).length > 0;
 	}
 
 	canDM(from: string, to: string): Promise<CanDmResult> {
@@ -248,6 +238,7 @@ export class RelationService {
 			status: 'accepted',
 			updated_at: new Date()
 		} as any);
+		await this.requests.befriended(actor, requester);
 		const [lo, hi] = this.orderPair(actor, requester);
 		const payload = { pair: { a: lo, b: hi }, status: 'accepted', by: actor };
 		this.gateway?.emitToUser(actor, { op: WsOp.FRIEND_REQUEST_UPDATE, d: payload });
@@ -312,6 +303,8 @@ export class RelationService {
 			created_at: now,
 			updated_at: now
 		} as any);
+
+		await this.requests.blocked(actor, target);
 
 		const targetInstance = await this.instanceFor(target);
 		this.gateway?.emitToUser(actor, {

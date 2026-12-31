@@ -10,6 +10,14 @@ import {
 	SendMessageDto
 } from '../dto';
 import type { AuthedRequest } from '../auth/authed-request';
+import type { BotMessageParts } from '@slyng/types';
+
+/** People write text and share files. The rest is for bots. */
+function onlyFromBots(req: AuthedRequest, { embeds, components }: BotMessageParts): void {
+	if ((embeds || components) && !req.user?.bot) {
+		throw new HttpException('Only bots can send embeds and buttons', 403);
+	}
+}
 
 @ApiTags('messages')
 @Controller('channels/:channelId')
@@ -22,6 +30,7 @@ export class MessageController {
 	async list(
 		@Param('channelId') channelId: string,
 		@Query('before') before?: string,
+		@Query('after') after?: string,
 		@Query('limit') limit?: string,
 		@Query('include_deleted') includeDeleted?: string,
 		@Req() req?: any
@@ -30,6 +39,7 @@ export class MessageController {
 			channelId,
 			{
 				before,
+				after,
 				limit: limit ? parseInt(limit, 10) : undefined,
 				includeDeleted: includeDeleted === 'true'
 			},
@@ -61,14 +71,16 @@ export class MessageController {
 		if (!userId) throw new HttpException('Unauthorized', 401);
 		const content = body.content ?? '';
 		const attachments = body.attachments ?? [];
+		const { embeds, components } = body;
+		onlyFromBots(req, body);
 		if (body.encrypted) {
-			if (content || attachments.length || body.reply_to?.length) {
+			if (content || attachments.length || body.reply_to?.length || embeds || components) {
 				throw new HttpException('Everything in an encrypted message has to be encrypted', 400);
 			}
 			const { encrypted } = body;
 			return this.messageService.create(channelId, userId, '', [], [], { encrypted });
 		}
-		if (!content.trim() && attachments.length === 0) {
+		if (!content.trim() && attachments.length === 0 && !embeds?.length) {
 			throw new HttpException('Message must have content or attachments', 400);
 		}
 		// Accept either a single ID (legacy) or an array. Cap at 5.
@@ -80,7 +92,10 @@ export class MessageController {
 		if (replyIds.length > 5) {
 			throw new HttpException('Cannot reply to more than 5 messages', 400);
 		}
-		return this.messageService.create(channelId, userId, content, replyIds, attachments);
+		return this.messageService.create(channelId, userId, content, replyIds, attachments, {
+			...(embeds ? { embeds } : {}),
+			...(components ? { components } : {})
+		});
 	}
 
 	@Patch('messages/:messageId')
@@ -93,6 +108,7 @@ export class MessageController {
 	) {
 		const userId = req.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
+		onlyFromBots(req, body);
 		try {
 			return await this.messageService.update(messageId, userId, body);
 		} catch (err) {

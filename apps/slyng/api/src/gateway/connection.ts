@@ -7,6 +7,8 @@ import type { WebSocket } from 'ws';
  */
 export interface EventStream {
 	readonly open: boolean;
+	/** Dropped, and kept for a moment in case it comes back. */
+	readonly waiting?: boolean;
 	/** `event.d` is already in its wire form. */
 	deliver(event: { op: number; d: unknown }): void;
 	close(code: number, reason: string): void;

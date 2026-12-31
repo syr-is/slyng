@@ -137,6 +137,8 @@ export function say(who: Person, channelId: string, content: string) {
 
 /** Open (or find) the direct message channel between two people. */
 export async function openDm(a: Person, b: Person): Promise<string> {
+	// Both open it, so that neither gets the other's first message as a request.
 	const dm = await a.ok('POST', '/users/@me/channels', { recipient_id: b.did });
+	await b.ok('POST', '/users/@me/channels', { recipient_id: a.did });
 	return dm.id;
 }

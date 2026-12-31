@@ -480,6 +480,7 @@ message Reaction {
 message ListMessagesRequest {
   string channel_id = 1;
   optional uint32 limit = 2;
+  // A message id or a time.
   optional string before = 3;
   optional string after = 4;
 }
@@ -499,6 +500,9 @@ message MessageBody {
   repeated Attachment attachments = 3;
   repeated Embed embeds = 4;
   repeated ComponentRow components = 5;
+  // Only when changing a message: without these, what's left out stays.
+  bool clear_embeds = 6;
+  bool clear_components = 7;
 }
 // Sets every part it has. Clear embeds or buttons with the two flags.
 message EditMessageRequest {
@@ -672,7 +676,7 @@ message Command {
   repeated CommandOption options = 5;
   // Who may use it: permissions as a bitmask. Everyone when absent.
   optional string required_permissions = 6;
-  bool direct_messages = 7; // also usable in a DM with the bot
+  optional bool direct_messages = 7; // also usable in a DM with the bot; yes unless false
 }
 message CommandOption {
   // string, integer, number, boolean, user, channel, role or subcommand
@@ -738,7 +742,7 @@ message FormField {
   string style = 3; // short or paragraph
   optional string placeholder = 4;
   optional string value = 5;
-  bool required = 6;
+  optional bool required = 6; // yes unless false
   optional uint32 min_length = 7;
   optional uint32 max_length = 8;
 }
