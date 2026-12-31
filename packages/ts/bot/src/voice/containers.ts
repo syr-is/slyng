@@ -40,24 +40,19 @@ export async function* readIvf(stream: Readable): AsyncGenerator<Encoded> {
 }
 
 const PACKET_MS = 20;
+/** One packet of 16 bit stereo at 48 kHz. */
+const PACKET_BYTES = 48 * PACKET_MS * 2 * 2;
 
-/** Opus in Ogg, with every packet 20 ms long. */
-export async function* readOggOpus(stream: Readable): AsyncGenerator<Encoded> {
-	const read = reader(stream);
-	let packet: Buffer[] = [];
-	// The first two packets describe the stream.
-	let index = -2;
-	for (let head = await read(27); head; head = await read(27)) {
-		const lacing = await read(head[26]);
-		if (!lacing) return;
-		for (const size of lacing) {
-			const part = await read(size);
-			if (!part) return;
-			packet.push(part);
-			if (size === 255) continue;
-			if (index >= 0) yield { data: Buffer.concat(packet), time: index * PACKET_MS };
-			index++;
-			packet = [];
+/** Bare samples, in pieces of 20 ms. The last one is filled up with silence. */
+export async function* readPcm(stream: Readable): AsyncGenerator<Encoded> {
+	let held: Buffer = Buffer.alloc(0);
+	let time = 0;
+	for await (const chunk of stream as AsyncIterable<Buffer>) {
+		held = held.length ? Buffer.concat([held, chunk]) : chunk;
+		for (; held.length >= PACKET_BYTES; time += PACKET_MS) {
+			yield { data: held.subarray(0, PACKET_BYTES), time };
+			held = held.subarray(PACKET_BYTES);
 		}
 	}
+	if (held.length) yield { data: Buffer.concat([held], PACKET_BYTES), time };
 }

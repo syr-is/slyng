@@ -583,6 +583,9 @@ importers:
       opus-decoder:
         specifier: ^0.7.12
         version: 0.7.12
+      opusscript:
+        specifier: ^0.1.1
+        version: 0.1.1
       werift:
         specifier: ^0.29.5
         version: 0.29.5
@@ -4482,6 +4485,9 @@ packages:
 
   opus-decoder@0.7.12:
     resolution: {integrity: sha512-6zpHFDi/MhYvMwyYiuJPqJ2lcRkfm7wHblSvT3lUtx/kLvHkunoe/rhTn1dLKxqVGLeQj3gQi7CnR0N2p3RuOg==}
+
+  opusscript@0.1.1:
+    resolution: {integrity: sha512-mL0fZZOUnXdZ78woRXp18lApwpp0lF5tozJOD1Wut0dgrA9WuQTgSels/CSmFleaAZrJi/nci5KOVtbuxeWoQA==}
 
   ora@5.4.1:
     resolution: {integrity: sha512-5b6Y85tPxZZ7QytO+BQzysW31HJku27cRIlkbAXaNx+BdcVi+LlRFmVXzeF6a7JCwJpyw5c4b+YSVImQIrBpuQ==}
@@ -9858,6 +9864,8 @@ snapshots:
   opus-decoder@0.7.12:
     dependencies:
       '@wasm-audio-decoders/common': 9.0.7
+
+  opusscript@0.1.1: {}
 
   ora@5.4.1:
     dependencies:

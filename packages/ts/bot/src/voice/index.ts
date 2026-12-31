@@ -10,4 +10,13 @@ export {
 	type VideoFrame,
 	type VideoOptions
 } from './call';
-export { play, type Playback, type PlayOptions } from './play';
+export {
+	Player,
+	type PlayerEvents,
+	type PlayerState,
+	type PlayOptions,
+	type PlaySource
+} from './player';
+export { PlayerError, type PlayerErrorCode } from './player-error';
+export { isHls, parsePlaylist, type PlaylistEntry, type PlaylistOptions } from './playlist';
+export { isPublicAddress, type SourceRules } from './source';

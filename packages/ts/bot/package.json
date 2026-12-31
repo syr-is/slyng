@@ -22,6 +22,7 @@
 	"dependencies": {
 		"@livekit/protocol": "^1.45.3",
 		"opus-decoder": "^0.7.12",
+		"opusscript": "^0.1.1",
 		"werift": "^0.29.5"
 	},
 	"devDependencies": {

@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { readIvf, readOggOpus, type Encoded } from './containers';
+import { readIvf, readPcm, type Encoded } from './containers';
 
 /** In pieces of seven bytes, so nothing arrives whole. */
 const slowly = (bytes: Buffer) =>
@@ -32,20 +32,13 @@ describe('containers', () => {
 		]);
 	});
 
-	it('reads Opus packets from Ogg, also ones split over pages', async () => {
-		const page = (lacing: number[], fill: number) => {
-			const head = Buffer.alloc(27);
-			head.write('OggS');
-			head[26] = lacing.length;
-			const size = lacing.reduce((a, b) => a + b, 0);
-			return Buffer.concat([head, Buffer.from(lacing), Buffer.alloc(size, fill)]);
-		};
-		const file = [page([19], 0), page([30], 0), page([5, 255], 1), page([10, 4], 1)];
-		const read = await all(readOggOpus(slowly(Buffer.concat(file))));
+	it('cuts samples into packets of 20 ms, and fills up the last', async () => {
+		const read = await all(readPcm(slowly(Buffer.alloc(3840 * 2 + 100, 7))));
 		expect(read.map((p) => [p.data.length, p.time])).toEqual([
-			[5, 0],
-			[265, 20],
-			[4, 40]
+			[3840, 0],
+			[3840, 20],
+			[3840, 40]
 		]);
+		expect([read[2].data[99], read[2].data[100]]).toEqual([7, 0]);
 	});
 });
