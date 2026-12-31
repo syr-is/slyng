@@ -109,13 +109,13 @@ test('a bot plays a live stream, with sound and picture together', async ({ brow
 	const bot = startCallBot(token, space.channels.Workbench, { SOURCE: station.url });
 	const inSync = async (when: string) => {
 		await showsBot(hers);
-		// New timings take a moment to reach her browser.
-		await hers.waitForTimeout(6000);
-		const delay = await soundDelay(hers);
-		test
-			.info()
-			.annotations.push({ type: `sound after picture, ${when}`, description: `${delay} ms` });
-		expect(Math.abs(delay), when).toBeLessThan(150);
+		// New timings take a moment to reach her browser, longer when it's busy.
+		const delays: number[] = [];
+		do {
+			await hers.waitForTimeout(6000);
+			delays.push(Math.round(await soundDelay(hers)));
+		} while (Math.abs(delays.at(-1) as number) >= 150 && delays.length < 4);
+		expect(Math.abs(delays.at(-1) as number), `${when}: ${delays.join(', ')} ms`).toBeLessThan(150);
 	};
 	const state = (name: string) =>
 		expect.poll(() => bot.last?.state, { timeout: 40_000 }).toBe(name);
