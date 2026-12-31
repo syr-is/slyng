@@ -53,7 +53,13 @@ export class VoiceController {
 
 		const roomName = this.livekit.roomNameForChannel(body.channel_id);
 		const metadata = JSON.stringify({ did: userId, public_key: body.public_key });
-		const token = await this.livekit.generateToken(userId, roomName, metadata);
+		const token = await this.livekit.generateToken(
+			userId,
+			roomName,
+			metadata,
+			// A bot uses it at once, and its own token can be revoked at any time.
+			req.user?.bot ? '1m' : undefined
+		);
 
 		return {
 			token,

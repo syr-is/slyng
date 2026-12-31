@@ -18,7 +18,7 @@ export const CreateBotSchema = z.object({ username: LocalUsernameSchema, display
 export type CreateBot = z.infer<typeof CreateBotSchema>;
 
 /** A permission bitmask, holding only permissions that exist. */
-const permissions = z
+export const PermissionBitsSchema = z
 	.string()
 	.refine(
 		(v) => /^\d{1,20}$/.test(v) && (BigInt(v) & ~ALL_PERMISSIONS) === 0n,
@@ -36,14 +36,14 @@ export const UpdateBotSchema = z.object({
 	avatar_url: picture,
 	is_public: z.boolean().optional(),
 	/** What the install link asks for. */
-	install_permissions: permissions.optional()
+	install_permissions: PermissionBitsSchema.optional()
 });
 export type UpdateBot = z.infer<typeof UpdateBotSchema>;
 
 export const AddBotSchema = z.object({
 	did: z.string().startsWith('did:').max(200),
 	/** Goes into a role of its own. Absent or 0: no role. */
-	permissions: permissions.optional()
+	permissions: PermissionBitsSchema.optional()
 });
 
 export interface BotView {

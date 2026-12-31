@@ -1,4 +1,4 @@
-import { credentials, Metadata, status, type ClientDuplexStream } from '@grpc/grpc-js';
+import { Client, credentials, Metadata, status, type ClientDuplexStream } from '@grpc/grpc-js';
 import type { ConfigService } from '@nestjs/config';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -404,5 +404,39 @@ describe('the stream', () => {
 		expect(gateway.clients.size).toBe(1);
 		vi.advanceTimersByTime(RESUME_MS + 1);
 		await until(() => gateway.clients.size === 0);
+	});
+});
+
+describe('what arrives before a token is known', () => {
+	const send = (metadata: Metadata, bytes: Buffer) => {
+		const raw = new Client(`127.0.0.1:${service.port}`, credentials.createInsecure());
+		return new Promise<{ code: number }>((done) =>
+			raw.makeUnaryRequest(
+				'/slyng.bot.v1.Bot/SendMessage',
+				(b: Buffer) => b,
+				(b: Buffer) => b,
+				bytes,
+				metadata,
+				(err) => done({ code: err?.code ?? 0 })
+			)
+		).finally(() => raw.close());
+	};
+	// Not a message at all: reading it fails.
+	const broken = Buffer.from([0x0a, 0xff, 0xff]);
+
+	it('is not read', async () => {
+		expect((await send(meta('Bot wrong'), broken)).code).toBe(status.UNAUTHENTICATED);
+		expect((await send(meta('Bot good'), broken)).code).toBe(status.INVALID_ARGUMENT);
+	});
+
+	it('is refused when compressed', async () => {
+		const packed = new BotClient(`127.0.0.1:${service.port}`, credentials.createInsecure(), {
+			'grpc.default_compression_algorithm': 2
+		});
+		const code = await new Promise((done) =>
+			packed.ListServers({}, meta('Bot good'), (err: { code: number } | null) => done(err?.code))
+		);
+		packed.close();
+		expect(code).toBe(status.UNIMPLEMENTED);
 	});
 });

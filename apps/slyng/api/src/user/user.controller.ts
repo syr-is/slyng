@@ -1,8 +1,22 @@
-import { Controller, Get, Patch, Query, Body, Req, UseGuards, HttpException, Inject, Optional, Logger } from '@nestjs/common';
+import {
+	Controller,
+	Get,
+	Patch,
+	Query,
+	Body,
+	Req,
+	UseGuards,
+	HttpException,
+	Inject,
+	Optional,
+	Logger
+} from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { UserRepository } from '../auth/user.repository';
 import { WsOp, type AllowDms, type AllowFriendRequests } from '@slyng/types';
+import { ConfigService } from '@nestjs/config';
+import { fetchChecked, privateHostsAllowed, publicOnly } from '../common/public-host';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { UpdateMyselfDto } from '../dto';
 import type { AuthedRequest } from '../auth/authed-request';
@@ -14,8 +28,14 @@ export class UserController {
 
 	constructor(
 		private readonly users: UserRepository,
+		private readonly config: ConfigService,
 		@Optional() @Inject(ChatGateway) private readonly gateway?: ChatGateway
 	) {}
+
+	/** Asks another server, whose address came from whoever is searching. */
+	private ask(url: string, init: RequestInit): Promise<Response> {
+		return fetchChecked(new URL(url), init, publicOnly(privateHostsAllowed(this.config)));
+	}
 
 	@Get('@me')
 	async me(@Req() req: AuthedRequest) {
@@ -58,7 +78,10 @@ export class UserController {
 
 		const atIdx = input.indexOf('@');
 		if (atIdx <= 0 || atIdx === input.length - 1) {
-			throw new HttpException('Input must be a DID (did:syr:...) or handle (user@instance.host)', 400);
+			throw new HttpException(
+				'Input must be a DID (did:syr:...) or handle (user@instance.host)',
+				400
+			);
 		}
 
 		const username = input.slice(0, atIdx);
@@ -66,7 +89,7 @@ export class UserController {
 		instanceUrl = `https://${host}`;
 
 		try {
-			const manifestRes = await fetch(`${instanceUrl}/.well-known/syr`, {
+			const manifestRes = await this.ask(`${instanceUrl}/.well-known/syr`, {
 				headers: { Accept: 'application/json' },
 				signal: AbortSignal.timeout(5000)
 			});
@@ -77,7 +100,7 @@ export class UserController {
 			const profileBase = manifest.api?.public_profile;
 			if (!profileBase) throw new Error('Instance does not expose public profiles');
 
-			const profileRes = await fetch(`${profileBase}/${encodeURIComponent(username)}`, {
+			const profileRes = await this.ask(`${profileBase}/${encodeURIComponent(username)}`, {
 				headers: { Accept: 'application/json' },
 				signal: AbortSignal.timeout(5000)
 			});
@@ -88,10 +111,7 @@ export class UserController {
 			did = resolvedDid;
 		} catch (err) {
 			this.logger.debug(`resolve failed for ${input}: ${err instanceof Error ? err.message : err}`);
-			throw new HttpException(
-				err instanceof Error ? err.message : 'Failed to resolve user',
-				404
-			);
+			throw new HttpException(err instanceof Error ? err.message : 'Failed to resolve user', 404);
 		}
 
 		const user = (await this.users.findOne({ did })) as any;

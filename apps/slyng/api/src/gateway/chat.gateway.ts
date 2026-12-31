@@ -63,6 +63,17 @@ interface PresenceRecord {
 	custom_emoji?: string;
 }
 
+/** What can take away someone's right to be in a call. */
+const CHANGES_ACCESS = new Set<number>([
+	WsOp.CHANNEL_UPDATE,
+	WsOp.CATEGORY_UPDATE,
+	WsOp.CATEGORY_DELETE,
+	WsOp.MEMBER_UPDATE,
+	WsOp.ROLE_UPDATE,
+	WsOp.ROLE_DELETE,
+	WsOp.PERMISSION_OVERRIDE_UPDATE
+]);
+
 @WebSocketGateway({ path: '/ws' })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit {
 	@WebSocketServer()
@@ -73,6 +84,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	private readonly logger = new Logger(ChatGateway.name);
 	private clients = new Map<GatewayClient, ClientState>();
+	private readonly callChecks = new Map<string, NodeJS.Timeout>();
 	private userSockets = new Map<string, Set<GatewayClient>>();
 	// Per-user real status. Invisible users are stored truthfully here but
 	// broadcast as 'offline' to everyone except themselves.
@@ -599,7 +611,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		const current = this.voiceService?.getUserState(userId);
 		if (!current || !channelIds.includes(current.channel_id)) {
 			// Someone can hold a token and join without ever telling us.
-			await this.livekit?.removeFromCalls(channelIds, userId);
+			await this.livekit?.removeFromCalls(userId, channelIds);
 			return;
 		}
 		await this.voiceService?.leave(userId);
@@ -819,6 +831,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	emitToServer(serverId: string, event: { op: number; d: unknown }) {
 		this.broadcastToChannel(serverId, event);
 		this.serverEvents.next({ serverId, event });
+		if (CHANGES_ACCESS.has(event.op)) this.recheckCallsSoon(serverId);
 	}
 
 	/** Whether anything this account is signed in with is connected right now. */
@@ -855,13 +868,48 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	/** Cut off whatever is signed in with this one bot token. */
-	endBotToken(tokenId: string, reason: string): void {
+	/**
+	 * After roles, permissions or channels changed: whoever could not join a
+	 * call any more doesn't get to stay in it. Asks LiveKit, since a call can be
+	 * joined without telling us.
+	 */
+	private async recheckCalls(serverId: string): Promise<void> {
+		const channelIds = (await this.memberAccess?.channelsOf(serverId)) ?? [];
+		for (const [channelId, people] of (await this.livekit?.peopleIn(channelIds)) ?? []) {
+			for (const did of people) {
+				if (await this.memberAccess?.canJoinCall(did, channelId)) continue;
+				await this.evictFromCall(did, serverId, [channelId]);
+			}
+		}
+	}
+
+	private recheckCallsSoon(serverId: string): void {
+		if (this.callChecks.has(serverId)) return;
+		const timer = setTimeout(() => {
+			this.callChecks.delete(serverId);
+			this.recheckCalls(serverId).catch((err) =>
+				this.logger.error(`Could not recheck the calls of a server: ${describeError(err)}`)
+			);
+		}, 1_000);
+		timer.unref();
+		this.callChecks.set(serverId, timer);
+	}
+
+	/** Cut off whatever is signed in with this one bot token, calls included. */
+	async endBotToken(did: string, tokenId: string, reason: string): Promise<void> {
 		for (const [client, state] of [...this.clients]) {
 			if (state.botTokenId !== tokenId) continue;
 			this.send(client, { op: WsOp.SESSION_ENDED, d: { reason } });
 			client.close(4001, 'session ended');
 		}
+		// Whichever token it joined with: one that is still good can join again.
+		await this.leaveAllCalls(did);
+	}
+
+	async leaveAllCalls(did: string): Promise<void> {
+		const known = this.voiceService?.getUserState(did);
+		if (known) await this.evictFromCall(did, known.server_id, [known.channel_id]);
+		await this.livekit?.removeFromCalls(did);
 	}
 
 	emitToUser(userId: string, event: { op: number; d: unknown }) {

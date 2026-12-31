@@ -8,8 +8,10 @@ import { ConfigService } from '@nestjs/config';
 import {
 	Server,
 	ServerCredentials,
+	ServerInterceptingCall,
 	status,
 	type Metadata,
+	type ServerInterceptor,
 	type ServerUnaryCall,
 	type UntypedServiceImplementation,
 	type sendUnaryData
@@ -20,15 +22,17 @@ import { AuthService } from '../auth/auth.service';
 import { describeError } from '../common/describe-error';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { CallError, fromHttp, tooMany } from './errors';
-import { callApi } from './loopback';
-import { botService, encodeFrame } from './proto';
+import { callApi, type ReplyLimits } from './loopback';
+import { botService, decodeRequest, encodeFrame } from './proto';
 import { RateLimit } from '../common/rate-limit';
 import { ROUTES, type Api, type Route } from './routes';
 import { BotSession, type BotStream } from './session';
 import { SightService } from './sight.service';
 import type { Fields } from './wire';
 
-const MAX_REQUEST = 2 * 1024 * 1024;
+const MAX_REQUEST = 512 * 1024;
+/** Calls one bot can have under way. */
+const MAX_CALLS = 30;
 const MAX_STREAMS = 5;
 const HELLO_MS = 10_000;
 const SILENCE_MS = 90_000;
@@ -38,6 +42,15 @@ interface Caller {
 	tokenId: string;
 	authorization: string;
 }
+
+/** A few bytes can unpack into megabytes, before anyone has shown a token. */
+const refusePacked: ServerInterceptor = (_, call) => {
+	const { incomingEncoding = 'identity' } = call as { incomingEncoding?: string };
+	if (incomingEncoding !== 'identity') {
+		call.sendStatus({ code: status.UNIMPLEMENTED, details: 'Send requests uncompressed' });
+	}
+	return new ServerInterceptingCall(call);
+};
 
 /**
  * The bot API over gRPC. Calls are passed on to the HTTP API of this same
@@ -50,13 +63,15 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 	private readonly sessions = new Map<string, BotSession>();
 	private readonly streams = new Map<string, number>();
 	private readonly calls = new RateLimit(30, 60);
+	private readonly underWay = new Map<string, number>();
 	private readonly connects = new RateLimit(1 / 5, 10);
 	private readonly server = new Server({
 		'grpc.max_receive_message_length': MAX_REQUEST,
 		'grpc.keepalive_time_ms': 30_000,
 		'grpc.keepalive_timeout_ms': 10_000,
 		'grpc.max_concurrent_streams': 100,
-		'grpc.max_metadata_size': 16 * 1024
+		'grpc.max_metadata_size': 16 * 1024,
+		interceptors: [refusePacked]
 	});
 	private membership?: Subscription;
 
@@ -134,7 +149,7 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 	// ── Calls ───────────────────────────────────────────────────────────────
 
 	private unary(name: string, route: Route) {
-		return async (call: ServerUnaryCall<Fields, Fields>, done: sendUnaryData<Fields>) => {
+		return async (call: ServerUnaryCall<Buffer, Fields>, done: sendUnaryData<Fields>) => {
 			const gone = new AbortController();
 			call.on('cancelled', () => gone.abort());
 			try {
@@ -142,7 +157,17 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 				// Counted per bot: over the loopback they all share one address.
 				const wait = this.calls.take(caller.did);
 				if (wait) throw tooMany(wait);
-				done(null, await route(call.request, this.api(caller, gone.signal)));
+				const busy = this.underWay.get(caller.did) ?? 0;
+				if (busy >= MAX_CALLS) throw tooMany(1_000, 'Too many calls at once');
+				this.underWay.set(caller.did, busy + 1);
+				try {
+					const request = this.read(name, call.request);
+					done(null, await route(request, this.api(caller, gone.signal)));
+				} finally {
+					const left = (this.underWay.get(caller.did) ?? 1) - 1;
+					if (left) this.underWay.set(caller.did, left);
+					else this.underWay.delete(caller.did);
+				}
 			} catch (err) {
 				if (gone.signal.aborted) {
 					return done(new CallError(status.CANCELLED, 'Cancelled'));
@@ -152,14 +177,22 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 		};
 	}
 
+	private read(name: string, bytes: Buffer): Fields {
+		try {
+			return decodeRequest(name, bytes);
+		} catch {
+			throw new CallError(status.INVALID_ARGUMENT, 'The request could not be read');
+		}
+	}
+
 	private api({ did, authorization }: Caller, signal?: AbortSignal): Api {
 		const port = Number(this.config.get('SLYNG_API_PORT', 5175));
-		const attempt = (call: string, body?: unknown) => {
+		const attempt = (call: string, body?: unknown, limits?: ReplyLimits) => {
 			const space = call.indexOf(' ');
 			return callApi(
 				port,
 				authorization,
-				{ method: call.slice(0, space), path: call.slice(space + 1), body },
+				{ method: call.slice(0, space), path: call.slice(space + 1), body, ...limits },
 				signal
 			);
 		};

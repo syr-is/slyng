@@ -1,6 +1,6 @@
 import { status } from '@grpc/grpc-js';
-import { CallError } from './errors';
-import type { HttpReply } from './loopback';
+import { CallError, fromHttp } from './errors';
+import type { HttpReply, ReplyLimits } from './loopback';
 import {
 	fromBody,
 	fromCommand,
@@ -19,7 +19,7 @@ export interface Api {
 	readonly did: string;
 	send(call: string, body?: unknown): Promise<unknown>;
 	/** For the few that go on after a refusal. */
-	attempt(call: string): Promise<HttpReply>;
+	attempt(call: string, body?: unknown, limits?: ReplyLimits): Promise<HttpReply>;
 }
 
 /** What each rpc is over HTTP: the call, its body, and the reply as the proto has it. */
@@ -105,6 +105,9 @@ const many =
 		return { items: list(rows).map(shape), total };
 	};
 
+/** What another server may say about one person. */
+const MAX_PROFILE = 256 * 1024;
+
 async function profile(did: string, api: Api): Promise<Fields> {
 	const here = await api.attempt(`GET /public/profile/${encodeURIComponent(did)}`);
 	if (here.status === 200) return toUser(did, ((here.data ?? {}) as Fields).data as Fields);
@@ -113,10 +116,16 @@ async function profile(did: string, api: Api): Promise<Fields> {
 	// knows which addresses are safe to call.
 	const known = (await api.send(`GET /users/resolve${query({ q: did })}`)) as Fields;
 	if (!known.registered) throw new CallError(status.NOT_FOUND, 'User not found');
-	const fetched = async (url: unknown) =>
-		typeof url === 'string'
-			? ((await api.attempt(`GET /proxy${query({ url })}`)).data as Fields | null)
-			: null;
+	const fetched = async (url: unknown) => {
+		if (typeof url !== 'string') return null;
+		const limits = { maxReply: MAX_PROFILE, countFor: api.did };
+		const reply = await api
+			.attempt(`GET /proxy${query({ url })}`, undefined, limits)
+			// Too big or cut off: as good as no profile.
+			.catch(() => null);
+		if (reply?.status === 429) throw fromHttp(reply);
+		return (reply?.data ?? null) as Fields | null;
+	};
 	const home = String(known.syr_instance_url ?? '').replace(/\/$/, '');
 	const manifest = home && (await fetched(`${home}/.well-known/syr/${encodeURIComponent(did)}`));
 	const endpoints = (manifest && manifest.endpoints) as Fields | undefined;

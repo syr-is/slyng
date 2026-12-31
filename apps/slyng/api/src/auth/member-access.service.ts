@@ -205,6 +205,11 @@ export class MemberAccessService {
 		return !other || (await this.dmPolicy.canDM(userId, other)).allowed;
 	}
 
+	async channelsOf(serverId: string): Promise<string[]> {
+		const rows = await this.channels.findMany({ server_id: stringToRecordId.decode(serverId) });
+		return rows.map((c) => stringToRecordId.encode(c.id));
+	}
+
 	/** The direct and group messages this person is in. */
 	async conversationsOf(userId: string): Promise<string[]> {
 		const rows = await this.participants.findMany({ user_id: userId });

@@ -154,7 +154,7 @@ export class BotService {
 		const row = rows.find((r) => stringToRecordId.encode(r.id) === tokenId);
 		if (!row) throw new NotFoundException('Token not found');
 		await this.tokens.delete(row.id);
-		this.gateway.endBotToken(tokenId, 'This token was revoked.');
+		await this.gateway.endBotToken(did, tokenId, 'This token was revoked.');
 		this.changed(owner, 'bot_token', did);
 	}
 

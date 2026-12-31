@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AttachmentSchema, type Message } from './generated.js';
+import { PermissionBitsSchema } from './integrations.js';
 
 /** What a bot can put under a message and what comes back when it's used. */
 
@@ -66,7 +67,7 @@ export const CommandInputSchema = z.object({
 	description,
 	options: z.array(CommandOptionSchema).max(25).refine(byName, SAME_NAME).default([]),
 	/** Permission bitmask someone needs. Absent: everyone. */
-	required_permissions: z.string().regex(/^\d+$/).optional(),
+	required_permissions: PermissionBitsSchema.optional(),
 	direct_messages: z.boolean().default(true)
 });
 export type CommandInput = z.infer<typeof CommandInputSchema>;
