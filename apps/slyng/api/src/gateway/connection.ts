@@ -1,0 +1,15 @@
+import type { WebSocket } from 'ws';
+
+/**
+ * Somewhere events go that isn't a WebSocket: a bot connected over gRPC. Hand
+ * it to `ChatGateway.handleConnection`, `handleMessage` and `handleDisconnect`
+ * just like a socket.
+ */
+export interface EventStream {
+	readonly open: boolean;
+	/** `event.d` is already in its wire form. */
+	deliver(event: { op: number; d: unknown }): void;
+	close(code: number, reason: string): void;
+}
+
+export type GatewayClient = WebSocket | EventStream;

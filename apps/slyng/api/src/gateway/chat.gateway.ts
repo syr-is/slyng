@@ -35,6 +35,7 @@ import { ProfileWatcherService } from '../profile-watcher/profile-watcher.servic
 import { serializeForWire } from '../common/serialize';
 import { describeError } from '../common/describe-error';
 import { isChannelTopic } from '../common/channel-topics';
+import type { GatewayClient } from './connection';
 
 // Element contracts, read off the generated payload schemas rather than
 // restated next to them. A second hand-written definition of a wire shape is
@@ -47,6 +48,8 @@ const WATCH_PROFILE_ENTRY = WsWatchProfilesPayloadSchema.shape.profiles.element;
 interface ClientState {
 	userId: string | null;
 	sessionId?: string;
+	/** Bots only: which of its tokens this is signed in with. */
+	botTokenId?: string;
 	subscribedChannels: Set<string>;
 	lastHeartbeat: number;
 	/** Set while it is being worked out who this is. */
@@ -65,8 +68,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	server!: Server;
 
 	private readonly logger = new Logger(ChatGateway.name);
-	private clients = new Map<WebSocket, ClientState>();
-	private userSockets = new Map<string, Set<WebSocket>>();
+	private clients = new Map<GatewayClient, ClientState>();
+	private userSockets = new Map<string, Set<GatewayClient>>();
 	// Per-user real status. Invisible users are stored truthfully here but
 	// broadcast as 'offline' to everyone except themselves.
 	private presences = new Map<string, PresenceRecord>();
@@ -108,7 +111,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	async handleConnection(client: WebSocket, req: AuthedRequest) {
+	async handleConnection(client: GatewayClient, req: AuthedRequest) {
 		this.clients.set(client, {
 			userId: null,
 			subscribedChannels: new Set(),
@@ -131,7 +134,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	async handleDisconnect(client: WebSocket) {
+	async handleDisconnect(client: GatewayClient) {
 		const state = this.clients.get(client);
 		if (state?.userId) {
 			const sockets = this.userSockets.get(state.userId);
@@ -164,7 +167,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	@SubscribeMessage('message')
 	handleMessage(
-		@ConnectedSocket() client: WebSocket,
+		@ConnectedSocket() client: GatewayClient,
 		@MessageBody() msg: { op: number; d: unknown }
 	) {
 		const state = this.clients.get(client);
@@ -320,7 +323,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * encodes against — keep the struct honest about what clients actually
 	 * send rather than loosening the check here.
 	 */
-	private rejectFrame(client: WebSocket, op: number, reason: string) {
+	private rejectFrame(client: GatewayClient, op: number, reason: string) {
 		const state = this.clients.get(client);
 		this.logger.warn(
 			`WS op=${op} rejected from ${state?.userId?.slice(0, 24) ?? 'unidentified'}: ${reason}`
@@ -335,7 +338,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * subscribe with no trace of it server-side, so any shortfall leaves a line
 	 * saying how much of the frame survived.
 	 */
-	private noteSalvage(client: WebSocket, op: number, field: string, list: ListField<unknown>) {
+	private noteSalvage(client: GatewayClient, op: number, field: string, list: ListField<unknown>) {
 		if (list.items.length === list.offered) return;
 		const state = this.clients.get(client);
 		this.logger.warn(
@@ -344,7 +347,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		);
 	}
 
-	private async handleIdentify(client: WebSocket, data: WsIdentifyPayload) {
+	private async handleIdentify(client: GatewayClient, data: WsIdentifyPayload) {
 		const identifying = this.identify(client, data);
 		const state = this.clients.get(client);
 		if (state) state.identifying = identifying;
@@ -353,7 +356,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	}
 
 	/** Never throws: whoever waits for it goes on without a user. */
-	private async identify(client: WebSocket, data: WsIdentifyPayload): Promise<void> {
+	private async identify(client: GatewayClient, data: WsIdentifyPayload): Promise<void> {
 		const state = this.clients.get(client);
 		if (!state || !this.authService) {
 			this.logger.warn(`handleIdentify bail: state=${!!state} authService=${!!this.authService}`);
@@ -379,6 +382,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			const did = (bot ?? session)?.did as string;
 			state.userId = did;
 			if (session) state.sessionId = data.token;
+			state.botTokenId = bot?.token_id;
 			this.logger.log(`handleIdentify OK did=${did.slice(0, 24)}...`);
 
 			// Load the user's last explicit presence preference from the DB so
@@ -435,14 +439,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	private handleHeartbeat(client: WebSocket) {
+	private handleHeartbeat(client: GatewayClient) {
 		const state = this.clients.get(client);
 		if (state) state.lastHeartbeat = Date.now();
 		this.send(client, { op: WsOp.HEARTBEAT_ACK, d: null });
 	}
 
 	/** `channelIds` arrives element-checked from the dispatch switch. */
-	private async handleSubscribe(client: WebSocket, channelIds: string[]) {
+	private async handleSubscribe(client: GatewayClient, channelIds: string[]) {
 		const state = this.clients.get(client);
 		if (!state?.userId) return;
 		const userId = state.userId;
@@ -476,7 +480,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	}
 
 	/** `channelIds` arrives element-checked from the dispatch switch. */
-	private handleUnsubscribe(client: WebSocket, channelIds: string[]) {
+	private handleUnsubscribe(client: GatewayClient, channelIds: string[]) {
 		const state = this.clients.get(client);
 		if (!state) return;
 		for (const id of channelIds) {
@@ -592,18 +596,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * `Array.isArray` guard this used to carry now lives there, where a
 	 * non-array is rejected instead of quietly no-op'd.
 	 */
-	private handleWatchProfiles(client: WebSocket, profiles: WsWatchProfileEntry[]) {
+	private handleWatchProfiles(client: GatewayClient, profiles: WsWatchProfileEntry[]) {
 		if (!this.profileWatcher) return;
 		this.profileWatcher.register(client, profiles);
 	}
 
 	/** `undefined` drops every watch on this socket; a list drops just those. */
-	private handleUnwatchProfiles(client: WebSocket, dids: string[] | undefined) {
+	private handleUnwatchProfiles(client: GatewayClient, dids: string[] | undefined) {
 		if (!this.profileWatcher) return;
 		this.profileWatcher.unregister(client, dids);
 	}
 
-	private handleTypingStart(client: WebSocket, data: WsTypingStartPayload) {
+	private handleTypingStart(client: GatewayClient, data: WsTypingStartPayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId) return;
 		// Subscribing is where access is checked, so typing rides on it.
@@ -615,7 +619,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}, state.userId); // exclude sender
 	}
 
-	private async handlePresenceUpdate(client: WebSocket, data: WsPresenceUpdatePayload) {
+	private async handlePresenceUpdate(client: GatewayClient, data: WsPresenceUpdatePayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId) {
 			this.logger.warn(`handlePresenceUpdate bail: not authenticated`);
@@ -674,7 +678,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * state. Broken input fails loudly and changes nothing, rather than
 	 * quietly doing the one thing the user didn't ask for.
 	 */
-	private async handleVoiceStateUpdate(client: WebSocket, data: WsVoiceStateUpdatePayload) {
+	private async handleVoiceStateUpdate(client: GatewayClient, data: WsVoiceStateUpdatePayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId || !this.voiceService) return;
 
@@ -811,6 +815,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
+	/** Cut off whatever is signed in with this one bot token. */
+	endBotToken(tokenId: string, reason: string): void {
+		for (const [client, state] of [...this.clients]) {
+			if (state.botTokenId !== tokenId) continue;
+			this.send(client, { op: WsOp.SESSION_ENDED, d: { reason } });
+			client.close(4001, 'session ended');
+		}
+	}
+
 	emitToUser(userId: string, event: { op: number; d: unknown }) {
 		const sockets = this.userSockets.get(userId);
 		if (!sockets) return;
@@ -880,12 +893,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	private send(client: WebSocket, data: unknown) {
+	private send(client: GatewayClient, data: { op: number; d: unknown }) {
+		if ('deliver' in client) {
+			if (client.open) client.deliver(serializeForWire(data) as { op: number; d: unknown });
+			return;
+		}
 		if (client.readyState !== WebSocket.OPEN) return;
-		// Encode SurrealDB RecordId / Date instances the same way HTTP responses
-		// do. Without this, broadcast rows arrive as `{tb, id}` and frontend
-		// matchers (which compare against canonical "table:id" strings) silently
-		// drop the event — the original symptom that motivated Block 12.
 		client.send(JSON.stringify(serializeForWire(data)));
 	}
 }
