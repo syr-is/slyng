@@ -137,6 +137,7 @@ An older ID can't be turned into a new one, because it says something else. So t
 
 - The current root key of the older ID signs it. That is the only key it has.
 - The home publishes it at `endpoints.moved` in the manifest of the older ID, and MUST NOT take it back.
+- Bots from before 1.4 have no root key anymore, because their site threw it away. The site moves them on its own word, without a statement, so no other site can check that move.
 - An ID moves once, and only from the older kind to the new one.
 - Another site MAY show that the two belong together. It MUST NOT hand an account over because of this statement alone: once Ed25519 can be broken, anybody could make one.
 
@@ -162,7 +163,7 @@ slyng call key v2
 
 There is no mixed mode. If a call had one person with an older app, **the whole call** could be opened later by whoever recorded it. So the site MUST refuse a token without `pq_key_hash`, and older apps and bots say that they need an update.
 
-[The comparison code](/specs/call-keys#the-comparison-code) covers the hashes as well.
+[The comparison code](/specs/call-keys#the-comparison-code) covers the hashes as well. Its first line becomes `slyng call code v2`, and the line for each person is `{did} {P-256 key} {ML-KEM key hash}`, with the hash written as in `pq_key_hash`. Everything else stays the same.
 
 ## Encrypted messages
 

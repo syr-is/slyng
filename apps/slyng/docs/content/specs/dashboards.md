@@ -135,7 +135,7 @@ Every message is an object with a `type`. Requests have an `id` that the answer 
 | App       | `closing`         | `reason`                                           | It is about to go. There is a second to save        |
 | Dashboard | `resize`          | `height`                                           | How tall it would like to be. The app may ignore it |
 | Dashboard | `link.open`       | `id`, `url`                                        | Open a link outside                                 |
-| Dashboard | `profile.request` | `id`                                               | Ask who the person is                               |
+| Dashboard | `profile.request` | `id`, `nonce`                                      | Ask who the person is                               |
 | Dashboard | `statement.new`   | `id`, `nonce`                                      | Get a new statement                                 |
 | Dashboard | `close`           |                                                    | Close the dashboard                                 |
 | Both      | `result`          | `id`, and `value` or `error`                       | The answer to a request                             |
@@ -177,6 +177,8 @@ The statement is signed by the site, with an Ed25519 key that the site made for 
 	"bot": "did:syr:z6Mk…",
 	"private_id": "pid_…",
 	"surface": "channel",
+	"server_id": "…",
+	"channel_id": "…",
 	"nonce": "ZGFzaGJvYXJkLW5vbmNl",
 	"issued_at": "2027-02-10T12:00:00Z",
 	"expires_at": "2027-02-10T12:05:00Z",
@@ -184,7 +186,9 @@ The statement is signed by the site, with an Ed25519 key that the site made for 
 }
 ```
 
-`private_id` is the same each time this person opens something of this bot, and different for every other bot. It is all a dashboard gets without asking.
+`private_id` is the same each time this person opens something of this bot, and different for every other bot. It is all a dashboard learns about the person without asking.
+
+`server_id` and `channel_id` say where it was opened, so that the bot knows which of its servers this is about. To look up the person's roles there, it also needs their profile, since the bot API doesn't know private IDs. In a call outside a server or a direct message there is only `channel_id`, and in a tab neither.
 
 If the person agreed to share their profile with this bot, the statement also has `profile`, with `did`, `username`, `display_name` and `avatar`.
 
@@ -203,7 +207,7 @@ A dashboard MUST NOT get, and MUST NOT ask for, a session of the site, a passwor
 
 ## Asking who it is
 
-1. The dashboard sends `profile.request`.
+1. The dashboard sends `profile.request`, with a new `nonce` from its server.
 2. The app asks the person, **outside** the frame, and names the bot and what it would get. The buttons do nothing for the first half second, so that a click meant for the dashboard can't hit them.
 3. If they agree, the answer is a new statement with `profile`. If not, it's the error `refused`.
 
