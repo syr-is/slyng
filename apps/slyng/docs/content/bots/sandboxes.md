@@ -26,7 +26,7 @@ Under **Sandbox** you can rename it, reset it or delete it:
 
 ## Make a test server
 
-Under **Servers**, **Make a test server** gives you a private server with the bot already in it. Only people who make or test the bot can join it. You can reset it, which deletes everything that was written there, or delete it. You can have 10 test servers.
+Under **Sandbox**, **Make a test server** gives you a private server with the bot already in it. Only people who make or test the bot can join it. You can reset it, which deletes everything that was written there, or delete it. You can have 10 test servers.
 
 You can also add the sandbox to a server that you own. It can't go anywhere else, not even where you may manage the server. A server with a sandbox bot in it can't be handed to a new owner until the bot is gone.
 

@@ -22,25 +22,27 @@
 	}
 </script>
 
-<Dialog.Root open={!!question} onOpenChange={(open) => !open && question?.answer(null)}>
-	<!-- Mounted before the dialogs that lead to it, so it has to be lifted over them. -->
-	<Dialog.Content class="z-[60] sm:max-w-sm">
-		<Dialog.Header>
-			<Dialog.Title>Is it you?</Dialog.Title>
-			<Dialog.Description>{question?.message}</Dialog.Description>
-		</Dialog.Header>
-		<form onsubmit={submit} class="space-y-4">
-			<div class="space-y-2">
-				<Label for="confirm-password">Your password</Label>
-				<Input
-					id="confirm-password"
-					type="password"
-					bind:value={password}
-					autofocus
-					autocomplete="current-password"
-				/>
-			</div>
-			<Button type="submit" class="w-full" disabled={!password}>Confirm</Button>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- Only there while it asks, so that it comes after the dialog that led to it and dims it. -->
+{#if question}
+	<Dialog.Root open onOpenChange={(open) => !open && question.answer(null)}>
+		<Dialog.Content class="sm:max-w-sm">
+			<Dialog.Header>
+				<Dialog.Title>Is it you?</Dialog.Title>
+				<Dialog.Description>{question.message}</Dialog.Description>
+			</Dialog.Header>
+			<form onsubmit={submit} class="space-y-4">
+				<div class="space-y-2">
+					<Label for="confirm-password">Your password</Label>
+					<Input
+						id="confirm-password"
+						type="password"
+						bind:value={password}
+						autofocus
+						autocomplete="current-password"
+					/>
+				</div>
+				<Button type="submit" class="w-full" disabled={!password}>Confirm</Button>
+			</form>
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}
