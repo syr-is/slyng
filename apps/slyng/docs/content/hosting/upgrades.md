@@ -55,9 +55,11 @@ set -a; . ./.env; set +a
 
 docker compose exec -T \
   -e SURREAL_USER=root -e SURREAL_PASS="$SURREALDB_PASS" \
-  surrealdb /surreal export --endpoint http://localhost:8000 \
+  surrealdb /surreal export --log none --endpoint http://localhost:8000 \
   --namespace slyng --database slyng - > "slyng-$(date +%F).surql"
 ```
+
+`--log none` matters. Without it, SurrealDB writes a line of its log into the backup, and restoring stops there. These pages left it out before Slyng 1.4. If you have a backup from then, look at its end and delete a last line with a date and `surreal::cli::export` in it.
 
 Look at the file afterwards. It should start with SurrealQL text and have a size that makes sense. If you changed `SURREALDB_NAMESPACE` or `SURREALDB_DATABASE`, use your names.
 
@@ -81,7 +83,7 @@ Restore into a new, empty database next to the old one. If something goes wrong,
 
    docker compose exec -T \
      -e SURREAL_USER=root -e SURREAL_PASS="$SURREALDB_PASS" \
-     surrealdb /surreal import --endpoint http://localhost:8000 \
+     surrealdb /surreal import --log none --endpoint http://localhost:8000 \
      --namespace slyng --database slyng_restored /tmp/restore.surql
    ```
 
@@ -90,7 +92,7 @@ Restore into a new, empty database next to the old one. If something goes wrong,
 On a new server, [install Slyng](/hosting) with your old `.env`, but start only `surrealdb` before the import.
 
 ::: warning
-We checked these commands against the options of SurrealDB 2.6, but haven't timed or tested them with a large site. Practise a restore on another machine before you need one.
+We restored a small site with these commands and got an identical copy, but haven't timed or tested them with a large one. Practise a restore on another machine before you need one.
 :::
 
 ## The database's own version
