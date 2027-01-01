@@ -55,7 +55,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter @slyng/bot...
       - run: pnpm --filter @slyng/bot... build
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg # its tests play videos
-      - run: pnpm --filter @slyng/bot test
+      # They play videos by the clock, so one file at a time.
+      - run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
       - name: Add it to the release
         if: github.event_name == 'release'
         env:
