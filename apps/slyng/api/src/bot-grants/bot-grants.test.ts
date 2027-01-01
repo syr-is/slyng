@@ -101,7 +101,7 @@ describe('asking someone', () => {
 				depth: 0,
 				suggested_days: null,
 				issued_at: new Date().toISOString(),
-				expires_at: new Date(Date.now() + 600_000).toISOString(),
+				expires_at: new Date(Date.now() + 540_000).toISOString(),
 				nonce: randomText(),
 				...more
 			} as GrantRequest,
