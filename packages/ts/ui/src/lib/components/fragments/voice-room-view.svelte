@@ -337,7 +337,6 @@
 					{#if profile.avatar_url}<Avatar.Image src={proxied(profile.avatar_url)} alt={name} />{/if}
 					<Avatar.Fallback class={compact ? 'text-xs' : 'text-lg'}>{name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
 				</Avatar.Root>
-				{#if !compact}<span class="text-xs text-muted-foreground">{name}</span>{/if}
 			</div>
 			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute left-1 top-1" />
 			{@render menu(tile, `absolute right-1.5 top-1.5 ${ON_HOVER}`)}
