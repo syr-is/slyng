@@ -104,6 +104,17 @@ beforeEach(() => {
 	);
 });
 
+it('has someone come back if looking them up failed', async () => {
+	const users = { findOne: () => Promise.reject(new Error('The database is busy')) };
+	Object.assign(gateway, { users });
+	const client = new FakeClient();
+	const asClient = client as unknown as GatewayClient;
+	await gateway.handleConnection(asClient, { headers: {} } as AuthedRequest);
+	gateway.handleMessage(asClient, { op: WsOp.IDENTIFY, d: { token: 'Bot 1' } });
+	await vi.waitFor(() => expect(client.open).toBe(false));
+	expect(client.events).toEqual([]);
+});
+
 describe('calls of a bot', () => {
 	it('end when it leaves in the same moment as it joins', async () => {
 		const bot = await connect('Bot 1');

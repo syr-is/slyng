@@ -403,8 +403,10 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			this.drop(this.session, new PlayerError('stopped', 'Something else came on'), true);
 		}
 		const { video, audio = [{}], subtitles = [], width = 1280, height = 720 } = options;
-		if (options.rewind !== undefined && !(options.rewind >= 0)) {
-			throw new RangeError('The minutes to go back can only be 0 or more');
+		if (options.rewind !== undefined && !(options.rewind >= 0 && options.rewind < Infinity)) {
+			throw new RangeError(
+				'The minutes to go back can only be a number from 0. Without it, it is up to the viewer'
+			);
 		}
 		const single = { codec: 'vp8' as const, width, height, fps: options.fps };
 		const versions = options.audioOnly

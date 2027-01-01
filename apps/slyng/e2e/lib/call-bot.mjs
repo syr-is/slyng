@@ -60,7 +60,13 @@ function watch() {
 	};
 }
 
-const call = await Call.join({
+let stage = 'joining';
+setTimeout(() => {
+	if (stage !== 'playing') console.error(`The bot is still ${stage}`, call?.members);
+}, 10_000).unref();
+
+let call;
+call = await Call.join({
 	channelId: CHANNEL_ID,
 	media: process.env.BOT_MEDIA,
 	async getAccess(publicKey, pq_key_hash) {
@@ -79,6 +85,8 @@ const call = await Call.join({
 		return res.json();
 	}
 });
+
+stage = 'connecting to the server';
 
 /** Since the last report, for each person. */
 let heard = {};
@@ -104,8 +112,15 @@ const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);
 const send = (op, d) => ws.send(JSON.stringify({ event: 'message', data: { op, d } }));
 ws.onopen = () => send(1, { token: authorization });
 await new Promise((ready) => {
-	ws.onmessage = ({ data }) => JSON.parse(data).op === 10 && ready();
+	ws.onmessage = ({ data }) => {
+		const { op, d } = JSON.parse(data);
+		if (op !== 10) return;
+		if (d.error) throw new Error(`The server doesn't know us: ${d.error}`);
+		ready();
+	};
 });
+ws.onclose = ws.onerror = (event) => console.error('The server hung up on the bot', event.code);
+stage = 'starting to play';
 send(7, { channel_id: CHANNEL_ID, self_mute: false, self_deaf: false });
 
 const picture = 'testsrc2=size=1280x720:rate=30';
@@ -138,6 +153,7 @@ if (CLOCK) {
 } else {
 	await player.play(SOURCE ?? testCard, { allowLocal: true });
 }
+stage = 'playing';
 send(7, { channel_id: CHANNEL_ID, has_camera: false, has_screen: true });
 
 let cpu = process.cpuUsage();

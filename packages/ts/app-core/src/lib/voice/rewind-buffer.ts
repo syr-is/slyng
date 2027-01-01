@@ -42,6 +42,8 @@ const CLOCK: Record<RewindKind, number> = { picture: 90, sound: 48 };
 const WRAP = 2 ** 32;
 /** What is kept for each item besides its data, roughly. */
 const ITEM_BYTES = 200;
+/** More subtitles than any film has in the time that is kept. */
+const MOST_TEXTS = 2000;
 /** So much of the newest offsets says how a track is played. */
 const SAMPLES = 15;
 
@@ -65,7 +67,14 @@ export class RewindBuffer {
 
 	/** Takes from this track until `close`. */
 	start(id: number, kind: RewindKind, codec: RewindCodec): void {
-		const run = { id, kind, codec, items: [], offset: Infinity, aligned: false };
+		const run = {
+			id,
+			kind,
+			codec,
+			items: [],
+			offset: Infinity,
+			aligned: false
+		};
 		this.runs.push(run);
 		this.open.set(id, { run, offsets: [] });
 	}
@@ -125,7 +134,9 @@ export class RewindBuffer {
 	}
 
 	addText(at: number, text: string): void {
+		if (this.texts.at(-1)?.text === text) return;
 		this.texts.push({ at, text });
+		if (this.texts.length > MOST_TEXTS) this.texts.shift();
 	}
 
 	textAt(time: number): string {

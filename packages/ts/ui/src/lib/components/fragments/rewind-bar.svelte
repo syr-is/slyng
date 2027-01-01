@@ -5,10 +5,19 @@
 	const { rewind, class: className = '' }: { rewind: Rewind; class?: string } = $props();
 
 	const STEP = 10;
+	/** One second back from live would still count as live. */
+	const KEY_STEP = 5;
 	/** Where someone is dragging to, which only counts once they let go. */
 	let dragged = $state<number | null>(null);
 	const behind = $derived(dragged === null ? rewind.behind : -dragged);
 	const isLive = $derived(behind < 1);
+
+	function onkeydown(event: KeyboardEvent) {
+		const isBack = event.key === 'ArrowLeft' || event.key === 'ArrowDown';
+		if (!isBack && event.key !== 'ArrowRight' && event.key !== 'ArrowUp') return;
+		event.preventDefault();
+		rewind.back(isBack ? KEY_STEP : -KEY_STEP);
+	}
 
 	function clock(seconds: number): string {
 		const whole = Math.round(seconds);
@@ -41,6 +50,7 @@
 		step="1"
 		class="hidden min-w-0 flex-1 accent-white @3xs:block"
 		value={-behind}
+		{onkeydown}
 		oninput={(e) => (dragged = e.currentTarget.valueAsNumber)}
 		onchange={(e) => {
 			dragged = null;
@@ -50,10 +60,13 @@
 	<span class="ml-auto shrink-0 tabular-nums" data-testid="behind">
 		{isLive ? '' : `-${clock(behind)}`}
 	</span>
+	<!-- Not `disabled`, which would take the focus away from whoever just pressed it. -->
 	<button
 		type="button"
-		class="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 enabled:bg-white/20 enabled:hover:bg-white/30"
-		disabled={rewind.behind === 0}
+		class="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 {rewind.behind
+			? 'bg-white/20 hover:bg-white/30'
+			: 'cursor-default'}"
+		aria-disabled={rewind.behind === 0}
 		onclick={() => rewind.live()}
 	>
 		<span class="h-2 w-2 rounded-full {isLive ? 'bg-red-500' : 'bg-white/50'}"></span>Live

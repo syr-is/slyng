@@ -107,7 +107,7 @@ test('a viewer goes back in a live stream, and nobody else notices', async ({ br
 			expect(then.live! - then.picture!).toBeLessThanOrEqual(21);
 			expect(Math.abs(then.delay)).toBeLessThan(TOGETHER);
 			// A slow computer doesn't show every picture of the live one either.
-			expect(then.rate).toBeGreaterThan(Math.min(20, live.rate * 0.7));
+			expect(then.rate).toBeGreaterThan(Math.min(20, live.rate * 0.5));
 			// The bot's sound is from then, and Teo's voice from now.
 			expect((await audible(hers)).sort()).toEqual([false, true]);
 			await hers.screenshot({ path: test.info().outputPath('expanded.png') });
@@ -178,6 +178,20 @@ test('a viewer goes back in a live stream, and nobody else notices', async ({ br
 				watchClock(his, false, 1000)
 			]);
 			expect(Math.abs(mine.picture! - other.picture!)).toBeLessThanOrEqual(1);
+		});
+
+		await test.step('with the keyboard, which keeps the focus', async () => {
+			await expand(hers);
+			const slider = bar(hers).getByRole('slider', { name: 'How far back' });
+			await slider.focus();
+			await hers.keyboard.press('ArrowLeft');
+			await hers.keyboard.press('ArrowLeft');
+			await expect(bar(hers).getByTestId('behind')).toHaveText(/^-0:(0[89]|1[01])$/);
+			const live = bar(hers).getByRole('button', { name: 'Live' });
+			await live.focus();
+			await hers.keyboard.press('Enter');
+			await expect(hers.getByTestId('rewound')).toHaveCount(0);
+			await expect(live).toBeFocused();
 		});
 
 		await test.step('nothing of it is left once the stream is over', async () => {

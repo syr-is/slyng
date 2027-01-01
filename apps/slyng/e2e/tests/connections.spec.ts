@@ -65,7 +65,10 @@ test('settings list what bots may do, and removing one ends it at once', async (
 	// One of the two, and the list follows by itself.
 	await entry.getByRole('button', { name: 'End this' }).first().click();
 	await expect(entry.getByRole('button', { name: 'End this' })).toHaveCount(0);
-	const ended = (await grantsOf(maren.did)).filter((g: any) => g.end_reason);
+	// A browser that was reloaded early replaces its own.
+	const ended = (await grantsOf(maren.did)).filter(
+		(g: any) => g.holder_kind === 'bot' && g.end_reason
+	);
 	expect(ended).toHaveLength(1);
 	expect((await maren.call('DELETE', `/connections/grants/${ended[0].grant_id}`)).status).toBe(404);
 
