@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { Acting } from './acting';
 import { Collection } from './collection';
 import { Connection, type EventName } from './connection';
-import { SlyngError } from './errors';
+import { core } from './core';
+import { SlyngError, trying } from './errors';
 import {
 	askFor,
 	ownIdentity,
@@ -13,7 +14,7 @@ import {
 } from './grants';
 import { idOf, type MessageOptions, type Ref } from './message-options';
 import { Rpc, type Request } from './rpc';
-import { isSignable, signCall, type Identity, type Place } from './signing';
+import { signCall, type Identity, type Place } from './signing';
 import { sleep } from './sleep';
 import { TextChannel, ThreadChannel, VoiceChannel } from './structures/channel';
 import { interactionFrom, type AnyInteraction } from './structures/interaction';
@@ -21,6 +22,7 @@ import { Message, type PollResults } from './structures/message';
 import { Commands, Member, Role, Server, type Category } from './structures/server';
 import { User, type Presence } from './structures/user';
 import { VoiceState } from './structures/voice-state';
+import { ANSWERS_KEPT, AUTHOR_WAIT_MS, JUST_JOINED_MS, LOOK_AGAIN_MS } from './tables';
 import type * as wire from './wire';
 
 export interface PresenceOptions {
@@ -141,13 +143,6 @@ export interface ClientEvents {
 	overridesUpdate: [server: Server];
 }
 
-/** A message waits at most this long for its author's name. */
-const AUTHOR_WAIT_MS = 2_000;
-/** After failing to look someone up, leave it for a while. */
-const LOOK_AGAIN_MS = 60_000;
-/** The server says "changed" for someone who joined, too. Only a join is this fresh. */
-const JUST_JOINED_MS = 2 * 60_000;
-
 class Users {
 	/** Everyone the bot came across. */
 	readonly cache = new Collection<string, User>();
@@ -244,14 +239,7 @@ export class Client extends EventEmitter<ClientEvents> {
 	 */
 	async login(token: string): Promise<void> {
 		if (this.#rpc) throw new SlyngError('invalid', 'This client is already logged in');
-		const secret = typeof token === 'string' ? token.trim() : '';
-		// grpc would refuse other characters with an error that quotes them.
-		if (!/^[\x21-\x7e]+$/.test(secret)) {
-			throw new SlyngError(
-				'bad_token',
-				secret ? 'The token has characters that no token has' : 'There is no token'
-			);
-		}
+		const secret = trying(() => core().calls.checkToken(typeof token === 'string' ? token : ''));
 		const rpc = new Rpc(this.#options.url, secret, this.#options.allowInsecure);
 		this.#rpc = rpc;
 		rpc.sign = (method, request) => this.#signed(method, request);
@@ -335,7 +323,7 @@ export class Client extends EventEmitter<ClientEvents> {
 	/** What the bot changes as itself is signed too, where it knows enough to do so. */
 	#signed(method: string, request: unknown): Promise<Uint8Array | undefined> | undefined {
 		if (!this.#options.key || !this.user) return;
-		if (!isSignable(method) || /^(Get|List)/.test(method) || method === 'VotePoll') return;
+		if (!core().signing.signedAsBot(method)) return;
 		const { channelId, threadId, serverId, messageId } = request as Record<string, string>;
 		const place: Place = { serverId };
 		if (channelId || threadId) {
@@ -380,7 +368,8 @@ export class Client extends EventEmitter<ClientEvents> {
 		if (request) {
 			if (this.#answered.emit(request, update)) return;
 			this.#answers.set(request, update);
-			if (this.#answers.size > 500) this.#answers.delete(this.#answers.keys().next().value!);
+			if (this.#answers.size > ANSWERS_KEPT)
+				this.#answers.delete(this.#answers.keys().next().value!);
 		} else if (grantId && state === 'ending') {
 			this.emit('grantEnding', { grantId, expiresAt: new Date(expiresAt!) });
 		} else if (grantId && state === 'ended') {

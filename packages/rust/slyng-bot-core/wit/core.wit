@@ -1,0 +1,188 @@
+/// The core of Slyng's bot libraries. A library asks it what to say, sends that itself, and tells
+/// it what came back. It never opens a connection, looks at a clock or makes up a random number:
+/// times are milliseconds since 1970, and randomness is handed in as bytes.
+///
+/// Messages of the bot API cross as the protobuf bytes that are sent, and statements as JSON.
+package slyng:bot-core@0.1.0;
+
+interface types {
+    /// What the library throws. With `grant-code` it is a `GrantError`.
+    record failure {
+        code: string,
+        message: string,
+        grant-code: option<string>,
+        reason: option<string>,
+        missing: option<string>,
+    }
+    /// An answer that isn't one: the gRPC status, and the trailing metadata of the same names.
+    record refusal {
+        status: u32,
+        details: string,
+        retry-after-ms: option<string>,
+        slyng-error: option<string>,
+        slyng-error-reason: option<string>,
+        missing-permission: option<string>,
+    }
+}
+
+interface calls {
+    use types.{failure, refusal};
+    variant next {
+        /// The same again after this many milliseconds.
+        wait(f64),
+        /// At once, without the bot's own signature.
+        unsigned,
+        give-up(failure),
+    }
+    record address {
+        address: string,
+        secure: bool,
+    }
+    after-failure: func(call: string, refusal: refusal, token: string, attempt: u32, may-drop-signature: bool) -> next;
+    describe: func(refusal: refusal, token: string) -> failure;
+    check-address: func(scheme: string, host: string, port: string, allow-insecure: bool) -> result<address, failure>;
+    check-token: func(token: string) -> result<string, failure>;
+    /// What is wrong with a command, button, menu or form, given as JSON.
+    check-built: func(what: string, data: string) -> option<string>;
+    /// A hash of what the core was built from.
+    source-hash: func() -> string;
+}
+
+interface live {
+    use types.{failure, refusal};
+    record timing {
+        silence: f64,
+        backoff: f64,
+        max-backoff: f64,
+    }
+    record resume {
+        session-id: string,
+        last-sequence: f64,
+    }
+    record goodbye {
+        reason: string,
+        reconnect: bool,
+    }
+    record turned-down {
+        refusal: refusal,
+        token: string,
+    }
+    variant ending {
+        closed,
+        silent,
+        told(goodbye),
+        refused(turned-down),
+    }
+    record wait {
+        attempt: u32,
+        delay: f64,
+    }
+    variant then {
+        again(wait),
+        give-up(failure),
+    }
+    resource session {
+        constructor(timing: timing);
+        /// A new stream is open. What to go on with, if there was one before.
+        hello: func(now: f64) -> option<resume>;
+        /// Time for a heartbeat. False when the line must be dead.
+        beat: func(now: f64) -> bool;
+        /// True if the bot was connected before, so that it missed something.
+        ready: func(id: string, sequence: f64, now: f64) -> bool;
+        resumed: func(now: f64);
+        /// Whether it is new.
+        received: func(sequence: f64, now: f64) -> bool;
+        ended: func(ending: ending, random: f64) -> then;
+    }
+}
+
+interface signing {
+    use types.{failure};
+    record identity {
+        did: string,
+        grant: string,
+        site: string,
+        key: string,
+    }
+    record place {
+        server-id: option<string>,
+        action: option<string>,
+        edits: option<string>,
+    }
+    record question {
+        request: string,
+        key: string,
+        expires-at: f64,
+    }
+    record grant {
+        id: string,
+        did: string,
+        site: string,
+        key: string,
+        abilities: list<string>,
+        servers: option<list<string>>,
+        expires-at: option<string>,
+    }
+    variant answer {
+        grant(grant),
+        /// A statement of the site, as JSON.
+        person(string),
+    }
+    /// Takes 32 random bytes.
+    new-key: func(entropy: list<u8>) -> string;
+    public-key: func(key: string) -> result<string, failure>;
+    /// Whether a bot with a key signs this call when it acts as itself.
+    signed-as-bot: func(call: string) -> bool;
+    /// The value of `slyng-action-bin` for a request, given as it will be sent. Takes 36 random bytes.
+    sign-call: func(call: string, request: list<u8>, who: identity, place: place, now: f64, entropy: list<u8>) -> result<string, failure>;
+    key-proof: func(bot: string, site: string, challenge: string, key: string) -> result<string, failure>;
+    check-own-key: func(key: string, known: option<string>, has-grant: bool) -> result<_, failure>;
+    /// A question to someone, with the options as JSON. Takes 50 random bytes.
+    ask: func(bot: identity, options: string, now: f64, entropy: list<u8>) -> result<question, failure>;
+    read-answer: func(state: string, grant: option<string>, statement: option<string>, key: string) -> result<answer, failure>;
+}
+
+interface statements {
+    record problem {
+        code: string,
+        message: string,
+    }
+    record expected-launch {
+        site: string,
+        audience: string,
+        bot: string,
+        nonce: string,
+    }
+    record expected-token {
+        site: string,
+        client-id: string,
+        nonce: string,
+    }
+    enum token-kind {
+        id,
+        logout,
+    }
+    record token-key {
+        kid: string,
+        x: string,
+    }
+    /// Whether to fetch a site's keys again. Without an age they never were.
+    keys-are-stale: func(age: option<f64>, has-key: bool) -> bool;
+    /// Gives the key that signed it, which has to be one of `launch-keys`.
+    read-launch: func(statement: string, expected: expected-launch, now: f64) -> result<string, problem>;
+    verify-launch: func(statement: string, known: bool) -> result<_, problem>;
+    launch-keys: func(did-document: string) -> list<string>;
+    /// Gives the `kid`, which has to be one of `token-keys`.
+    read-token: func(token: string, kind: token-kind, expected: expected-token, now: f64) -> result<string, problem>;
+    /// Gives the claims as JSON.
+    verify-token: func(token: string, kind: token-kind, expected: expected-token, x: option<string>) -> result<string, problem>;
+    token-keys: func(jwks: string) -> list<token-key>;
+}
+
+world core {
+    export types;
+    export calls;
+    export live;
+    export signing;
+    export statements;
+}
