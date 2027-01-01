@@ -46,6 +46,8 @@ export interface MessageData {
 	channel_id: string;
 	sender_id: string;
 	sender_instance_url?: string;
+	/** The bot that sent it for them. */
+	via_bot?: string;
 	content: string;
 	/** As the server has it. What it says is in the other fields once opened. */
 	encrypted?: EncryptedContent;

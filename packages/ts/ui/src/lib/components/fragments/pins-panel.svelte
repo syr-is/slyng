@@ -5,6 +5,7 @@
 	import { toast } from 'svelte-sonner';
 	import { WsOp } from '@slyng/types';
 	import { api } from '@slyng/app-core/api';
+	import ThroughBot from './through-bot.svelte';
 	import { onWsEvent } from '@slyng/app-core/stores/ws.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
@@ -13,6 +14,7 @@
 		id: string;
 		sender_id: string;
 		sender_instance_url?: string;
+		via_bot?: string;
 		content: string;
 		created_at: string;
 		deleted?: boolean;
@@ -147,6 +149,7 @@
 								<span class="truncate text-sm font-medium text-foreground">
 									{displayName(profile, pin.sender_id)}
 								</span>
+								<ThroughBot bot={pin.via_bot} />
 								<span class="text-[11px] text-muted-foreground">{formatTime(pin.created_at)}</span>
 								{#if pin.deleted}
 									<span

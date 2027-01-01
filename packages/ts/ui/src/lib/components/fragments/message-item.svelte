@@ -25,6 +25,7 @@
 	import { IsMobile } from '../ui/sidebar/is-mobile.svelte.js';
 	import { getActiveMessageRow, setActiveMessageRow } from './active-message-row.svelte.js';
 	import BotBadge from './bot-badge.svelte';
+	import ThroughBot from './through-bot.svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		isMisdated,
@@ -59,6 +60,8 @@
 			poll_mine?: string[];
 			sender_id: string;
 			sender_instance_url?: string;
+			/** The bot that sent it for them. */
+			via_bot?: string;
 			content: string;
 			created_at: string;
 			edited_at?: string;
@@ -313,6 +316,7 @@
 						<span class="truncate font-medium">
 							{parentName(msg.sender_id, msg.sender_instance_url)}
 						</span>
+						<ThroughBot bot={msg.via_bot} />
 						<span class="shrink-0">·</span>
 						<span class="truncate">
 							{msg.content || (msg.attachments?.length ? '[attachment]' : msg.unreadable ? '[encrypted]' : '')}
@@ -430,6 +434,7 @@
 						<BotBadge {profile} />
 					</span>
 				</ProfileHoverCard>
+				<ThroughBot bot={message.via_bot} />
 				<span class="text-[11px] text-muted-foreground" title={fullTime}>{time}</span>
 				{#if message.edited_at}
 					<span class="text-[10px] text-muted-foreground">(edited)</span>

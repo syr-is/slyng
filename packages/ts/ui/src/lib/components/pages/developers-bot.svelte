@@ -3,12 +3,13 @@
 	import { page } from '$app/state';
 	import { listBots, onIntegrationsChange } from '@slyng/app-core/stores/integrations.svelte';
 	import type { BotView } from '@slyng/types';
-	import { Download, KeyRound, LayoutDashboard, Rocket, Server, Slash, User } from '@lucide/svelte';
+	import { Download, FileKey, KeyRound, LayoutDashboard, Rocket, Server, Slash, User } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import BotCommands from '../fragments/developers/bot-commands.svelte';
 	import BotDashboard from '../fragments/developers/bot-dashboard.svelte';
 	import BotInstall from '../fragments/developers/bot-install.svelte';
+	import BotKey from '../fragments/developers/bot-key.svelte';
 	import BotProfile from '../fragments/developers/bot-profile.svelte';
 	import BotQuickStart from '../fragments/developers/bot-quick-start.svelte';
 	import BotServers from '../fragments/developers/bot-servers.svelte';
@@ -18,6 +19,7 @@
 	const tabs = [
 		{ id: 'profile', label: 'Profile', icon: User },
 		{ id: 'tokens', label: 'Tokens', icon: KeyRound },
+		{ id: 'key', label: 'Key', icon: FileKey },
 		{ id: 'commands', label: 'Commands', icon: Slash },
 		{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 		{ id: 'servers', label: 'Servers', icon: Server },
@@ -58,6 +60,8 @@
 				<BotProfile {bot} />
 			{:else if active === 'tokens'}
 				<BotTokens {bot} />
+			{:else if active === 'key'}
+				<BotKey {bot} />
 			{:else if active === 'commands'}
 				<BotCommands {bot} />
 			{:else if active === 'dashboard'}

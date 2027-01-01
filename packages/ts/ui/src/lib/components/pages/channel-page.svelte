@@ -280,7 +280,7 @@
 		let prev: (typeof visibleMessages)[number] | undefined;
 		for (const m of visibleMessages) {
 			const hasReply = Array.isArray(m.reply_to) ? m.reply_to.length > 0 : !!m.reply_to;
-			const sameSender = !!prev && prev.sender_id === m.sender_id;
+			const sameSender = !!prev && prev.sender_id === m.sender_id && prev.via_bot === m.via_bot;
 			const withinWindow =
 				!!prev &&
 				new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() <

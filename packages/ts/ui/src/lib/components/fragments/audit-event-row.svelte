@@ -29,6 +29,7 @@
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
+	import ThroughBot from './through-bot.svelte';
 	import HardDeleteConfirmDialog from './server-settings/hard-delete-confirm-dialog.svelte';
 
 	interface Row {
@@ -203,6 +204,7 @@
 				</Avatar.Fallback>
 			</Avatar.Root>
 			<span class="truncate font-medium">{actorName}</span>
+			<ThroughBot bot={row.metadata?.via_bot as string | undefined} />
 			<span class="text-muted-foreground">·</span>
 			<span class="text-muted-foreground" title={new Date(row.created_at).toLocaleString()}>
 				{formatAgo(row.created_at)}

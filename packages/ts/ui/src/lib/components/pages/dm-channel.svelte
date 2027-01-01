@@ -26,6 +26,7 @@
 	import VoiceRoomView from '../fragments/voice-room-view.svelte';
 	import ConversationEncryption from '../fragments/conversation-encryption.svelte';
 	import SearchPanel from '../fragments/message-search/search-panel.svelte';
+	import ConversationBots from '../fragments/conversation-bots.svelte';
 	import EncryptionNotice from '../fragments/encryption-notice.svelte';
 	import type { Attachment } from '@slyng/app-core/upload/upload-client';
 	import { getDevices } from '@slyng/app-core/encryption/devices.svelte';
@@ -237,7 +238,7 @@
 		let prev: (typeof visibleMessages)[number] | undefined;
 		for (const m of visibleMessages) {
 			const hasReply = Array.isArray(m.reply_to) ? m.reply_to.length > 0 : !!m.reply_to;
-			const sameSender = !!prev && prev.sender_id === m.sender_id;
+			const sameSender = !!prev && prev.sender_id === m.sender_id && prev.via_bot === m.via_bot;
 			const withinWindow =
 				!!prev &&
 				new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < GROUP_WINDOW_MS;
@@ -693,6 +694,8 @@
 			{otherName} gets this as a message request. You can call them once they accept.
 		</p>
 	{/if}
+
+	{#if !encrypted}<ConversationBots {channelId} />{/if}
 
 	<!-- Files picked before encryption was turned on aren't encrypted, so start afresh. -->
 	{#key encrypted}

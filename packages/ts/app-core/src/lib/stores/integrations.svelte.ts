@@ -4,18 +4,25 @@ import {
 	WsOp,
 	type BotCommandView,
 	type BotInstallView,
+	type BotKeyView,
 	type BotServerView,
 	type BotTokenView,
 	type BotView,
+	type ConversationBot,
 	type CreateBot,
 	type CreateWebhook,
 	type ListedBotView,
+	type PermissionAnswer,
+	type PermissionAnswered,
+	type PermissionAsk,
 	type UpdateBot,
 	type UpdateWebhook,
 	type WebhookView
 } from '@slyng/types';
+import { makeProof, newSeed, seedSigner, seedToText } from '@slyng/key-trees';
 import { getHost } from '../host.js';
 import { idpJson } from '../idp-fetch.js';
+import { displayName, resolveProfile } from './profiles.svelte';
 import { onWsEvent } from './ws.svelte';
 
 const post = (body?: unknown) => ({
@@ -42,6 +49,57 @@ export const createBotToken = (did: string, name: string) =>
 	idpJson<{ info: BotTokenView; token: string }>(`${bot(did)}/tokens`, post({ name }));
 export const revokeBotToken = (did: string, id: string) =>
 	idpJson(`${bot(did)}/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/** The bot's own key and the address of this site, as signatures name it. */
+export interface BotKeyInfo {
+	key: BotKeyView | null;
+	site: string;
+}
+export const getBotKey = (did: string) => idpJson<BotKeyInfo>(`${bot(did)}/key`);
+/**
+ * Makes a key here and registers its public half. Gives back the private one, which
+ * the site never gets and which can't be shown again.
+ */
+export async function makeBotKey(
+	did: string,
+	replace?: { compromised_since?: string }
+): Promise<string> {
+	const seed = newSeed();
+	const { challenge, site } = await idpJson<{ challenge: string; site: string }>(
+		`${bot(did)}/key/challenge`,
+		post()
+	);
+	const proof = await makeProof({ bot: did, site, challenge }, seedSigner(seed));
+	await idpJson(`${bot(did)}/key`, post({ proof, ...(replace && { replace: true, ...replace }) }));
+	return seedToText(seed);
+}
+export const endBotKey = (did: string, compromised_since?: string) =>
+	idpJson(`${bot(did)}/key`, {
+		method: 'DELETE',
+		body: JSON.stringify({ compromised_since })
+	});
+
+/** What a bot asks of whoever is signed in. */
+const request = (id: string) => `/grant-requests/${encodeURIComponent(id)}`;
+export const getPermissionAsk = (id: string) => idpJson<PermissionAsk>(request(id));
+export const allowPermission = (id: string, answer: PermissionAnswer) =>
+	idpJson<PermissionAnswered>(`${request(id)}/allow`, post(answer));
+export const refusePermission = (id: string) =>
+	idpJson<PermissionAnswered>(`${request(id)}/refuse`, post());
+/** Where a bot asks, if a link leads there on this very site. */
+export function permissionPath(href: string): string | null {
+	try {
+		const { origin, pathname } = new URL(href);
+		const ours = origin === new URL(serverAddress()).origin;
+		return ours && /^\/permissions\/[\w-]+$/.test(pathname) ? pathname : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Bots that read a direct message because someone in it lets them. */
+export const listConversationBots = (channelId: string) =>
+	idpJson<ConversationBot[]>(`/channels/${encodeURIComponent(channelId)}/bots`);
 
 export interface PageParams {
 	limit: number;
@@ -89,6 +147,8 @@ export const addBotToServer = (did: string, serverId: string, permissions: bigin
 
 /** Where a program finds this server. In the native app that isn't the page's own address. */
 export const serverAddress = () => getHost() || window.location.origin;
+/** Bots that act for people are all on this site. */
+export const botName = (did: string) => displayName(resolveProfile(did, serverAddress()), did);
 export const botInstallLink = (did: string) => `${serverAddress()}/bots/${did}/install`;
 
 export const listWebhooks = (serverId: string) => idpJson<WebhookView[]>(hooks(serverId));
@@ -103,4 +163,11 @@ export const deleteWebhook = (serverId: string, id: string) =>
 
 /** Runs when they change anywhere. Returns a function that stops it. */
 export const onIntegrationsChange = (reload: () => void) =>
-	onWsEvent(WsOp.INTEGRATIONS_UPDATE, reload);
+	onWsEvent(WsOp.INTEGRATIONS_UPDATE, () => reload());
+
+/** A bot of theirs got a key, which they should know in case it wasn't them. */
+export const onNewBotKey = (tell: (bot: string) => void) =>
+	onWsEvent(WsOp.INTEGRATIONS_UPDATE, (data) => {
+		const { new_key_for: name } = (data ?? {}) as { new_key_for?: string };
+		if (name) tell(name);
+	});
