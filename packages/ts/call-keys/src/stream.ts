@@ -19,7 +19,11 @@ export const STREAM_TOPICS = {
 	/** From a viewer: send me the manifest. Has nothing in it. */
 	ask: 'slyng.stream.ask',
 	/** From a viewer: the subtitles they want, or none. */
-	want: 'slyng.stream.want'
+	want: 'slyng.stream.want',
+	/** From the streamer: whether it plays, and where it is. */
+	state: 'slyng.stream.state',
+	/** From a viewer: a button they pressed on the picture. */
+	control: 'slyng.stream.control'
 } as const;
 
 export const STREAM_LIMITS = { video: 8, audio: 16, subtitles: 32, label: 100, text: 500 };
@@ -27,6 +31,16 @@ const MAX_BYTES = 15_000;
 
 export const AUDIO_KINDS = ['main', 'dub', 'commentary', 'description'] as const;
 export const SUBTITLE_KINDS = ['subtitles', 'captions', 'forced'] as const;
+/** What a streamer can offer on the picture. `pause` is for going on as well. */
+export const STREAM_CONTROLS = ['pause', 'seek', 'next', 'previous'] as const;
+export type StreamControls = (typeof STREAM_CONTROLS)[number];
+export const STREAM_ACTIONS = ['pause', 'resume', 'seek', 'next', 'previous'] as const;
+export type StreamAction = (typeof STREAM_ACTIONS)[number];
+export const STREAM_STATES = ['playing', 'paused', 'buffering'] as const;
+
+/** What has to be offered for this to be allowed. */
+export const controlFor = (action: StreamAction): StreamControls =>
+	action === 'resume' ? 'pause' : action;
 
 export interface StreamPicture {
 	/** The name of the LiveKit track. */
@@ -72,6 +86,8 @@ export interface StreamManifest {
 	 * at all. Left out, it is up to them.
 	 */
 	rewind?: number;
+	/** What viewers can ask for with buttons on the picture. Left out, nothing. */
+	controls?: StreamControls[];
 }
 
 export interface StreamEnd {
@@ -93,6 +109,26 @@ export interface StreamWant {
 	type: 'slyng.stream-want/0.1';
 	stream: string;
 	subtitles: string | null;
+}
+
+export interface StreamState {
+	type: 'slyng.stream-state/0.1';
+	stream: string;
+	/** Goes up with each message. */
+	seq: number;
+	state: (typeof STREAM_STATES)[number];
+	/** In milliseconds. */
+	position: number;
+	/** In milliseconds. Null if it has no end, or none that is known. */
+	duration: number | null;
+}
+
+export interface StreamControl {
+	type: 'slyng.stream-control/0.1';
+	stream: string;
+	action: StreamAction;
+	/** In milliseconds, for `seek` and nothing else. */
+	position?: number;
 }
 
 /** Seals messages with a key made from the media keys, and opens those of others. */
@@ -163,6 +199,7 @@ const isId = (value: unknown): value is string =>
 const isCount = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isFinite(value) && value > 0;
 const isSeq = (value: unknown): value is number => Number.isSafeInteger(value);
+const isTime = (value: unknown): value is number => value === 0 || isCount(value);
 const isStream = (value: unknown): value is string => isId(value) && value.length >= 16;
 
 /** Labels are someone else's text, so keep them to one short line. */
@@ -200,12 +237,15 @@ export function readManifest(raw: unknown): StreamManifest | StreamEnd | null {
 	});
 	// Anything odd is a no, as it isn't a yes.
 	const rewind = typeof raw.rewind === 'number' && raw.rewind > 0 ? raw.rewind : 0;
+	const offered = Array.isArray(raw.controls) ? raw.controls.slice(0, 16) : [];
+	const controls = STREAM_CONTROLS.filter((control) => offered.includes(control));
 	return {
 		type: raw.type,
 		stream,
 		seq: raw.seq,
 		...(raw.live === true && { live: true }),
 		...(raw.rewind !== undefined && { rewind }),
+		...(controls.length > 0 && { controls }),
 		video: video.map(({ track, mime, width, height, fps, bitrate }) => ({
 			track: track as string,
 			mime: mime as string,
@@ -238,4 +278,22 @@ export function readStreamWant(raw: unknown): StreamWant | null {
 	if (!isRaw(raw) || raw.type !== 'slyng.stream-want/0.1' || !isStream(raw.stream)) return null;
 	const { type, stream, subtitles } = raw;
 	return subtitles === null || isId(subtitles) ? { type, stream, subtitles } : null;
+}
+
+export function readStreamState(raw: unknown): StreamState | null {
+	if (!isRaw(raw) || raw.type !== 'slyng.stream-state/0.1' || !isStream(raw.stream)) return null;
+	const { type, stream, seq, position } = raw;
+	const state = STREAM_STATES.find((one) => one === raw.state);
+	if (!state || !isSeq(seq) || !isTime(position)) return null;
+	const duration = isCount(raw.duration) ? raw.duration : null;
+	return { type, stream, seq, state, position, duration };
+}
+
+export function readStreamControl(raw: unknown): StreamControl | null {
+	if (!isRaw(raw) || raw.type !== 'slyng.stream-control/0.1' || !isStream(raw.stream)) return null;
+	const { type, stream, position } = raw;
+	const action = STREAM_ACTIONS.find((one) => one === raw.action);
+	if (!action) return null;
+	if (action !== 'seek') return { type, stream, action };
+	return isTime(position) ? { type, stream, action, position } : null;
 }

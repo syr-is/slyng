@@ -222,6 +222,28 @@ async def skip_only_here(call: Call, broadcast: Broadcast, film: str) -> None:
     await call.play(film, allow_files=True, start=broadcast.position + 30)
 ```
 
+With `controls`, viewers get [buttons on the picture](/bots/voice-and-video#buttons-on-the-picture). Your bot hears what they press and decides what to do:
+
+```python
+from slyng import VoiceChannel
+from slyng.voice import Broadcast, ControlPress
+
+
+async def with_buttons(broadcast: Broadcast, channel: VoiceChannel, film: str) -> None:
+    @broadcast.on("control")
+    def control(press: ControlPress) -> None:
+        if press.did not in channel.voice_states:
+            return
+        if press.action == "pause":
+            broadcast.pause()
+        elif press.action == "resume":
+            broadcast.resume()
+        elif press.action == "seek" and press.position is not None:
+            broadcast.seek(press.position)
+
+    await broadcast.play(film, allow_files=True, controls=["pause", "seek"])
+```
+
 `play()` takes an address, a path, a file you opened with `"rb"`, an `async` generator of `bytes`, or `FfmpegInput` with arguments for ffmpeg. `probe()` says what is in a file:
 
 ```python

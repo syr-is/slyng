@@ -40,6 +40,7 @@ pub use player::{
 pub use probe::probe;
 pub use source::{Bytes, PlaySource, SourceOptions};
 pub use stats::Stats;
+pub use stream::Press;
 
 /// Calls share these threads, however many there are.
 const THREADS: usize = 2;

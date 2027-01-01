@@ -193,6 +193,10 @@ impl Host {
                     ("detached", json!([call.key(), error]))
                 }
                 PlayerEvent::Viewers(call, watching) => ("viewers", json!([call.key(), watching])),
+                PlayerEvent::Control(call, did, press) => {
+                    let values = json!([call.key(), did, press.action, press.position]);
+                    ("control", values)
+                }
             };
             host.put(key, name, values, None);
         })

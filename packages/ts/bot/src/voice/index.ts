@@ -13,6 +13,7 @@ export {
 export {
 	Broadcast,
 	Player,
+	type ControlPress,
 	type PlayerEvents,
 	type PlayerState,
 	type PlayOptions,

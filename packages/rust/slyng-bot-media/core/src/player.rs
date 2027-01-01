@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
-use crate::call::{Call, Note, Output, TrackEvents, TrackOptions};
+use crate::call::{Call, Note, Output, TrackEvents, TrackOptions, ASK_TOPIC, CONTROL_TOPIC};
 use crate::error::PlayerError;
 use crate::ffmpeg::{
     self, encoder_name, is_picky, Decoder, Decoding, EncodedFrames, Found, Outputs, Picture,
@@ -28,7 +28,7 @@ use crate::opus;
 use crate::playout::{Item, Playout, Tick, LATE};
 use crate::runtime;
 use crate::source::{open_input, Input, PlaySource, SourceOptions};
-use crate::stream::StreamSender;
+use crate::stream::{Press, StreamSender};
 use crate::subtitles::{self, text_at, Cue, Cues};
 
 const SOUND_BITRATE: i32 = 128_000;
@@ -53,6 +53,10 @@ const NO_PICTURE: &str =
 const MAX_PICTURES: usize = 8;
 const MAX_SOUNDS: usize = 16;
 const MAX_SUBTITLES: usize = 32;
+/// What can be offered on the picture.
+const CONTROLS: [&str; 4] = ["pause", "seek", "next", "previous"];
+/// How often viewers hear where it is, even if nothing changes.
+const STATE_EVERY: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -112,6 +116,9 @@ pub struct PlayOptions {
     pub live: Option<bool>,
     /// How many minutes each viewer may go back in a live stream.
     pub rewind: Option<f64>,
+    /// Buttons that viewers get on the picture: `pause`, `seek`, `next` and
+    /// `previous`. Pressing one only causes `PlayerEvent::Control`.
+    pub controls: Vec<String>,
     pub allow_files: bool,
     pub allow_local: bool,
     pub user_agent: Option<String>,
@@ -134,6 +141,11 @@ impl PlayOptions {
             .is_some_and(|minutes| !minutes.is_finite() || minutes < 0.0)
         {
             let message = "The minutes to go back can only be a number from 0. Without it, it is up to the viewer";
+            return Err(PlayerError::new("invalid", message));
+        }
+        let mut controls = self.controls.iter();
+        if let Some(unknown) = controls.find(|own| !CONTROLS.contains(&&own[..])) {
+            let message = format!("There is no control called {unknown}");
             return Err(PlayerError::new("invalid", message));
         }
         if self.audio_only {
@@ -254,6 +266,8 @@ pub enum PlayerEvent {
     Detached(Call, Option<PlayerError>),
     /// Someone in this call started to watch the picture, or the last one stopped.
     Viewers(Call, bool),
+    /// Someone with this DID pressed one of the `controls`. Nothing has happened yet.
+    Control(Call, String, Press),
 }
 
 /// Called with a lock held, so it may only put the event somewhere, and not call
@@ -479,6 +493,8 @@ struct Session {
     /// The one whose first picture is there, which is never `decoded` right after a seek.
     ready: Option<u64>,
     playout: Option<Playout>,
+    /// Where a seek goes, until `playout` is there as well.
+    goal: Option<f64>,
     /// The bare picture that was due last.
     shown: Option<Arc<Vec<u8>>>,
     stills: Vec<Still>,
@@ -506,6 +522,10 @@ impl Session {
         for offered in &mut self.versions {
             offered.encoder = None;
         }
+    }
+
+    fn can_seek(&self) -> bool {
+        self.input.seekable && self.duration.is_some() && !self.live
     }
 
     fn can_pause(&self) -> bool {
@@ -621,6 +641,28 @@ impl Inner {
         let feeds = &mut self.session.as_mut()?.feeds;
         feeds.iter_mut().find(|feed| feed.id == id)
     }
+
+    /// Tells the viewers in these calls where it is, or one of them.
+    fn send_state(&mut self, to: Option<&str>, is_meant: impl Fn(&Feed) -> bool) {
+        let state = self.state;
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        if state == PlayerState::Idle {
+            return;
+        }
+        let position = || session.playout.as_ref().map(|own| own.position(now()));
+        let position = session.goal.or_else(position).unwrap_or(0.0).max(0.0);
+        for feed in session.feeds.iter_mut().filter(|feed| is_meant(feed)) {
+            let state = if feed.paused {
+                PlayerState::Paused
+            } else {
+                state
+            };
+            let name = state.name();
+            feed.sender.send_state(to, name, position, session.duration);
+        }
+    }
 }
 
 enum Frames {
@@ -714,9 +756,7 @@ impl Playback {
     }
     /// Whether `seek` works with what is on. Not for live streams, nor before it starts.
     pub fn can_seek(&self) -> bool {
-        self.lock().session.as_ref().is_some_and(|session| {
-            session.input.seekable && session.duration.is_some() && !session.live
-        })
+        self.lock().session.as_ref().is_some_and(Session::can_seek)
     }
     /// Whether `pause` works with what is on. Something live can only be paused
     /// if it has an address to open again at the present.
@@ -832,6 +872,7 @@ impl Playback {
             decoded: None,
             ready: None,
             playout: None,
+            goal: None,
             shown: None,
             stills: Vec::new(),
             still_at: None,
@@ -984,7 +1025,13 @@ impl Playback {
         let to = if position.is_nan() { 0.0 } else { position }
             .max(0.0)
             .min(duration);
-        if !session.paused {
+        session.goal = Some(to);
+        let is_paused = session.paused;
+        // Otherwise `set` tells the viewers.
+        if is_paused || inner.state == PlayerState::Buffering {
+            inner.send_state(None, |_| true);
+        }
+        if !is_paused {
             self.set(&mut inner, PlayerState::Buffering);
         }
         self.launch(&mut inner, to);
@@ -1093,12 +1140,25 @@ impl Playback {
                 topic,
                 message,
             } => {
+                let duration = inner.session.as_ref().and_then(|own| own.duration);
                 let mut feeds = inner
                     .session
                     .iter_mut()
                     .flat_map(|session| &mut session.feeds);
                 if let Some(feed) = feeds.find(|feed| feed.call == *call) {
-                    feed.sender.receive(&from, topic, message.as_ref());
+                    let duration = duration.unwrap_or(f64::INFINITY);
+                    let message = message.as_ref();
+                    if topic != CONTROL_TOPIC {
+                        feed.sender.receive(&from, topic, message);
+                    } else if let Some(mut press) =
+                        message.and_then(|message| feed.sender.press(&from, message))
+                    {
+                        press.position = press.position.map(|to| to.min(duration));
+                        self.emit(PlayerEvent::Control(call.clone(), from.clone(), press));
+                    }
+                }
+                if topic == ASK_TOPIC {
+                    inner.send_state(Some(&from), |feed| feed.call == *call);
                 }
             }
             Note::Left(did) => {
@@ -1107,7 +1167,7 @@ impl Playback {
                     .iter_mut()
                     .flat_map(|session| &mut session.feeds);
                 if let Some(feed) = feeds.find(|feed| feed.call == *call) {
-                    feed.sender.forget(&did);
+                    feed.sender.left(&did);
                 }
             }
         }
@@ -1165,6 +1225,7 @@ impl Playback {
             }
         }
         self.encode_watched(&mut inner);
+        inner.send_state(None, |feed| feed.call == *call);
     }
 
     fn state_in(&self, call: &Call) -> PlayerState {
@@ -1251,6 +1312,7 @@ impl Playback {
             playout.hold("offline", now());
         }
         session.playout = Some(playout);
+        session.goal = None;
 
         let has_picture = outputs.pictures.is_some();
         let (tell, size) = watch::channel((!has_picture).then_some(None));
@@ -1554,6 +1616,9 @@ impl Playback {
         };
         feed.sender.start(offer, count);
         feed.sharing = true;
+        if feed.sender.has_controls() {
+            tokio::spawn(self.clone().repeat_state(id));
+        }
         let me = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep(WORD).await;
@@ -1568,6 +1633,20 @@ impl Playback {
         // It may have moved on to another part of the source meanwhile.
         self.begin(&mut inner);
         Ok(())
+    }
+
+    /// Viewers hear where it is from time to time, even if nothing changes.
+    async fn repeat_state(self, feed: u64) {
+        loop {
+            {
+                let mut inner = self.lock();
+                if inner.feed(feed).is_none() {
+                    return;
+                }
+                inner.send_state(None, |own| own.id == feed);
+            }
+            tokio::time::sleep(STATE_EVERY).await;
+        }
     }
 
     /// Unless it was taken out in the meantime.
@@ -2043,6 +2122,7 @@ impl Playback {
         if inner.state != state {
             inner.state = state;
             if state != PlayerState::Idle {
+                inner.send_state(None, |_| true);
                 self.emit(PlayerEvent::State(state));
             }
         }
@@ -2114,6 +2194,16 @@ fn manifest(session: &Session, pictures: &[(String, Version)], sounds: &[String]
         if let Some(minutes) = session.options.rewind {
             offer["rewind"] = minutes.into();
         }
+    }
+    let can = |control: &&&str| match **control {
+        "pause" => session.can_pause(),
+        "seek" => session.can_seek(),
+        _ => true,
+    };
+    let is_wanted = |control: &&&str| session.options.controls.iter().any(|own| own == **control);
+    let controls: Vec<_> = CONTROLS.iter().filter(is_wanted).filter(can).collect();
+    if !controls.is_empty() {
+        offer["controls"] = json!(controls);
     }
     offer
 }

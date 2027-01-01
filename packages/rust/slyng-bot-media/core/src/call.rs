@@ -36,6 +36,8 @@ const LEAVE_WITHIN: Duration = Duration::from_secs(5);
 pub const ASK_TOPIC: &str = "slyng.stream.ask";
 /// From a viewer: the subtitles they want, or none.
 pub const WANT_TOPIC: &str = "slyng.stream.want";
+/// From a viewer: a button they pressed on the picture.
+pub const CONTROL_TOPIC: &str = "slyng.stream.control";
 
 /// Something someone sent, already decrypted but still encoded.
 #[derive(Clone, Debug)]
@@ -712,13 +714,19 @@ impl Task {
                 payload,
             } => {
                 visit.exchange.receive(&from, &topic, &payload);
-                let (topic, message) = match &topic[..] {
-                    ASK_TOPIC => (ASK_TOPIC, None),
-                    WANT_TOPIC => match visit.stream_box.open(&from, WANT_TOPIC, &payload) {
-                        Some(message) => (WANT_TOPIC, Some(message)),
-                        None => return visit.exchange.missed(&from),
-                    },
+                let topic = match &topic[..] {
+                    ASK_TOPIC => ASK_TOPIC,
+                    WANT_TOPIC => WANT_TOPIC,
+                    CONTROL_TOPIC => CONTROL_TOPIC,
                     _ => return,
+                };
+                let message = if topic == ASK_TOPIC {
+                    None
+                } else {
+                    match visit.stream_box.open(&from, topic, &payload) {
+                        Some(message) => Some(message),
+                        None => return visit.exchange.missed(&from),
+                    }
                 };
                 let note = Note::Viewer {
                     from,

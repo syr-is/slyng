@@ -45,6 +45,7 @@ Each version is a LiveKit track of its own. The **manifest** tells viewers what 
 	"seq": 1,
 	"live": true,
 	"rewind": 5,
+	"controls": ["pause", "next"],
 	"video": [
 		{
 			"track": "stream-9f2c41d0-v1",
@@ -77,6 +78,7 @@ Each version is a LiveKit track of its own. The **manifest** tells viewers what 
 | `seq`                               | Goes up with each change. A viewer MUST ignore a lower one                                          |
 | `live`                              | `true` if it happens now. Left out, or anything else, means that it isn't live                      |
 | `rewind`                            | For live streams, the most minutes a viewer may go back, see [below](#going-back). Optional         |
+| `controls`                          | What viewers can ask for with buttons, see [below](#buttons-on-the-picture). Optional               |
 | `video`, `audio`, `subtitles`       | The three groups. A viewer picks at most one from each                                              |
 | `track`                             | The name of the LiveKit track, see below                                                            |
 | `mime`                              | The format with its parameters, as used in WebRTC. It says exactly which variant of the codec it is |
@@ -98,16 +100,18 @@ The server passes the manifest on, and MUST NOT be able to read or change it. It
 
 A message is one byte with the key index (`epoch` modulo 16), the nonce, and the ciphertext with its tag. It is a reliable LiveKit data message with one of these topics:
 
-| Topic               | From     | Content                                                          |
-| ------------------- | -------- | ---------------------------------------------------------------- |
-| `slyng.stream`      | Streamer | A manifest, or `{"type": "slyng.stream-end/0.1", "stream": "…"}` |
-| `slyng.stream.ask`  | Viewer   | One byte that means "send me the manifest". Not encrypted        |
-| `slyng.stream.want` | Viewer   | Which subtitles they want, or none                               |
-| `slyng.stream.text` | Streamer | The subtitles to show now                                        |
+| Topic                  | From     | Content                                                          |
+| ---------------------- | -------- | ---------------------------------------------------------------- |
+| `slyng.stream`         | Streamer | A manifest, or `{"type": "slyng.stream-end/0.1", "stream": "…"}` |
+| `slyng.stream.ask`     | Viewer   | One byte that means "send me the manifest". Not encrypted        |
+| `slyng.stream.want`    | Viewer   | Which subtitles they want, or none                               |
+| `slyng.stream.text`    | Streamer | The subtitles to show now                                        |
+| `slyng.stream.state`   | Streamer | Whether it plays, and where it is                                |
+| `slyng.stream.control` | Viewer   | A button they pressed                                            |
 
 - A streamer sends the manifest to everyone when it starts and when it changes, and to whoever asks.
 - A viewer who sees tracks of a stream without having their manifest asks for it, once a second. This also covers people who join later, and those who didn't have the key when it was sent.
-- What viewers want is encrypted the same way, with the viewer's own media key, and sent only to the streamer. The viewer sends it again every second until there is an answer.
+- What viewers want or press is encrypted the same way, with the viewer's own media key, and sent only to the streamer. The viewer sends again which subtitles they want, every second until there is an answer. A button counts once.
 - A viewer MUST only accept a manifest from the participant whose tracks it describes, and MUST ignore one for a stream that has ended. The server could send an old message again.
 - A manifest MUST fit in 15 KB, with at most 8 pictures, 16 sound tracks and 32 subtitles.
 
@@ -203,6 +207,46 @@ Slyng's app copies each frame after it was decrypted and before it goes to the d
 
 A shared screen has no manifest. A person who lets others go back in it gives its tracks the LiveKit name `screen_share_rewind` instead of the usual one, and their app sends a keyframe every four seconds.
 
+## Buttons on the picture
+
+A streamer can offer buttons in the manifest. `controls` is a list of `pause`, `seek`, `next` and `previous`, and `pause` is for going on as well. An app MUST ignore anything else in it, and MUST NOT show a button that isn't offered.
+
+The streamer then says where it is:
+
+```json
+{
+	"type": "slyng.stream-state/0.1",
+	"stream": "9f2c41d07be3a85610cf42de",
+	"seq": 219,
+	"state": "playing",
+	"position": 754000,
+	"duration": 5400000
+}
+```
+
+- `state` is `playing`, `paused` or `buffering`. `position` and `duration` are in milliseconds. `duration` is `null` if there is none or it isn't known, and then nobody can jump.
+- It goes to everyone when something changes and every 10 seconds, and to whoever asks for the manifest. A streamer that offers no buttons doesn't send it.
+- `seq` goes up with each message. Older messages are ignored.
+- Between two messages, the app counts on by itself while the state is `playing`.
+
+When a viewer presses a button, their app sends this to the streamer and to nobody else:
+
+```json
+{
+	"type": "slyng.stream-control/0.1",
+	"stream": "9f2c41d07be3a85610cf42de",
+	"action": "seek",
+	"position": 784000
+}
+```
+
+- `action` is `pause`, `resume`, `seek`, `next` or `previous`. Only `seek` has a `position`, in milliseconds.
+- It is a question. The streamer decides whether this person may, and does nothing if not. There is no answer except the next state or another stream.
+- An app MUST show what the streamer says, not what was pressed. It SHOULD show that it waits, and stop waiting after 5 seconds.
+- A streamer MUST ignore what it doesn't offer, what is for another stream, and positions that make no sense. It MUST limit how much one viewer can press. `@slyng/bot` takes 10 presses in 5 seconds.
+- While a viewer can [go back](#going-back) by themselves, the app shows that bar and not these buttons.
+- Apps and bots that don't know any of this ignore it.
+
 ## For streamers
 
 ### Look first: probe()
@@ -270,4 +314,4 @@ These are for the streamer. An app that gets no valid manifest shows no picture 
 
 ## Changes
 
-- **0.1**: first version. `live` and `rewind` were added later, and both are optional.
+- **0.1**: first version. `live` and `rewind` were added later, and both are optional. So were `controls`, `slyng.stream.state` and `slyng.stream.control`.

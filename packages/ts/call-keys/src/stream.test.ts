@@ -3,6 +3,8 @@ import { createMediaKey } from './call-keys';
 import {
 	readManifest,
 	readStreamText,
+	readStreamControl,
+	readStreamState,
 	readStreamWant,
 	StreamBox,
 	type StreamManifest
@@ -117,5 +119,31 @@ describe('messages', () => {
 		const want = { type: 'slyng.stream-want/0.1', stream, subtitles: null };
 		expect(readStreamWant(want)).toEqual(want);
 		expect(readStreamWant({ ...want, subtitles: 5 })).toBeNull();
+	});
+
+	it('takes the controls it knows, each once', () => {
+		const read = (controls: unknown) =>
+			(readManifest({ ...manifest, controls }) as StreamManifest).controls;
+		expect(read(['seek', 'pause', 'dance', 'seek'])).toEqual(['pause', 'seek']);
+		for (const odd of [undefined, 'pause', [], [5], ['dance']]) expect(read(odd)).toBeUndefined();
+	});
+
+	it('reads where it is, and what someone pressed', () => {
+		const { stream } = manifest;
+		const head = { type: 'slyng.stream-state/0.1', stream, seq: 3 };
+		const state = { ...head, state: 'playing', position: 0, duration: 9000 };
+		expect(readStreamState({ ...state, more: 1 })).toEqual(state);
+		expect(readStreamState({ ...state, duration: -1 })?.duration).toBeNull();
+		for (const odd of [{ state: 'idle' }, { position: -1 }, { position: NaN }, { seq: 0.5 }]) {
+			expect(readStreamState({ ...state, ...odd })).toBeNull();
+		}
+
+		const control = { type: 'slyng.stream-control/0.1', stream, action: 'seek', position: 50 };
+		expect(readStreamControl(control)).toEqual(control);
+		const pause = { type: control.type, stream, action: 'pause' };
+		expect(readStreamControl({ ...pause, position: 5 })).toEqual(pause);
+		for (const odd of [{ position: '5' }, { position: Infinity }, { action: 'stop' }]) {
+			expect(readStreamControl({ ...control, ...odd })).toBeNull();
+		}
 	});
 });
