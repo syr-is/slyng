@@ -445,6 +445,7 @@ export class AuthService implements OnApplicationBootstrap {
 			platform_token: string;
 			token_expires_at: string;
 			syr_instance_url: string;
+			created_at: Date;
 		} | null>;
 	}
 

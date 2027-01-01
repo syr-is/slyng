@@ -51,6 +51,7 @@ export type IdpAuditAction =
 	| 'bot_create'
 	| 'bot_token'
 	| 'bot_dashboard'
+	| 'bot_website'
 	| 'bot_delete'
 	| 'bot_unlist'
 	| 'bot_list_allow'

@@ -26,7 +26,7 @@ Many defaults point at Slyng's own site. The ones marked **set this** have to be
 | `SLYNG_API_PORT`                     | `5175`                 | The port of the API. Leave it, unless you also change your proxy.                                                                       | No     |
 | `SLYNG_ALLOWED_ORIGINS`              | empty                  | Other web addresses that may use the API with a person's session, separated by commas. The site itself and the apps are always allowed. | No     |
 | `CORS_REFLECT_ANY_ORIGIN_PUBLIC_API` | off                    | `true` lets web pages anywhere read the public identity data. Other sites don't need it to talk to yours.                               | No     |
-| `BOT_GRPC_HOST`                      | `app.slyng.gg`         | **Set this** with Traefik. The host in the route for bots.                                                                              | No     |
+| `BOT_GRPC_HOST`                      | `app.slyng.gg`         | **Set this** with Traefik. The host in the routes for bots and sign-in.                                                                 | No     |
 | `BOT_GRPC_ROUTER`                    | `slyng-bots`           | The name of that route. Change it if two Slyng sites share one Traefik.                                                                 | No     |
 
 ## Secrets and accounts

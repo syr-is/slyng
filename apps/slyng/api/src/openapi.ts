@@ -9,7 +9,13 @@ export function setApiPrefix(app: INestApplication) {
 			'.well-known/syr',
 			'.well-known/syr/:did',
 			'.well-known/did/:did',
-			'.well-known/did.json'
+			'.well-known/did.json',
+			'.well-known/openid-configuration',
+			'oauth/authorize',
+			'oauth/token',
+			'oauth/userinfo',
+			'oauth/revoke',
+			'oauth/jwks.json'
 		]
 	});
 }

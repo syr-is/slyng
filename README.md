@@ -36,7 +36,7 @@ Then open the app at your `PUBLIC_URL` (e.g. `http://192.168.1.10:5174`). The AP
 SLYNG_API_PROXY=http://host.docker.internal:5175 docker compose up -d slyng-web
 ```
 
-The web container's Vite dev proxy forwards `/api`, `/ws` and `/.well-known` to `SLYNG_API_PROXY` — the containerized `slyng-api` by default, or override it to point at a host-run API (`pnpm dev:api`) or any LAN address.
+The web container's Vite dev proxy forwards `/api`, `/ws`, `/oauth` and `/.well-known` to `SLYNG_API_PROXY` — the containerized `slyng-api` by default, or override it to point at a host-run API (`pnpm dev:api`) or any LAN address.
 
 The web app's own source hot-reloads (bind-mounted). Editing a shared package (`@slyng/ui`, `@slyng/app-core`, …), the API or the worker needs a rebuild: `docker compose build slyng-web slyng-api slyng-worker`.
 

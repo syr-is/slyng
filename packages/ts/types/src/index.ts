@@ -26,6 +26,7 @@ export * from './group.js';
 export * from './thread.js';
 export * from './dashboards.js';
 export * from './grants.js';
+export * from './sign-in.js';
 export * from './integrations.js';
 export * from './dm-requests.js';
 export * from './interactions.js';

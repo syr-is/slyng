@@ -55,7 +55,7 @@ A bot is run by whoever made it, on their own computer. The site can't check wha
 
 If you host your own Slyng and bots can't connect, see [bots on your site](/hosting/bots).
 
-A bot can also have a [dashboard](/bots/dashboards), which is a web page of its own that opens from Slyng. Every site has a [list of public bots](/bots/sharing#finding-public-bots).
+A bot can also have a [dashboard](/bots/dashboards), which is a web page of its own that opens from Slyng. People can also [sign in](/bots/sign-in) to a website of yours outside Slyng. Every site has a [list of public bots](/bots/sharing#finding-public-bots).
 
 ::: draft
 A bot acts as itself. How a person could let one do certain things in their name is described in [bot grants](/specs/bot-grants).

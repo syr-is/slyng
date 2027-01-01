@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
 	canonicalize,
 	concatBytes,
+	decodeMultibase,
 	ED25519_MULTICODEC_PREFIX,
 	encodeMultibase,
 	generateRootKeypair,
@@ -52,6 +53,22 @@ export class SiteKeyService {
 	async signStatement<T extends Record<string, unknown>>(statement: T) {
 		const { publicKey } = await this.siteKey();
 		return this.sign({ ...statement, site: this.origin, site_key: publicKey });
+	}
+
+	/** A JWT, for software that knows OpenID Connect rather than our statements. */
+	async signJwt(typ: string, claims: Record<string, unknown>): Promise<string> {
+		const { publicKey, privateKey } = await this.siteKey();
+		const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+		const text = `${part({ alg: 'EdDSA', typ, kid: publicKey })}.${part(claims)}`;
+		return `${text}.${Buffer.from(await sign(text, privateKey)).toString('base64url')}`;
+	}
+
+	/** The key that `signJwt` uses, as a JWK. The same one as under `authentication` below. */
+	async jwks() {
+		const { publicKey } = await this.siteKey();
+		const raw = decodeMultibase(publicKey).slice(ED25519_MULTICODEC_PREFIX.length);
+		const x = Buffer.from(raw).toString('base64url');
+		return { keys: [{ kty: 'OKP', crv: 'Ed25519', x, kid: publicKey, alg: 'EdDSA', use: 'sig' }] };
 	}
 
 	/** `/.well-known/did.json`, as `did:web` describes it. */

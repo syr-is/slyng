@@ -1,7 +1,8 @@
 ---
 title: Sign in with Slyng
 description: How any website lets people sign in with their Slyng site, or another site that offers the same, using OpenID Connect with a code and PKCE.
-status: draft
+status: available
+since: '1.4'
 order: 6
 spec: '0.1'
 ---
@@ -10,7 +11,7 @@ With Sign in with Slyng, a website can offer a button that takes people to a sit
 
 The name on the button is Slyng's. Other software can offer the same thing under its own name, and everything on this page then applies to it. A website finds what it needs through [discovery](#discovery), so it doesn't have to know which software answers.
 
-It is [OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html) with a small set of choices, so that existing libraries can be used. This page says which choices, and what is added.
+It is [OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html) with a small set of choices, so that existing libraries can be used. This page says which choices, and what is added. To add it to your website, start with [the guide](/bots/sign-in).
 
 ## Is this the right one?
 
@@ -29,15 +30,15 @@ If you only want to know who somebody is, use this one.
 
 ## Registering
 
-Every website belongs to a bot account, in Slyng under `/developers`. If you don't need a bot, make one anyway and never add it to a server. The creator sets:
+Every website belongs to a bot account, in Slyng under `/developers`. If you don't need a bot, make one anyway and never add it to a server. The creator sets, under **Sign-in**:
 
-| Setting                  | Rule                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| `redirect_uris`          | Up to 10 full addresses. `https` only, without `#`                            |
-| `client_type`            | `confidential` if the website has a server that keeps a secret, else `public` |
-| `backchannel_logout_uri` | Optional. Where the site tells the website that someone ended the connection  |
+| Setting                  | Rule                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| `redirect_uris`          | Up to 10 full addresses. `https` only, without `#`, and not on the site's own domain       |
+| `client_type`            | `confidential` if the website has a server that keeps a secret, else `public`              |
+| `backchannel_logout_uri` | Optional, `https` only. Where the site tells the website that someone ended the connection |
 
-- `client_id` is the DID of the bot. That keeps the private ID the same here and inside the app.
+- `client_id` is the DID of the bot. That keeps the private ID the same here and inside the app. If the bot gets a [new ID](/specs/post-quantum), the older one goes on working, and `aud` is always the one that the website used.
 - A confidential website gets a secret, shown once. The site stores only its hash. There can be two at a time, so that you can replace one without an outage.
 - Redirect addresses are compared **character by character**. There are no wildcards, and adding `?` or a slash makes it another address.
 - One exception is for programs on a person's own computer: for `http://127.0.0.1` and `http://[::1]` the port may differ, as in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252).
@@ -62,9 +63,14 @@ Each site publishes `/.well-known/openid-configuration`:
 	"subject_types_supported": ["pairwise"],
 	"id_token_signing_alg_values_supported": ["EdDSA"],
 	"token_endpoint_auth_methods_supported": ["client_secret_basic", "none"],
+	"revocation_endpoint_auth_methods_supported": ["client_secret_basic", "none"],
 	"code_challenge_methods_supported": ["S256"],
-	"scopes_supported": ["openid", "slyng.server", "slyng.site", "slyng.root"],
+	"scopes_supported": ["openid", "slyng.server", "slyng.site"],
+	"claims_supported": ["sub", "auth_time", "nonce", "slyng_server", "slyng_did"],
+	"prompt_values_supported": ["none", "consent"],
+	"request_uri_parameter_supported": false,
 	"backchannel_logout_supported": true,
+	"backchannel_logout_session_supported": false,
 	"authorization_response_iss_parameter_supported": true
 }
 ```
@@ -104,15 +110,16 @@ https://chat.example/oauth/authorize
 ```
 
 - `code_challenge` is required from everyone, with `S256` only ([RFC 7636](https://www.rfc-editor.org/rfc/rfc7636)).
-- `state` and `nonce` are required, with at least 16 random characters each.
+- `state` and `nonce` are required, with at least 16 and at most 1000 characters each, chosen at random.
 - `response_type` MUST be `code`. The implicit flow and passwords sent to the website don't exist here.
+- `prompt` can be `none` or `consent`. Other values are refused, and so are `max_age`, `claims`, `id_token_hint`, `registration`, `request` and `request_uri`, because ignoring them would mislead the website. Parameters that OAuth doesn't know are ignored.
 - If `client_id` or `redirect_uri` is wrong, the site MUST show the error itself and MUST NOT send the browser anywhere.
 
 ### 2. The person decides
 
-They sign in if they haven't, and pick the account if there are several. Then the site shows its [permission screen](/specs/bot-grants#the-permission-screen), with the website's domain in full. For `openid` alone it's a short screen that says the website learns nothing except that it's the same person each time.
+They sign in if they haven't, and come back to this step. Then the site shows its permission screen, with the name of the bot, who made it and the website's domain in full. They also choose how long it lasts: one day, 30 days, 90 days or until they remove it. For `openid` alone it's a short screen that says the website learns nothing except that it's the same person each time.
 
-Someone who approved the same or more before is sent on without a screen, unless the website asks with `prompt=consent`. This never happens for `slyng.root`, or for a redirect address on the person's own computer, because any program there could pretend to be this one. The screen MUST NOT be shown in a frame.
+Someone who approved the same or more before is sent on without a screen, unless the website asks with `prompt=consent`. The website MUST be at the same origin as then. This never happens for a redirect address on the person's own computer, because any program there could pretend to be this one. The screen MUST NOT be shown in a frame, and the site MUST refuse an approval that comes from any page other than its own.
 
 ### 3. Back with a code
 
@@ -120,7 +127,7 @@ Someone who approved the same or more before is sent on without a screen, unless
 https://bot.example/signed-in?code=…&state=…&iss=https%3A%2F%2Fchat.example
 ```
 
-The website MUST check that `state` belongs to this browser, and that `iss` is the site it sent the person to ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)). A code works once, for 60 seconds, and only for the `client_id`, `redirect_uri` and `code_challenge` it was made for. If a code is used twice, the site MUST end what came from the first use.
+The website MUST check that `state` belongs to this browser, and that `iss` is the site it sent the person to ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)). A code works once, for 60 seconds, and only for the `client_id`, `redirect_uri` and `code_challenge` it was made for. If a code is used twice, the site MUST end what came from the first use. A wrong `redirect_uri` or `code_verifier` uses it up as well.
 
 ### 4. Swap the code
 
@@ -145,18 +152,19 @@ The client ID contains colons, so it has to be URL-encoded first, as OAuth asks 
 }
 ```
 
-`scope` is what the person allowed, which can be less than was asked for. The access token only works for `/oauth/userinfo`, which gives the same claims in their current state. There are no refresh tokens: when it has run out, send the person over again.
+The access token only works for `/oauth/userinfo`, which gives the same claims in their current state. There are no refresh tokens: when it has run out, send the person over again.
+
+`/oauth/token`, `/oauth/userinfo`, `/oauth/revoke` and the two documents answer pages from every origin, so that a public website can use them from the browser. They never look at cookies.
 
 ## Scopes and claims
 
-The scopes are the [four identities](/specs/bot-grants#four-ways-to-know-someone) a bot can ask for:
+`openid` is always needed. A website can add one of the other two:
 
-| Scope          | Identity  | Claims it adds                                                                   |
-| -------------- | --------- | -------------------------------------------------------------------------------- |
-| `openid`       | `private` | `sub`, the private ID                                                            |
-| `slyng.server` | `server`  | `slyng_server`: the server the person picked, with their profile and roles there |
-| `slyng.site`   | `site`    | `slyng_did`: their DID                                                           |
-| `slyng.root`   | `root`    | `slyng_proof`: a presentation signed by the root key                             |
+| Scope          | Identity  | Claims it adds                                                                |
+| -------------- | --------- | ----------------------------------------------------------------------------- |
+| `openid`       | `private` | `sub`, the private ID                                                         |
+| `slyng.server` | `server`  | `slyng_server`: the server the person picked, with their name and roles there |
+| `slyng.site`   | `site`    | `slyng_did`: their DID                                                        |
 
 ```json
 {
@@ -177,9 +185,9 @@ The scopes are the [four identities](/specs/bot-grants#four-ways-to-know-someone
 ```
 
 - `sub` is always the private ID, whatever else is approved, so an account on the website stays the same if the person shares more later.
+- `slyng_server` can only be a server that the bot is in too. If one of them leaves it, the access token stops working, and the next sign-in asks again.
 - An email address is never included. There is no claim for it.
-- `slyng_proof` is a presentation as in [Credentials](/specs/credentials), made for this website and this `nonce`. The person approves it at the home of their root key, each time.
-- **Signing in doesn't let a bot do anything.** To post or moderate for someone, the bot needs a [grant](/specs/bot-grants#asking) of its own.
+- **Signing in doesn't let a bot do anything.** What a bot may do for someone is a separate question, which is asked separately.
 
 ## Checking the ID token
 
@@ -191,12 +199,15 @@ The website MUST check all of this, and libraries do most of it:
 4. `exp` is in the future and `iat` isn't more than 5 minutes ago.
 5. `nonce` is the one it sent from this browser.
 
+[`@slyng/bot`](/bots/sign-in#without-a-library) has a function that does all of it.
+
 After that, it starts a session of its own. An account is the pair of `iss` and `sub`. Two sites could use the same `sub`, so `sub` alone isn't enough.
 
 ## Ending it
 
 - **Settings → Connections** lists each website with what it can see and when it was last used. **Remove** ends it at once: access tokens stop working, and the next sign-in asks again.
-- If the website has a `backchannel_logout_uri`, the site sends it a signed logout token, as in [OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). The website MUST then end that person's sessions. The address comes from a stranger, so the site follows it with the same [limits](/specs/key-status#who-does-the-asking) as for hosts, and doesn't follow redirects.
+- If the website has a `backchannel_logout_uri`, the site sends it a signed logout token, as in [OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). Its header says `logout+jwt`, and it is valid for two minutes. The website MUST check it like an ID token, and then end that person's sessions. `aud` is a list if the bot got a new ID, with the older one in it.
+- The address comes from a stranger. So the site MUST NOT call private or reserved addresses, MUST connect to the address that it checked, and MUST NOT follow redirects. Slyng waits up to 10 seconds, and tries again after 10 and 60 seconds unless the answer was `200`, `204` or `400`.
 - A website can end an access token itself at `/oauth/revoke`.
 - What a website already copied stays with it. The site can't take that back, and the screen says so.
 
@@ -204,23 +215,25 @@ After that, it starts a session of its own. An account is the pair of `iss` and 
 
 They are the ones of OAuth and OpenID Connect:
 
-| Error                                | When                                                      |
-| ------------------------------------ | --------------------------------------------------------- |
-| `access_denied`                      | The person said no                                        |
-| `invalid_request`                    | Something is missing, such as `code_challenge` or `nonce` |
-| `invalid_scope`                      | A scope this site doesn't know, or `openid` is missing    |
-| `unsupported_response_type`          | Anything other than `code`                                |
-| `invalid_client`                     | Wrong secret, or the bot was deleted                      |
-| `invalid_grant`                      | The code is old, used, or for another address or verifier |
-| `login_required`, `consent_required` | `prompt=none` was asked for and a screen is needed        |
-| `temporarily_unavailable`            | The person's home didn't answer                           |
+| Error                                | When                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `access_denied`                      | The person said no                                                                |
+| `invalid_request`                    | Something is missing, such as `code_challenge` or `nonce`                         |
+| `invalid_scope`                      | A scope this site doesn't know, both of the optional ones, or `openid` is missing |
+| `unsupported_response_type`          | Anything other than `code`                                                        |
+| `unsupported_grant_type`             | Anything other than `authorization_code`                                          |
+| `invalid_client`                     | Wrong secret, or the bot was deleted                                              |
+| `invalid_grant`                      | The code is old, used, or for another address or verifier                         |
+| `invalid_token`                      | At `/oauth/userinfo`, when the access token has ended                             |
+| `login_required`, `consent_required` | `prompt=none` was asked for and a screen is needed                                |
+| `temporarily_unavailable`            | The person's home didn't say what they are called                                 |
 
 ## Security
 
 - **A stolen code** is useless without the verifier, which never leaves the website that started.
 - **Open redirects** are prevented by comparing the whole address. A website MUST NOT have a redirect address that forwards to wherever a parameter says.
 - **Mixing up sites** is caught by `iss`, which matters once a website is registered at more than one.
-- **The site is trusted.** It can sign anyone in as any of its own people. Only `slyng.root` gives proof that doesn't depend on it.
+- **The site is trusted.** It can sign anyone in as any of its own people.
 - **Following people around.** Two websites can't compare private IDs. They can still compare whatever people type in, or a DID if both ask for it.
 
 ## Open questions
@@ -229,6 +242,10 @@ They are the ones of OAuth and OpenID Connect:
 - Should a website be able to ask for sign-in and a grant on one screen?
 - Registering at each site doesn't scale to a website that wants to accept all of them. Could a signed file on the website replace it, without making it easy to pose as somebody else?
 
+::: draft
+A fourth scope, `slyng.root`, would add `slyng_proof`: a presentation as in the draft for [credentials](/specs/credentials), signed by the person's root key. It would prove who someone is without trusting the site. Slyng doesn't offer it, and answers it with `invalid_scope`.
+:::
+
 ## Changes
 
-- **0.1**: first version.
+- **0.1**: first version. Before Slyng 1.4 had it, this text also had the scope `slyng.root`, allowed both optional scopes at once, and had fewer errors.

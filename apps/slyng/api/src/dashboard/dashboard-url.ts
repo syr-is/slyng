@@ -1,7 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 
 /** Every place that belongs to this site, or that its pages are allowed to load from. */
-function ownAddresses(config: ConfigService): URL[] {
+export function ownAddresses(config: ConfigService): URL[] {
 	const listed = [
 		config.get<string>('PUBLIC_URL', 'http://localhost:5174'),
 		config.get<string>('S3_PUBLIC_URL'),
@@ -15,7 +15,7 @@ function ownAddresses(config: ConfigService): URL[] {
 }
 
 /** Needs both, so a live site that forgot NODE_ENV doesn't get it. */
-const developing = (config: ConfigService): boolean =>
+export const developing = (config: ConfigService): boolean =>
 	config.get('NODE_ENV', 'development') !== 'production' &&
 	new URL(config.get<string>('PUBLIC_URL', 'http://localhost:5174')).protocol === 'http:';
 

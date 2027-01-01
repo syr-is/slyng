@@ -23,7 +23,7 @@ These pages are for building something that works with Slyng, or for checking th
 | [Bot grants](/specs/bot-grants)                        | Draft, not scheduled |
 | [Signed actions](/specs/signed-actions)                | Draft, not scheduled |
 | [Dashboards](/specs/dashboards)                        | Works today          |
-| [Sign in with Slyng](/specs/sign-in-with-slyng)        | Draft, not scheduled |
+| [Sign in with Slyng](/specs/sign-in-with-slyng)        | Works today          |
 | [Credentials](/specs/credentials)                      | Draft, not scheduled |
 | [Streams](/specs/streams)                              | Works today          |
 | [Post-quantum keys](/specs/post-quantum)               | Works today          |
@@ -41,7 +41,7 @@ flowchart TD
     KT --> BG["Bot grants<br/>draft"]
     KT --> SA["Signed actions<br/>draft"]
     BG --> SA
-    BG --> SW["Sign in with Slyng<br/>draft"]
+    SI --> SW["Sign in with Slyng"]
     KT --> CR["Credentials<br/>draft"]
 ```
 
@@ -64,6 +64,7 @@ You don't need any code from Slyng or syr, and nobody has to approve your softwa
 | Is a home for identities                | [did:syr](/specs/did-syr) and the home's side of the same page                                                                              |
 | Lets bots act for people (draft)        | [Key trees](/specs/key-trees), [key status](/specs/key-status), [bot grants](/specs/bot-grants) and [signed actions](/specs/signed-actions) |
 | Only checks what others signed (draft)  | [Key trees](/specs/key-trees) and [key status](/specs/key-status)                                                                           |
+| Lets other websites sign people in      | [Sign in with Slyng](/specs/sign-in-with-slyng)                                                                                             |
 | Shows dashboards of bots                | [Dashboards](/specs/dashboards)                                                                                                             |
 
 - **Names in the formats belong to the protocol, not to a product.** `did:syr`, `/.well-known/syr`, `"name": "syr"` in the manifest and types such as `syr.grant/0.1` stay the same whatever your software is called. Changing them breaks compatibility. Types that start with `syr.` are about identities, keys and what they sign. Those that start with `slyng.` are about calls, streams and dashboards, and other software uses them unchanged as well.

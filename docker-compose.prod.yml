@@ -161,6 +161,13 @@ services:
       - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}.service=${BOT_GRPC_ROUTER:-slyng-bots}
       - traefik.http.services.${BOT_GRPC_ROUTER:-slyng-bots}.loadbalancer.server.port=5179
       - traefik.http.services.${BOT_GRPC_ROUTER:-slyng-bots}.loadbalancer.server.scheme=h2c
+      # Sign in with Slyng, which websites look for at the root of the same host. Here
+      # so that sites from before 1.4 have it without adding domains.
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}-sign-in.rule=Host(`${BOT_GRPC_HOST:-app.slyng.gg}`) && (PathPrefix(`/oauth/`) || Path(`/.well-known/openid-configuration`))
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}-sign-in.entrypoints=websecure
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}-sign-in.tls=true
+      - traefik.http.routers.${BOT_GRPC_ROUTER:-slyng-bots}-sign-in.service=${BOT_GRPC_ROUTER:-slyng-bots}-sign-in
+      - traefik.http.services.${BOT_GRPC_ROUTER:-slyng-bots}-sign-in.loadbalancer.server.port=${SLYNG_API_PORT:-5175}
     depends_on:
       surrealdb:
         condition: service_healthy

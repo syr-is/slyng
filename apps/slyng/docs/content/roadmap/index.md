@@ -16,6 +16,7 @@ The current release has two halves: keys made to hold up against quantum compute
 - **[Search](/using/messages#search-a-server)** is faster, stays beside the chat and has more filters. It works in direct messages and groups too.
 - **[Streams](/specs/streams)** come in several qualities and formats, with sound tracks and subtitles, and each viewer picks.
 - **[Dashboards](/bots/dashboards)** are a bot's own website, opened from Slyng.
+- **[Sign in with Slyng](/bots/sign-in)** lets people sign in to other websites with their account on a Slyng site.
 - **[A list of public bots](/bots/sharing#finding-public-bots)** on every site, for bots whose owners want to be found.
 - **[Permissions](/using/roles)** for embeds, files and speaking now count, moderators can mute and deafen people in calls, and errors say which permission is missing.
 
@@ -27,14 +28,13 @@ Search has no text index, although one was planned. In tests with SurrealDB 2.6 
 
 These are ideas about **who may do what for whom**. They aren't scheduled, because some questions have to be answered first: how someone gets back an identity whose key is lost, and how an identity moves to another home. The texts are here so that people can comment on them.
 
-| Draft                                           | What it's for                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------- |
-| [Key trees](/specs/key-trees)                   | Your root key gives limited powers to other keys, and can stay out of daily use |
-| [Key status](/specs/key-status)                 | Ending a key, and checking a signature up to the root                           |
-| [Bot grants](/specs/bot-grants)                 | A bot asks to know who you are or to act for you, on a clear permission screen  |
-| [Signed actions](/specs/signed-actions)         | Every message shows who signed it                                               |
-| [Sign in with Slyng](/specs/sign-in-with-slyng) | The same identity on websites outside Slyng                                     |
-| [Credentials](/specs/credentials)               | Proofs about you that you can show elsewhere                                    |
+| Draft                                   | What it's for                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| [Key trees](/specs/key-trees)           | Your root key gives limited powers to other keys, and can stay out of daily use |
+| [Key status](/specs/key-status)         | Ending a key, and checking a signature up to the root                           |
+| [Bot grants](/specs/bot-grants)         | A bot asks to know who you are or to act for you, on a clear permission screen  |
+| [Signed actions](/specs/signed-actions) | Every message shows who signed it                                               |
+| [Credentials](/specs/credentials)       | Proofs about you that you can show elsewhere                                    |
 
 A backup key for a lost root key belongs here as well. It has no text yet.
 

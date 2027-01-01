@@ -49,6 +49,16 @@
 				"default": "./dist/dashboard.cjs"
 			}
 		},
+		"./sign-in": {
+			"import": {
+				"types": "./dist/sign-in.d.ts",
+				"default": "./dist/sign-in.js"
+			},
+			"require": {
+				"types": "./dist/sign-in.d.cts",
+				"default": "./dist/sign-in.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [

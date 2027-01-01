@@ -200,7 +200,7 @@ services:
   #   docker compose --profile app up -d        # infra + api + web
   #   docker compose up -d slyng-web            # same (pulls in api + deps)
   #
-  # Pure client: the Vite dev proxy forwards /api, /ws and /.well-known to
+  # Pure client: the Vite dev proxy forwards /api, /ws, /oauth and /.well-known to
   # SLYNG_API_PROXY — the containerized API by default. To point at a
   # host-run API instead, override with
   #   SLYNG_API_PROXY=http://host.docker.internal:5175 docker compose up -d slyng-web

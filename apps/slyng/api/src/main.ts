@@ -154,11 +154,19 @@ async function bootstrap() {
 		return PUBLIC_FEDERATION_READS.some((re) => re.test(path));
 	};
 
+	// Websites without a server of their own ask from the page. None of these
+	// looks at a cookie, and `/oauth/authorize` is for going to, not for reading.
+	const SIGN_IN =
+		/^\/(?:\.well-known\/openid-configuration|oauth\/(?:token|userinfo|revoke|jwks\.json))$/;
+
 	app.enableCors(
 		(
 			req: { method?: string; path?: string; url?: string },
 			cb: (err: Error | null, options?: CorsOptions) => void
 		) => {
+			if (SIGN_IN.test((req.path ?? req.url ?? '').split('?')[0])) {
+				return cb(null, { origin: '*', credentials: false, methods: ['GET', 'POST', 'OPTIONS'] });
+			}
 			if (isFederationRead(req)) {
 				return cb(null, { origin: '*', credentials: false, methods: ['GET', 'HEAD', 'OPTIONS'] });
 			}

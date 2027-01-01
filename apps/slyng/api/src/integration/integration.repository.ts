@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { BotDashboard, CommandOption } from '@slyng/types';
+import type { BotDashboard, BotWebsite, CommandOption } from '@slyng/types';
 import type { RecordId } from 'surrealdb';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
@@ -24,6 +24,14 @@ export interface BotRow extends Record<string, unknown> {
 	install_permissions?: string;
 	/** A website of its own that people can open. */
 	dashboard?: BotDashboard | null;
+	/** A website that people sign in to with Slyng, and the hashes of its secrets. */
+	website?: BotWebsite | null;
+	website_secrets?: WebsiteSecret[] | null;
+	created_at: Date;
+}
+export interface WebsiteSecret {
+	id: string;
+	hash: string;
 	created_at: Date;
 }
 export type BotWithDashboard = BotRow & { dashboard: BotDashboard };
