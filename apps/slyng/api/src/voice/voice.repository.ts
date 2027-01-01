@@ -9,8 +9,9 @@ import { DbService } from '../db/db.service';
  */
 export interface VoiceStateRow extends Record<string, unknown> {
 	id: RecordId;
-	/** Speaker DID. */
+	/** Speaker DID. A person has one row, a bot one for each of its calls. */
 	user_id: string;
+	bot?: boolean;
 	// Nulled rather than removed when the user leaves a channel but keeps a row.
 	channel_id?: RecordId | null;
 	server_id?: RecordId | null;

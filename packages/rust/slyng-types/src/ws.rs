@@ -399,6 +399,12 @@ pub struct WsVoiceStateUpdatePayload {
 	pub has_camera: Option<bool>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub has_screen: Option<bool>,
+	/// For bots, which can be in several calls: `true` is in this one beside
+	/// any others, `false` has left this one. Left out, joining a call leaves
+	/// the connection's earlier one. It gets a person nothing: whether an
+	/// account is a bot is for the server to know.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub in_call: Option<bool>,
 }
 
 // ── Server → Client payloads ──

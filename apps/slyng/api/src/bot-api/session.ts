@@ -123,8 +123,8 @@ export class BotSession implements EventStream {
 	/** Server → its members. */
 	private readonly people = new Map<string, Set<string>>();
 	private readonly friends = new Map<string, string[]>();
-	/** Who is in a call, and on which server. */
-	private readonly calls = new Map<string, string | null>();
+	/** Who is in a call: their channels, and the server of each. */
+	private readonly calls = new Map<string, Map<string, string | null>>();
 
 	private ready?: (reply: { presences?: unknown; error?: string }) => void;
 	private readonly subscribing: (() => void)[] = [];
@@ -184,7 +184,9 @@ export class BotSession implements EventStream {
 		const states = serverIds
 			.flatMap((id) => sight.callsIn(id))
 			.filter((state) => this.channels.has(state.channel_id as string));
-		for (const state of states) this.calls.set(state.user_id as string, state.server_id as string);
+		for (const state of states) {
+			this.inCall(state.user_id as string, state.channel_id as string, state.server_id as string);
+		}
 		this.emit({
 			ready: {
 				session_id: this.id,
@@ -497,22 +499,44 @@ export class BotSession implements EventStream {
 		if (d.action === 'channel_users') {
 			// The answer to joining a call. Others are told of a join instead.
 			const mine = list(d.users).find((u) => u.user_id === this.did);
-			if (mine) this.callChanged({ ...mine, channel_id: d.channel_id, action: 'join' });
+			if (mine) {
+				const at = { ...mine, channel_id: d.channel_id };
+				this.callChanged({ ...at, action: 'state_update', joined: true });
+			}
 			return;
 		}
 		const user = d.user_id as string;
 		const channelId = d.channel_id as string | null;
-		// Into a channel it can't see looks the same as leaving.
-		if (!channelId || !this.channels.has(channelId)) {
-			if (!this.calls.has(user)) return;
-			const server_id = this.calls.get(user);
-			this.calls.delete(user);
-			this.emit({ voice_state_update: { action: 'leave', state: { user_id: user, server_id } } });
-			return;
+		if (d.action === 'leave') return this.leftCall(user, channelId ?? undefined);
+		// Only bots are in several calls, and their further ones aren't a `join`.
+		if (d.action === 'join') {
+			for (const id of [...(this.calls.get(user)?.keys() ?? [])]) {
+				if (id !== channelId) this.leftCall(user, id);
+			}
 		}
+		// Into a channel it can't see looks the same as leaving.
+		if (!channelId || !this.channels.has(channelId)) return;
 		const server_id = this.channels.get(channelId) ?? null;
-		this.calls.set(user, server_id);
-		this.emit({ voice_state_update: { action: d.action, state: { ...d, server_id } } });
+		const action = d.joined || !this.calls.get(user)?.has(channelId) ? 'join' : d.action;
+		this.inCall(user, channelId, server_id);
+		this.emit({ voice_state_update: { action, state: { ...d, server_id } } });
+	}
+
+	private inCall(user: string, channelId: string, serverId: string | null): void {
+		const calls = this.calls.get(user) ?? new Map<string, string | null>();
+		this.calls.set(user, calls.set(channelId, serverId));
+	}
+
+	/** Out of this call, or all of them. */
+	private leftCall(user: string, channelId?: string): void {
+		const calls = this.calls.get(user);
+		for (const [channel_id, server_id] of [...(calls ?? [])]) {
+			if (channelId && channel_id !== channelId) continue;
+			calls!.delete(channel_id);
+			if (!calls!.size) this.calls.delete(user);
+			const state = { user_id: user, channel_id, server_id };
+			this.emit({ voice_state_update: { action: 'leave', state } });
+		}
 	}
 
 	// ── What it can see ─────────────────────────────────────────────────────
@@ -545,7 +569,10 @@ export class BotSession implements EventStream {
 		if (!seen) {
 			this.unsubscribe([serverId]);
 			this.fresh.delete(serverId);
-			for (const [user, server] of this.calls) if (server === serverId) this.calls.delete(user);
+			for (const [user, calls] of this.calls) {
+				for (const [id, server] of calls) if (server === serverId) calls.delete(id);
+				if (!calls.size) this.calls.delete(user);
+			}
 			if (this.people.delete(serverId)) this.emit({ server_delete: { server_id: serverId } });
 			return;
 		}
@@ -560,8 +587,9 @@ export class BotSession implements EventStream {
 		for (const channel of found.filter(isCurrent)) this.emit({ channel_create: channel });
 		const came = new Set(found.map((c) => c.id));
 		for (const state of sight.callsIn(serverId)) {
-			if (!came.has(state.channel_id) || this.calls.has(state.user_id as string)) continue;
-			this.callChanged({ ...state, action: 'join' });
+			const known = this.calls.get(state.user_id as string)?.has(state.channel_id as string);
+			if (!came.has(state.channel_id) || known) continue;
+			this.callChanged({ ...state, action: 'state_update', joined: true });
 		}
 	}
 

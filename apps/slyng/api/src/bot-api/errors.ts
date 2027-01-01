@@ -36,6 +36,7 @@ type ErrorBody = {
 	message?: string | string[];
 	retry_after?: number;
 	missing?: string;
+	code?: string;
 	errors?: { path?: (string | number)[]; message?: string }[];
 };
 
@@ -49,6 +50,7 @@ export function fromHttp({ status: http, data }: HttpReply): CallError {
 		.map(({ path = [], message: text = '' }) => [path.join('.'), text].filter(Boolean).join(': '));
 	const metadata = new Metadata();
 	if (body.missing) metadata.set('missing-permission', body.missing);
+	if (body.code) metadata.set('error-code', body.code);
 	return new CallError(
 		CODES[http] ?? (http >= 500 ? status.INTERNAL : status.INVALID_ARGUMENT),
 		[message, issues.join('; ')].filter(Boolean).join(': ').slice(0, 1000),

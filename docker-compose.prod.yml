@@ -92,6 +92,7 @@ services:
       - WORKER_GRPC_PORT=5178
       # Where bots connect. Traefik passes them on (see the labels below).
       - BOT_GRPC_PORT=5179
+      - BOT_MAX_CALLS=${BOT_MAX_CALLS:-25}
       - PROXY_MAX_BYTES=${PROXY_MAX_BYTES:-104857600}
       - PROXY_TIMEOUT_MS=${PROXY_TIMEOUT_MS:-10000}
       # ── Identity secrets — required ──────────────────────────────────

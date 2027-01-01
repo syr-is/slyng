@@ -26,6 +26,7 @@ export interface SetVoiceState {
 	selfDeaf?: boolean;
 	hasCamera?: boolean;
 	hasScreen?: boolean;
+	inCall?: boolean;
 }
 export interface ServerFrame {
 	sequence: number;
