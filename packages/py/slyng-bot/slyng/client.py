@@ -7,9 +7,10 @@ import inspect
 import logging
 import time
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Sequence
+from dataclasses import asdict
 from datetime import datetime, timezone
 from types import TracebackType
-from typing import Any, Literal, Self, TypeVar, Unpack, cast
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeVar, Unpack, cast
 
 from google.protobuf.message import Message as Wire
 
@@ -23,7 +24,7 @@ from ._read import maybe, read, when
 from ._rpc import Rpc
 from ._tables import ANSWERS_KEPT, AUTHOR_WAIT_MS, JUST_JOINED_MS, LOOK_AGAIN_MS
 from .acting import Acting
-from .data import Presence, PresenceOptions, Reaction, Status
+from .data import OwnVoiceState, Presence, PresenceOptions, Reaction, Status
 from .errors import SlyngError
 from .events import (
     BotEnvironment,
@@ -60,6 +61,9 @@ from .models import (
     VoiceState,
     poll_results,
 )
+
+if TYPE_CHECKING:
+    from .voice import Broadcast, Call
 
 log = logging.getLogger("slyng")
 
@@ -156,6 +160,13 @@ class Client(TypedEvents):
         """Who is in a call, by DID. A bot can be in several, and here it is the one it joined last.
         ``voice_states_of()`` has all of them.
         """
+        self.calls: dict[str, Call] = {}
+        """The calls the bot is in, by channel."""
+        self._own_voice: dict[str, OwnVoiceState] = {}
+        """What the bot said about the calls it is in, the latest one last."""
+        self._unsaid: dict[str, None] = {}
+        """Calls that changed while there was no connection to say so."""
+        self._joining: dict[str, asyncio.Lock] = {}
         self._in_calls: dict[str, dict[str | None, VoiceState]] = {}
         """Who is in a call, by DID."""
         self.user: User | None = None
@@ -348,9 +359,13 @@ class Client(TypedEvents):
         for awaited in self._awaited.values():
             if not awaited.done():
                 awaited.set_exception(_closed())
+        self._own_voice.clear()
+        self._unsaid.clear()
         for run in tuple(self._at_close):
             run()
+        calls = [call.leave("the bot disconnected") for call in self.calls.values()]
         connection.close()
+        await asyncio.gather(*calls, return_exceptions=True)
         if running:
             await asyncio.wait({running})
         await rpc.close()
@@ -381,9 +396,9 @@ class Client(TypedEvents):
             raise SlyngError("not_ready", "Call client.login() first")
         return self._open_rpc
 
-    def _send(self, frame: pb.ClientFrame) -> None:
-        if self._connection:
-            self._connection.send(frame)
+    def _send(self, frame: pb.ClientFrame) -> bool:
+        """Whether there was a connection to send it over."""
+        return self._connection is not None and self._connection.send(frame)
 
     def set_presence(
         self,
@@ -593,6 +608,7 @@ class Client(TypedEvents):
     # ── What happens ───────────────────────────────────────────────────────
 
     def _resumed(self, replayed: bool) -> None:
+        self._say_voice()
         self._emit("resumed", Resumed(missed=not replayed))
 
     def _reconnecting(self, attempt: int, delay_ms: float) -> None:
@@ -654,6 +670,9 @@ class Client(TypedEvents):
             self._joined_call(VoiceState(self, state))
 
         self._send_presence()
+        self._unsaid.clear()
+        for own in tuple(self._own_voice.values()):
+            self.set_voice_state(own)
 
     def _in_background(self, work: Coroutine[Any, Any, object]) -> None:
         """What nobody waits for may fail: it is fetched again when somebody asks."""
@@ -897,6 +916,91 @@ class Client(TypedEvents):
             self._emit("user_id_change", UserIdChange(old, user))
 
         self._spawn("user_id_change", tell())
+
+    # ── The bot's own calls ────────────────────────────────────────────────
+
+    @property
+    def voice_state(self) -> OwnVoiceState | None:
+        """What the bot said about the call it joined last, of those it is in."""
+        return next(reversed(self._own_voice.values()), None)
+
+    def set_voice_state(self, state: OwnVoiceState | None) -> None:
+        """Tells everyone about the bot in a call, and changes nothing about its others.
+
+        ``channel.join()`` does it by itself. With None it is in none.
+        """
+        before = [state.channel_id] if state else list(self._own_voice)
+        voice = pb.SetVoiceState()
+        if state:
+            self._own_voice[state.channel_id] = state
+            voice = pb.SetVoiceState(**asdict(state), in_call=True)
+        else:
+            self._own_voice.clear()
+        if not self._send(pb.ClientFrame(voice=voice)):
+            self._unsaid.update(dict.fromkeys(before))
+
+    def _say_voice(self) -> None:
+        """What changed while the connection was away."""
+        changed = tuple(self._unsaid)
+        self._unsaid.clear()
+        for channel_id in changed:
+            state = self._own_voice.get(channel_id)
+            if state:
+                self.set_voice_state(state)
+            else:
+                self._say_left(channel_id)
+
+    def _say_left(self, channel_id: str) -> None:
+        # For the last one, in the words that sites from before 1.4 know too.
+        others = bool(self._own_voice)
+        voice = (
+            pb.SetVoiceState(channel_id=channel_id, in_call=False) if others else pb.SetVoiceState()
+        )
+        if not self._send(pb.ClientFrame(voice=voice)):
+            self._unsaid[channel_id] = None
+
+    def _left_call(self, channel_id: str) -> None:
+        self.calls.pop(channel_id, None)
+        if self._own_voice.pop(channel_id, None):
+            self._say_left(channel_id)
+
+    async def _voice_token(
+        self, channel_id: str, public_key: str, pq_key_hash: str
+    ) -> pb.VoiceTokenResponse:
+        """A way into a call. Asked for on every way back in, since these last a minute."""
+        keys = {"public_key": public_key, "pq_key_hash": pq_key_hash}
+        request = pb.VoiceTokenRequest(channel_id=channel_id, **keys)
+        return await self._rpc.get_voice_token(request)
+
+    async def _join_call(self, channel_id: str) -> Call:
+        from .voice import Call
+
+        rpc = self._rpc
+        # One after the other, as the bot is in each channel once.
+        async with self._joining.setdefault(channel_id, asyncio.Lock()):
+            earlier = self.calls.get(channel_id)
+            if earlier:
+                # The server could take a goodbye after this for one from the new visit.
+                await earlier.leave("joined again")
+            call = await Call._join(self, channel_id)
+            if self._open_rpc is not rpc:
+                await call.leave("the bot disconnected")
+                raise _closed()
+            if call.is_closed:
+                raise SlyngError("conflict", "The call ended at once")
+            self.calls[channel_id] = call
+            call._when_closed.append(lambda: self._left_call(channel_id))
+            self.set_voice_state(OwnVoiceState(channel_id))
+            return call
+
+    def create_broadcast(self) -> Broadcast:
+        """Something for any number of this client's calls to show, all at the same point.
+
+        Needs the package ``slyng-bot-media``, and has to be called while the bot is running.
+        """
+        from .voice import Broadcast
+
+        return Broadcast(self)
 
     def voice_states_of(self, user: Ref) -> list[VoiceState]:
         """Every call someone is in. More than one only for bots."""

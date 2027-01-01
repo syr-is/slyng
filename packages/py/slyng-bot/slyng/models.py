@@ -45,6 +45,7 @@ from .errors import SlyngError
 if TYPE_CHECKING:
     from .client import Client
     from .interactions import ComponentInteraction
+    from .voice import Call
 
 
 class Structure:
@@ -659,12 +660,25 @@ class ThreadChannel(TextChannel):
 
 
 class VoiceChannel(TextChannel):
-    """A channel for calls. Joining one only works in TypeScript so far."""
+    """A channel for calls."""
 
     @property
     def voice_states(self) -> dict[str, VoiceState]:
         """Who is in the call."""
         return self._client._voice_states_in(lambda state: state.channel_id == self.id)
+
+    @property
+    def call(self) -> Call | None:
+        """The bot's own call here, if it is in it."""
+        return self._client.calls.get(self.id)
+
+    async def join(self) -> Call:
+        """Joins the call, and stays in any others. Needs the package ``slyng-bot-media``.
+
+        The bot leaves this one with ``call.leave()``, and ``call.play()`` plays something in it.
+        Raises ``too_many_calls`` when the site doesn't allow the bot any more at once.
+        """
+        return await self._client._join_call(self.id)
 
 
 # ── Members ────────────────────────────────────────────────────────────────

@@ -16,6 +16,17 @@ class PresenceOptions:
     custom_emoji: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class OwnVoiceState:
+    """What the bot says about itself in a call."""
+
+    channel_id: str
+    self_mute: bool = False
+    self_deaf: bool = False
+    has_camera: bool = False
+    has_screen: bool = False
+
+
 @dataclass(slots=True)
 class Presence:
     user_id: str

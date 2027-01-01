@@ -14,6 +14,7 @@ mod peer;
 mod pipes;
 mod player;
 mod playout;
+mod probe;
 mod relay;
 mod source;
 mod stats;
@@ -36,6 +37,7 @@ pub use player::{
     OnPlayerEvent, PictureOptions, PlayOptions, Playback, PlayerEvent, PlayerState, SoundOptions,
     SubtitleOptions,
 };
+pub use probe::probe;
 pub use source::{Bytes, PlaySource, SourceOptions};
 pub use stats::Stats;
 

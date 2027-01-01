@@ -1,0 +1,22 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "slyng-bot-media"
+description = "Calls for bots made with slyng-bot. Has nothing to use by itself."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
+requires-python = ">=3.11"
+keywords = ["slyng", "bot", "calls"]
+classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Rust"]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://docs.slyng.gg/bots/python"
+Repository = "https://github.com/syr-is/slyng"
+
+[tool.maturin]
+manifest-path = "../../rust/slyng-bot-media/python/Cargo.toml"
+locked = true

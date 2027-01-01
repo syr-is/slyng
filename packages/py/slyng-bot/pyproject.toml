@@ -25,6 +25,10 @@ dependencies = [
     "wasmtime>=51",
 ]
 
+[project.optional-dependencies]
+# Made in packages/py/slyng-bot-media, for each system.
+calls = ["slyng-bot-media==1.4.1"]
+
 [project.urls]
 Homepage = "https://docs.slyng.gg/bots/python"
 Repository = "https://github.com/syr-is/slyng"

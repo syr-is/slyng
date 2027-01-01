@@ -63,6 +63,8 @@ impl Drop for Encoder {
 pub struct Decoder(*mut lib::OpusDecoder);
 // SAFETY: as above.
 unsafe impl Send for Decoder {}
+// SAFETY: a `&Decoder` can't do anything with it.
+unsafe impl Sync for Decoder {}
 
 impl Decoder {
     pub fn new() -> Option<Self> {

@@ -28,6 +28,7 @@ from .data import (
     Emoji,
     Invite,
     Override,
+    OwnVoiceState,
     Poll,
     PollResults,
     PollVoter,
@@ -38,7 +39,7 @@ from .data import (
     ServerInfo,
     ThreadInfo,
 )
-from .errors import GrantError, SlyngError, SlyngErrorCode
+from .errors import GrantError, PlayerError, PlayerErrorCode, SlyngError, SlyngErrorCode
 from .events import (
     BotEnvironment,
     DeletedCategory,
@@ -131,8 +132,11 @@ __all__ = [
     "MessageRef",
     "Option",
     "Override",
+    "OwnVoiceState",
     "Permissions",
     "PinChange",
+    "PlayerError",
+    "PlayerErrorCode",
     "Poll",
     "PollChange",
     "PollResults",

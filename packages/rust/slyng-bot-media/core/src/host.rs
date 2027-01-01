@@ -85,6 +85,11 @@ impl Host {
         }
     }
 
+    /// Something that the program waits for under this key is done.
+    pub fn done(&self, key: u64) {
+        self.put(key, "done", json!([]), None);
+    }
+
     pub fn call_events(self: &Arc<Self>, key: u64) -> OnEvent {
         let host = self.clone();
         Arc::new(move |event| {
@@ -97,7 +102,7 @@ impl Host {
             };
             let (name, values, data) = match event {
                 CallEvent::Members(members) => {
-                    let members = members.iter().map(|member| member_json(member));
+                    let members = members.iter().map(member_json);
                     let members: Vec<_> = members.collect();
                     ("members", json!([members]), None)
                 }
