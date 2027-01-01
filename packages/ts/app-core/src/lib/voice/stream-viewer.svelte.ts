@@ -8,6 +8,7 @@ import { type RemoteParticipant, type RemoteTrackPublication, type Room } from '
 import { SvelteMap } from 'svelte/reactivity';
 import {
 	readManifest,
+	readStreamState,
 	readStreamText,
 	STREAM_TOPICS,
 	STREAM_TRACK,
@@ -15,6 +16,7 @@ import {
 	type StreamManifest,
 	type StreamPicture,
 	type StreamSound,
+	type StreamState,
 	type StreamSubtitles
 } from '@slyng/call-keys';
 import {
@@ -27,6 +29,7 @@ import {
 	type PictureChoice
 } from './stream-choice';
 
+import { StreamRemote } from './stream-remote.svelte';
 import { startRewind, stopRewind, type Rewind, type RewindSource } from './rewind.svelte';
 
 export type StreamFit = 'contain' | 'cover' | 'fill';
@@ -87,6 +90,10 @@ export class ViewedStream {
 	text = $state('');
 	/** Tracks this app can't play. */
 	unplayable = $state.raw<ReadonlySet<string>>(new Set());
+	/** For the buttons on the picture, if they offer any. */
+	remote = $state.raw<StreamRemote | null>(null);
+	/** It may be here before the manifest is. */
+	private lastState: StreamState | null = null;
 
 	private rough: ReadonlySet<string> = new Set();
 	/** What we asked for, which may not be on the screen yet. */
@@ -198,6 +205,13 @@ export class ViewedStream {
 			this.rewind?.addText(text.text);
 			return;
 		}
+		if (topic === STREAM_TOPICS.state) {
+			const state = readStreamState(message);
+			if (!state || this.ended.has(state.stream)) return;
+			this.lastState = state;
+			if (state.stream === this.manifest?.stream) this.remote?.hear(state);
+			return;
+		}
 		const next = readManifest(message);
 		if (!next) return;
 		const { manifest } = this;
@@ -244,6 +258,18 @@ export class ViewedStream {
 		} else if (!this.rewind || this.manifest?.rewind !== next.rewind) {
 			this.rewind = startRewind(this.did, () => this.rewindSources(), next.rewind);
 		}
+		this.remote?.stop();
+		this.remote = next.controls
+			? new StreamRemote(next.controls, (action, position) =>
+					this.tell('control', {
+						type: 'slyng.stream-control/0.1',
+						stream: next.stream,
+						action,
+						position
+					})
+				)
+			: null;
+		if (this.lastState?.stream === next.stream) this.remote?.hear(this.lastState);
 		this.manifest = next;
 		this.lastText = 0;
 		this.sound = (alike(next.audio, preferences.sound) ?? next.audio[0])?.track ?? null;
@@ -257,11 +283,21 @@ export class ViewedStream {
 	private async askBrowser({ video }: StreamManifest): Promise<void> {
 		const answers = await Promise.all(
 			video.map(async ({ track, mime, width, height, bitrate, fps }) => {
-				const about = { contentType: mime, width, height, bitrate, framerate: fps };
+				const about = {
+					contentType: mime,
+					width,
+					height,
+					bitrate,
+					framerate: fps
+				};
 				const info = await navigator.mediaCapabilities
 					?.decodingInfo({ type: 'webrtc', video: about })
 					.catch(() => null);
-				return { track, supported: info?.supported ?? true, smooth: info?.smooth ?? true };
+				return {
+					track,
+					supported: info?.supported ?? true,
+					smooth: info?.smooth ?? true
+				};
 			})
 		);
 		const those = (test: (answer: (typeof answers)[number]) => boolean) =>
@@ -276,10 +312,18 @@ export class ViewedStream {
 		// They may not have our key yet, so say it again until they answer.
 		this.answered = subtitles === null;
 		this.wantedAt = Date.now();
-		const want = { type: 'slyng.stream-want/0.1', stream: manifest.stream, subtitles };
+		this.tell('want', {
+			type: 'slyng.stream-want/0.1',
+			stream: manifest.stream,
+			subtitles
+		});
+	}
+
+	private tell(what: 'want' | 'control', message: object): void {
+		const topic = STREAM_TOPICS[what];
 		void this.link.box
-			.seal(STREAM_TOPICS.want, want)
-			.then((sealed) => this.send(STREAM_TOPICS.want, sealed))
+			.seal(topic, message)
+			.then((sealed) => this.send(topic, sealed))
 			.catch(() => {});
 	}
 
@@ -351,6 +395,7 @@ export class ViewedStream {
 	}
 
 	private async poll(): Promise<void> {
+		this.remote?.tick();
 		if (this.busy) return;
 		this.busy = true;
 		try {
@@ -424,6 +469,8 @@ export class ViewedStream {
 		const had = this.picture;
 		if (this.rewind) stopRewind(this.did, this.rewind);
 		this.rewind = null;
+		this.remote?.stop();
+		this.remote = null;
 		this.manifest = null;
 		this.target = this.picture = null;
 		this.sound = this.subtitles = null;
@@ -462,7 +509,8 @@ export function syncStream(participant: RemoteParticipant): void {
 }
 
 export function receiveForStream(from: string, topic: string | undefined, data: Uint8Array): void {
-	if (topic !== STREAM_TOPICS.manifest && topic !== STREAM_TOPICS.text) return;
+	const { manifest, text, state } = STREAM_TOPICS;
+	if (topic !== manifest && topic !== text && topic !== state) return;
 	void streams.get(from)?.receive(topic, data);
 }
 

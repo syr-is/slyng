@@ -4,7 +4,8 @@
  * half second. With VERSIONS it offers those of the picture, and every sound
  * track and subtitle that SOURCE has. With CLOCK the picture and the tone say
  * how many seconds have passed, see `rewind.ts`. LIVE calls it live, and REWIND
- * is how many minutes viewers may go back. It takes `pause`, `resume` and
+ * is how many minutes viewers may go back. CONTROLS are the buttons it offers on
+ * the picture of SOURCE, and it does what anyone presses. It takes `pause`, `resume` and
  * `seek <ms>` on its input, and leaves when that is closed.
  */
 
@@ -12,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { Call, createAudioDecoder, Player, probe } from '@slyng/bot/voice';
 
 const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, SOURCE, VERSIONS, TONE = '440' } = process.env;
-const { CLOCK, LIVE, REWIND } = process.env;
+const { CLOCK, LIVE, REWIND, CONTROLS } = process.env;
 const live = { ...(LIVE && { live: true }), ...(REWIND && { rewind: Number(REWIND) }) };
 const authorization = `Bot ${TOKEN}`;
 const WIDTH = 64;
@@ -129,6 +130,7 @@ player.on('error', (error) => {
 	console.error(error);
 	process.exit(1);
 });
+player.on('control', ({ action, position }) => player[action](position));
 const testCard = {
 	input: [
 		...['-f', 'lavfi', '-i', picture],
@@ -149,7 +151,8 @@ if (CLOCK) {
 } else if (VERSIONS) {
 	const files = { allowFiles: true };
 	const { audio, subtitles } = await probe(SOURCE, files);
-	await player.play(SOURCE, { ...files, video, audio, subtitles, ...live });
+	const controls = CONTROLS?.split(',');
+	await player.play(SOURCE, { ...files, video, audio, subtitles, controls, ...live });
 } else {
 	await player.play(SOURCE ?? testCard, { allowLocal: true });
 }

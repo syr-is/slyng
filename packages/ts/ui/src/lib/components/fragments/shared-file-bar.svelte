@@ -1,14 +1,9 @@
 <script lang="ts">
 	import { Pause, Play } from '@lucide/svelte';
 	import { getSharedFile } from '@slyng/app-core/voice/shared-file.svelte';
+	import { clock } from './clock';
 
 	const file = $derived(getSharedFile());
-
-	function clock(seconds: number): string {
-		const [h, m, s] = [seconds / 3600, (seconds / 60) % 60, seconds % 60].map(Math.floor);
-		const tail = `${m}:${String(s).padStart(2, '0')}`;
-		return h ? `${h}:${tail.padStart(5, '0')}` : tail;
-	}
 </script>
 
 {#if file}
