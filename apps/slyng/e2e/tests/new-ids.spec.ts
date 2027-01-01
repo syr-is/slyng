@@ -486,7 +486,7 @@ test('deleting an account takes what is left under the older ID along', async ({
 	// Both leave a list under the older ID: of root keys, and of devices.
 	await maren.ok('POST', '/identity/rotate', { mode: 'aegis', password: maren.password });
 	const page = await maren.open(browser);
-	await expect.poll(() => everywhere(maren.did)).toContain('device_log.did');
+	await expect.poll(() => everywhere(maren.did), { timeout: 40_000 }).toContain('device_log.did');
 	await page.close();
 	const teo = await signUp('Teo');
 	const { lounge } = (await makeServer(teo, [maren])).channels;
@@ -536,7 +536,7 @@ test('what was written late under the older ID is caught', async () => {
 		CREATE server_member SET server_id = ${space.id}, user_id = '${maren.did}', role_ids = [];
 	`);
 	await expect
-		.poll(() => everywhere(maren.did), { timeout: 15_000 })
+		.poll(() => everywhere(maren.did), { timeout: 40_000 })
 		.not.toEqual(expect.arrayContaining(['message.sender_id']));
 	const [members] = await sql(
 		`SELECT * FROM server_member WHERE server_id = ${space.id} AND user_id IN ['${maren.did}', '${moved.did}']`

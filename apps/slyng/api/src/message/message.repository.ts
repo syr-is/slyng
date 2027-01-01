@@ -13,6 +13,7 @@ import type {
 } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
+import { retryOnConflict } from '../db/retry-on-conflict';
 import type { Stretch } from './message-search';
 
 /**
@@ -198,7 +199,9 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		const forwards = order === 'oldest';
 		const bindings: Record<string, unknown> = { at: after.at, end };
 		const where = [
-			forwards ? 'created_at >= $at AND created_at < $end' : 'created_at <= $at AND created_at > $end',
+			forwards
+				? 'created_at >= $at AND created_at < $end'
+				: 'created_at <= $at AND created_at > $end',
 			'deleted != true',
 			'encrypted = NONE'
 		];
@@ -452,20 +455,22 @@ export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 	 * the person got a new ID has another one.
 	 */
 	async put(id: RecordId, row: Omit<PollVoteRow, 'id'>): Promise<void> {
-		await this.db.query(
-			`BEGIN TRANSACTION;
+		await retryOnConflict(() =>
+			this.db.query(
+				`BEGIN TRANSACTION;
 			 DELETE poll_vote WHERE message_id = $row.message_id AND user_id = $row.user_id AND id != $id;
 			 UPSERT $id CONTENT $row RETURN NONE;
 			 COMMIT TRANSACTION;`,
-			{ id, row }
+				{ id, row }
+			)
 		);
 	}
 
 	async takeBack(message_id: RecordId, user_id: string): Promise<void> {
-		await this.db.query(
-			`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`,
-			{ message_id, user_id }
-		);
+		await this.db.query(`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`, {
+			message_id,
+			user_id
+		});
 	}
 
 	async findVoters(
