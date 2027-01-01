@@ -272,4 +272,6 @@ The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `s
 
 `verifyDashboardLaunch(statement, { site, audience, bot, nonce })` comes from `@slyng/bot/dashboard` and checks [who opened your dashboard](/bots/dashboards#who-opened-it). Its errors are a `LaunchError`.
 
+`verifyIdToken(token, { site, clientId, nonce })` and `verifyLogoutToken(token, { site, clientId })` come from `@slyng/bot/sign-in` and check [who signed in to your website](/bots/sign-in#without-a-library), and who removed it. Their errors are a `SignInError`.
+
 Errors of the player are a `PlayerError` with a [code of their own](/bots/voice-and-video#what-the-player-may-open).

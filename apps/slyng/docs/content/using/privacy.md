@@ -66,6 +66,8 @@ Pictures and link previews from other websites come through your site, so those 
 
 Bots can have a [dashboard](/bots/dashboards), which is a website of whoever made the bot. Nothing loads from it until you press **Open**. Then it sees your address, as any website does, and gets an ID for you that no other bot gets. It only learns who you are if you agree. **Settings**, then **Bots**, lists those you told, and there you can stop.
 
+When you [sign in to another website with Slyng](/bots/sign-in), your site shows you which website it is and what it learns. That can be nothing except that you are the same person each time. Your password never goes there. **Settings**, then **Connections**, lists these websites. If you remove one, it has to ask you again. Websites can have the site tell them, so that they sign you out. They may keep what they already know.
+
 When you follow a link to another website, Slyng asks first. You can add websites you trust under **Trusted domains** in Settings.
 
 ## Keep your account safe

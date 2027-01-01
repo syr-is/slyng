@@ -118,17 +118,20 @@ services:
 
 All of these go to `chat.example.com`, except the last. If you run SeaweedFS, add the route from the [storage page](/hosting/storage) too.
 
-| Path                                   | Goes to                             |
-| -------------------------------------- | ----------------------------------- |
-| `/slyng.bot.v1.Bot`                    | 5179, over HTTP/2 without TLS (h2c) |
-| `/api`, `/ws`                          | 5175                                |
-| `/.well-known/syr`, `/.well-known/did` | 5175                                |
-| Everything else                        | 5174                                |
-| `lk.example.com`, all paths            | 7880                                |
+| Path                                           | Goes to                             |
+| ---------------------------------------------- | ----------------------------------- |
+| `/slyng.bot.v1.Bot`                            | 5179, over HTTP/2 without TLS (h2c) |
+| `/api`, `/ws`                                  | 5175                                |
+| `/.well-known/syr`, `/.well-known/did`         | 5175                                |
+| `/oauth/`, `/.well-known/openid-configuration` | 5175                                |
+| Everything else                                | 5174                                |
+| `lk.example.com`, all paths                    | 7880                                |
 
 [Dashboards](/specs/dashboards) need `/.well-known/did.json` to go to 5175 as well, where the site publishes its key. A route for everything that starts with `/.well-known/did` already has it.
 
-`/ws` and LiveKit use WebSockets. Send only those two `.well-known` paths to the API, because your certificates may need the others.
+`/oauth/` and `/.well-known/openid-configuration` are for [Sign in with Slyng](/bots/sign-in), which lets people sign in to other websites with their account on your site. They are new in 1.4. The page that people see there, `/sign-in`, belongs to the web app.
+
+`/ws` and LiveKit use WebSockets. Send only those three `.well-known` paths to the API, because your certificates may need the others.
 
 The simplest proxy is [Caddy](https://caddyserver.com), which gets certificates by itself.
 
@@ -137,7 +140,7 @@ chat.example.com {
 	handle /slyng.bot.v1.Bot/* {
 		reverse_proxy h2c://127.0.0.1:5179
 	}
-	@api path /api /api/* /ws /ws/* /.well-known/syr /.well-known/syr/* /.well-known/did.json /.well-known/did/*
+	@api path /api /api/* /ws /ws/* /.well-known/syr /.well-known/syr/* /.well-known/did.json /.well-known/did/* /.well-known/openid-configuration /oauth/*
 	handle @api {
 		reverse_proxy 127.0.0.1:5175
 	}
@@ -170,6 +173,7 @@ If the API doesn't stay up, `docker compose logs slyng-api` usually names the se
 
 - `https://chat.example.com` shows the sign-in page.
 - `https://chat.example.com/.well-known/syr` returns JSON, not a web page.
+- `https://chat.example.com/.well-known/openid-configuration` returns JSON too, and `issuer` in it is exactly your address.
 - After signing in, you can upload a profile picture and see it. If not, look at [Storage](/hosting/storage).
 - Two people on different networks can call each other. If not, look at [Calls](/hosting/calls).
 - If you want bots, run the [check for gRPC](/hosting/bots).
@@ -202,7 +206,7 @@ You now have an **Instance** page in Settings, with the file size limit, the sto
 | slyng-api | chat.example.com | `/.well-known/did` | 5175 |
 | livekit   | lk.example.com   | `/`                | 7880 |
 
-Write the path as `/api`, not `/api/*`. The route for bots is already in the Compose file as Traefik labels and uses `BOT_GRPC_HOST`, so don't add a domain for it.
+Write the path as `/api`, not `/api/*`. The routes for bots and for Sign in with Slyng are already in the Compose file as Traefik labels. They use `BOT_GRPC_HOST`, so don't add domains for them.
 
 Other panels that run Compose files behind Traefik should work the same way, if their HTTPS entry point is called `websecure`. We haven't tested any.
 

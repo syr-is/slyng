@@ -9533,6 +9533,331 @@
 					"interactions"
 				]
 			}
+		},
+		"/.well-known/openid-configuration": {
+			"get": {
+				"operationId": "OAuthController_discovery",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Where everything for Sign in with Slyng is",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/jwks.json": {
+			"get": {
+				"operationId": "OAuthController_jwks",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The key that ID tokens are signed with",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/authorize": {
+			"get": {
+				"operationId": "OAuthController_authorize",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Where a website sends people to sign in",
+				"tags": [
+					"sign-in"
+				]
+			},
+			"post": {
+				"operationId": "OAuthController_authorizeForm",
+				"parameters": [],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "The same, from a form",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/token": {
+			"post": {
+				"operationId": "OAuthController_token",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Swap a code for an ID token",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/userinfo": {
+			"get": {
+				"operationId": "OAuthController_userinfo",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What the person shares with the website, as it is now",
+				"tags": [
+					"sign-in"
+				]
+			},
+			"post": {
+				"operationId": "OAuthController_userinfoForm",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The same, for libraries that send a form",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/revoke": {
+			"post": {
+				"operationId": "OAuthController_revoke",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End an access token",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/sign-in/signed-out": {
+			"post": {
+				"operationId": "SignInController_signedOut",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignInQueryDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What to do for a website while nobody is signed in",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/sign-in/ask": {
+			"post": {
+				"operationId": "SignInController_ask",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignInQueryDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What a website asks for, or where to go if you approved it before",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/sign-in/answer": {
+			"post": {
+				"operationId": "SignInController_answer",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignInAnswerDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Let a website know you, or refuse",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/bots/{did}/website": {
+			"get": {
+				"operationId": "WebsiteController_view",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The website of a bot that people sign in to with Slyng",
+				"tags": [
+					"bots"
+				]
+			},
+			"put": {
+				"operationId": "WebsiteController_save",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BotWebsiteDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Register or change the website of a bot",
+				"tags": [
+					"bots"
+				]
+			},
+			"delete": {
+				"operationId": "WebsiteController_remove",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove the website, so nobody can sign in to it",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/website/secrets": {
+			"post": {
+				"operationId": "WebsiteController_addSecret",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Make a secret for the website. It is shown once",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/website/secrets/{id}": {
+			"delete": {
+				"operationId": "WebsiteController_removeSecret",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End a secret at once",
+				"tags": [
+					"bots"
+				]
+			}
 		}
 	},
 	"info": {
@@ -14124,6 +14449,113 @@
 				},
 				"required": [
 					"body"
+				]
+			},
+			"SignInQueryDto": {
+				"type": "object",
+				"properties": {
+					"query": {
+						"type": "string",
+						"maxLength": 8000
+					}
+				},
+				"required": [
+					"query"
+				]
+			},
+			"SignInAnswerDto": {
+				"type": "object",
+				"properties": {
+					"query": {
+						"type": "string",
+						"maxLength": 8000
+					},
+					"did": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"answer": {
+						"type": "object",
+						"properties": {
+							"servers": {
+								"minItems": 1,
+								"maxItems": 100,
+								"type": "array",
+								"items": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 200
+								},
+								"nullable": true
+							},
+							"days": {
+								"anyOf": [
+									{
+										"type": "number",
+										"enum": [
+											1
+										]
+									},
+									{
+										"type": "number",
+										"enum": [
+											30
+										]
+									},
+									{
+										"type": "number",
+										"enum": [
+											90
+										]
+									}
+								],
+								"nullable": true
+							}
+						},
+						"required": [
+							"servers",
+							"days"
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"query",
+					"did",
+					"answer"
+				]
+			},
+			"BotWebsiteDto": {
+				"type": "object",
+				"properties": {
+					"redirect_uris": {
+						"minItems": 1,
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 500
+						}
+					},
+					"client_type": {
+						"type": "string",
+						"enum": [
+							"confidential",
+							"public"
+						]
+					},
+					"backchannel_logout_uri": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500,
+						"nullable": true
+					}
+				},
+				"required": [
+					"redirect_uris",
+					"client_type",
+					"backchannel_logout_uri"
 				]
 			}
 		}

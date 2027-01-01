@@ -14,7 +14,7 @@ Set `SLYNG_VERSION` to a full version, such as `1.4.0`, and you decide when your
 
 1. Read the notes of the new version on the [releases page](https://github.com/syr-is/slyng/releases).
 2. Make a backup, as below.
-3. Get the Compose file of the new version. Versions can add services or settings, as 1.2 did with `slyng-worker` and 1.3 did with the route for bots.
+3. Get the Compose file of the new version. Versions can add services or settings, as 1.2 did with `slyng-worker` and 1.3 did with the route for bots. If you set up your proxy by hand, 1.4 needs [two more paths](/hosting#5-set-up-the-proxy) for Sign in with Slyng.
 4. Set `SLYNG_VERSION` and start.
 
 ```bash
