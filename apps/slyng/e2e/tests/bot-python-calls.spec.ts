@@ -36,6 +36,9 @@ test('a bot in Python shows one thing in two calls, and another in a third', asy
 		names.map((name) => ({ name, type: 'voice' as const }))
 	);
 	const [one, two, three] = names.map((name) => space.channels[name]);
+	const script = 'apps/slyng/e2e/lib/python-call-bot.py';
+	const env = { ONE: one, TWO: two, THREE: three, FILM: makeFilm() };
+	const bot = await startPython(maren, space.id, script, 'Telly', env);
 	const pages: Page[] = [];
 	for (const [i, person] of [maren, teo, ines].entries()) {
 		const page = await person.open(browser, space.url(names[i]));
@@ -45,9 +48,6 @@ test('a bot in Python shows one thing in two calls, and another in a third', asy
 	}
 	const [hers, his, theirs] = pages;
 
-	const script = 'apps/slyng/e2e/lib/python-call-bot.py';
-	const env = { ONE: one, TWO: two, THREE: three, FILM: makeFilm() };
-	const bot = await startPython(maren, space.id, script, 'Telly', env);
 	const tell = async (command: string) => {
 		bot.tell(command);
 		await expect.poll(() => bot.text, { timeout: 15_000 }).toContain(`done ${command}`);
