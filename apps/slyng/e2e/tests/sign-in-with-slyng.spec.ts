@@ -32,7 +32,7 @@ async function startWebsite(owner: Person, info: TestInfo, scope: string) {
 		client_type: 'confidential',
 		backchannel_logout_uri: `${origin}/signed-out`
 	});
-	const { secret } = await owner.ok('POST', `${path}/secrets`);
+	const { secret } = await owner.ok('POST', `${path}/secrets`, owner.sure);
 	// From in here it finds the packages of this repository.
 	const dir = info.outputPath('website');
 	mkdirSync(dir, { recursive: true });

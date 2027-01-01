@@ -11,6 +11,7 @@ import type { AuthedUser } from '../auth/authed-request';
 import { AuthService } from '../auth/auth.service';
 import { UserRepository } from '../auth/user.repository';
 import { hashToken, newToken } from '../common/access-token';
+import { developing } from '../dashboard/dashboard-url';
 import { RateLimit } from '../common/rate-limit';
 import { ConnectionsService } from '../grants/connections.service';
 import type { ConnectionRow } from '../grants/grants.repository';
@@ -31,7 +32,7 @@ import {
 	stateOf,
 	type SignInRequest
 } from './sign-in-request';
-import { isOnTheirComputer, isRegistered, websiteProblem } from './website-url';
+import { isLoopback, isOnTheirComputer, isRegistered, websiteProblem } from './website-url';
 import { WebsiteService, type BotWithWebsite } from './website.service';
 
 const CODE_MS = 60_000;
@@ -142,8 +143,10 @@ export class SignInService {
 		if (
 			row &&
 			request.prompt !== 'consent' &&
-			// Any program on their computer could pretend to be this one.
-			!isOnTheirComputer(request.redirect_uri) &&
+			// Any program on their computer could pretend to be this one. A developer's own
+			// site has its websites there, too.
+			!isLoopback(request.redirect_uri) &&
+			(developing(this.config) || !isOnTheirComputer(request.redirect_uri)) &&
 			row.origin === originOf(request) &&
 			(await this.claims.covers(row, request.scope))
 		) {
