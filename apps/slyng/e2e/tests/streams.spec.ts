@@ -180,9 +180,13 @@ test('a bot offers formats, sizes, sound tracks and subtitles, and each viewer p
 			await expect(other.getByRole('button', { name: 'Play' })).toBeVisible();
 			await expect.poll(() => bot.last?.state).toBe('paused');
 			await bar.getByRole('slider', { name: 'Position' }).fill('30');
-			await expect(other.getByRole('slider', { name: 'Position' })).toHaveValue('30');
 			await hers.screenshot({ path: test.info().outputPath('controls.png') });
+			// His picture is too small for the slider until he makes it bigger.
 			await his.screenshot({ path: test.info().outputPath('controls-small.png') });
+			await his.getByTitle('Expand').first().click({ force: true });
+			await expect(other.getByRole('slider', { name: 'Position' })).toHaveValue('30');
+			await his.getByTitle('Fullscreen').click({ force: true });
+			await his.getByTitle('Leave fullscreen').click();
 			await bar.getByRole('button', { name: 'Play' }).click();
 			await expect.poll(() => bot.last?.state).toBe('playing');
 			await shows(hers, 1280);
