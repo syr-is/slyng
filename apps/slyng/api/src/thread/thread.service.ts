@@ -89,10 +89,13 @@ export class ThreadService {
 		const thread = await this.open(threadId);
 		if (thread.created_by !== actor && (input.name !== undefined || input.archived === true)) {
 			const serverId = stringToRecordId.encode(thread.server_id as RecordId);
-			const flag = Permissions.MANAGE_CHANNELS;
-			if (!(await this.roles.hasPermission(actor, serverId, flag, threadId))) {
-				throw new ForbiddenException('Only whoever started it, or a moderator, can do that');
-			}
+			await this.roles.requirePermission(
+				actor,
+				serverId,
+				'MANAGE_CHANNELS',
+				threadId,
+				'Only whoever started it, or a moderator, can do that'
+			);
 		}
 		const now = new Date();
 		const row = await this.channels.merge(thread.id, {

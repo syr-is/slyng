@@ -7,6 +7,7 @@ import type { ServerMember } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { recordIdString } from '../utils/record-id';
 import { normalizeMember } from './normalize';
+import { followIds } from '../utils/rename-id';
 
 export interface MemberData {
 	id?: string;
@@ -16,6 +17,9 @@ export interface MemberData {
 	role_ids?: string[];
 	/** Can read but not post or speak while this is in the future. */
 	timeout_until?: string | null;
+	/** By a moderator, in the server's calls. */
+	voice_muted?: boolean;
+	voice_deafened?: boolean;
 	roles?: { id: string; name: string; color: string | null; position: number }[];
 	[key: string]: unknown;
 }
@@ -75,3 +79,5 @@ onWsEvent(WsOp.MEMBER_REMOVE, (data) => {
 	if (!matchesActive(server_id)) return;
 	members = members.filter((m) => m.user_id !== user_id);
 });
+
+followIds(() => [members]);

@@ -24,7 +24,7 @@ Start with the [bot quick start](/bots/quick-start). For posting messages from a
 
 ## I want to write software that works with Slyng
 
-The [specifications](/specs) describe the formats and rules exactly, and the [reference](/reference) lists the HTTP API, the live connection and the bot API. Every page says whether it describes something that works today or something planned. The [roadmap](/roadmap) shows what is coming.
+The [specifications](/specs) describe the formats and rules exactly, and the [reference](/reference) lists the HTTP API, the live connection and the bot API. Every page says whether it describes something that works today or something that is only an idea. The [roadmap](/roadmap) shows what is coming.
 
 ## I use an AI tool
 

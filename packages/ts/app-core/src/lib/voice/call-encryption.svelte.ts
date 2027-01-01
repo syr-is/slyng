@@ -16,6 +16,7 @@ import {
 import {
 	CallKeyExchange,
 	KEYRING,
+	StreamBox,
 	createCallKeyPair,
 	type CallKeyPair,
 	type CallMember,
@@ -93,6 +94,8 @@ function startWorker(): Worker {
 export class CallEncryption {
 	readonly keyProvider = new CallKeyProvider();
 	readonly worker = startWorker();
+	/** For what isn't sound or video. */
+	readonly box: StreamBox;
 
 	private readonly keys: CallKeyExchange;
 	private room: Room | null = null;
@@ -102,6 +105,7 @@ export class CallEncryption {
 		did: string,
 		private readonly pair: CallKeyPair
 	) {
+		this.box = new StreamBox(call, did);
 		this.keys = new CallKeyExchange(call, did, pair, {
 			send: async (to, topic, data) =>
 				this.room?.localParticipant.publishData(data, {
@@ -109,7 +113,10 @@ export class CallEncryption {
 					topic,
 					destinationIdentities: [to]
 				}),
-			setKey: (of, key, own) => this.keyProvider.set(of, key, own),
+			setKey: (of, key, own) => {
+				this.box.setKey(of, key);
+				return this.keyProvider.set(of, key, own);
+			},
 			onMembers: (next) => (members = next),
 			onCode: (next) => (code = next)
 		});
@@ -126,6 +133,10 @@ export class CallEncryption {
 		return this.pair.publicKey;
 	}
 
+	get pqKeyHash(): string {
+		return this.pair.pqKeyHash;
+	}
+
 	/** Before connecting, so nothing can be sent without a key. */
 	async attach(room: Room): Promise<void> {
 		this.room = room;
@@ -135,6 +146,12 @@ export class CallEncryption {
 			.on(RoomEvent.Connected, () => this.keys.connected(room.remoteParticipants.values()))
 			.on(RoomEvent.Reconnected, () => this.keys.reconnected())
 			.on(RoomEvent.ParticipantConnected, (participant) => this.keys.joined(participant))
+			// Whoever is back before LiveKit noticed that they were gone takes the
+			// place of their older self, without leaving or joining. Only the keys
+			// in the metadata are new.
+			.on(RoomEvent.ParticipantMetadataChanged, (_before, participant) => {
+				if (!participant.isLocal) this.keys.joined(participant);
+			})
 			.on(RoomEvent.ParticipantDisconnected, (participant) => this.keys.left(participant))
 			.on(RoomEvent.EncryptionError, (_error, participant) => {
 				if (participant) this.keys.missed(participant.identity);

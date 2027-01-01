@@ -58,6 +58,8 @@ With two-factor sign-in the call also needs the second proof. The answer contain
 
 If the key is on your own device, you have to sign the statement yourself, and send it with `"mode": "external"`. Syner can't make these statements yet.
 
+An account with a [new ID](/specs/post-quantum) has two root keys. The same call replaces both, and both sign the handover. The list then starts from the record behind the ID.
+
 ### What it does and doesn't do
 
 - A Slyng site learns about the new key when you next sign in there. From then on it refuses the old one, along with anyone who tries to continue from it.

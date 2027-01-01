@@ -47,7 +47,7 @@ Port 5178 is for the worker, inside the Docker network. Never publish it.
 ## 1. Get the files
 
 ```bash
-git clone --depth 1 --branch v1.3.1 https://github.com/syr-is/slyng
+git clone --depth 1 --branch v1.4.0 https://github.com/syr-is/slyng
 cd slyng
 ```
 
@@ -62,7 +62,7 @@ Follow [Storage](/hosting/storage) first, because the next step needs its addres
 Create a file called `.env` next to the Compose file. The `.env.example` in the repository is for development, so don't copy it.
 
 ```ini file=.env
-SLYNG_VERSION=1.3.1
+SLYNG_VERSION=1.4.0
 COMPOSE_FILE=docker-compose.prod.yml:docker-compose.local.yml
 
 PUBLIC_URL=https://chat.example.com
@@ -126,6 +126,8 @@ All of these go to `chat.example.com`, except the last. If you run SeaweedFS, ad
 | Everything else                        | 5174                                |
 | `lk.example.com`, all paths            | 7880                                |
 
+[Dashboards](/specs/dashboards) need `/.well-known/did.json` to go to 5175 as well, where the site publishes its key. A route for everything that starts with `/.well-known/did` already has it.
+
 `/ws` and LiveKit use WebSockets. Send only those two `.well-known` paths to the API, because your certificates may need the others.
 
 The simplest proxy is [Caddy](https://caddyserver.com), which gets certificates by itself.
@@ -135,7 +137,7 @@ chat.example.com {
 	handle /slyng.bot.v1.Bot/* {
 		reverse_proxy h2c://127.0.0.1:5179
 	}
-	@api path /api /api/* /ws /ws/* /.well-known/syr /.well-known/syr/* /.well-known/did/*
+	@api path /api /api/* /ws /ws/* /.well-known/syr /.well-known/syr/* /.well-known/did.json /.well-known/did/*
 	handle @api {
 		reverse_proxy 127.0.0.1:5175
 	}

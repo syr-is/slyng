@@ -50,10 +50,9 @@ export class PollService {
 		if (problem) throw new BadRequestException(problem);
 
 		const message_id = stringToRecordId.decode(messageId);
-		const id = voteId(messageId, userId);
 		if (options.length) {
 			const now = new Date();
-			await this.votes.put(id, {
+			await this.votes.put(voteId(messageId, userId), {
 				message_id,
 				user_id: userId,
 				options,
@@ -61,7 +60,7 @@ export class PollService {
 				updated_at: now
 			});
 		} else {
-			await this.votes.delete(id);
+			await this.votes.takeBack(message_id, userId);
 		}
 
 		const results = countVotes(poll, await this.votes.findForMessages([message_id]));
@@ -81,15 +80,15 @@ export class PollService {
 		const poll = await this.pollIn(messageId);
 		if (message?.sender_id !== userId) {
 			const channel = await this.channels.findById(channelId);
-			const allowed =
-				!!channel?.server_id &&
-				(await this.roles.hasPermission(
-					userId,
-					stringToRecordId.encode(channel.server_id),
-					Permissions.MANAGE_MESSAGES,
-					channelId
-				));
-			if (!allowed) throw new ForbiddenException('Only its author or a moderator can end a poll');
+			const refusal = 'Only its author or a moderator can end a poll';
+			if (!channel?.server_id) throw new ForbiddenException(refusal);
+			await this.roles.requirePermission(
+				userId,
+				stringToRecordId.encode(channel.server_id),
+				'MANAGE_MESSAGES',
+				channelId,
+				refusal
+			);
 		}
 		const now = new Date();
 		if (new Date(poll.ends_at) <= now) throw new BadRequestException('This poll has ended');

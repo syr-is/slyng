@@ -1,16 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { stringToRecordId } from '@slyng/types';
-import { RecordId } from 'surrealdb';
+import { BoundExcluded, RecordId, RecordIdRange } from 'surrealdb';
 import type {
 	Attachment,
 	ComponentRow,
+	ContentKind,
 	Embed,
 	Encrypted,
 	MessageInteraction,
+	MessageOrder,
 	PollOption
 } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
+import type { Stretch } from './message-search';
 
 /**
  * Storage shapes for the message tables. See `server.repository.ts` for why
@@ -38,6 +41,10 @@ export interface MessageRow extends Record<string, unknown> {
 	 * already permission-filtered and must not be recomputed from content.
 	 */
 	mentions?: string[];
+	/** What's in it, for searching. Absent until noted on messages from before 1.4. */
+	kinds?: ContentKind[];
+	/** A bot or a webhook wrote it. Stored, as it outlives the bot. Absent like `kinds`. */
+	from_bot?: boolean;
 	pinned?: boolean;
 	pinned_at?: Date;
 	pinned_by?: string;
@@ -94,14 +101,15 @@ export interface PinnedMessageRow extends Record<string, unknown> {
 	updated_at: Date;
 }
 
-/** Server-wide search predicates. Channel scoping is the caller's job. */
+/** What a search asks of a message. Which channels it may look in is the caller's job. */
 export interface MessageSearchFilters {
 	q?: string;
-	sender_id?: string;
-	mentions?: string;
+	senders?: string[];
+	mentions?: string[];
+	/** Any of these. */
+	has?: ContentKind[];
+	author?: 'people' | 'bots';
 	pinned?: boolean;
-	since?: Date;
-	until?: Date;
 }
 
 /** Trash-view predicates. Matched against soft-delete columns, not `created_at`. */
@@ -164,50 +172,92 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 	}
 
 	/**
-	 * Non-deleted messages in `channelRefs` matching the SQL-expressible
-	 * predicates, newest first. `has:` filtering needs attachment/embed
-	 * introspection and stays in the service.
+	 * Matches in one stretch of time, for each channel by itself: that way the
+	 * index on channel and time leads straight to them. SurrealDB's own text
+	 * index is no help. It can't be written to by two people at once, and it
+	 * misses messages after a restart while it's being built.
 	 *
-	 * Soft-deleted rows are excluded here rather than masked, so search can
-	 * never surface removed content regardless of the caller's permissions.
+	 * An OR, or a function around a field, would make it read the whole table.
+	 * So the text is compared with a method, and each OR waits outside.
+	 *
+	 * Messages without `kinds` come back whatever is in them, for the caller to
+	 * look at: they were written before 1.4 and `MessageMarksService` hasn't got
+	 * to them yet. Deleted ones never do, whoever asks.
 	 */
-	async searchInChannels(
-		channelRefs: RecordId[],
-		filters: MessageSearchFilters = {}
-	): Promise<MessageRow[]> {
-		if (!channelRefs.length) return [];
-		const bindings: Record<string, unknown> = { channels: channelRefs };
+	async searchStretch(
+		channels: RecordId[],
+		filters: MessageSearchFilters,
+		{ after, end, limit }: Stretch,
+		order: MessageOrder
+	): Promise<MessageRow[][]> {
+		if (!channels.length) return [];
+		const forwards = order === 'oldest';
+		const bindings: Record<string, unknown> = { at: after.at, end };
 		const where = [
-			'channel_id IN $channels',
-			'(deleted = NONE OR deleted = false)',
+			forwards ? 'created_at >= $at AND created_at < $end' : 'created_at <= $at AND created_at > $end',
+			'deleted != true',
 			'encrypted = NONE'
 		];
-		if (filters.q?.trim()) {
-			bindings.q = filters.q.trim().toLowerCase();
-			where.push('string::lowercase(content) CONTAINS $q');
+		const outside = ['true'];
+		if (after.id) {
+			bindings.id = this.toRecordId(after.id);
+			outside.push(forwards ? '(created_at > $at OR id > $id)' : '(created_at < $at OR id < $id)');
 		}
-		if (filters.sender_id?.trim()) {
-			bindings.sender = filters.sender_id.trim();
-			where.push('sender_id = $sender');
+		if (filters.q) {
+			bindings.q = filters.q.toLowerCase();
+			where.push('content.lowercase() CONTAINS $q');
 		}
-		if (filters.mentions?.trim()) {
-			bindings.mention = filters.mentions.trim();
-			where.push('mentions CONTAINS $mention');
+		if (filters.senders?.length) {
+			bindings.senders = filters.senders;
+			where.push('sender_id IN $senders');
+		}
+		if (filters.mentions?.length) {
+			bindings.mentions = filters.mentions;
+			where.push('mentions CONTAINSANY $mentions');
 		}
 		if (filters.pinned) where.push('pinned = true');
-		if (filters.since) {
-			bindings.since = filters.since;
-			where.push('created_at >= $since');
+		if (filters.has?.length) {
+			bindings.has = filters.has;
+			outside.push('(kinds = NONE OR kinds CONTAINSANY $has)');
 		}
-		if (filters.until) {
-			bindings.until = filters.until;
-			where.push('created_at <= $until');
-		}
-		const result = await this.db.query<[MessageRow[]]>(
-			`SELECT * FROM ${this.tableName} WHERE ${where.join(' AND ')} ORDER BY created_at DESC`,
+		if (filters.author === 'people') where.push('from_bot != true');
+		if (filters.author === 'bots') outside.push('(from_bot = NONE OR from_bot = true)');
+		const direction = forwards ? 'ASC' : 'DESC';
+		return this.db.query<MessageRow[][]>(
+			channels
+				.map((channel, i) => {
+					bindings[`channel${i}`] = channel;
+					return `SELECT * FROM
+						(SELECT * FROM message WHERE channel_id = $channel${i} AND ${where.join(' AND ')})
+						WHERE ${outside.join(' AND ')}
+						ORDER BY created_at ${direction}, id ${direction} LIMIT ${limit};`;
+				})
+				.join('\n'),
 			bindings
 		);
-		return result[0] ?? [];
+	}
+
+	/** Messages from before 1.4 whose `kinds` nobody has noted, by id. */
+	async findUnmarked(after: RecordId | undefined, limit: number): Promise<MessageRow[]> {
+		const [rows] = await this.db.query<[MessageRow[]]>(
+			`SELECT * FROM ${after ? '$rest' : 'message'} WHERE kinds = NONE LIMIT ${limit}`,
+			after ? { rest: new RecordIdRange('message', new BoundExcluded(after.id), undefined) } : {}
+		);
+		return rows ?? [];
+	}
+
+	/** Leaves alone what was edited, and so marked, in the meantime. */
+	async mark(marks: Pick<MessageRow, 'id' | 'kinds' | 'from_bot'>[]): Promise<void> {
+		await this.db.query(
+			marks
+				.map(
+					(_, i) =>
+						`UPDATE $marks[${i}].id SET kinds = $marks[${i}].kinds, from_bot = from_bot ?? $marks[${i}].from_bot
+						 WHERE kinds = NONE RETURN NONE;`
+				)
+				.join('\n'),
+			{ marks }
+		);
 	}
 
 	/**
@@ -394,10 +444,24 @@ export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 
 	/**
 	 * Replace someone's vote in one statement. The id comes from the poll and
-	 * the person, so voting twice at once can't count twice.
+	 * the person, so voting twice at once can't count twice. A vote from before
+	 * the person got a new ID has another one.
 	 */
 	async put(id: RecordId, row: Omit<PollVoteRow, 'id'>): Promise<void> {
-		await this.db.query(`UPSERT $id CONTENT $row`, { id, row });
+		await this.db.query(
+			`BEGIN TRANSACTION;
+			 DELETE poll_vote WHERE message_id = $row.message_id AND user_id = $row.user_id AND id != $id;
+			 UPSERT $id CONTENT $row RETURN NONE;
+			 COMMIT TRANSACTION;`,
+			{ id, row }
+		);
+	}
+
+	async takeBack(message_id: RecordId, user_id: string): Promise<void> {
+		await this.db.query(
+			`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`,
+			{ message_id, user_id }
+		);
 	}
 
 	async findVoters(

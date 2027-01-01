@@ -439,7 +439,7 @@ export function makeVectors() {
 	return {
 		spec: '0.1',
 		about:
-			'Test vectors for the planned key tree specifications (Slyng 1.4). They may change until then. The seeds are public, so never use these keys.',
+			'Test vectors for the key tree specifications, which are a draft. They may change. The seeds are public, so never use these keys.',
 		did,
 		keys: [root, newRoot, site, bot, helper, siteKey].map(({ name, seed, public_key }) => ({
 			name,

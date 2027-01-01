@@ -1,6 +1,6 @@
 ---
 title: Roadmap
-description: What Slyng 1.3 has, what is planned for 1.4, how those parts depend on each other, and what nobody knows yet.
+description: What Slyng 1.4 has, which ideas are still drafts, and what isn't planned.
 status: available
 since: '1.3'
 order: 0
@@ -8,54 +8,20 @@ order: 0
 
 This page says what you can use now and what comes next. There are no dates, because they would be guesses.
 
-## In 1.3
+## In 1.4
 
-The current release is mostly about bots.
+The current release has two halves: keys made to hold up against quantum computers, and a better chat app.
 
-- **[Bots](/bots)** connect to a Slyng site from anywhere, over [gRPC or HTTP](/reference/bot-api). A [library for Node](/bots/quick-start) does most of the work.
-- **[Commands](/bots/commands), [buttons, menus and forms](/bots/interactions)**, with answers that only one person sees.
-- **[Bots in calls](/bots/voice-and-video)** hear and play sound and video. Calls stay end-to-end encrypted. There is an [example that plays lists of channels](/bots/iptv).
-- **A page for developers** at `/developers` on every site, with several tokens per bot and links to [install public ones](/bots/sharing).
-- **Message requests**: a first message from a stranger waits until you accept it.
-- **These docs**, with the exact rules for [call keys](/specs/call-keys), [encrypted messages](/specs/encrypted-messages) and [account exports](/specs/exports).
+- **[Post-quantum keys](/specs/post-quantum)** protect new accounts, calls and encrypted messages. [Older accounts can move](/roadmap/post-quantum-migration) to a new ID when the site's admin allows it.
+- **[Search](/using/messages#search-a-server)** is faster, stays beside the chat and has more filters. It works in direct messages and groups too.
+- **[Streams](/specs/streams)** come in several qualities and formats, with sound tracks and subtitles, and each viewer picks.
+- **[Dashboards](/bots/dashboards)** are a bot's own website, opened from Slyng.
+- **[A list of public bots](/bots/sharing#finding-public-bots)** on every site, for bots whose owners want to be found.
+- **[Permissions](/using/roles)** for embeds, files and speaking now count, moderators can mute and deafen people in calls, and errors say which permission is missing.
 
-It builds on what came before: servers and roles, threads and polls, group messages, encrypted calls and direct messages, two-factor sign-in, account recovery, and apps for desktop and phone.
+It builds on 1.3, which brought [bots](/bots) with commands, buttons and calls, message requests, and these docs.
 
-## Planned for 1.4
-
-The next release has two halves: keys that a quantum computer can't break, and a better chat app.
-
-| Part                                                    | What it's for                                                                                   |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Post-quantum keys](/specs/post-quantum)                | New IDs with two root keys, and calls and encrypted messages that can't be opened later         |
-| [Search](#better-message-search)                        | Faster, beside the chat, with more filters                                                      |
-| [Streams](/specs/streams)                               | Several video formats, sound tracks and subtitles, and each viewer picks                        |
-| [Dashboards](/specs/dashboards)                         | A bot's own website, opened from Slyng                                                          |
-| [Bot permissions and a list](#bot-permissions-and-list) | Errors that say what is missing, permissions that all have an effect, and a list of public bots |
-
-Existing accounts move to the new IDs too. The [migration plan](/roadmap/post-quantum-migration) says what people keep and what changes for them.
-
-### Bot permissions and list
-
-- An error says which permission is missing, so that a bot can tell people.
-- Permissions that had no effect until now get one: embedding links, attaching files, speaking, and muting or deafening others in a call.
-- The install page warns which commands won't work without a permission.
-- Every site gets a list of public bots that people can search. A bot is only in it if its owner says so.
-
-### Better message search
-
-[Search](/using/messages#search-a-server) works today, and is planned to get faster and do more. In this order:
-
-1. **Speed.** A text index, and loading one page of results at a time. Today the site reads every matching message for each page, which gets slow on a server with a lot of them.
-2. **A better view.** Results beside the chat instead of over it, with pictures, a window for the filters, and a choice of order.
-3. **More to search for.** Several people or channels at once, messages with any of the chosen kinds of content, messages by bots or by people, and direct messages that aren't encrypted.
-
-Encrypted conversations go on being searched on your own device, because the site can't read them.
-
-### What isn't known yet about the planned parts
-
-- **The specifications are untested.** They were written before the code. Building them will show mistakes, and each one lists its open questions.
-- **What browsers can play.** Support for H.265 differs a lot between browsers and computers, and AV1 has to wait for LiveKit's encryption.
+Search has no text index, although one was planned. In tests with SurrealDB 2.6 it took far too long to build, left out messages without saying so while it was being built, and made most messages fail that were sent at the same moment.
 
 ## Drafts
 
@@ -74,7 +40,7 @@ A backup key for a lost root key belongs here as well. It has no text yet.
 
 ## Not planned
 
-Encryption for group messages and server channels isn't part of 1.4. Neither is moving a bot to another site.
+There is no plan yet for encrypting group messages and server channels, or for moving a bot to another site.
 
 ## Have a say
 

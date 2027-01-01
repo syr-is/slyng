@@ -163,6 +163,67 @@ export class MemberController {
 		}
 	}
 
+	@Put('servers/:serverId/members/:userId/mute')
+	@RequirePermission('MUTE_MEMBERS')
+	@ApiOperation({ summary: 'Mute a member in the calls of a server' })
+	mute(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Req() req: AuthedRequest
+	) {
+		return this.setVoiceLimit(serverId, targetUserId, req, 'voice_muted', true);
+	}
+
+	@Delete('servers/:serverId/members/:userId/mute')
+	@RequirePermission('MUTE_MEMBERS')
+	@ApiOperation({ summary: 'Let a muted member speak again' })
+	unmute(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Req() req: AuthedRequest
+	) {
+		return this.setVoiceLimit(serverId, targetUserId, req, 'voice_muted', false);
+	}
+
+	@Put('servers/:serverId/members/:userId/deafen')
+	@RequirePermission('DEAFEN_MEMBERS')
+	@ApiOperation({ summary: 'Cut a member off from the sound and video of others' })
+	deafen(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Req() req: AuthedRequest
+	) {
+		return this.setVoiceLimit(serverId, targetUserId, req, 'voice_deafened', true);
+	}
+
+	@Delete('servers/:serverId/members/:userId/deafen')
+	@RequirePermission('DEAFEN_MEMBERS')
+	@ApiOperation({ summary: 'Let a deafened member hear and see again' })
+	undeafen(
+		@Param('serverId') serverId: string,
+		@Param('userId') targetUserId: string,
+		@Req() req: AuthedRequest
+	) {
+		return this.setVoiceLimit(serverId, targetUserId, req, 'voice_deafened', false);
+	}
+
+	private async setVoiceLimit(
+		serverId: string,
+		targetUserId: string,
+		req: AuthedRequest,
+		limit: 'voice_muted' | 'voice_deafened',
+		on: boolean
+	) {
+		const actor = req.user?.id;
+		if (!actor) throw new HttpException('Unauthorized', 401);
+		try {
+			await this.memberService.setVoiceLimit(serverId, targetUserId, actor, limit, on);
+			return { success: true };
+		} catch (err) {
+			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
+		}
+	}
+
 	@Get('servers/:serverId/bans')
 	@RequirePermission('BAN_MEMBERS')
 	@ApiOperation({ summary: 'List server bans (paginated)' })

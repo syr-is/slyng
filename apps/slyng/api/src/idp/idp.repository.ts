@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { RecordId } from 'surrealdb';
-import type { AegisBundle } from '@slyng/types';
+import type { AegisBundle, GenesisRecord } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
+import type { RootSigned } from './root-key.service';
 
 /**
  * Repositories for the local identity-provider tables. Row shapes mirror
@@ -26,6 +27,8 @@ export interface IdentityRow extends Record<string, unknown> {
 	id: RecordId;
 	did: string;
 	public_key: string;
+	/** The record that `did` is the hash of. Missing for an older ID. */
+	genesis?: GenesisRecord;
 	account_id: RecordId;
 	aegis_salt?: string;
 	aegis_nonce?: string;
@@ -49,6 +52,8 @@ export interface DelegatedKeyRow extends Record<string, unknown> {
 	platform_name?: string;
 	aegis_delegate?: AegisBundle;
 	signature: string;
+	/** From the second root key. Missing for an older ID. */
+	pq_signature?: string;
 	canonical_delegation: string;
 	created_at: Date;
 	expires_at?: Date;
@@ -119,15 +124,17 @@ export class IdentityRepository extends BaseRepository<IdentityRow> {
 	async createIdentityAegis(params: {
 		did: string;
 		publicKey: string;
+		genesis?: GenesisRecord;
 		aegisBundle: AegisBundle;
 		recovery: AegisBundle;
 		accountId: RecordId;
 		now: Date;
 	}): Promise<IdentityRow> {
-		const { did, publicKey, aegisBundle, recovery, accountId, now } = params;
+		const { did, publicKey, genesis, aegisBundle, recovery, accountId, now } = params;
 		return this.create({
 			did,
 			public_key: publicKey,
+			...(genesis && { genesis }),
 			aegis_salt: aegisBundle.salt,
 			aegis_nonce: aegisBundle.nonce,
 			aegis_ct: aegisBundle.ct,
@@ -205,12 +212,14 @@ export class IdentityRepository extends BaseRepository<IdentityRow> {
 	async createIdentityExternal(params: {
 		did: string;
 		publicKey: string;
+		genesis?: GenesisRecord;
 		accountId: RecordId;
 		now: Date;
 	}): Promise<IdentityRow> {
 		return this.create({
 			did: params.did,
 			public_key: params.publicKey,
+			...(params.genesis && { genesis: params.genesis }),
 			account_id: params.accountId,
 			created_at: params.now
 		});
@@ -267,7 +276,7 @@ export class DelegatedKeyRepository extends BaseRepository<DelegatedKeyRow> {
 		aegisDelegate: AegisBundle;
 		createdAt: Date;
 		expiresAt?: Date;
-		signature: string;
+		signed: RootSigned;
 		canonicalDelegation: string;
 	}): Promise<DelegatedKeyRow> {
 		return this.create({
@@ -279,7 +288,7 @@ export class DelegatedKeyRepository extends BaseRepository<DelegatedKeyRow> {
 			aegis_delegate: params.aegisDelegate,
 			created_at: params.createdAt,
 			...(params.expiresAt ? { expires_at: params.expiresAt } : {}),
-			signature: params.signature,
+			...params.signed,
 			canonical_delegation: params.canonicalDelegation
 		});
 	}

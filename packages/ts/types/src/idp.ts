@@ -156,7 +156,11 @@ export const SyrIdentityManifestSchema = z.object({
 		public_hash: z.string().url().optional(),
 		/** Ordered root-key rotation chain (P12). Absent on un-rotated peers /
 		 * older hosts — consumers fall back to the genesis (DID-derived) key. */
-		rotations: z.string().url().optional()
+		rotations: z.string().url().optional(),
+		/** The record that an ID with a hash belongs to. Always there for those. */
+		genesis: z.string().url().optional(),
+		/** Where an older ID went. */
+		moved: z.string().url().optional()
 	}),
 	web_profile: z.string().url()
 });
@@ -983,7 +987,9 @@ export type DelegationPayloadResponse = z.infer<typeof DelegationPayloadResponse
 export const DelegationVerifyRequestSchema = z.object({
 	challenge_id: z.string(),
 	did: DidSyrSchema,
-	signature: z.string().min(1)
+	signature: z.string().min(1),
+	/** From the second root key, which every ID with a hash has. */
+	pq_signature: z.string().max(5000).optional()
 });
 export type DelegationVerifyRequest = z.infer<typeof DelegationVerifyRequestSchema>;
 
@@ -1024,7 +1030,9 @@ export type IndependentLoginChallengeResponse = z.infer<
 export const IndependentLoginVerifyRequestSchema = z.object({
 	challenge_id: z.string(),
 	did: DidSyrSchema,
-	signature: z.string().min(1)
+	signature: z.string().min(1),
+	/** From the second root key, which every ID with a hash has. */
+	pq_signature: z.string().max(5000).optional()
 });
 export type IndependentLoginVerifyRequest = z.infer<typeof IndependentLoginVerifyRequestSchema>;
 
@@ -1080,6 +1088,8 @@ export const IdentityExportSignatureSchema = z.object({
 	signed_payload_json: z.string(),
 	/** Multibase Ed25519 signature over `signed_payload_json`. */
 	signature: z.string(),
+	/** From the second root key, which every ID with a hash has. */
+	pq_signature: z.string().optional(),
 	/** Multibase of the root key current at export time (chain head, P12). */
 	signing_key: z.string()
 });
@@ -1272,6 +1282,80 @@ export const RotationStatementSchema = z.object({
 });
 export type RotationStatement = z.infer<typeof RotationStatementSchema>;
 
+// ── Two root keys (docs: specs/post-quantum) ──
+// Older IDs contain their Ed25519 key. Newer ones contain the hash of a
+// `GenesisRecord` with two keys, and whatever their root signs has two
+// signatures. Checking is up to @slyng/idp-crypto; these only check the shape.
+
+const RootKeySchema = z.string().regex(/^z6Mk[1-9A-HJ-NP-Za-km-z]{44}$/);
+/** ML-DSA-65: 1,954 bytes as multibase base64url. */
+export const PqRootKeySchema = z.string().regex(/^u[\w-]{2606}$/);
+/** ML-DSA-65: 3,309 bytes as multibase base64url. */
+export const PqSignatureSchema = z.string().regex(/^u[\w-]{4412}$/);
+
+export const GenesisRecordSchema = z.strictObject({
+	type: z.literal('syr.genesis/0.1'),
+	root: RootKeySchema,
+	pq_root: PqRootKeySchema,
+	next: z.null(),
+	created_at: z.string().min(1).max(40),
+	nonce: z.string().min(16).max(64)
+});
+export type GenesisRecord = z.infer<typeof GenesisRecordSchema>;
+
+export const RootRotationSchema = z.strictObject({
+	type: z.literal('syr.rotation/0.2'),
+	did: DidSyrSchema,
+	seq: z.number().int().positive().max(100),
+	/** The ID of the rotation before, or of the genesis record. */
+	previous: z.string().regex(/^sha256-[\w-]{43}$/),
+	root: RootKeySchema,
+	pq_root: PqRootKeySchema,
+	rotated_at: z.string().min(1).max(40),
+	signature: z.string().min(1).max(100),
+	pq_signature: PqSignatureSchema
+});
+export type RootRotation = z.infer<typeof RootRotationSchema>;
+
+export const MovedStatementSchema = z.strictObject({
+	type: z.literal('syr.moved/0.1'),
+	did: DidSyrSchema,
+	to: DidSyrSchema,
+	moved_at: z.string().min(1).max(40),
+	signature: z.string().min(1).max(100)
+});
+export type MovedStatement = z.infer<typeof MovedStatementSchema>;
+
+/** Whose accounts may move from an older ID to a new one. */
+export const IdentityMoveModeSchema = z.enum(['off', 'admins', 'everyone']);
+export type IdentityMoveMode = z.infer<typeof IdentityMoveModeSchema>;
+
+/** GET /api/instance/identities (admin). Only numbers: it names nobody. */
+export const IdentityMoveOverviewSchema = z.object({
+	mode: IdentityMoveModeSchema,
+	moved: z.number().int(),
+	can_move: z.number().int(),
+	cannot_move: z.number().int()
+});
+export type IdentityMoveOverview = z.infer<typeof IdentityMoveOverviewSchema>;
+
+/** PATCH /api/instance/identities (admin) */
+export const IdentityMovePatchSchema = z
+	.object({ mode: IdentityMoveModeSchema, backup_confirmed: z.boolean().default(false) })
+	.refine((v) => v.mode === 'off' || v.backup_confirmed, {
+		message: 'Make a backup first, and confirm it',
+		path: ['backup_confirmed']
+	});
+export type IdentityMovePatch = z.infer<typeof IdentityMovePatchSchema>;
+
+/** GET /api/identity/upgrade: is there a new ID waiting for you? */
+export const IdentityUpgradeOfferSchema = z.object({ offered: z.boolean() });
+export type IdentityUpgradeOffer = z.infer<typeof IdentityUpgradeOfferSchema>;
+
+/** `WsOp.IDENTITY_CHANGED`. Whatever is kept under `from` belongs to `to` now. */
+export const IdentityChangedSchema = z.object({ from: DidSyrSchema, to: DidSyrSchema });
+export type IdentityChanged = z.infer<typeof IdentityChangedSchema>;
+
 /** An ordered rotation chain for a single DID (seq 1..n). */
 export const RotationChainSchema = z.array(RotationStatementSchema);
 export type RotationChain = z.infer<typeof RotationChainSchema>;
@@ -1286,9 +1370,11 @@ export const RotationChainResponseSchema = z.object({
 	did: z.string(),
 	/** Multibase of the verified current root key. */
 	current_root: z.string(),
+	/** The second one, which every ID with a hash has. */
+	current_pq_root: z.string().optional(),
 	/** Highest seq in the chain (0 when the chain is empty / genesis). */
 	rotation_seq: z.number().int().nonnegative(),
-	chain: RotationChainSchema
+	chain: z.union([RotationChainSchema, z.array(RootRotationSchema)])
 });
 export type RotationChainResponse = z.infer<typeof RotationChainResponseSchema>;
 
@@ -1342,6 +1428,8 @@ export const RemoteRootResponseSchema = z.object({
 	did: z.string(),
 	/** Multibase of the slyng-verified current root (genesis on fallback). */
 	current_root: z.string(),
+	/** The second one, which every ID with a hash has. */
+	current_pq_root: z.string().optional(),
 	/** Verified chain length (0 = un-rotated or fell back to genesis). */
 	rotation_seq: z.number().int().nonnegative()
 });

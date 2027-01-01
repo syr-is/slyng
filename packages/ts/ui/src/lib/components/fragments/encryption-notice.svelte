@@ -50,4 +50,11 @@
 			<Button size="sm" disabled={busy} onclick={accept}>Accept the new code</Button>
 		</div>
 	</div>
+{:else if devices.status === 'ready' && !security.peerReady}
+	<div class="border-b border-border bg-muted/40 px-4 py-3">
+		<p class="max-w-md text-sm">
+			Encrypted messages have stronger keys now, and {name} doesn't have theirs yet. You can write
+			again once {name} opens an up-to-date Slyng. Older messages stay readable.
+		</p>
+	</div>
 {/if}

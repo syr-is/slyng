@@ -176,6 +176,12 @@ export function getPerms() {
 		get canTimeout() {
 			return effectiveCan(Permissions.TIMEOUT_MEMBERS);
 		},
+		get canMute() {
+			return effectiveCan(Permissions.MUTE_MEMBERS);
+		},
+		get canDeafen() {
+			return effectiveCan(Permissions.DEAFEN_MEMBERS);
+		},
 		get canViewAuditLog() {
 			return effectiveCan(Permissions.VIEW_AUDIT_LOG);
 		},

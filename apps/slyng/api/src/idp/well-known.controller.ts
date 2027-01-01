@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Public } from '../auth/public.decorator';
 import { IdpPublicService } from './idp-public.service';
+import { SiteKeyService } from './site-key.service';
 
 /**
  * syr discovery endpoints at the site root — excluded from the global
@@ -13,7 +14,18 @@ import { IdpPublicService } from './idp-public.service';
 @ApiTags('well-known')
 @Controller('.well-known')
 export class WellKnownController {
-	constructor(private readonly publicService: IdpPublicService) {}
+	constructor(
+		private readonly publicService: IdpPublicService,
+		private readonly siteKey: SiteKeyService
+	) {}
+
+	@Public()
+	@Get('did.json')
+	@Header('Cache-Control', 'public, max-age=300')
+	@ApiOperation({ summary: 'The key this site signs its own statements with' })
+	siteDocument() {
+		return this.siteKey.didDocument();
+	}
 
 	@Public()
 	@Get('syr')

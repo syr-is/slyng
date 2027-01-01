@@ -1,0 +1,4 @@
+node_modules
+.env
+*.m3u
+*.m3u8

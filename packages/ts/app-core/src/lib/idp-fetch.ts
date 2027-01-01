@@ -14,6 +14,7 @@
  * with `credentials: 'include'` + `Authorization: Bearer`.
  */
 
+import { readable } from './api-errors.js';
 import { apiUrl } from './host.js';
 
 let _tokenProvider: (() => Promise<string | null> | string | null) | null = null;
@@ -72,7 +73,7 @@ export async function requestError(res: Response): Promise<RequestError> {
 		error_description?: string;
 	} | null;
 	const message = body?.message ?? body?.error_description ?? `Request failed (${res.status})`;
-	return new RequestError(message, res.status, body);
+	return new RequestError(readable(message), res.status, body);
 }
 
 /** `idpFetch` + JSON parse + uniform error surface. */

@@ -1,10 +1,16 @@
 export type PlayerErrorCode =
 	/** ffmpeg isn't installed. */
 	| 'ffmpeg_missing'
+	/** This ffmpeg can't make one of the formats. */
+	| 'encoder_missing'
 	/** The rules in the options don't allow this source. */
 	| 'source_refused'
 	/** It couldn't be opened, or broke off for good. */
 	| 'source_failed'
+	/** These subtitles are pictures. */
+	| 'subtitles_not_text'
+	/** More pictures, sound tracks or subtitles than one stream can have. */
+	| 'too_many_tracks'
 	/** Only files and recordings with a known length can be sought in. */
 	| 'not_seekable'
 	/** `play` or `stop` was called before this could start. */

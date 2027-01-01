@@ -131,6 +131,8 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 | 56  | `IGNORE_UPDATE`                | `target`, `ignored`, `instance_url`                                                                      |
 | 57  | `DM_POLICY_UPDATE`             | `allow_dms`, `allow_friend_requests`                                                                     |
 
+`BOT_LIST_UPDATE`, number 77, has no content. The public list of bots changed, so fetch it again if you show it. In calls, `server_mute` and `server_deaf` say that a moderator muted or deafened someone.
+
 `VOICE_STATE_UPDATE_BROADCAST` has an `action`:
 
 - `join` and `state_update` carry `user_id`, `channel_id`, `self_mute`, `self_deaf`, `has_camera` and `has_screen`. With `join`, `started` is true for the first person in the call.
@@ -155,5 +157,12 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 | 73  | `INTERACTION_CREATE` | The interaction. Only the bot it is for gets it                                                                                                                                              |
 | 74  | `INTERACTION_UPDATE` | `id`, `channel_id` and `status`: `answered`, `deferred`, `failed`, `form`, `choices`, `private` or `private_deleted`. The last four carry a `form`, `choices`, a `message` or a `message_id` |
 | 75  | `COMMANDS_UPDATE`    | `server_id` or `channel_id`. Fetch the commands again                                                                                                                                        |
+
+| No. | Name                | Members                                                                                                       |
+| --- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 81  | `DASHBOARD_CHANNEL` | A channel with the type `dashboard` that is new or changed. Its end is still `CHANNEL_DELETE`                 |
+| 82  | `DASHBOARD_UPDATE`  | `bot_did`. Its [dashboard](/specs/dashboards), or what you share with it, changed. Fetch the dashboards again |
+
+Apps from before 1.4 don't know dashboard channels. So `CHANNEL_CREATE` and `CHANNEL_UPDATE` never carry one, and `GET /servers/{serverId}/channels` leaves them out unless you add `?dashboards=true`.
 
 Numbers that aren't in these tables aren't used.

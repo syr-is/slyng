@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, withApiErrors } from './api-errors';
+import { ApiError, readable, withApiErrors } from './api-errors';
 
 describe('withApiErrors', () => {
 	const client = withApiErrors({
@@ -24,5 +24,15 @@ describe('withApiErrors', () => {
 			status: 429,
 			message: 'Slow mode is on. Try again in 9s.'
 		});
+	});
+});
+
+describe('readable', () => {
+	it('puts a missing permission in the words of the settings', () => {
+		expect(readable('ATTACH_FILES required')).toBe('You need the permission "Attach files" for this');
+	});
+	it('leaves everything else alone', () => {
+		expect(readable('Name required')).toBe('Name required');
+		expect(readable('SOMETHING required')).toBe('SOMETHING required');
 	});
 });

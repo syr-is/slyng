@@ -4,12 +4,28 @@ use crate::types::{DidDocument, ServiceEndpoint, VerificationMethod};
 
 /// Build a DID Document for a did:syr identity.
 pub fn build_did_document(input: BuildDidDocumentInput<'_>) -> DidDocument {
-    let verification_method = vec![VerificationMethod {
+    let mut verification_method = vec![VerificationMethod {
         id: "#root".to_string(),
         key_type: "Ed25519VerificationKey2020".to_string(),
         controller: input.did.to_string(),
         public_key_multibase: input.public_key_multibase.to_string(),
     }];
+
+    let mut context = vec![
+        "https://www.w3.org/ns/did/v1",
+        "https://w3id.org/security/suites/ed25519-2020/v1",
+    ];
+    let mut roots = vec!["#root".to_string()];
+    if let Some(key) = input.pq_public_key_multibase {
+        verification_method.push(VerificationMethod {
+            id: "#root-pq".to_string(),
+            key_type: "Multikey".to_string(),
+            controller: input.did.to_string(),
+            public_key_multibase: key.to_string(),
+        });
+        context.push("https://w3id.org/security/multikey/v1");
+        roots.push("#root-pq".to_string());
+    }
 
     let service = input.service_endpoint.map(|url| {
         vec![ServiceEndpoint {
@@ -20,14 +36,11 @@ pub fn build_did_document(input: BuildDidDocumentInput<'_>) -> DidDocument {
     });
 
     DidDocument {
-        context: serde_json::json!([
-            "https://www.w3.org/ns/did/v1",
-            "https://w3id.org/security/suites/ed25519-2020/v1"
-        ]),
+        context: serde_json::json!(context),
         id: input.did.to_string(),
         verification_method,
-        authentication: vec!["#root".to_string()],
-        assertion_method: vec!["#root".to_string()],
+        authentication: roots.clone(),
+        assertion_method: roots,
         service,
     }
 }
@@ -35,6 +48,8 @@ pub fn build_did_document(input: BuildDidDocumentInput<'_>) -> DidDocument {
 pub struct BuildDidDocumentInput<'a> {
     pub did: &'a str,
     pub public_key_multibase: &'a str,
+    /// The second root key, if the identity has one.
+    pub pq_public_key_multibase: Option<&'a str>,
     pub service_endpoint: Option<&'a str>,
 }
 
@@ -56,6 +71,7 @@ mod tests {
         let doc = build_did_document(BuildDidDocumentInput {
             did: &did,
             public_key_multibase: &pub_multibase,
+            pq_public_key_multibase: None,
             service_endpoint: None,
         });
 
@@ -77,6 +93,7 @@ mod tests {
         let doc = build_did_document(BuildDidDocumentInput {
             did: &did,
             public_key_multibase: &pub_multibase,
+            pq_public_key_multibase: None,
             service_endpoint: Some("https://provider.example.com"),
         });
 

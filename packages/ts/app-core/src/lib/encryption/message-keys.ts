@@ -16,12 +16,14 @@ import {
 	deviceId,
 	fromBase64Url,
 	hashOf,
+	isCurrent,
 	parseSigned,
 	signEntry,
 	signText,
 	toBase64Url,
 	trustedNow,
 	verifyText,
+	type CurrentKeys,
 	type DeviceKeys,
 	type DeviceLog,
 	type Encrypted,
@@ -31,18 +33,24 @@ import {
 	type Signed
 } from '@slyng/types';
 import {
+	createKemKeyPair,
 	createSealingKeyPair,
-	deriveSharedKey,
+	deriveOldSharedKey,
 	digits,
 	open,
+	openFrom,
 	seal,
+	sealTo,
 	type SealingKeyPair
 } from '@slyng/call-keys/sealing';
 
 const MESSAGE_LABEL = 'slyng message v1';
 const FILE_LABEL = 'slyng file v1';
 const HANDOVER_LABEL = 'slyng handover v1';
-const PURPOSE = 'slyng message key v1';
+const PURPOSE = 'slyng message key v2';
+/** How keys were sealed for devices from before ML-KEM. */
+const OLD_PURPOSE = 'slyng message key v1';
+const KEM_LABEL = 'slyng kem key v1';
 /** Messages are padded to a multiple of this, so their size says little. */
 const PADDING = 256;
 const utf8 = new TextEncoder();
@@ -52,20 +60,36 @@ export interface Device extends DeviceKeys {
 	id: string;
 	sealPrivate: CryptoKey;
 	signPrivate: CryptoKey;
+	/**
+	 * Browsers can't keep an ML-KEM key that way yet, so it is encrypted with
+	 * one that they can. Missing on devices from before version 2.
+	 */
+	kemPrivate?: { lock: CryptoKey; sealed: Uint8Array<ArrayBuffer> };
+	/** What an older device turns into. Kept before the server is told, so it can't get lost. */
+	next?: CurrentDevice;
 }
 
-export async function createDevice(): Promise<Device> {
-	const [sealing, signing] = await Promise.all([
+export type CurrentDevice = Device & CurrentKeys;
+
+export async function createDevice(): Promise<CurrentDevice> {
+	const [sealing, signing, lock] = await Promise.all([
 		createSealingKeyPair(),
-		crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
+		crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']),
+		crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
 	]);
+	const kem = createKemKeyPair();
 	const raw = await crypto.subtle.exportKey('raw', signing.publicKey);
-	const keys = { seal_key: sealing.publicKey, sign_key: toBase64Url(new Uint8Array(raw)) };
+	const keys = {
+		seal_key: sealing.publicKey,
+		sign_key: toBase64Url(new Uint8Array(raw)),
+		kem_key: toBase64Url(kem.publicKey)
+	};
 	return {
 		id: await deviceId(keys),
 		...keys,
 		sealPrivate: sealing.privateKey,
-		signPrivate: signing.privateKey
+		signPrivate: signing.privateKey,
+		kemPrivate: { lock, sealed: await seal(lock, KEM_LABEL, kem.secretKey) }
 	};
 }
 
@@ -74,27 +98,79 @@ const sealingPair = (device: Device): SealingKeyPair => ({
 	publicKey: device.seal_key
 });
 
-const sharedKey = (device: Device, theirs: string) =>
-	deriveSharedKey(sealingPair(device), theirs, PURPOSE);
+/** Always with both kinds of keys, as `to` has to have both. */
+async function sealFor(
+	device: Device,
+	to: DeviceKeys,
+	context: string,
+	plain: Uint8Array<ArrayBuffer>
+): Promise<string> {
+	if (!isCurrent(to)) throw new Error('This device has to update Slyng first');
+	const keys = { publicKey: to.seal_key, kemKey: fromBase64Url(to.kem_key) };
+	return toBase64Url(await sealTo(sealingPair(device), keys, PURPOSE, context, plain));
+}
+
+/** A device with both kinds of keys only opens what was sealed with both. */
+async function openBy(
+	device: Device,
+	by: DeviceKeys,
+	context: string,
+	sealed: string
+): Promise<Uint8Array<ArrayBuffer>> {
+	const mine = sealingPair(device);
+	const message = fromBase64Url(sealed);
+	const { kem_key, kemPrivate } = device;
+	if (!kem_key || !kemPrivate) {
+		return open(await deriveOldSharedKey(mine, by.seal_key, OLD_PURPOSE), context, message);
+	}
+	const secretKey = await open(kemPrivate.lock, KEM_LABEL, kemPrivate.sealed);
+	const kem = { secretKey, publicKey: fromBase64Url(kem_key) };
+	return openFrom({ ...mine, kem }, by.seal_key, PURPOSE, context, message);
+}
 
 // ── Devices ──
+
+const publicKeys = ({ seal_key, sign_key, kem_key }: CurrentKeys) => ({
+	seal_key,
+	sign_key,
+	kem_key
+});
 
 /** Without a log, this device becomes the first. */
 export function changeDevices(
 	device: Device,
 	did: string,
 	log: DeviceLog | null,
-	change: { add: DeviceKeys } | { remove: string }
+	change: { add: CurrentKeys } | { remove: string }
 ): Promise<Signed> {
 	return signEntry(device.signPrivate, {
 		did,
 		prev: log?.head ?? null,
 		by: device.id,
 		at: new Date().toISOString(),
-		...('add' in change
-			? { add: { seal_key: change.add.seal_key, sign_key: change.add.sign_key } }
-			: { remove: change.remove })
+		...('add' in change ? { add: publicKeys(change.add) } : { remove: change.remove })
 	});
+}
+
+/** Starts a new log that takes over from `log`, which `old` is in. Both can be the same device. */
+export function takeOver(
+	old: Device,
+	device: CurrentDevice,
+	did: string,
+	log: DeviceLog
+): Promise<Signed> {
+	return signEntry(
+		device.signPrivate,
+		{
+			did,
+			prev: null,
+			by: device.id,
+			at: new Date().toISOString(),
+			add: publicKeys(device),
+			follows: { did: log.did, root: log.root, head: log.head, by: old.id }
+		},
+		old.signPrivate
+	);
 }
 
 /**
@@ -121,8 +197,7 @@ async function sealKey(
 	epoch: number,
 	key: Uint8Array<ArrayBuffer>
 ): Promise<string> {
-	const context = keyContext(channel, epoch, device.id, await deviceId(to));
-	return toBase64Url(await seal(await sharedKey(device, to.seal_key), context, key));
+	return sealFor(device, to, keyContext(channel, epoch, device.id, await deviceId(to)), key);
 }
 
 export async function createEpoch(
@@ -154,30 +229,38 @@ export async function createEpoch(
 }
 
 export interface VerifiedEpoch extends Epoch {
-	/** The devices each person had when it started. */
-	writers: Map<string, ReadonlySet<string>>;
+	/** Nothing goes back to 1 once there was a 2. */
+	version: 1 | 2;
 }
 
-/** Null unless a device of one of these two people made it, for both of them. */
+/** Where someone's logs stood when an epoch started. */
+function logAt(logs: DeviceLog[], { heads }: Epoch) {
+	for (const log of logs) {
+		const devices = heads.map((head) => log.trusted.get(head)).find((d) => !!d);
+		if (devices) return { log, devices };
+	}
+	return null;
+}
+
+/**
+ * Null unless a device of one of these two people made it, for both of them.
+ * Each person comes with all of their logs.
+ */
 export async function readEpoch(
 	signed: Signed,
 	channel: string,
-	logs: DeviceLog[]
+	people: [DeviceLog[], DeviceLog[]]
 ): Promise<VerifiedEpoch | null> {
 	const epoch = parseSigned(EpochSchema, signed);
 	if (!epoch || epoch.channel !== channel) return null;
-	const writers = new Map<string, ReadonlySet<string>>();
-	let maker: DeviceKeys | undefined;
-	for (const head of epoch.heads) {
-		const log = logs.find((l) => l.trusted.has(head));
-		const devices = log?.trusted.get(head);
-		if (!log || !devices) return null;
-		writers.set(log.did, devices);
-		if (devices.has(epoch.by)) maker = log.devices.get(epoch.by);
-	}
-	if (writers.size !== 2 || !maker) return null;
-	const genuine = await verifyText(maker.sign_key, EPOCH_LABEL, signed.body, signed.signature);
-	return genuine ? { ...epoch, writers } : null;
+	const [one, other] = people.map((logs) => logAt(logs, epoch));
+	if (!one || !other || epoch.heads[0] === epoch.heads[1]) return null;
+	const maker = [one, other].find(({ devices }) => devices.has(epoch.by));
+	const keys = maker?.log.devices.get(epoch.by);
+	if (!keys) return null;
+	const genuine = await verifyText(keys.sign_key, EPOCH_LABEL, signed.body, signed.signature);
+	const version = one.log.version === 2 && other.log.version === 2 ? 2 : 1;
+	return genuine ? { ...epoch, version } : null;
 }
 
 export async function openEpochKey(
@@ -187,7 +270,7 @@ export async function openEpochKey(
 	by: DeviceKeys
 ): Promise<Uint8Array<ArrayBuffer>> {
 	const context = keyContext(epoch.channel, epoch.epoch, await deviceId(by), device.id);
-	const key = await open(await sharedKey(device, by.seal_key), context, fromBase64Url(sealed));
+	const key = await openBy(device, by, context, sealed);
 	if ((await hashOf(key)) !== epoch.key) throw new Error('This is not the key it claims to be');
 	return key;
 }
@@ -210,8 +293,7 @@ export async function sealHandover(
 	to: DeviceKeys,
 	content: unknown
 ): Promise<string> {
-	const plain = utf8.encode(JSON.stringify(content));
-	return toBase64Url(await seal(await sharedKey(device, to.seal_key), HANDOVER_LABEL, plain));
+	return sealFor(device, to, HANDOVER_LABEL, utf8.encode(JSON.stringify(content)));
 }
 
 export async function openHandover(
@@ -219,8 +301,7 @@ export async function openHandover(
 	by: DeviceKeys,
 	sealed: string
 ): Promise<unknown> {
-	const shared = await sharedKey(device, by.seal_key);
-	const plain = await open(shared, HANDOVER_LABEL, fromBase64Url(sealed));
+	const plain = await openBy(device, by, HANDOVER_LABEL, sealed);
 	return JSON.parse(new TextDecoder().decode(plain));
 }
 
@@ -249,24 +330,23 @@ export async function sealMessage(
 	return { ...envelope, data, signature };
 }
 
-/** Throws unless `sender` wrote exactly this, in this conversation. */
+/**
+ * Throws unless the sender, whose logs these are, wrote exactly this, in this
+ * conversation. It was sealed under the ID they had then, which their log
+ * from that time knows.
+ */
 export async function openMessage(
 	epoch: VerifiedEpoch,
 	key: CryptoKey,
-	logs: DeviceLog[],
-	sender: string,
+	sender: DeviceLog[],
 	message: Encrypted
 ): Promise<MessagePayload> {
-	const keys = logs.find((l) => l.did === sender && l.devices.has(message.device));
-	const author = keys?.devices.get(message.device);
-	if (
-		!author ||
-		message.epoch !== epoch.epoch ||
-		!epoch.writers.get(sender)?.has(message.device)
-	) {
+	const then = logAt(sender, epoch);
+	const author = then?.devices.has(message.device) && then.log.devices.get(message.device);
+	if (!then || !author || message.epoch !== epoch.epoch) {
 		throw new Error('Not from a device of theirs');
 	}
-	const context = messageContext(epoch.channel, sender, message);
+	const context = messageContext(epoch.channel, then.log.did, message);
 	const signed = `${context}\n${message.data}`;
 	if (!(await verifyText(author.sign_key, MESSAGE_LABEL, signed, message.signature))) {
 		throw new Error('The signature is wrong');

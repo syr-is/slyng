@@ -9,6 +9,7 @@ import { WsOp } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 import { resolveManifest } from './profiles.svelte';
 import { proxied } from '../utils/proxy';
+import { followIds } from '../utils/rename-id';
 
 export interface StorySlide {
 	id: string;
@@ -88,3 +89,5 @@ onWsEvent(WsOp.PROFILE_UPDATE, (raw) => {
 	const d = raw as { did?: string };
 	if (d?.did) invalidateStories(d.did);
 });
+
+followIds(() => [cache, instanceUrls]);

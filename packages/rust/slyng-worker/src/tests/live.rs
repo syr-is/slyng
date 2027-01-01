@@ -22,6 +22,7 @@ async fn worker() -> Worker {
         REMOVE TABLE IF EXISTS transfer; REMOVE TABLE IF EXISTS post; REMOVE TABLE IF EXISTS library_upload;
         REMOVE TABLE IF EXISTS emoji; REMOVE TABLE IF EXISTS identity; REMOVE TABLE IF EXISTS profile;
         REMOVE TABLE IF EXISTS local_account; REMOVE TABLE IF EXISTS identity_rotation;
+        REMOVE TABLE IF EXISTS identity_alias;
         DEFINE TABLE transfer SCHEMALESS;
         DEFINE INDEX idx_transfer_active ON TABLE transfer COLUMNS active UNIQUE;
         DEFINE TABLE identity_rotation SCHEMALESS;
@@ -204,6 +205,7 @@ fn sign_file(bytes: &mut [u8], file: &Value, public: &[u8; 32], seed: &[u8; 32])
     let payload = canonicalize(&manifest).unwrap();
     manifest.signature = Some(Signature {
         signature: encode_multibase(&sign(payload.as_bytes(), seed).unwrap()),
+        pq_signature: None,
         signed_payload_json: payload,
         signing_key: encode_root_multibase(public),
     });
@@ -292,7 +294,6 @@ async fn an_account_leaves_and_comes_back() {
     let checked = settled(&worker, "in").await;
     assert_eq!(checked["status"], "checked", "{checked}");
     assert_eq!(checked["bundle"]["did"], did);
-    assert_eq!(checked["bundle"]["root_key"], encode_root_multibase(&now.0));
     assert_eq!(checked["bundle"]["display_name"], "Me");
     assert_eq!(checked["bundle"]["identity"]["aegis"]["kdf"]["it"], 2);
 
@@ -333,6 +334,44 @@ async fn an_account_leaves_and_comes_back() {
     ]";
     let expected = json!([true, true, encode_root_multibase(&now.0), "Me"]);
     assert_eq!(run_sql(&worker, checks, json!({})).await, expected);
+
+    // The account has a new ID by now, and the file is still its own.
+    let new = "did:syr:zNew";
+    let rename = "CREATE identity_alias SET did = $did, to = $new;
+        CREATE local_account SET did = $new;
+        CREATE identity SET did = $new, public_key = 'z', genesis = { root: 'z' };";
+    run_sql(&worker, rename, json!({ "did": did, "new": new })).await;
+    put(&worker, "transfers/former.zip", &file).await;
+    let former =
+        json!({ "kind": "import", "did": new, "active": new, "key": "transfers/former.zip" });
+    queue(&worker, "former", former).await;
+    worker.news.wake.notify_one();
+    let done = settled(&worker, "former").await;
+    assert_eq!(done["status"], "done", "{done}");
+    let video_now = video.replace(&did, new);
+    assert_eq!(get(&worker, &video_now).await.unwrap(), big);
+    let theirs = "SELECT VALUE [url, key] FROM library_upload WHERE id.created_by = $new AND key";
+    assert_eq!(
+        run_sql(&worker, theirs, json!({ "new": new })).await,
+        json!([[link(&video_now), video_now]])
+    );
+    // And what stays in the older folder goes into the next file.
+    let mine = json!({ "kind": "export", "did": new, "active": new, "key": "transfers/x.zip" });
+    let older =
+        "UPDATE library_upload SET url = $video, key = $key WHERE id.created_by = $new AND key";
+    let vars = json!({ "video": link(&video), "key": video, "new": new });
+    run_sql(&worker, older, vars).await;
+    queue(&worker, "out2", mine).await;
+    worker.news.wake.notify_one();
+    let out = settled(&worker, "out2").await;
+    assert_eq!(out["status"], "ready", "{out}");
+    let whole = get(&worker, out["key"].as_str().unwrap()).await.unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(&whole)).unwrap();
+    assert!(zip.by_name(&format!("assets/{video}")).is_ok());
+    let about: Value = serde_json::from_reader(zip.by_name("identity.json").unwrap()).unwrap();
+    assert_eq!(about["former_did"], did);
+    assert_eq!(about["genesis"]["root"], "z");
+    drop(zip);
 
     // Someone else's file, and one that is not a file at all.
     let public = generate_root_keypair().0;

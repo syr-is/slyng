@@ -3,6 +3,7 @@ import { RecordId } from 'surrealdb';
 import { WsOp, stringToRecordId } from '@slyng/types';
 import { ChannelCategoryRepository } from '../channel/channel.repository';
 import { ChannelRepository } from '../channel/channel.repository';
+import { channelEvent } from '../channel/channel-event';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
@@ -87,10 +88,10 @@ export class CategoryService {
 				category_id: null,
 				updated_at: new Date()
 			});
-			this.gateway?.emitToServer(serverId, {
-				op: WsOp.CHANNEL_UPDATE,
-				d: { ...(ch as any), category_id: null }
-			});
+			this.gateway?.emitToServer(
+				serverId,
+				channelEvent(WsOp.CHANNEL_UPDATE, { ...ch, category_id: null })
+			);
 		}
 
 		await this.categories.delete(categoryId);

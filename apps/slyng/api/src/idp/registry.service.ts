@@ -1,11 +1,11 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
-import { canonicalize, encodeMultibase } from '@slyng/idp-crypto';
+import { canonicalize } from '@slyng/idp-crypto';
 import type { OwnedOutboxJob, OwnedRegistry, RegistrySyncResult } from '@slyng/types';
 import { IdpAuditService } from './idp-audit.service';
 import { PlatformService } from './platform.service';
-import { RootKeyService } from './root-key.service';
+import { RootKeyService, type RootSignFn } from './root-key.service';
 import {
 	IdentityRepository,
 	IdpProfileRepository,
@@ -135,7 +135,7 @@ export class RegistryService {
 	 */
 	async republishAfterRotation(
 		did: string,
-		rootSign?: (statement: string) => Promise<Uint8Array>
+		rootSign?: RootSignFn
 	): Promise<void> {
 		const registries = await this.registries.findByDid(did);
 		if (registries.length === 0) return;
@@ -272,35 +272,34 @@ export class RegistryService {
 	/** Build + root-sign the canonical payload(s) for a job (syr-exact JCS). */
 	private async signJob(
 		job: OutboxRow,
-		rootSign: (statement: string) => Promise<Uint8Array>,
+		rootSign: RootSignFn,
 		dir: { username: string; displayName: string }
 	): Promise<Partial<OutboxRow>> {
 		if (job.action === 'delete') {
 			const deletedAt = new Date().toISOString();
-			const sig = encodeMultibase(await rootSign(canonicalize({ did: job.did, deletedAt })));
-			return { signature: sig, signed_deleted_at: deletedAt };
+			const signed = await rootSign(canonicalize({ did: job.did, deletedAt }));
+			return { ...signed, signed_deleted_at: deletedAt };
 		}
 		const updatedAt = new Date().toISOString();
-		const hostingSig = encodeMultibase(
-			await rootSign(canonicalize({ did: job.did, provider: job.provider, updatedAt }))
+		const hosting = await rootSign(
+			canonicalize({ did: job.did, provider: job.provider, updatedAt })
 		);
 		const listed = true;
-		const dirSig = encodeMultibase(
-			await rootSign(
-				canonicalize({
-					did: job.did,
-					provider: job.provider,
-					username: dir.username,
-					displayName: dir.displayName,
-					listed,
-					updatedAt
-				})
-			)
+		const directory = await rootSign(
+			canonicalize({
+				did: job.did,
+				provider: job.provider,
+				username: dir.username,
+				displayName: dir.displayName,
+				listed,
+				updatedAt
+			})
 		);
 		return {
-			signature: hostingSig,
+			...hosting,
 			signed_updated_at: updatedAt,
-			directory_signature: dirSig,
+			directory_signature: directory.signature,
+			directory_pq_signature: directory.pq_signature,
 			dir_username: dir.username,
 			dir_display_name: dir.displayName,
 			dir_listed: listed
@@ -310,26 +309,26 @@ export class RegistryService {
 	/** POST a signed job to its registry. Throws on non-2xx (drives retry). */
 	private async pushJob(job: OutboxRow): Promise<void> {
 		const base = job.registry_url.replace(/\/+$/, '');
+		// Everything it takes to work out the current root and check the
+		// signatures: the registry has nothing but the ID to go by.
+		const { genesis, rotations } = await this.rootKey.history(job.did);
+		const root = { rotation_chain: rotations, ...(genesis && { genesis }) };
 		if (job.action === 'delete') {
 			await this.post(`${base}/api/v1/delete`, {
 				did: job.did,
 				deletedAt: job.signed_deleted_at,
-				signature: job.signature
+				signature: job.signature,
+				...(genesis && { pq_signature: job.pq_signature, ...root })
 			});
 			return;
 		}
-		// Carry the full rotation chain (empty for un-rotated identities). It is
-		// genesis-anchored + self-verifying, so a registry resolves the CURRENT
-		// root from it and verifies `signature` (produced under that current root)
-		// against it — a rotated identity would otherwise fail verification against
-		// the genesis key the DID embeds and silently drop out of the directory.
-		const rotationChain = await this.rootKey.loadChain(job.did);
 		await this.post(`${base}/api/v1/update`, {
 			did: job.did,
 			provider: job.provider,
 			updatedAt: job.signed_updated_at,
 			signature: job.signature,
-			rotation_chain: rotationChain
+			...(genesis && { pq_signature: job.pq_signature }),
+			...root
 		});
 		// Directory upsert is best-effort — its failure never fails the job.
 		if (job.directory_signature) {
@@ -341,7 +340,8 @@ export class RegistryService {
 					displayName: job.dir_display_name,
 					listed: job.dir_listed,
 					updatedAt: job.signed_updated_at,
-					signature: job.directory_signature
+					signature: job.directory_signature,
+					...(genesis && { pq_signature: job.directory_pq_signature, ...root })
 				});
 			} catch (err) {
 				this.logger.warn(

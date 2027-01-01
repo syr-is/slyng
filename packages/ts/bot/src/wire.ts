@@ -63,6 +63,7 @@ export interface ServerFrame {
 	emojisUpdate?: ServerRef;
 	overridesUpdate?: ServerRef;
 	voiceStateUpdate?: VoiceStateEvent;
+	userIdChange?: UserIdChange;
 	interactionCreate?: Interaction;
 }
 export interface Ready {
@@ -74,6 +75,10 @@ export interface Ready {
 	voiceStates: VoiceState[];
 }
 export interface Resumed {}
+export interface UserIdChange {
+	from: string;
+	to: string;
+}
 export interface Disconnected {
 	reason: string;
 	reconnect: boolean;
@@ -186,6 +191,8 @@ export interface Member {
 	roleIds: string[];
 	joinedAt?: string;
 	timeoutUntil?: string;
+	voiceMuted: boolean;
+	voiceDeafened: boolean;
 }
 export interface MemberList {
 	items: Member[];
@@ -213,6 +220,11 @@ export interface TimeoutMemberRequest {
 	userId: string;
 	seconds: number;
 	reason?: string;
+}
+export interface SetMemberVoiceRequest {
+	serverId: string;
+	userId: string;
+	on: boolean;
 }
 export interface Ban {
 	userId: string;
@@ -320,9 +332,11 @@ export interface Message {
 	editedAt?: string;
 	createdAt: string;
 	mentions: string[];
+	missing?: string;
 }
 export interface MessageList {
 	items: Message[];
+	next?: string;
 }
 export interface MessageInteraction {
 	id: string;
@@ -375,6 +389,16 @@ export interface SearchMessagesRequest {
 	query: string;
 	limit?: number;
 	offset?: number;
+	senderIds: string[];
+	channelIds: string[];
+	mentions: string[];
+	has: string[];
+	author?: string;
+	pinned?: boolean;
+	since?: string;
+	until?: string;
+	order?: string;
+	cursor?: string;
 }
 export interface SendMessageRequest {
 	channelId: string;
@@ -564,6 +588,7 @@ export interface Command {
 	options: CommandOption[];
 	requiredPermissions?: string;
 	directMessages?: boolean;
+	botPermissions?: string;
 }
 export interface CommandOption {
 	type: string;
@@ -698,6 +723,8 @@ export interface VoiceState {
 	selfDeaf: boolean;
 	hasCamera: boolean;
 	hasScreen: boolean;
+	serverMute: boolean;
+	serverDeaf: boolean;
 }
 export interface VoiceStateList {
 	items: VoiceState[];
@@ -705,6 +732,7 @@ export interface VoiceStateList {
 export interface VoiceTokenRequest {
 	channelId: string;
 	publicKey: string;
+	pqKeyHash: string;
 }
 export interface VoiceTokenResponse {
 	token: string;
@@ -753,6 +781,8 @@ export interface Methods {
 	ListBans: [ListMembersRequest, BanList];
 	TimeoutMember: [TimeoutMemberRequest, Empty];
 	RemoveTimeout: [MemberRef, Empty];
+	SetMemberMute: [SetMemberVoiceRequest, Empty];
+	SetMemberDeaf: [SetMemberVoiceRequest, Empty];
 	ListRoles: [ServerRef, RoleList];
 	CreateRole: [CreateRoleRequest, Role];
 	UpdateRole: [UpdateRoleRequest, Role];

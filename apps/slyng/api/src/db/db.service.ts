@@ -71,6 +71,10 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_bot_command_bot ON TABLE bot_command COLUMNS bot_did;
 			DEFINE INDEX IF NOT EXISTS idx_bot_command_server ON TABLE bot_command COLUMNS server_id;
 
+			DEFINE TABLE IF NOT EXISTS dashboard_visit SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_dashboard_visit ON TABLE dashboard_visit COLUMNS user_id, bot_did UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_dashboard_visit_bot ON TABLE dashboard_visit COLUMNS bot_did;
+
 			DEFINE TABLE IF NOT EXISTS webhook SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_server ON TABLE webhook COLUMNS server_id;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_channel ON TABLE webhook COLUMNS channel_id;
@@ -82,11 +86,15 @@ export class DbService implements OnModuleDestroy {
 
 			DEFINE TABLE IF NOT EXISTS message SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_message_channel ON TABLE message COLUMNS channel_id;
+			-- For search and history. Never CONCURRENTLY: until such an index is built, queries
+			-- use it and miss messages. Built at once, 200,000 messages take 2 seconds.
+			DEFINE INDEX IF NOT EXISTS idx_message_channel_time ON TABLE message COLUMNS channel_id, created_at;
 			DEFINE INDEX IF NOT EXISTS idx_message_sender ON TABLE message COLUMNS sender_id;
 
 			-- Encrypted direct messages: public keys and sealed keys only.
 			DEFINE TABLE IF NOT EXISTS device_log SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_device_log ON TABLE device_log COLUMNS did, generation, seq UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_device_log_device ON TABLE device_log COLUMNS device;
 			DEFINE TABLE IF NOT EXISTS device_request SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_device_request ON TABLE device_request COLUMNS did;
 			DEFINE TABLE IF NOT EXISTS conversation_epoch SCHEMALESS;
@@ -114,6 +122,8 @@ export class DbService implements OnModuleDestroy {
 
 			DEFINE TABLE IF NOT EXISTS user SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_user_did ON TABLE user COLUMNS did UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_alias_did ON TABLE identity_alias COLUMNS did UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_alias_to ON TABLE identity_alias COLUMNS to UNIQUE;
 
 			DEFINE TABLE IF NOT EXISTS platform_session SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_session_user ON TABLE platform_session COLUMNS user_id;
@@ -137,6 +147,8 @@ export class DbService implements OnModuleDestroy {
 
 			DEFINE TABLE IF NOT EXISTS server_timeout SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_timeout_member ON TABLE server_timeout COLUMNS server_id, user_id UNIQUE;
+			DEFINE TABLE IF NOT EXISTS server_voice_limit SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_voice_limit_member ON TABLE server_voice_limit COLUMNS server_id, user_id UNIQUE;
 
 			DEFINE TABLE IF NOT EXISTS report SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_report_server ON TABLE report COLUMNS server_id, status;

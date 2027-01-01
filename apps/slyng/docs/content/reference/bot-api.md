@@ -65,6 +65,8 @@ What arrives on it:
 | Calls          | `voice_state_update`                                                                                                                                             |
 | Commands       | `interaction_create`                                                                                                                                             |
 
+`user_id_change` says that someone's account has a [new ID](/roadmap/post-quantum-migration), with `from` and `to`. Rename whatever you keep about them. If it is the bot's own ID, the server ends the stream with `disconnected` and `reconnect` set, and the token goes on working.
+
 ## Requests
 
 Apart from `Connect`, each of these takes one message and gives one back.
@@ -130,6 +132,8 @@ Apart from `Connect`, each of these takes one message and gives one back.
 
 The media goes through LiveKit and is end-to-end encrypted. To join from another language, you have to follow [call keys](/specs/call-keys).
 
+`GetVoiceToken` also needs `pq_key_hash`, the hash of the bot's ML-KEM key. Bots made with an older `@slyng/bot` have to update it before they can join calls. See [Post-quantum keys](/specs/post-quantum#calls).
+
 ## Sending a file
 
 1. Call `StartUpload` with the name, type and size. You get an address.
@@ -152,5 +156,7 @@ Errors are the usual codes of gRPC, with a message that explains them.
 | `DEADLINE_EXCEEDED`  | It took too long                                                               |
 | `INTERNAL`           | Something went wrong on the server                                             |
 | `UNIMPLEMENTED`      | This server has no such request. It may be older than your copy of `bot.proto` |
+
+When a permission is missing, the metadata of the error has its name in `missing-permission`, such as `BAN_MEMBERS`. `SetMemberMute` and `SetMemberDeaf` are for the calls of a server. `Command` has `bot_permissions`, the permissions the bot needs for it as a number written as text.
 
 If you send a message and get `UNAVAILABLE` or `DEADLINE_EXCEEDED`, it may have arrived all the same. The numbers for all limits are in [limits and errors](/bots/limits).

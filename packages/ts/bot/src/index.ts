@@ -61,6 +61,7 @@ export {
 	type Override,
 	type OverrideOptions,
 	type Page,
+	type SearchOptions,
 	type RoleOptions,
 	type ServerEdit
 } from './structures/server';

@@ -8,11 +8,16 @@ impl Client {
 		&self,
 		channel_id: &str,
 		public_key: &str,
+		pq_key_hash: &str,
 	) -> Result<VoiceTokenResponse> {
 		self.transport
 			.post(
 				"/voice/token",
-				&json!({ "channel_id": channel_id, "public_key": public_key }),
+				&json!({
+					"channel_id": channel_id,
+					"public_key": public_key,
+					"pq_key_hash": pq_key_hash
+				}),
 			)
 			.await
 	}

@@ -21,8 +21,10 @@ export class UploadController {
 		const userId = req.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
 		try {
+			await this.uploads.checkChannel(userId, body.channel_id);
 			return await this.uploads.requestPresign(userId, body);
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}

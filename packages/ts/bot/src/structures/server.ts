@@ -24,6 +24,24 @@ export interface Page {
 	offset?: number;
 }
 
+export interface SearchOptions extends Page {
+	/** Written by any of these. */
+	from?: Ref[];
+	/** In any of these channels or threads. */
+	in?: Ref[];
+	/** Mentions any of these. */
+	mentions?: Ref[];
+	/** Has any of these in it. */
+	has?: ('link' | 'image' | 'video' | 'audio' | 'file' | 'embed' | 'poll')[];
+	author?: 'people' | 'bots';
+	pinned?: boolean;
+	since?: Date;
+	until?: Date;
+	order?: 'newest' | 'oldest';
+	/** `next` of the results before. Unlike `offset`, new messages don't move it. */
+	cursor?: string;
+}
+
 /** Commands of one server, or the ones that work everywhere. */
 export class Commands extends Manager {
 	readonly #serverId?: string;
@@ -86,6 +104,9 @@ export class Member extends Structure {
 	roleIds: string[] = [];
 	joinedAt: Date | null = null;
 	timeoutUntil: Date | null = null;
+	/** By a moderator, in every call of the server. */
+	voiceMuted = false;
+	voiceDeafened = false;
 
 	/** @internal */
 	constructor(client: Client, data: wire.Member) {
@@ -100,6 +121,8 @@ export class Member extends Structure {
 		this.roleIds = data.roleIds;
 		this.joinedAt = date(data.joinedAt) ?? this.joinedAt;
 		this.timeoutUntil = date(data.timeoutUntil);
+		this.voiceMuted = data.voiceMuted;
+		this.voiceDeafened = data.voiceDeafened;
 		return this;
 	}
 
@@ -134,6 +157,14 @@ export class Member extends Structure {
 			const seconds = Math.ceil(ms / 1000);
 			await this.client.rpc.call('TimeoutMember', { ...this.ref, seconds, reason });
 		}
+	}
+	/** Nobody hears them in this server's calls until you undo it. They can still show a picture. */
+	async setMute(on = true): Promise<void> {
+		await this.client.rpc.call('SetMemberMute', { ...this.ref, on });
+	}
+	/** They hear and see nobody in this server's calls until you undo it. */
+	async setDeaf(on = true): Promise<void> {
+		await this.client.rpc.call('SetMemberDeaf', { ...this.ref, on });
 	}
 	/** Deletes what they wrote in the whole server in the last so many seconds. */
 	async purge(seconds: number): Promise<void> {
@@ -504,10 +535,26 @@ export class Server extends Structure {
 		const { permissions } = await this.client.rpc.call('GetMyPermissions', { serverId: this.id });
 		return new Permissions(BigInt(permissions));
 	}
-	async searchMessages(query: string, page: Page = {}): Promise<Message[]> {
-		const request = { serverId: this.id, query, ...page };
-		const { items } = await this.client.rpc.call('SearchMessages', request);
-		return items.map((message) => this.client._message(message));
+	/** One page of results. `next` is there when there are more. */
+	async searchMessages(
+		query: string,
+		{ from, in: channels, mentions, has, since, until, ...rest }: SearchOptions = {}
+	): Promise<Message[] & { next?: string }> {
+		const { items, next } = await this.client.rpc.call('SearchMessages', {
+			serverId: this.id,
+			query,
+			senderIds: from?.map(idOf) ?? [],
+			channelIds: channels?.map(idOf) ?? [],
+			mentions: mentions?.map(idOf) ?? [],
+			has: has ?? [],
+			since: since?.toISOString(),
+			until: until?.toISOString(),
+			...rest
+		});
+		return Object.assign(
+			items.map((message) => this.client._message(message)),
+			{ next }
+		);
 	}
 
 	override toString(): string {

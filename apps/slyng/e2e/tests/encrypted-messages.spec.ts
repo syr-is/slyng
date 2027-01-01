@@ -210,7 +210,7 @@ test('search looks through the whole history on the device', async ({ browser })
 	await expect(theirs.getByText('Marmalade')).toHaveCount(0);
 
 	await theirs.getByRole('button', { name: 'Search this conversation' }).click();
-	await theirs.getByRole('textbox', { name: 'Search this conversation' }).fill('marmalade');
+	await theirs.getByRole('combobox', { name: 'Search this conversation' }).fill('marmalade');
 	const results = theirs.getByRole('list', { name: 'Results' }).getByRole('button');
 	await expect(results).toHaveCount(1);
 	await shot(theirs, 'search');

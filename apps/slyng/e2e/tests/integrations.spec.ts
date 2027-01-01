@@ -330,7 +330,7 @@ test('the whole portal works on a phone', async ({ browser }) => {
 	await shot('commands');
 
 	await open('Install');
-	await page.getByRole('switch', { name: 'Public' }).tap();
+	await page.getByRole('switch', { name: /^Public/ }).tap();
 	await expect(page.getByText(/Anyone with the link/)).toBeVisible();
 	await page.getByRole('switch', { name: 'Send messages' }).tap();
 	await page.getByRole('button', { name: 'Save permissions' }).tap();

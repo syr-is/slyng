@@ -1,14 +1,18 @@
 /** Building blocks shared by encrypted calls and encrypted messages. */
 
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { fromBase64Url, toBase64Url } from './base64url';
 
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' } as const;
 const NONCE_BYTES = 12;
 const utf8 = new TextEncoder();
 
+/** Bytes that `sealTo` puts in front: what the ML-KEM secret is opened with. */
+const CIPHERTEXT_BYTES = ml_kem768.lengths.cipherText as number;
+
 export interface SealingKeyPair {
 	privateKey: CryptoKey;
-	/** What others need to seal something for you. */
+	/** Half of what others need to seal something for you. */
 	publicKey: string;
 }
 
@@ -18,31 +22,108 @@ export async function createSealingKeyPair(): Promise<SealingKeyPair> {
 	return { privateKey: pair.privateKey, publicKey: toBase64Url(new Uint8Array(raw)) };
 }
 
-/** The key two people share. Both get the same one, and nobody else can. */
-export async function deriveSharedKey(
-	mine: SealingKeyPair,
-	theirs: string,
-	purpose: string
-): Promise<CryptoKey> {
+export interface KemKeyPair {
+	secretKey: Uint8Array<ArrayBuffer>;
+	/** The other half, 1,184 bytes. */
+	publicKey: Uint8Array<ArrayBuffer>;
+}
+
+export function createKemKeyPair(): KemKeyPair {
+	const { secretKey, publicKey } = ml_kem768.keygen();
+	return { secretKey: secretKey.slice(), publicKey: publicKey.slice() };
+}
+
+export const hashOf = async (bytes: Uint8Array<ArrayBuffer>) =>
+	toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+
+async function ecdh(mine: SealingKeyPair, theirs: string): Promise<Uint8Array<ArrayBuffer>> {
 	const publicKey = await crypto.subtle.importKey('raw', fromBase64Url(theirs), CURVE, false, []);
-	const secret = await crypto.subtle.deriveBits(
-		{ name: 'ECDH', public: publicKey },
-		mine.privateKey,
-		256
-	);
+	const algorithm = { name: 'ECDH', public: publicKey };
+	return new Uint8Array(await crypto.subtle.deriveBits(algorithm, mine.privateKey, 256));
+}
+
+async function deriveKey(secret: Uint8Array<ArrayBuffer>, info: string[]): Promise<CryptoKey> {
 	const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
 	return crypto.subtle.deriveKey(
 		{
 			name: 'HKDF',
 			hash: 'SHA-256',
 			salt: new Uint8Array(),
-			info: utf8.encode(`${purpose}\n${[mine.publicKey, theirs].sort().join('\n')}`)
+			info: utf8.encode(info.join('\n'))
 		},
 		material,
 		{ name: 'AES-GCM', length: 256 },
 		false,
 		['encrypt', 'decrypt']
 	);
+}
+
+/** Both secrets go in, so whoever wants the key has to break both algorithms. */
+async function hybridKey(
+	classic: Uint8Array<ArrayBuffer>,
+	pq: Uint8Array,
+	info: string[]
+): Promise<CryptoKey> {
+	const secret = new Uint8Array(classic.length + pq.length);
+	secret.set(classic);
+	secret.set(pq, classic.length);
+	return deriveKey(secret, info);
+}
+
+/** For one person only, with an ML-KEM secret that is new every time. */
+export async function sealTo(
+	mine: SealingKeyPair,
+	theirs: { publicKey: string; kemKey: Uint8Array<ArrayBuffer> },
+	purpose: string,
+	context: string,
+	plain: Uint8Array<ArrayBuffer>
+): Promise<Uint8Array<ArrayBuffer>> {
+	const { cipherText, sharedSecret } = ml_kem768.encapsulate(theirs.kemKey);
+	const ciphertext = cipherText.slice();
+	const key = await hybridKey(await ecdh(mine, theirs.publicKey), sharedSecret, [
+		purpose,
+		mine.publicKey,
+		theirs.publicKey,
+		await hashOf(theirs.kemKey),
+		await hashOf(ciphertext)
+	]);
+	const sealed = await seal(key, context, plain);
+	const out = new Uint8Array(ciphertext.length + sealed.length);
+	out.set(ciphertext);
+	out.set(sealed, ciphertext.length);
+	return out;
+}
+
+/** Throws unless `theirs` sealed it for us, for this purpose and context. */
+export async function openFrom(
+	mine: SealingKeyPair & { kem: KemKeyPair },
+	theirs: string,
+	purpose: string,
+	context: string,
+	message: Uint8Array
+): Promise<Uint8Array<ArrayBuffer>> {
+	const ciphertext = message.slice(0, CIPHERTEXT_BYTES);
+	const secret = ml_kem768.decapsulate(ciphertext, mine.kem.secretKey);
+	const key = await hybridKey(await ecdh(mine, theirs), secret, [
+		purpose,
+		theirs,
+		mine.publicKey,
+		await hashOf(mine.kem.publicKey),
+		await hashOf(ciphertext)
+	]);
+	return open(key, context, message.slice(CIPHERTEXT_BYTES));
+}
+
+/**
+ * How things were sealed before ML-KEM, only to open what is left of that.
+ * Nothing new may be sealed with it.
+ */
+export async function deriveOldSharedKey(
+	mine: SealingKeyPair,
+	theirs: string,
+	purpose: string
+): Promise<CryptoKey> {
+	return deriveKey(await ecdh(mine, theirs), [purpose, ...[mine.publicKey, theirs].sort()]);
 }
 
 /** `context` isn't secret or sent along: opening fails unless it is the same. */

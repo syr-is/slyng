@@ -23,6 +23,14 @@ import {
 } from '../common/permission-fold';
 import type { AuthedRequest } from './authed-request';
 
+export interface CallRights {
+	/** Send sound and pictures at all. */
+	speak: boolean;
+	/** By a moderator. */
+	muted: boolean;
+	deafened: boolean;
+}
+
 /**
  * Shared server-access authoriser used by:
  *  - `ServerAccessGuard` (HTTP route protection)
@@ -199,10 +207,26 @@ export class MemberAccessService {
 		const flags = Permissions.READ_MESSAGES | Permissions.CONNECT;
 		if (!(await this.channelsGranting(userId, [channelId], flags)).has(channelId)) return false;
 		const channel = await this.channels.findById(channelId);
-		if (channel?.type !== 'direct') return true;
+		if (channel?.type !== 'direct') return channel?.type !== 'dashboard';
 		if (await this.isPending(channelId)) return false;
 		const other = (await this.participantsOf(channelId)).find((did) => did !== userId);
 		return !other || (await this.dmPolicy.canDM(userId, other)).allowed;
+	}
+
+	/** What someone may do in a call, or null when they can't join it. */
+	async callRights(userId: string, channelId: string): Promise<CallRights | null> {
+		if (!(await this.canJoinCall(userId, channelId))) return null;
+		const channel = await this.channels.findById(channelId);
+		if (!channel?.server_id) return { speak: true, muted: false, deafened: false };
+		const [speakable, member] = await Promise.all([
+			this.channelsGranting(userId, [channelId], Permissions.SPEAK),
+			this.members.findOne({ server_id: channel.server_id, user_id: userId })
+		]);
+		return {
+			speak: speakable.has(channelId),
+			muted: !!member?.voice_muted,
+			deafened: !!member?.voice_deafened
+		};
 	}
 
 	async channelsOf(serverId: string): Promise<string[]> {

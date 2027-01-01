@@ -918,8 +918,9 @@ impl Client {
 		&self,
 		channel_id: String,
 		public_key: String,
+		pq_key_hash: String,
 	) -> std::result::Result<VoiceTokenResponse, JsValue> {
-		self.inner.voice_token(&channel_id, &public_key).await.map_err(err)
+		self.inner.voice_token(&channel_id, &public_key, &pq_key_hash).await.map_err(err)
 	}
 
 	// ── Uploads ──

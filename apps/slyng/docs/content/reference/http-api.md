@@ -59,6 +59,8 @@ An error has a status and a JSON body. `message` says what went wrong in words y
 | `429`  | Too many requests                                                                                             |
 | `5xx`  | Something went wrong on the server                                                                            |
 
+A `403` over a permission has it in `missing`, such as `"missing": "ATTACH_FILES"`. It is `READ_MESSAGES` when you can't see the channel, whatever else you lack there. The answer to sending a message has `missing` too, when it mentions everyone and nobody was notified.
+
 A missing, wrong or expired session gives `403` in most places, where many other APIs use `401`. If you get `403` for everything, sign in again.
 
 ## Limits

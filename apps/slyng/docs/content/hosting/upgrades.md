@@ -8,7 +8,7 @@ order: 5
 
 ## Choose a version
 
-Set `SLYNG_VERSION` to a full version, such as `1.3.1`, and you decide when your site changes. `1.3` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
+Set `SLYNG_VERSION` to a full version, such as `1.4.0`, and you decide when your site changes. `1.4` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
 
 ## Upgrade
 
@@ -18,13 +18,19 @@ Set `SLYNG_VERSION` to a full version, such as `1.3.1`, and you decide when your
 4. Set `SLYNG_VERSION` and start.
 
 ```bash
-git fetch --depth 1 origin tag v1.3.1
-git checkout v1.3.1
+git fetch --depth 1 origin tag v1.4.0
+git checkout v1.4.0
 docker compose up -d
 docker compose logs -f slyng-api
 ```
 
 In Dokploy, change `SLYNG_VERSION` and press **Deploy**. The site is away for a moment while the API restarts. Exports that were running start again by themselves.
+
+::: warning
+With 1.4, apps and bots from before it can't join calls or write encrypted messages until they update. In a browser, reloading is enough. Permissions such as Speak and Attach Files now count, so look through your roles.
+:::
+
+Accounts only move to [new IDs](/roadmap/post-quantum-migration) when you turn that on. Make another backup right before. Once an account has moved, going back to 1.3 means restoring it.
 
 ## Go back
 
@@ -49,9 +55,11 @@ set -a; . ./.env; set +a
 
 docker compose exec -T \
   -e SURREAL_USER=root -e SURREAL_PASS="$SURREALDB_PASS" \
-  surrealdb /surreal export --endpoint http://localhost:8000 \
+  surrealdb /surreal export --log none --endpoint http://localhost:8000 \
   --namespace slyng --database slyng - > "slyng-$(date +%F).surql"
 ```
+
+`--log none` matters. Without it, SurrealDB writes a line of its log into the backup, and restoring stops there. These pages left it out before Slyng 1.4. If you have a backup from then, look at its end and delete a last line with a date and `surreal::cli::export` in it.
 
 Look at the file afterwards. It should start with SurrealQL text and have a size that makes sense. If you changed `SURREALDB_NAMESPACE` or `SURREALDB_DATABASE`, use your names.
 
@@ -75,7 +83,7 @@ Restore into a new, empty database next to the old one. If something goes wrong,
 
    docker compose exec -T \
      -e SURREAL_USER=root -e SURREAL_PASS="$SURREALDB_PASS" \
-     surrealdb /surreal import --endpoint http://localhost:8000 \
+     surrealdb /surreal import --log none --endpoint http://localhost:8000 \
      --namespace slyng --database slyng_restored /tmp/restore.surql
    ```
 
@@ -84,7 +92,7 @@ Restore into a new, empty database next to the old one. If something goes wrong,
 On a new server, [install Slyng](/hosting) with your old `.env`, but start only `surrealdb` before the import.
 
 ::: warning
-We checked these commands against the options of SurrealDB 2.6, but haven't timed or tested them with a large site. Practise a restore on another machine before you need one.
+We restored a small site with these commands and got an identical copy, but haven't timed or tested them with a large one. Practise a restore on another machine before you need one.
 :::
 
 ## The database's own version

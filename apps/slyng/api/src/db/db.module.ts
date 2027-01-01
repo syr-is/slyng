@@ -7,7 +7,8 @@ import {
 	ServerRoleRepository,
 	ServerInviteRepository,
 	ServerBanRepository,
-	ServerTimeoutRepository
+	ServerTimeoutRepository,
+	ServerVoiceLimitRepository
 } from '../server/server.repository';
 import {
 	ChannelRepository,
@@ -68,6 +69,8 @@ import {
 	DeviceRequestRepository
 } from '../encryption/encryption.repository';
 import { SecondFactorRepository } from '../idp/second-factor.repository';
+import { DashboardVisitRepository } from '../dashboard/dashboard.repository';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { IdentityRotationRepository } from '../idp/idp-rotation.repository';
 import { ReportRepository } from '../report/report.repository';
 import { IdpAuditRepository } from '../idp/idp-audit.repository';
@@ -80,6 +83,7 @@ const repositories = [
 	ServerInviteRepository,
 	ServerBanRepository,
 	ServerTimeoutRepository,
+	ServerVoiceLimitRepository,
 	ReportRepository,
 	ChannelRepository,
 	ChannelParticipantRepository,
@@ -119,6 +123,8 @@ const repositories = [
 	FollowRepository,
 	IdentityRegistryRepository,
 	OutboxRepository,
+	IdentityAliasRepository,
+	DashboardVisitRepository,
 	IdentityRotationRepository,
 	SecondFactorRepository,
 	NotificationLevelRepository,

@@ -55,6 +55,8 @@ sequenceDiagram
 
 To keep using the servers on your **old** site, sign in there with **Sign in via Syr** and the address of your new home. It recognises your DID. [Account exports](/using/exports) has the details of the file.
 
+A file from before your account got its [new ID](/roadmap/post-quantum-migration) can still be imported on another site, and makes an account with the older ID there. On the site where the account moved, import it in the settings: what's in it goes to your new ID. Sites that don't know the new IDs refuse files that have one.
+
 ## If your key is on your own device
 
 There is nothing to move but your content. Sign in to the new site with your device first, then import the file under **Settings → Export and import**.

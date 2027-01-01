@@ -4,19 +4,21 @@ import { randomBytes } from 'node:crypto';
 import {
 	generateRootKeypair,
 	createAegisBundle,
-	deriveDid,
-	encodeMultibase,
-	sign
+	createIdentity
 } from '@slyng/idp-crypto';
 import type {
 	AegisBundle,
+	GenesisRecord,
 	InviteCodeValue,
 	LocalRegisterRequest,
 	RegistrationMode,
+	RootRotation,
 	RotationStatement,
 	SecondFactorProof
 } from '@slyng/types';
 import { rootHistory } from '../auth/identity-proof';
+import { IdentityAliasRepository } from './identity-alias.repository';
+import { IdentityUpgradeService } from './identity-upgrade.service';
 import { IdentityRotationRepository } from './idp-rotation.repository';
 import { AuthService } from '../auth/auth.service';
 import { IdpCryptoService } from './idp-crypto.service';
@@ -24,6 +26,7 @@ import { IdpJwtService } from './idp-jwt.service';
 import { KvService } from './kv.service';
 import { SecondFactorService } from './second-factor.service';
 import { PlatformService } from './platform.service';
+import { signAs, type RootSigned } from './root-key.service';
 import {
 	DelegatedKeyRepository,
 	IdentityRepository,
@@ -74,7 +77,9 @@ export class AccountService {
 		private readonly delegatedKeys: DelegatedKeyRepository,
 		private readonly authService: AuthService,
 		private readonly secondFactor: SecondFactorService,
-		private readonly rotations: IdentityRotationRepository
+		private readonly rotations: IdentityRotationRepository,
+		private readonly aliases: IdentityAliasRepository,
+		private readonly upgrades: IdentityUpgradeService
 	) {}
 
 	getPublicUrl(): string {
@@ -91,7 +96,7 @@ export class AccountService {
 
 	/**
 	 * Register a local account: Argon2id password hash → root Ed25519
-	 * keypair → Aegis bundle → did:syr → self-delegation → chat user row →
+	 * keypair → Aegis bundle → ID with a hash of both root keys → self-delegation → chat user row →
 	 * session. Rolls back everything created so far on any step failure.
 	 */
 	async register(
@@ -184,12 +189,13 @@ export class AccountService {
 			// Identity: Aegis bundle + DID + self-delegation, all within the
 			// lifetime of the in-memory seed.
 			const bundle = await createAegisBundle(rootKeypair.privateKey, password);
-			const did = deriveDid(rootKeypair.publicKey);
+			const { did, genesis } = createIdentity(rootKeypair.privateKey);
 			const recovery = await this.crypto.createRecovery(rootKeypair.privateKey);
 
 			await this.identities.createIdentityAegis({
 				did,
-				publicKey: bundle.pub,
+				publicKey: genesis.root,
+				genesis,
 				aegisBundle: bundle,
 				recovery: recovery.bundle,
 				accountId: account.id,
@@ -202,7 +208,7 @@ export class AccountService {
 				did,
 				platformOrigin: this.getPublicUrl(),
 				platformName: 'Slyng',
-				rootSignFn: async (statement) => sign(statement, rootKeypair.privateKey)
+				rootSignFn: (statement) => signAs(did, statement, rootKeypair.privateKey)
 			});
 			undoSteps.push(() => this.delegatedKeys.deleteByDid(did));
 
@@ -241,9 +247,9 @@ export class AccountService {
 		if (await this.accounts.usernameExists(username)) {
 			throw new HttpException('Username already exists', 409);
 		}
-		const { publicKey, privateKey } = await generateRootKeypair();
+		const { privateKey } = await generateRootKeypair();
+		const { did, genesis } = createIdentity(privateKey);
 		privateKey.fill(0);
-		const did = deriveDid(publicKey);
 		const now = new Date();
 		const account = await this.accounts.create({
 			username,
@@ -256,7 +262,8 @@ export class AccountService {
 		});
 		await this.identities.createIdentityExternal({
 			did,
-			publicKey: encodeMultibase(publicKey),
+			publicKey: genesis.root,
+			genesis,
 			accountId: account.id,
 			now
 		});
@@ -297,6 +304,7 @@ export class AccountService {
 		did: string,
 		password: string
 	): Promise<{ did: string; sessionId: string; bridge: string }> {
+		did = await this.upgrades.atSignIn(did, password);
 		const identity = await this.identities.findByDid(did);
 		if (!identity) throw new HttpException('Invalid credentials', 401);
 
@@ -334,7 +342,7 @@ export class AccountService {
 		delegatePublicKeyMultibase: string;
 		aegisDelegate: AegisBundle;
 		canonicalDelegation: string;
-		signatureMultibase: string;
+		signed: RootSigned;
 		inviteCode?: string;
 		displayName?: string;
 	}): Promise<{ did: string; sessionId: string; bridge: string }> {
@@ -420,7 +428,7 @@ export class AccountService {
 			platformName: 'Slyng',
 			delegatePublicKeyMultibase: params.delegatePublicKeyMultibase,
 			aegisDelegate: params.aegisDelegate,
-			signatureMultibase: params.signatureMultibase,
+			signed: params.signed,
 			canonicalDelegation: params.canonicalDelegation,
 			createdAt: now
 		});
@@ -451,19 +459,21 @@ export class AccountService {
 		password: string;
 		did: string;
 		publicKey: string;
+		genesis?: GenesisRecord;
 		aegisBundle: AegisBundle;
-		rotations: RotationStatement[];
+		rotations: RotationStatement[] | RootRotation[];
 		displayName?: string;
 		inviteCode?: string;
 	}): Promise<NewLocalSession> {
-		const { username, password, did, publicKey, aegisBundle } = params;
+		const { username, password, did, publicKey, genesis, aegisBundle } = params;
 
 		const mode = await this.getRegistrationMode();
 		if (mode === 'closed') throw new HttpException('Registration is closed', 403);
 		if (await this.accounts.usernameExists(username)) {
 			throw new HttpException('Username already exists', 409);
 		}
-		if (await this.identities.findByDid(did)) {
+		// The file may be from before the account got a new ID.
+		if (await this.identities.findByDid(this.aliases.current(did))) {
 			throw new HttpException('This account is already on this server. Sign in instead.', 409);
 		}
 
@@ -496,6 +506,7 @@ export class AccountService {
 			await this.identities.createIdentityAegis({
 				did,
 				publicKey,
+				genesis,
 				aegisBundle,
 				recovery: recovery.bundle,
 				accountId: account.id,

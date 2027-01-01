@@ -5,10 +5,11 @@ import { randomUUID } from 'node:crypto';
 import {
 	generateDeviceKeypair,
 	encodeMultibase,
-	decodeMultibase,
 	ED25519_MULTICODEC_PREFIX,
 	canonicalize,
-	verify,
+	verifyByRoot,
+	type CurrentRoot,
+	isHashDid,
 	isValidSyrDid
 } from '@slyng/idp-crypto';
 import { Public } from '../auth/public.decorator';
@@ -53,6 +54,13 @@ export class IndependentLoginController {
 	async challenge(@Body() body: IndependentLoginChallengeDto) {
 		if (!isValidSyrDid(body.did)) {
 			this.oauthError(400, 'invalid_did', 'did must be a valid did:syr');
+		}
+		if (isHashDid(body.did)) {
+			this.oauthError(
+				400,
+				'unsupported_did',
+				'Syner can\'t sign in with the new kind of ID yet. Use your password.'
+			);
 		}
 
 		// If this is a brand-new identity, respect the registration gate up
@@ -143,33 +151,26 @@ export class IndependentLoginController {
 			this.oauthError(403, 'mismatched_did', 'did does not match the challenge');
 		}
 
-		let publicKey: Uint8Array;
+		let root: CurrentRoot;
 		try {
 			// Verify against the CURRENT root from the DID's verified rotation
 			// chain (genesis for a brand-new or un-rotated identity) — so a
 			// self-custody user who has rotated their device root still signs in.
-			publicKey = await this.rootKey.getCurrentRootKey(body.did);
+			root = await this.rootKey.current(body.did);
 		} catch {
 			this.oauthError(400, 'invalid_did', 'Malformed DID');
 		}
-		let sigBytes: Uint8Array;
-		try {
-			sigBytes = decodeMultibase(body.signature);
-		} catch {
-			this.oauthError(400, 'invalid_signature', 'Signature is not valid multibase');
-		}
-		const valid = await verify(pending.message, sigBytes, publicKey);
-		if (!valid) {
+		if (!verifyByRoot(pending.message, body, root)) {
 			this.oauthError(403, 'invalid_signature', 'Signature does not verify against the current root');
 		}
 
 		const { bridge } = await this.accountService.loginSelfCustody({
 			did: body.did,
-			publicKey: body.did.replace(/^did:syr:/, ''),
+			publicKey: root.root,
 			delegatePublicKeyMultibase: pending.delegate_public_key_multibase,
 			aegisDelegate: pending.aegis_delegate,
 			canonicalDelegation: pending.message,
-			signatureMultibase: body.signature,
+			signed: { signature: body.signature, pq_signature: body.pq_signature },
 			inviteCode: pending.invite_code,
 			displayName: pending.display_name
 		});

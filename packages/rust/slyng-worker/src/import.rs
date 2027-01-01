@@ -13,7 +13,7 @@ use ciborium::Value as Cbor;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{Cursor, Read, Seek, Write},
 };
@@ -40,16 +40,30 @@ pub fn run(job: &Job) -> Result<Value> {
     )?;
     match &job.transfer.did {
         None => describe(&mut bundle),
-        Some(did) if *did != bundle.did => refuse("This file belongs to a different account."),
         Some(did) => {
+            let ids = moved_ids(job)?;
+            // A file from before the account got its new ID is still its own.
+            if ids.get(&bundle.did).unwrap_or(&bundle.did) != did {
+                return refuse("This file belongs to a different account.");
+            }
             let mut stored = HashSet::new();
-            store(job, did, &mut bundle, &mut stored).inspect_err(|_| {
+            store(job, did, ids, &mut bundle, &mut stored).inspect_err(|_| {
                 if let Err(e) = forget(job, did, &stored) {
                     warn!("{}: files may be left behind: {e:#}", job.transfer.local_id);
                 }
             })
         }
     }
+}
+
+/// The new ID of everyone here who had an older one.
+fn moved_ids(job: &Job) -> Result<HashMap<String, String>> {
+    let rows = job.wait(job.db.rows("SELECT did, to FROM identity_alias", json!({})))?;
+    let id = |row: &Value, name: &str| Some(row[name].as_str()?.to_owned());
+    Ok(rows
+        .iter()
+        .filter_map(|row| Some((id(row, "did")?, id(row, "to")?)))
+        .collect())
 }
 
 fn download(job: &Job) -> Result<(File, u64)> {
@@ -88,7 +102,6 @@ fn describe(bundle: &mut Bundle) -> Result<Value> {
         "bundle": {
             "did": bundle.did,
             "verification": bundle.verification,
-            "root_key": bundle.root_multibase(),
             "identity": bundle.identity,
             "display_name": profile["display_name"].as_str(),
         },
@@ -115,7 +128,13 @@ fn has_account(job: &Job, did: &str) -> Result<bool> {
     Ok(!account.is_empty())
 }
 
-fn store(job: &Job, did: &str, bundle: &mut Bundle, stored: &mut HashSet<String>) -> Result<Value> {
+fn store(
+    job: &Job,
+    did: &str,
+    ids: HashMap<String, String>,
+    bundle: &mut Bundle,
+    stored: &mut HashSet<String>,
+) -> Result<Value> {
     if !has_account(job, did)? {
         return refuse("This account no longer exists.");
     }
@@ -123,13 +142,19 @@ fn store(job: &Job, did: &str, bundle: &mut Bundle, stored: &mut HashSet<String>
         store_rotations(job, did, bundle)?;
     }
 
-    let folder = format!("uploads/{did}/");
-    store_assets(job, &folder, bundle, stored)?;
-    let links = Links {
+    let former = bundle.identity["former_did"].as_str().map(str::to_owned);
+    let mut links = Links {
         base: job.storage.public_base.clone(),
-        keys: stored.clone(),
-        folder,
+        folder: format!("uploads/{did}/"),
+        from: [Some(bundle.did.clone()), former]
+            .into_iter()
+            .flatten()
+            .map(|id| format!("uploads/{id}/"))
+            .collect(),
+        keys: HashSet::new(),
+        ids,
     };
+    links.keys = store_assets(job, &links, bundle, stored)?;
     let mut imported = json!({ "registries": 0, "assets": links.keys.len() });
     for (name, table) in RECORDS {
         let mut batch = Batch {
@@ -189,26 +214,28 @@ fn store_rotations(job: &Job, did: &str, bundle: &Bundle) -> Result<()> {
         "IF array::is_empty((SELECT id FROM identity_rotation WHERE did = $did)) {
             FOR $r IN $rotations {
                 CREATE identity_rotation SET did = $did, seq = $r.seq, prev_root = $r.prevRoot,
-                    new_root = $r.newRoot, rotated_at = $r.rotatedAt, signature = $r.signature,
-                    created_at = time::now()
+                    previous = $r.previous, new_root = $r.newRoot ?? $r.root, pq_root = $r.pq_root,
+                    rotated_at = $r.rotatedAt ?? $r.rotated_at, signature = $r.signature,
+                    pq_signature = $r.pq_signature, created_at = time::now()
             }
          }",
         vec![("did", did.into()), ("rotations", cbor(&bundle.rotations)?)],
     )
 }
 
-/// Adds the keys to `stored`, each before it is written.
+/// Adds the keys to `stored`, each before it is written. Returns what they are
+/// called in the file.
 fn store_assets(
     job: &Job,
-    folder: &str,
+    links: &Links,
     bundle: &mut Bundle,
     stored: &mut HashSet<String>,
-) -> Result<()> {
+) -> Result<HashSet<String>> {
     let mut keys = HashSet::new();
     let mut ignored = 0;
     bundle.items("assets.json", |item, _| {
         match item["key"].as_str() {
-            Some(key) if is_inside(folder, key) => {
+            Some(key) if links.key_here(key).is_some() => {
                 keys.insert(key.to_owned());
             }
             _ => ignored += 1,
@@ -222,8 +249,12 @@ fn store_assets(
         );
     }
 
-    for key in keys {
-        let Some(mut file) = bundle.file(&format!("assets/{key}"))? else {
+    let mut found = HashSet::new();
+    for name in keys {
+        let Some(key) = links.key_here(&name) else {
+            continue;
+        };
+        let Some(mut file) = bundle.file(&format!("assets/{name}"))? else {
             continue;
         };
         let mut head = Vec::new();
@@ -237,8 +268,9 @@ fn store_assets(
             job.storage
                 .write(&key, mime, &mut whole, |n| job.advance(n)),
         )?;
+        found.insert(name);
     }
-    Ok(())
+    Ok(found)
 }
 
 fn sniff(head: &[u8]) -> Option<&'static str> {
@@ -269,10 +301,12 @@ pub(crate) fn record_of(item: Value, links: &Links) -> Option<(String, Cbor)> {
         record.remove(field);
     }
     // Files are shared and deleted by this key.
-    if !matches!(record.get("key"), Some(Value::String(key)) if is_inside(&links.folder, key)) {
-        record.remove("key");
+    let key = record.remove("key");
+    let mut record = links.rewrite_all(record);
+    if let Some(key) = key.and_then(|key| links.key_here(key.as_str()?)) {
+        record.insert("key".into(), key.into());
     }
-    Some((id, with_dates(links.rewrite_all(record))?))
+    Some((id, with_dates(record)?))
 }
 
 fn with_dates(record: Map<String, Value>) -> Option<Cbor> {
@@ -385,11 +419,33 @@ fn store_profile(job: &Job, did: &str, bundle: &mut Bundle, links: &Links) -> Re
 /// Points links to the files that came along at this server's copies.
 pub(crate) struct Links {
     pub(crate) base: String,
+    /// Where this account's files are here.
     pub(crate) folder: String,
+    /// Where they were. With an older ID, the account had another folder.
+    pub(crate) from: Vec<String>,
+    /// The files that came along, by the names they had.
     pub(crate) keys: HashSet<String>,
+    pub(crate) ids: HashMap<String, String>,
 }
 
 impl Links {
+    /// What a file of theirs is called here. `None` for anybody else's.
+    fn key_here(&self, key: &str) -> Option<String> {
+        let from = self.from.iter().find(|from| is_inside(from, key))?;
+        Some(format!("{}{}", self.folder, &key[from.len()..]))
+    }
+
+    /// An ID, or `<id>:<record>`, of someone who has a new one.
+    fn with_new_id(&self, text: &str) -> Option<String> {
+        let end = "did:syr:".len()
+            + text
+                .strip_prefix("did:syr:")?
+                .find(':')
+                .unwrap_or(text.len());
+        let (did, rest) = text.split_at(end.min(text.len()));
+        Some(self.ids.get(did)?.to_owned() + rest)
+    }
+
     fn rewrite_all(&self, record: Map<String, Value>) -> Map<String, Value> {
         record
             .into_iter()
@@ -399,7 +455,10 @@ impl Links {
 
     fn rewrite_value(&self, value: Value) -> Value {
         match value {
-            Value::String(text) if text.contains(&self.folder) => self.rewrite(&text).into(),
+            Value::String(text) => match self.with_new_id(&text) {
+                Some(new) => new.into(),
+                None => self.rewrite(&text).into(),
+            },
             Value::Array(items) => items.into_iter().map(|v| self.rewrite_value(v)).collect(),
             Value::Object(fields) => self.rewrite_all(fields).into(),
             other => other,
@@ -421,7 +480,7 @@ impl Links {
                 Some((key, after)) => {
                     out.push_str(&self.base);
                     out.push('/');
-                    out.push_str(key);
+                    out.push_str(&key);
                     rest = match link[after..].starts_with('?') {
                         true => &from[link.len()..],
                         false => &from[after..],
@@ -437,22 +496,24 @@ impl Links {
         out + rest
     }
 
-    /// The longest known key at the first place in the link that has one, and
-    /// where it ends.
-    fn find_key<'a>(&self, link: &'a str) -> Option<(&'a str, usize)> {
+    /// The longest known key at the first place in the link that has one, as it
+    /// is called here, and where it ends.
+    fn find_key(&self, link: &str) -> Option<(String, usize)> {
         // A real link has one. More would only be there to keep us busy.
-        link.match_indices(&self.folder)
-            .take(4)
-            .find_map(|(start, _)| {
+        let places = |from| link.match_indices(from).take(4);
+        self.from
+            .iter()
+            .flat_map(|from| places(from.as_str()))
+            .find_map(|(start, from)| {
                 let tail = &link[start..];
                 let longest = tail
                     .char_indices()
                     .map(|(i, c)| i + c.len_utf8())
                     .take(1024);
                 let end = longest
-                    .filter(|&end| end > self.folder.len() && self.keys.contains(&tail[..end]))
+                    .filter(|&end| end > from.len() && self.keys.contains(&tail[..end]))
                     .last()?;
-                Some((&tail[..end], start + end))
+                Some((self.key_here(&tail[..end])?, start + end))
             })
     }
 }

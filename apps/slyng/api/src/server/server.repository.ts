@@ -44,6 +44,9 @@ export interface ServerMemberRow extends Record<string, unknown> {
 	role_ids: RecordId[];
 	nickname?: string | null;
 	timeout_until?: Date | null;
+	/** By a moderator, in the server's calls. */
+	voice_muted?: boolean;
+	voice_deafened?: boolean;
 	joined_at: Date;
 	created_at: Date;
 	updated_at: Date;
@@ -115,6 +118,22 @@ export interface ServerTimeoutRow extends Record<string, unknown> {
 @Injectable()
 export class ServerTimeoutRepository extends BaseRepository<ServerTimeoutRow> {
 	protected tableName = 'server_timeout';
+	constructor(db: DbService) { super(db); }
+}
+
+/** Who is muted or deafened in a server's calls. Kept like a timeout, for the same reason. */
+export interface ServerVoiceLimitRow extends Record<string, unknown> {
+	id: RecordId;
+	server_id: RecordId;
+	user_id: string;
+	voice_muted: boolean;
+	voice_deafened: boolean;
+	updated_at: Date;
+}
+
+@Injectable()
+export class ServerVoiceLimitRepository extends BaseRepository<ServerVoiceLimitRow> {
+	protected tableName = 'server_voice_limit';
 	constructor(db: DbService) { super(db); }
 }
 

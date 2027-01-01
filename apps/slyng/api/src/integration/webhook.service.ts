@@ -8,7 +8,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { RecordId } from 'surrealdb';
 import {
-	Permissions,
 	stringToRecordId,
 	WEBHOOKS_PER_CHANNEL,
 	WsOp,
@@ -159,10 +158,12 @@ export class WebhookService {
 		) {
 			throw new BadRequestException('Pick a text channel on this server');
 		}
-		const needed = Permissions.MANAGE_CHANNELS | Permissions.READ_MESSAGES;
-		if (!(await this.roles.hasPermission(actor, serverId, needed, id))) {
-			throw new ForbiddenException('You cannot manage this channel');
+		const refusal = 'You cannot manage this channel';
+		// Someone who can't see it isn't told more than that.
+		if (!(await this.access.canReadChannels(actor, [id])).has(id)) {
+			throw new ForbiddenException(refusal);
 		}
+		await this.roles.requirePermission(actor, serverId, 'MANAGE_CHANNELS', id, refusal);
 		return channel.id;
 	}
 

@@ -43,7 +43,7 @@ it('asks for the password again when a site was approved before', async () => {
 			findByDidAndPlatformOrigin: async () => ({ id: { id: 'key' }, public_key: 'z6Mk' })
 		}
 	}) as PlatformService;
-	const approve = (rootSignFn: () => Promise<Uint8Array>) =>
+	const approve = (rootSignFn: () => Promise<{ signature: string }>) =>
 		service.createPlatformDelegation({
 			did: 'did:syr:a',
 			platformOrigin: 'https://chat.example',
@@ -54,7 +54,7 @@ it('asks for the password again when a site was approved before', async () => {
 	await expect(approve(() => Promise.reject(new Error('Aegis decryption failed')))).rejects.toThrow(
 		'Aegis'
 	);
-	expect(await approve(async () => new Uint8Array(64))).toEqual({
+	expect(await approve(async () => ({ signature: 'z' }))).toEqual({
 		delegatePublicKey: 'z6Mk',
 		delegatedKeyId: 'key'
 	});

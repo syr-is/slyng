@@ -1,6 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { WsOp } from '@slyng/types';
 import { onWsEvent, send } from './ws.svelte';
+import { followIds } from '../utils/rename-id';
 
 /**
  * User presence tracking. Updated by WS events.
@@ -73,3 +74,5 @@ onWsEvent(WsOp.READY, (raw) => {
 		});
 	}
 });
+
+followIds(() => [presences]);

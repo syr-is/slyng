@@ -3,7 +3,7 @@ import type { ServerDuplexStream } from '@grpc/grpc-js';
 import { WsOp } from '@slyng/types';
 import type { AuthedRequest } from '../auth/authed-request';
 import type { ChatGateway } from '../gateway/chat.gateway';
-import type { EventStream } from '../gateway/connection';
+import { RECONNECT, type EventStream } from '../gateway/connection';
 import type { SightService } from './sight.service';
 import { list, toInteraction, toRole, type Fields } from './wire';
 
@@ -66,7 +66,8 @@ const HANDLED: ReadonlySet<number> = new Set([
 	WsOp.PRESENCE_UPDATE_BROADCAST,
 	WsOp.PROFILE_UPDATE,
 	WsOp.VOICE_STATE_UPDATE_BROADCAST,
-	WsOp.INTERACTION_CREATE
+	WsOp.INTERACTION_CREATE,
+	WsOp.IDENTITY_CHANGED
 ]);
 const CONVERSATIONS = 'conversations';
 
@@ -256,9 +257,9 @@ export class BotSession implements EventStream {
 		setTimeout(() => stream.destroy(), LAST_WORDS_MS).unref();
 	}
 
-	/** From the gateway: the token was revoked, or the bot is gone. */
-	close(_code: number, reason: string): void {
-		this.hangUp(this.endReason ?? reason, { reconnect: false });
+	/** From the gateway: the token was revoked, the bot is gone, or it has a new ID. */
+	close(code: number, reason: string): void {
+		this.hangUp(this.endReason ?? reason, { reconnect: code === RECONNECT });
 	}
 
 	/** For good. */
@@ -449,6 +450,8 @@ export class BotSession implements EventStream {
 			case WsOp.PROFILE_UPDATE:
 				if (this.knows(d.did)) this.emit({ user_update: { user_id: d.did } });
 				return;
+			case WsOp.IDENTITY_CHANGED:
+				return this.identityChanged(d.from as string, d.to as string);
 			case WsOp.VOICE_STATE_UPDATE_BROADCAST:
 				return this.callChanged(d);
 			case WsOp.INTERACTION_CREATE:
@@ -467,6 +470,18 @@ export class BotSession implements EventStream {
 			await this.subscribe([id]);
 		}
 		this.emit({ thread_update: d });
+	}
+
+	private identityChanged(from: string, to: string): void {
+		if (from === this.did || !this.knows(from)) return;
+		for (const people of this.people.values()) if (people.delete(from)) people.add(to);
+		for (const [id, people] of this.friends) {
+			this.friends.set(
+				id,
+				people.map((did) => (did === from ? to : did))
+			);
+		}
+		this.emit({ user_id_change: { from, to } });
 	}
 
 	private async memberChanged(serverId: string | undefined, d: Fields): Promise<void> {

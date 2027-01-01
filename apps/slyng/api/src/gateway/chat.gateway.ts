@@ -20,6 +20,7 @@ import {
 	WsUnwatchProfilesPayloadSchema,
 	WsVoiceStateUpdatePayloadSchema,
 	WsWatchProfilesPayloadSchema,
+	type IdentityChanged,
 	type WsIdentifyPayload,
 	type WsPresenceUpdatePayload,
 	type WsTypingStartPayload,
@@ -27,7 +28,7 @@ import {
 	type WsWatchProfileEntry
 } from '@slyng/types';
 import { parseFrame, parseListField, type ListField } from './ws-payloads';
-import { VoiceService } from '../voice/voice.service';
+import { VoiceService, type VoiceState } from '../voice/voice.service';
 import { LiveKitService } from '../voice/livekit.service';
 import { AuthService } from '../auth/auth.service';
 import { UserRepository } from '../auth/user.repository';
@@ -36,7 +37,8 @@ import { ProfileWatcherService } from '../profile-watcher/profile-watcher.servic
 import { serializeForWire } from '../common/serialize';
 import { describeError } from '../common/describe-error';
 import { isChannelTopic } from '../common/channel-topics';
-import type { GatewayClient } from './connection';
+import { IdentityAliasRepository } from '../idp/identity-alias.repository';
+import { RECONNECT, type GatewayClient } from './connection';
 
 // Element contracts, read off the generated payload schemas rather than
 // restated next to them. A second hand-written definition of a wire shape is
@@ -69,10 +71,24 @@ const CHANGES_ACCESS = new Set<number>([
 	WsOp.CATEGORY_UPDATE,
 	WsOp.CATEGORY_DELETE,
 	WsOp.MEMBER_UPDATE,
+	// Also when one comes back from the trash.
+	WsOp.ROLE_CREATE,
 	WsOp.ROLE_UPDATE,
 	WsOp.ROLE_DELETE,
 	WsOp.PERMISSION_OVERRIDE_UPDATE
 ]);
+
+const stateUpdate = (state: VoiceState) => ({
+	user_id: state.user_id,
+	channel_id: state.channel_id,
+	self_mute: state.self_mute,
+	self_deaf: state.self_deaf,
+	server_mute: state.server_mute,
+	server_deaf: state.server_deaf,
+	has_camera: state.has_camera,
+	has_screen: state.has_screen,
+	action: 'state_update'
+});
 
 @WebSocketGateway({ path: '/ws' })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit {
@@ -105,7 +121,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		@Optional()
 		@Inject(forwardRef(() => ProfileWatcherService))
 		private readonly profileWatcher?: ProfileWatcherService,
-		@Optional() @Inject(LiveKitService) private readonly livekit?: LiveKitService
+		@Optional() @Inject(LiveKitService) private readonly livekit?: LiveKitService,
+		@Optional()
+		@Inject(IdentityAliasRepository)
+		private readonly aliases?: IdentityAliasRepository
 	) {}
 
 	/**
@@ -602,6 +621,20 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
+	/** A moderator muted or deafened someone, or undid it. Everyone is told, them included. */
+	async moderateCall(userId: string, serverId: string): Promise<void> {
+		const current = this.voiceService?.getUserState(userId);
+		if (current?.server_id !== serverId) return;
+		const rights = await this.memberAccess?.callRights(userId, current.channel_id);
+		if (!rights) return;
+		await this.livekit?.setRights(current.channel_id, userId, rights);
+		const updated = this.voiceService?.setModerated(userId, {
+			server_mute: rights.muted,
+			server_deaf: rights.deafened
+		});
+		if (updated) await this.announceCall(updated, stateUpdate(updated));
+	}
+
 	/**
 	 * Take someone out of any call they are in on this server. Both halves
 	 * matter: clearing the voice state updates the member lists, and removing
@@ -752,31 +785,25 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				);
 			}
 			const updated = this.voiceService.getUserState(state.userId)!;
-			await this.announceCall(
-				updated,
-				{
-					user_id: state.userId,
-					channel_id: data.channel_id,
-					self_mute: updated.self_mute,
-					self_deaf: updated.self_deaf,
-					has_camera: updated.has_camera,
-					has_screen: updated.has_screen,
-					action: 'state_update'
-				},
-				state.userId
-			);
+			await this.announceCall(updated, stateUpdate(updated), state.userId);
 			return;
 		}
 
 		// Joining subscribes this socket to the channel and its server, so it
 		// has to pass the same check as asking for a call token.
-		if (!(await this.memberAccess?.canJoinCall(state.userId, data.channel_id))) {
+		const rights = await this.memberAccess?.callRights(state.userId, data.channel_id);
+		if (!rights) {
 			this.logger.warn(`Voice join denied did=${state.userId.slice(0, 24)}`);
 			return;
 		}
 
 		// Join voice channel
-		const voiceState = await this.voiceService.join(state.userId, data.channel_id, '');
+		const voiceState = await this.voiceService.join(state.userId, data.channel_id, '', {
+			server_mute: rights.muted,
+			server_deaf: rights.deafened
+		});
+		// Their call token may be from before the last change.
+		void this.livekit?.setRights(data.channel_id, state.userId, rights);
 
 		// Auto-subscribe to voice channel (for signaling) and server topic (for state broadcasts)
 		state.subscribedChannels.add(data.channel_id);
@@ -789,6 +816,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				channel_id: data.channel_id,
 				self_mute: voiceState.self_mute,
 				self_deaf: voiceState.self_deaf,
+				server_mute: voiceState.server_mute,
+				server_deaf: voiceState.server_deaf,
 				has_camera: voiceState.has_camera,
 				has_screen: voiceState.has_screen,
 				action: 'join',
@@ -808,6 +837,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 					user_id: u.user_id,
 					self_mute: u.self_mute,
 					self_deaf: u.self_deaf,
+					server_mute: u.server_mute,
+					server_deaf: u.server_deaf,
 					has_camera: u.has_camera,
 					has_screen: u.has_screen
 				})),
@@ -846,10 +877,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * has changed — they should invalidate their cache and re-fetch.
 	 */
 	broadcastProfileUpdate(did: string) {
-		const event = { op: WsOp.PROFILE_UPDATE, d: { did } };
+		this.emitToEveryone({ op: WsOp.PROFILE_UPDATE, d: { did } });
+	}
+
+	/** To everyone who is connected. */
+	emitToEveryone(event: { op: number; d: unknown }) {
 		for (const [ws, state] of this.clients) {
-			if (!state.userId) continue;
-			this.send(ws, event);
+			if (state.userId) this.send(ws, event);
 		}
 	}
 
@@ -870,15 +904,20 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	/**
 	 * After roles, permissions or channels changed: whoever could not join a
-	 * call any more doesn't get to stay in it. Asks LiveKit, since a call can be
+	 * call any more doesn't get to stay in it, and whoever may speak now, or no
+	 * longer, can or can't from here on. Asks LiveKit, since a call can be
 	 * joined without telling us.
 	 */
 	private async recheckCalls(serverId: string): Promise<void> {
 		const channelIds = (await this.memberAccess?.channelsOf(serverId)) ?? [];
 		for (const [channelId, people] of (await this.livekit?.peopleIn(channelIds)) ?? []) {
-			for (const did of people) {
-				if (await this.memberAccess?.canJoinCall(did, channelId)) continue;
-				await this.evictFromCall(did, serverId, [channelId]);
+			for (const person of people) {
+				const did = person.identity;
+				const rights = await this.memberAccess?.callRights(did, channelId);
+				if (!rights) await this.evictFromCall(did, serverId, [channelId]);
+				else if (!this.livekit?.hasRights(person, rights)) {
+					await this.livekit?.setRights(channelId, did, rights);
+				}
 			}
 		}
 	}
@@ -912,8 +951,36 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		await this.livekit?.removeFromCalls(did);
 	}
 
+	/**
+	 * Someone has a new ID. Everybody's app goes on with that one, and their own
+	 * devices connect again, so that nothing they do still says the older one.
+	 */
+	async changeIdentity(from: string, to: string): Promise<void> {
+		const own: GatewayClient[] = [];
+		for (const [client, state] of this.clients) {
+			if (state.userId !== from) continue;
+			state.userId = to;
+			own.push(client);
+		}
+		for (const map of [this.userSockets, this.presences] as Map<string, unknown>[]) {
+			if (!map.has(from)) continue;
+			map.set(to, map.get(from));
+			map.delete(from);
+		}
+		// Before the others hear of the new ID: they know the call by the older one.
+		const call = await this.voiceService?.leave(from);
+		if (call) await this.announceCall(call, { user_id: from, channel_id: null, action: 'leave' });
+
+		const d: IdentityChanged = { from, to };
+		for (const [client, state] of this.clients) {
+			if (state.userId) this.send(client, { op: WsOp.IDENTITY_CHANGED, d });
+		}
+		for (const client of own) client.close(RECONNECT, 'your ID changed');
+		await this.livekit?.removeFromCalls(from);
+	}
+
 	emitToUser(userId: string, event: { op: number; d: unknown }) {
-		const sockets = this.userSockets.get(userId);
+		const sockets = this.userSockets.get(this.aliases?.current(userId) ?? userId);
 		if (!sockets) return;
 		for (const ws of sockets) {
 			this.send(ws, event);

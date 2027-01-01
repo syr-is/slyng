@@ -1,7 +1,7 @@
 ---
 title: Dashboards
 description: How a bot's own website opens inside a chat app, what it may find out, and how it is kept away from everything else.
-status: planned
+status: available
 since: '1.4'
 order: 5
 spec: '0.1'
@@ -30,9 +30,13 @@ The creator adds one website to the bot, on the site's page for developers:
 | `surfaces` | Where it can open: any of `channel`, `call` and `dm`      |
 
 - `origin` MUST differ from every origin of the site. It SHOULD be on a different domain altogether, because subdomains can share cookies.
-- When the creator changes the origin, everyone gets the first-time screen again.
+- The host MUST only have letters, digits, hyphens and dots. Browsers also accept `*` and `;` there, which mean something else in the policy below.
+- When the creator changes the origin, everyone gets the first-time screen again, and nobody shares their profile with it anymore.
+- `http://localhost` and `http://127.0.0.1` are fine on a site that runs on a developer's own computer.
 
-**In a server**, someone who may manage channels adds a dashboard channel and picks an installed bot. Roles decide who sees that channel, as with any other. If the bot is removed, the channel says so and opens nothing.
+**In a server**, someone who may manage channels adds a dashboard channel and picks an installed bot. Roles decide who sees that channel, as with any other. If the bot is removed, the channel says so and opens nothing. Bots don't see these channels: there is nothing to read or write in them.
+
+Apps that don't know this kind of channel MUST NOT get it, in lists or live. The site only includes it for an app that asks for it.
 
 ## Opening it
 
@@ -42,25 +46,39 @@ Nothing loads until the person asks for it. The first time, the app shows a scre
 - that this site is run by the bot's creator, who will see the person's IP address as any website does
 - that it can recognise them when they come back, and doesn't learn who they are
 
-Only after **Open** does the frame load. Seeing a dashboard channel, joining a call or getting a message MUST NOT load anything from the creator's site.
+After the first time, the screen is shorter, with the name, the domain and the button. Only after **Open** does the frame load. Seeing a dashboard channel, joining a call or getting a message MUST NOT load anything from the creator's site.
 
 ```mermaid
 sequenceDiagram
     participant P as Person
     participant S as App
+    participant W as Wrapper
     participant A as Site
     participant D as Dashboard
     participant B as Its server
     P->>S: Open
-    S->>D: Loads the frame
-    D->>S: hello, with a nonce
-    S->>A: Asks for a statement
-    A-->>S: Signed, for this dashboard only
-    S->>D: init, with a private channel
+    S->>A: Asks to open it
+    A-->>S: Ticket
+    S->>W: Loads it, with the ticket
+    W->>A: Trades the ticket
+    A-->>W: What to load, and a grant
+    W->>D: Loads the frame
+    D->>W: hello, with a nonce
+    W->>A: Asks for a statement
+    A-->>W: Signed, for this dashboard only
+    W->>D: init, with a private channel
     D->>B: The statement
     B->>B: Checks signature, audience, nonce
     B-->>D: Its own session
 ```
+
+The wrapper is a page of the site, described below. It works the same in the app and in a browser's tab:
+
+1. The app asks the site to open the dashboard, and names the origin that the person was shown. If that isn't the origin anymore, the site refuses.
+2. It gets a **ticket** for this person, this bot and this place, and opens the wrapper with the ticket in the part of the address after `#`, which isn't sent to servers.
+3. The wrapper removes the ticket from the address and trades it for a **grant**, which is only good for statements to this one dashboard and for the person's answer about their profile. It keeps the grant in memory.
+
+A ticket works once and within a minute. The site only stores hashes of tickets and grants. Neither is a session of the site, and both end when the person signs out. For every statement, the site MUST check again that the person can still see the place, that the bot is still there, and that the origin is still the registered one.
 
 ## The frame
 
@@ -68,8 +86,11 @@ The app never frames the dashboard directly. It frames a small page of the site,
 
 ```text
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self';
+  img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none';
   frame-src https://dash.example; frame-ancestors 'self'
 ```
+
+The site makes this policy from the registered origin. It MUST NOT take the origin, or any other part of the policy, from the address of the wrapper.
 
 `frame-src` also stops the frame from moving on to another origin later. The inner frame looks like this:
 
@@ -90,17 +111,11 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 
 ### What people see around it
 
-Above the frame, drawn by the app and never covered by the dashboard, are the bot's name and picture, the full domain, and buttons to reload, to see permissions, and to close. A domain with letters from several alphabets is shown in its `xn--` form. The frame can't fill the screen, so this bar is always there.
+Above the frame, drawn by the wrapper and never covered by the dashboard, are the bot's name and picture, the full domain, and buttons to reload, to see what the dashboard gets, and to close. A domain with letters outside `a` to `z` is always shown in its `xn--` form. The frame can't fill the screen, so this bar is always there.
 
 ### Desktop and phone apps
 
-Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. So these apps MUST NOT show a dashboard, or the wrapper, inside the app. They open it in the system's browser:
-
-1. The app gets a **ticket** from the site, for this person, this bot and this place.
-2. It opens the wrapper in the system's browser with the ticket in the part of the address after `#`, which isn't sent to servers.
-3. The wrapper trades the ticket for the right to ask for statements for this one dashboard, and removes it from the address.
-
-A ticket works once and within a minute. The browser doesn't get a session of the site.
+Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. So these apps MUST NOT show a dashboard, or the wrapper, inside the app. They open the wrapper in the system's browser. With the ticket, it doesn't matter whether the person is signed in there.
 
 ## Shaking hands
 
@@ -132,7 +147,7 @@ Every message is an object with a `type`. Requests have an `id` that the answer 
 | App       | `theme`           | `mode`, `colors`, `font_scale`, `reduced_motion`   | The person changed how the app looks                |
 | App       | `context`         | `surface`, `language`, `visible`                   | Something about where it is shown changed           |
 | App       | `resize`          | `width`, `height`                                  | The space there is now                              |
-| App       | `closing`         | `reason`                                           | It is about to go. There is a second to save        |
+| App       | `closing`         | `reason`                                           | It is about to go. There is up to a second to save  |
 | Dashboard | `resize`          | `height`                                           | How tall it would like to be. The app may ignore it |
 | Dashboard | `link.open`       | `id`, `url`                                        | Open a link outside                                 |
 | Dashboard | `profile.request` | `id`, `nonce`                                      | Ask who the person is                               |
@@ -188,9 +203,11 @@ The statement is signed by the site, with an Ed25519 key that the site made for 
 
 `private_id` is the same each time this person opens something of this bot, and different for every other bot. It is all a dashboard learns about the person without asking.
 
-`server_id` and `channel_id` say where it was opened, so that the bot knows which of its servers this is about. To look up the person's roles there, it also needs their profile, since the bot API doesn't know private IDs. In a call outside a server or a direct message there is only `channel_id`, and in a tab neither.
+`server_id` and `channel_id` say where it was opened, so that the bot knows which of its servers this is about. To look up the person's roles there, it also needs their profile, since the bot API doesn't know private IDs. In a tab they name the place it was opened from. In a direct message the site leaves both out: the bot could look up who is in that conversation, before the person agreed to say who they are.
 
-If the person agreed to share their profile with this bot, the statement also has `profile`, with `did`, `username`, `display_name` and `avatar`.
+It MUST stay the same when the person or the bot gets a [newer ID](/specs/post-quantum). Slyng makes it from the oldest ID of both, with a secret of the site. `bot` is the ID the bot has now.
+
+If the person agreed to share their profile with this bot, the statement also has `profile`, with `did`, `username`, `display_name` and `avatar`. The last three are left out if the site doesn't have them.
 
 The dashboard's **server** MUST check, before it trusts any of it:
 
@@ -207,11 +224,11 @@ A dashboard MUST NOT get, and MUST NOT ask for, a session of the site, a passwor
 
 ## Asking who it is
 
-1. The dashboard sends `profile.request`, with a new `nonce` from its server.
+1. The dashboard sends `profile.request`, with a new `nonce` from its server for the statement it hopes to get.
 2. The app asks the person, **outside** the frame, and names the bot and what it would get. The buttons do nothing for the first half second, so that a click meant for the dashboard can't hit them.
-3. If they agree, the answer is a new statement with `profile`. If not, it's the error `refused`.
+3. If they agree, the answer is a new statement with `profile`. If not, it's the error `refused`. If they had agreed before, they aren't asked again.
 
-The person can take this back in their settings. Later statements then have no `profile`, though the creator may have kept what they got.
+The person can take this back in their settings, and next to the domain while it is open. It also ends when the bot is deleted. Later statements then have no `profile`, though the creator may have kept what they got.
 
 ## For creators
 
@@ -238,7 +255,11 @@ Content-Security-Policy: frame-ancestors https://chat.example
 | `bot_not_here`        | The bot isn't in this server, call or conversation anymore       |
 | `refused`             | The person said no, or closed the screen                         |
 | `too_soon`            | They said no less than an hour ago                               |
+|                       | For a link: less than ten seconds ago                            |
 | `invalid_link`        | The address isn't `https`                                        |
+| `too_many_requests`   | Too many statements at once                                      |
+
+If the ticket was used, the person signed out, or the bot is gone, the wrapper says so and removes the frame.
 
 ## Security
 
@@ -249,7 +270,6 @@ Content-Security-Policy: frame-ancestors https://chat.example
 
 ## Open questions
 
-- A dashboard in a call can't tell that two people are in the same call unless they share their profiles. Should there be a private ID for places too?
 - Can desktop apps show a dashboard safely in a webview of its own? It would have to be out of reach of every native command.
 - Will games need sound, full screen or the microphone enough to be worth the risk?
 

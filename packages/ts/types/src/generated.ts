@@ -24,14 +24,14 @@ export const AttachmentSchema = z.object({
 });
 export type Attachment = z.infer<typeof AttachmentSchema>;
 
-export const AuditActionSchema = z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'bot_add', 'webhook_create', 'webhook_update', 'webhook_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']);
+export const AuditActionSchema = z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'member_mute', 'member_unmute', 'member_deafen', 'member_undeafen', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'bot_add', 'webhook_create', 'webhook_update', 'webhook_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
 
 export const AuditLogSchema = z.object({
   id: z.string(),
   server_id: z.string(),
   actor_id: z.string(),
-  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'bot_add', 'webhook_create', 'webhook_update', 'webhook_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
+  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'member_mute', 'member_unmute', 'member_deafen', 'member_undeafen', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'bot_add', 'webhook_create', 'webhook_update', 'webhook_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
   target_kind: z.enum(['message', 'member', 'role', 'channel', 'server', 'invite', 'emoji', 'gif', 'webhook']),
   target_id: z.string().optional(),
   target_user_id: z.string().optional(),
@@ -68,7 +68,7 @@ export type CategoryReorderInput = z.infer<typeof CategoryReorderInputSchema>;
 
 export const ChannelSchema = z.object({
   id: z.string(),
-  type: z.enum(['text', 'voice', 'direct', 'group', 'thread']),
+  type: z.enum(['text', 'voice', 'direct', 'group', 'thread', 'dashboard']),
   name: z.string().optional(),
   topic: z.string().optional(),
   server_id: z.string().optional(),
@@ -82,6 +82,7 @@ export const ChannelSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   slow_mode_seconds: z.number().optional(),
+  bot_did: z.string().optional(),
   my_permissions: z.string().optional()
 });
 export type Channel = z.infer<typeof ChannelSchema>;
@@ -114,7 +115,7 @@ export const ChannelReorderInputSchema = z.object({
 });
 export type ChannelReorderInput = z.infer<typeof ChannelReorderInputSchema>;
 
-export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group', 'thread']);
+export const ChannelTypeSchema = z.enum(['text', 'voice', 'direct', 'group', 'thread', 'dashboard']);
 export type ChannelType = z.infer<typeof ChannelTypeSchema>;
 
 export const ComponentSchema = z.object({
@@ -169,7 +170,8 @@ export type CreateCategoryInput = z.infer<typeof CreateCategoryInputSchema>;
 export const CreateChannelInputSchema = z.object({
   name: z.string(),
   type: z.string().optional(),
-  category_id: z.string().optional()
+  category_id: z.string().optional(),
+  bot_did: z.string().optional()
 });
 export type CreateChannelInput = z.infer<typeof CreateChannelInputSchema>;
 
@@ -323,6 +325,7 @@ export type FriendshipStatus = z.infer<typeof FriendshipStatusSchema>;
 
 export const IdentitySchema = z.object({
   did: z.string(),
+  former_did: z.string().optional(),
   syr_instance_url: z.string(),
   delegate_public_key: z.string().optional(),
   trusted_domains: z.array(z.string()),
@@ -561,7 +564,8 @@ export const MessageSchema = z.object({
   deleted_at: z.string().optional(),
   deleted_by: z.string().optional(),
   created_at: z.string(),
-  updated_at: z.string()
+  updated_at: z.string(),
+  missing: z.string().optional()
 });
 export type Message = z.infer<typeof MessageSchema>;
 
@@ -601,7 +605,7 @@ export const PageAuditLogSchema = z.object({
   id: z.string(),
   server_id: z.string(),
   actor_id: z.string(),
-  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'bot_add', 'webhook_create', 'webhook_update', 'webhook_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
+  action: z.enum(['message_delete', 'message_purge', 'member_kick', 'member_ban', 'member_unban', 'member_timeout', 'member_timeout_end', 'member_mute', 'member_unmute', 'member_deafen', 'member_undeafen', 'report_close', 'member_role_add', 'member_role_remove', 'role_create', 'role_update', 'role_delete', 'channel_create', 'channel_update', 'channel_delete', 'channel_restore', 'channel_hard_delete', 'thread_create', 'thread_update', 'bot_add', 'webhook_create', 'webhook_update', 'webhook_delete', 'role_restore', 'role_hard_delete', 'message_restore', 'message_hard_delete', 'server_update', 'server_transfer_ownership', 'invite_create', 'invite_update', 'invite_delete', 'emoji_create', 'emoji_delete', 'gif_create', 'gif_delete']),
   target_kind: z.enum(['message', 'member', 'role', 'channel', 'server', 'invite', 'emoji', 'gif', 'webhook']),
   target_id: z.string().optional(),
   target_user_id: z.string().optional(),
@@ -714,7 +718,9 @@ export const PageServerMemberSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   syr_instance_url: z.string().optional(),
-  timeout_until: z.string().optional()
+  timeout_until: z.string().optional(),
+  voice_muted: z.boolean().optional(),
+  voice_deafened: z.boolean().optional()
 })),
   total: z.number()
 });
@@ -1015,7 +1021,9 @@ export const ServerMemberSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   syr_instance_url: z.string().optional(),
-  timeout_until: z.string().optional()
+  timeout_until: z.string().optional(),
+  voice_muted: z.boolean().optional(),
+  voice_deafened: z.boolean().optional()
 });
 export type ServerMember = z.infer<typeof ServerMemberSchema>;
 
@@ -1277,6 +1285,8 @@ export const VoiceStateSchema = z.object({
   server_id: z.string(),
   self_mute: z.boolean(),
   self_deaf: z.boolean(),
+  server_mute: z.boolean(),
+  server_deaf: z.boolean(),
   has_camera: z.boolean(),
   has_screen: z.boolean()
 });
@@ -1284,7 +1294,8 @@ export type VoiceState = z.infer<typeof VoiceStateSchema>;
 
 export const VoiceTokenInputSchema = z.object({
   channel_id: z.string(),
-  public_key: z.string()
+  public_key: z.string(),
+  pq_key_hash: z.string().optional()
 });
 export type VoiceTokenInput = z.infer<typeof VoiceTokenInputSchema>;
 

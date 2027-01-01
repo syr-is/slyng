@@ -29,6 +29,11 @@ pub struct VoiceState {
 	pub self_mute: bool,
 	#[serde(default)]
 	pub self_deaf: bool,
+	/// By a moderator.
+	#[serde(default)]
+	pub server_mute: bool,
+	#[serde(default)]
+	pub server_deaf: bool,
 	#[serde(default)]
 	pub has_camera: bool,
 	#[serde(default)]
@@ -48,4 +53,8 @@ pub struct VoiceTokenInput {
 	/// This client's key for the call: a P-256 point, base64url. The others
 	/// need it to send their media keys.
 	pub public_key: String,
+	/// SHA-256 of its ML-KEM-768 key, base64url. Apps from before 1.4 leave it
+	/// out, and are told to update.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub pq_key_hash: Option<String>,
 }

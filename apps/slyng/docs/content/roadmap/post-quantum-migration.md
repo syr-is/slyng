@@ -1,7 +1,7 @@
 ---
 title: Post-quantum migration
 description: How the accounts on a Slyng site move to post-quantum keys and new IDs, what people keep, what they lose, and what an admin has to do.
-status: planned
+status: available
 since: '1.4'
 order: 1
 ---
@@ -14,13 +14,19 @@ Moving an account can only be undone by restoring a backup. After the first one 
 
 ## What people notice
 
-Accounts whose key is kept by the site move when the person types their password, at sign-in or in a request in the app. The request can be put off. The app shows what follows before they confirm.
+Accounts whose key is kept by the site move when the person types their password:
+
+- **At sign-in** it happens by itself, without a question.
+- **Someone who is signed in already** gets a request in the app. It shows what stays and what changes before they confirm with their password, and their second step if they have one. **Not now** puts it off for a week. It is also under **Settings → Identity**.
+
+While an export or import is running, the account doesn't move. Their other devices stay signed in and connect again by themselves.
 
 | Stays                                                    | Changes                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Username, password, recovery code, passkeys, second step | The ID                                                                                                          |
 | Servers, roles, friends, messages, files                 | Other sites they signed in to end the connection. They can sign in there again, and that site sees a new person |
-| Links to the profile, and mentions in old messages       | Slyng and syr sites that don't know the new IDs refuse them                                                     |
+| Links to the profile, and mentions in old messages       | Files exported before can't be downloaded from the site any more. Make a new export                             |
+| Exports that were saved before can still be imported     | Slyng and syr sites that don't know the new IDs refuse them                                                     |
 | Encrypted messages, on a device that was trusted before  | Other devices are approved again with the 20 digits                                                             |
 
 ## Who moves how
@@ -38,8 +44,8 @@ Accounts whose key is kept by the site move when the person types their password
 
 1. Update to 1.4. Moving starts **off**, and nothing changes for accounts yet.
 2. Make a [backup](/hosting/upgrades), and restore it once on another machine. A backup that nobody has restored isn't one yet.
-3. Open the page for identities in the admin area. It counts accounts that have moved, that can move, and that can't yet, without naming anyone.
-4. Confirm the backup, and allow moving for **admins only**. Move your own account and look around: servers, friends, direct messages, a call.
+3. Open **Settings → Instance** and find **Identities**. It counts accounts that have moved, that can move, and that can't yet, without naming anyone.
+4. Confirm the backup there, and allow moving for **admins only**. Move your own account and look around: servers, friends, direct messages, a call.
 5. Allow it for **everyone**.
 
 You can turn it off again at any time. Accounts that have moved stay moved.
@@ -54,9 +60,11 @@ It all happens in one database transaction, so that it either works completely o
 4. Sign the [statement](/specs/post-quantum#moving-from-an-older-id) that says where the older ID went, and keep it.
 5. End the approvals of other sites.
 
+Something that began just before, such as a message being sent, can still arrive with the older ID. The site corrects those a few seconds later, and looks again during the next hours.
+
 If anything fails, the account stays as it was and the person is signed in as usual. The site tries again next time.
 
-**Not rewritten:** the text of messages, posts that were signed with the older ID, and the addresses of stored files. The site looks the older ID up instead, so they go on working.
+**Not rewritten:** the text of messages, posts that were signed with the older ID, and the addresses of stored files. The site looks the older ID up instead, so they go on working. It also keeps the older ID's list of root keys and its revoked approvals. The entries of the device log are signed, so they still name the older ID. All of it goes when the account is deleted.
 
 ## Calls and encrypted messages
 

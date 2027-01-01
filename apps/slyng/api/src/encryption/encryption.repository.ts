@@ -8,7 +8,7 @@ import { DbService } from '../db/db.service';
 export interface DeviceLogRow extends Record<string, unknown>, Signed {
 	id: RecordId;
 	did: string;
-	/** Goes up with every reset. */
+	/** Goes up with every new log. */
 	generation: number;
 	seq: number;
 	/** The device it added, if any, and what its owner calls it. */
@@ -61,9 +61,19 @@ export class DeviceLogRepository extends BaseRepository<DeviceLogRow> {
 		return rows ?? [];
 	}
 
+	/** The entries that added these devices, whoever they belong to. */
+	async findAdded(devices: string[]): Promise<DeviceLogRow[]> {
+		const [rows] = await this.db.query<[DeviceLogRow[]]>(
+			`SELECT * FROM device_log WHERE device IN $devices`,
+			{ devices }
+		);
+		return rows ?? [];
+	}
+
 	/**
 	 * Together with what goes with it: the added device's keys, or the end of
-	 * the keys of devices that are out. Replaces rows from here on, which can
+	 * the keys of devices that are out. All or nothing, so that no key is gone
+	 * before its successor is here. Replaces rows from here on, which can
 	 * only be ones that didn't belong to the log.
 	 */
 	async append(

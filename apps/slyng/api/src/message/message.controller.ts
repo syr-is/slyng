@@ -1,10 +1,12 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Query, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { MessageService } from './message.service';
+import { toMessageSearch } from './message-search';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import {
 	AddReactionDto,
 	EditMessageDto,
+	MessageSearchDto,
 	PinMessageDto,
 	RemoveReactionDto,
 	SendMessageDto
@@ -44,6 +46,24 @@ export class MessageController {
 				includeDeleted: includeDeleted === 'true'
 			},
 			req?.user?.id
+		);
+	}
+
+	@Get('messages/search')
+	@RequirePermission('READ_MESSAGES')
+	@ApiOperation({
+		summary: 'Search a direct message or group, without what is encrypted (paginated)'
+	})
+	async search(
+		@Param('channelId') channelId: string,
+		@Req() req: AuthedRequest,
+		@Query() query: MessageSearchDto
+	) {
+		if (!req.user?.id) throw new HttpException('Unauthorized', 401);
+		return this.messageService.searchInConversation(
+			channelId,
+			req.user.id,
+			toMessageSearch(query)
 		);
 	}
 
@@ -126,6 +146,7 @@ export class MessageController {
 			await this.messageService.delete(messageId, userId);
 			return { success: true };
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}

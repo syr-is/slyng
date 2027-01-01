@@ -47,6 +47,12 @@ pub struct ServerMember {
 	/// While this is in the future the member can read but not post or speak.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub timeout_until: Option<String>,
+	/// A moderator muted them: nobody hears them in the server's calls.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub voice_muted: Option<bool>,
+	/// A moderator deafened them: they get no sound or video from others.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub voice_deafened: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]

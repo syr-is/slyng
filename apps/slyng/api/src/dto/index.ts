@@ -75,6 +75,7 @@ import {
 	LibraryPresignSchema,
 	UploadPatchSchema,
 	ShareLinkRequestSchema,
+	IdentityMovePatchSchema,
 	InstanceLimitsPatchSchema,
 	CommentCreateSchema,
 	CommentUpdateSchema,
@@ -129,6 +130,7 @@ import {
 	TotpConfirmSchema,
 	PasswordChangeSchema,
 	PasswordConfirmSchema,
+	MessageSearchQuerySchema,
 	PollCreateSchema,
 	PollVoteSchema,
 	ReportCloseSchema,
@@ -223,6 +225,9 @@ export class RegisterWithImportDto extends dto(RegisterWithImportSchema) {}
 
 // ── Root-key rotation (P12) ─────────────────────────────────────────
 export class RotationRequestDto extends dto(RotationRequestSchema) {}
+
+// ── Moving to a new ID ──────────────────────────────────────────────
+export class IdentityMovePatchDto extends dto(IdentityMovePatchSchema) {}
 
 // ── Server ──────────────────────────────────────────────────────────
 
@@ -323,6 +328,7 @@ const EditMessageSchema = BotMessagePartsSchema.extend({
 export class EditMessageDto extends dto(EditMessageSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
+export class MessageSearchDto extends dto(MessageSearchQuerySchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}
 export class PollVoteDto extends dto(PollVoteSchema) {}
 export class PinMessageDto extends dto(PinMessageInputSchema) {}

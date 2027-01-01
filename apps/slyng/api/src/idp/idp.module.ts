@@ -22,6 +22,9 @@ import { EmojiController } from './emoji.controller';
 import { EmojiService } from './emoji.service';
 import { GifController } from './gif.controller';
 import { GifService } from './gif.service';
+import { IdentityUpgradeController } from './identity-upgrade.controller';
+import { IdentityUpgradeRepository } from './identity-upgrade.repository';
+import { IdentityUpgradeService } from './identity-upgrade.service';
 import { InstanceController } from './instance.controller';
 import { InstanceConfigService } from './instance-config.service';
 import { InstanceAdminService } from './instance-admin.service';
@@ -50,6 +53,7 @@ import { IndependentLoginController } from './independent-login.controller';
 import { TransferController } from './transfer.controller';
 import { TransferService } from './transfer.service';
 import { WorkerLinkService } from './worker-link.service';
+import { SiteKeyService } from './site-key.service';
 import { WellKnownController } from './well-known.controller';
 
 /**
@@ -88,10 +92,12 @@ import { WellKnownController } from './well-known.controller';
 		FollowController,
 		RegistryController,
 		RotationController,
+		IdentityUpgradeController,
 		IndependentLoginController,
 		TransferController
 	],
 	providers: [
+		SiteKeyService,
 		IdpCryptoService,
 		IdpJwtService,
 		KvService,
@@ -115,6 +121,8 @@ import { WellKnownController } from './well-known.controller';
 		FollowService,
 		RegistryService,
 		RotationService,
+		IdentityUpgradeRepository,
+		IdentityUpgradeService,
 		RootKeyService,
 		RemoteRootKeyService,
 		TransferService,
@@ -123,6 +131,7 @@ import { WellKnownController } from './well-known.controller';
 		PlatformTokenGuard
 	],
 	exports: [
+		SiteKeyService,
 		CredentialsService,
 		IdpCryptoService,
 		IdpJwtService,
@@ -136,6 +145,7 @@ import { WellKnownController } from './well-known.controller';
 		StoryService,
 		PostService,
 		InstanceConfigService,
+		InstanceAdminService,
 		DelegationStoreService,
 		RootKeyService,
 		RemoteRootKeyService,

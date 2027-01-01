@@ -9,6 +9,7 @@ import {
 	type BotView,
 	type CreateBot,
 	type CreateWebhook,
+	type ListedBotView,
 	type UpdateBot,
 	type UpdateWebhook,
 	type WebhookView
@@ -48,8 +49,13 @@ export interface PageParams {
 	order?: 'asc' | 'desc';
 	q?: string;
 }
-function pageOf<T>(path: string, { limit, offset, order, q }: PageParams) {
+function pageOf<T>(
+	path: string,
+	{ limit, offset, order, q }: PageParams,
+	more: Record<string, string> = {}
+) {
 	const query = new URLSearchParams({
+		...more,
 		limit: String(limit),
 		offset: String(offset)
 	});
@@ -65,6 +71,14 @@ export const removeBotFromServer = (did: string, serverId: string) =>
 	idpJson(`${bot(did)}/servers/${encodeURIComponent(serverId)}`, {
 		method: 'DELETE'
 	});
+
+/** The public list, or what admins took off it. */
+export const listPublicBots = (params: PageParams, blocked = false) =>
+	pageOf<ListedBotView>(`/bots/listed`, params, blocked ? { blocked: 'true' } : {});
+/** Only for admins of the site. */
+export const setBotListing = (did: string, allowed: boolean) =>
+	idpJson(`${bot(did)}/listing`, { method: allowed ? 'POST' : 'DELETE' });
+export const onBotListChange = (reload: () => void) => onWsEvent(WsOp.BOT_LIST_UPDATE, reload);
 
 export const getBotInstall = (did: string) => idpJson<BotInstallView>(`${bot(did)}/install`);
 export const addBotToServer = (did: string, serverId: string, permissions: bigint) =>

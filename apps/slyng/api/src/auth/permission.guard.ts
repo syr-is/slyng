@@ -5,9 +5,10 @@ import {
 	Injectable
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Permissions } from '@slyng/types';
+import { Permissions, hasPermission } from '@slyng/types';
 import { RoleService } from '../role/role.service';
 import { MemberAccessService } from './member-access.service';
+import { MissingPermission } from './missing-permission';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import { SKIP_SERVER_ACCESS_KEY } from './server-access.decorator';
 import {
@@ -71,9 +72,11 @@ export class PermissionGuard implements CanActivate {
 
 		// Whatever else is allowed in a channel, it has to be one you can see.
 		const inChannel = channelId && !params.serverId;
-		const flag = Permissions[flagName] | (inChannel ? Permissions.READ_MESSAGES : 0n);
-		const ok = await this.roleService.hasPermission(userId, serverId, flag, channelId);
-		if (!ok) throw new ForbiddenException(`${flagName} required`);
+		const held = await this.roleService.computePermissions(userId, serverId, channelId);
+		if (inChannel && !hasPermission(held, Permissions.READ_MESSAGES)) {
+			throw new MissingPermission('READ_MESSAGES');
+		}
+		if (!hasPermission(held, Permissions[flagName])) throw new MissingPermission(flagName);
 		return true;
 	}
 }

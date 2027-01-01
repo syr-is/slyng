@@ -5,7 +5,8 @@
 	import CreateServerDialog from '@slyng/ui/fragments/create-server-dialog.svelte';
 	import SwipeLayout from '@slyng/ui/fragments/swipe-layout';
 	import { setServers } from '@slyng/app-core/stores/servers.svelte';
-	import { checkAuth, getAuth } from '@slyng/app-core/stores/auth.svelte';
+	import { checkAuth, getAuth, type AuthIdentity } from '@slyng/app-core/stores/auth.svelte';
+	import { adoptId } from '@slyng/app-core/utils/adopt-id';
 	import { connectWs, disconnectWs, onWsEvent } from '@slyng/app-core/stores/ws.svelte';
 	import { getPresenceData } from '@slyng/app-core/stores/presence.svelte';
 	import { startIdleWatcher, stopIdleWatcher, syncStatus } from '@slyng/app-core/stores/idle.svelte';
@@ -27,15 +28,17 @@
 	import '@slyng/app-core/stores/typing.svelte';
 	import '@slyng/app-core/stores/posts.svelte';
 	import { loadTrustedDomains } from '@slyng/app-core/stores/trusted-domains.svelte';
+	import { forgetSearch } from '@slyng/app-core/stores/message-search.svelte';
 	import { loadRelations, clearRelations, getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { WsOp } from '@slyng/types';
+	import { WsOp, type IdentityChanged } from '@slyng/types';
 	import { displayName, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
 	import { followTransfers, onTransferSettled } from '@slyng/app-core/stores/transfers.svelte';
 	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
 	import { getDevices, startDevices } from '@slyng/app-core/encryption/devices.svelte';
+	import NewIdPrompt from '@slyng/ui/fragments/new-id-prompt.svelte';
 	import DeviceApproval from '@slyng/ui/fragments/device-approval.svelte';
 	import { getPageSidebar, getPageMembers } from '@slyng/ui/fragments/swipe-layout';
 
@@ -107,6 +110,19 @@
 		if (hostedHere) followTransfers();
 	});
 
+	/** What this browser keeps for someone, by their ID. */
+	async function startOnThisDevice({ did, former_did }: AuthIdentity) {
+		if (former_did) await adoptId(former_did, did);
+		startDevices(did).catch((err) => console.warn('[encryption]', err));
+		loadNotifications(did).catch((err) => console.warn('[notifications]', err));
+	}
+	onMount(() =>
+		onWsEvent(WsOp.IDENTITY_CHANGED, (data) => {
+			const { to } = data as IdentityChanged;
+			if (auth.identity?.did === to) void startOnThisDevice(auth.identity);
+		})
+	);
+
 	const bootstrap = (async () => {
 		if (import.meta.env.DEV) console.log('[(app) layout] bootstrap start');
 		// Wait for the host to wire `api` + `realtime`. On web this gates on the
@@ -132,8 +148,7 @@
 		startIdleWatcher();
 		loadTrustedDomains();
 		loadRelations();
-		startDevices(user.did).catch((err) => console.warn('[encryption]', err));
-		loadNotifications(user.did).catch((err) => console.warn('[notifications]', err));
+		await startOnThisDevice(user);
 		void isLocalIdentity(user.syr_instance_url).then((local) => (hostedHere = local));
 
 		setBootStage('Loading servers');
@@ -202,6 +217,7 @@
 		disconnectWs();
 		stopIdleWatcher();
 		clearRelations();
+		forgetSearch();
 	});
 
 	async function handleCreateServer(data: {
@@ -262,6 +278,8 @@
 			{#key newDevice.id}
 				<DeviceApproval device={newDevice} onClose={() => (putOff = [...putOff, newDevice.id])} />
 			{/key}
+		{:else if hostedHere && auth.identity}
+			<NewIdPrompt did={auth.identity.did} />
 		{/if}
 
 		{#if ScreenShareView}

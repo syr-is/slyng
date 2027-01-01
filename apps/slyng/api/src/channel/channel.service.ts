@@ -20,6 +20,7 @@ import {
 } from '../message/message.repository';
 import { UserRepository } from '../auth/user.repository';
 import { WebhookRepository } from '../integration/integration.repository';
+import { channelEvent } from './channel-event';
 import { ThreadService } from '../thread/thread.service';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -128,7 +129,7 @@ export class ChannelService {
 		}
 		await this.channels.merge(channelId, merge);
 		const updated = await this.channels.findById(channelId);
-		this.gateway?.emitToServer(serverId, { op: WsOp.CHANNEL_UPDATE, d: updated });
+		this.gateway?.emitToServer(serverId, channelEvent(WsOp.CHANNEL_UPDATE, updated));
 		await this.audit.record({
 			serverId,
 			actorId: userId,
@@ -185,7 +186,7 @@ export class ChannelService {
 			await this.threads.announce(restored);
 		} else {
 			// Re-broadcast as CHANNEL_CREATE so every client puts it back in the sidebar
-			this.gateway?.emitToServer(serverId, { op: WsOp.CHANNEL_CREATE, d: restored });
+			this.gateway?.emitToServer(serverId, channelEvent(WsOp.CHANNEL_CREATE, restored));
 		}
 		await this.audit.record({
 			serverId,
@@ -238,7 +239,8 @@ export class ChannelService {
 		createdBy: string,
 		name: string,
 		type: ChannelRowType = 'text',
-		categoryId?: string
+		categoryId?: string,
+		botDid?: string
 	) {
 		const now = new Date();
 		const serverRef = stringToRecordId.decode(serverId);
@@ -254,6 +256,7 @@ export class ChannelService {
 		const channel = await this.channels.create({
 			type,
 			name,
+			...(botDid ? { bot_did: botDid } : {}),
 			server_id: serverRef,
 			category_id: categoryRef,
 			position,
@@ -262,7 +265,7 @@ export class ChannelService {
 			created_at: now,
 			updated_at: now
 		});
-		this.gateway?.emitToServer(serverId, { op: WsOp.CHANNEL_CREATE, d: channel });
+		this.gateway?.emitToServer(serverId, channelEvent(WsOp.CHANNEL_CREATE, channel));
 		const newChannelId = stringToRecordId.encode(channel.id);
 		await this.audit.record({
 			serverId,
@@ -271,7 +274,7 @@ export class ChannelService {
 			targetKind: 'channel',
 			targetId: newChannelId,
 			channelId: newChannelId,
-			metadata: { name, type }
+			metadata: { name, type, ...(botDid ? { bot_did: botDid } : {}) }
 		});
 		return channel;
 	}
@@ -322,7 +325,7 @@ export class ChannelService {
 
 			await this.channels.merge(chId, merge);
 			const updated = await this.channels.findById(chId);
-			this.gateway?.emitToServer(serverId, { op: WsOp.CHANNEL_UPDATE, d: updated });
+			this.gateway?.emitToServer(serverId, channelEvent(WsOp.CHANNEL_UPDATE, updated));
 			await this.audit.record({
 				serverId,
 				actorId: userId,

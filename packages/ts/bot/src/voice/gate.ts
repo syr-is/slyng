@@ -19,7 +19,7 @@ import {
 } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isIP, type AddressInfo } from 'node:net';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { publicAddresses } from './source';
 
 /** What ffmpeg may use with this proxy, and nothing else. */
@@ -27,6 +27,8 @@ export const GATED = 'http,tcp,crypto';
 
 const TIMEOUT_MS = 30_000;
 const MAX_PLAYLIST = 8 * 1024 * 1024;
+/** For each file or stream. About 15 seconds of a good picture. */
+const READ_AHEAD = 16 * 1024 * 1024;
 
 const MARK = '_tls.';
 const SECURE = /https:\/\/([^/?#\s"'<>@]*@)?/gi;
@@ -118,7 +120,9 @@ async function pass(from: IncomingMessage, to: ServerResponse) {
 	if (!/^\uFEFF?\s*(#EXTM3U|<\?xml|<MPD)/.test(start.toString('utf8'))) {
 		to.writeHead(status, out);
 		to.write(start);
-		answer.pipe(to);
+		// The player only takes what it needs next. Having more here gets it over
+		// a connection that stops for a few seconds.
+		answer.pipe(new PassThrough({ highWaterMark: READ_AHEAD })).pipe(to);
 		return;
 	}
 	const chunks = [start];

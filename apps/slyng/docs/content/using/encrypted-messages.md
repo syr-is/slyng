@@ -56,4 +56,12 @@ The host can't read messages or files. A dishonest host could still hold message
 
 Search works, with **Search this conversation**. It runs on your device.
 
+## After the update to 1.4
+
+Encrypted messages have new keys, made to hold up against quantum computers as well. The first of your devices that opens the new version switches by itself, and your older messages stay readable there. Approve your other devices once more, as described above. The 30 digits of your conversations become different ones, the same for both of you, but nobody sees a warning.
+
+You and the other person both need the new version to write to each other. Until they have it, Slyng says so in the conversation. In a browser, reloading the page is enough.
+
+If your ID changes, your conversations go on in the same way.
+
 If you want to know how it works inside, read the [specification](/specs/encrypted-messages).

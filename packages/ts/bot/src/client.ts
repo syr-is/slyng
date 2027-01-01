@@ -103,6 +103,8 @@ export interface ClientEvents {
 	memberLeave: [member: Member];
 	presenceUpdate: Change<Presence>;
 	userUpdate: Change<User>;
+	/** Someone's account got a new ID. Rename whatever you keep about them. */
+	userIdChange: [change: { from: string; user: User }];
 	voiceStateUpdate: Change<VoiceState>;
 
 	/** The bot was added to a server. */
@@ -551,6 +553,19 @@ export class Client extends EventEmitter<ClientEvents> {
 				);
 				return;
 			}
+			case 'userIdChange': {
+				const { from, to } = frame.userIdChange!;
+				for (const map of [this.users.cache, this.presences, this.voiceStates]) map.delete(from);
+				const again: Promise<unknown>[] = [];
+				for (const { members } of this.servers.cache.values()) {
+					if (members.cache.delete(from)) again.push(members.fetch(to));
+				}
+				const user = this._user(to);
+				void Promise.allSettled([user.fetch(), ...again]).then(() =>
+					this.emit('userIdChange', { from, user })
+				);
+				return;
+			}
 			case 'voiceStateUpdate': {
 				const { action, state } = frame.voiceStateUpdate!;
 				if (!state) return;
@@ -615,8 +630,8 @@ export class Client extends EventEmitter<ClientEvents> {
 			}
 			case 'memberRemove': {
 				const { userId, serverId } = frame.memberRemove!;
-				const member =
-					server.members.cache.get(userId) ?? new Member(this, { serverId, userId, roleIds: [] });
+				const unknown = { serverId, userId, roleIds: [], voiceMuted: false, voiceDeafened: false };
+				const member = server.members.cache.get(userId) ?? new Member(this, unknown);
 				server.members.cache.delete(userId);
 				this.emit('memberLeave', member);
 				return;

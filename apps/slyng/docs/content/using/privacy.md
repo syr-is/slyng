@@ -54,7 +54,7 @@ Files and pictures in chats without encryption have a web address of their own. 
 
 Moderators of a server have nothing to do with this list. They see what their [role](/using/roles) lets them see in their own server.
 
-In 1.3, messages in servers, groups and ordinary direct messages aren't signed. That someone wrote something is the word of the site. Encrypted direct messages are signed by the device that sent them, and the other person's app checks that.
+Messages in servers, groups and ordinary direct messages aren't signed. That someone wrote something is the word of the site. Encrypted direct messages are signed by the device that sent them, and the other person's app checks that.
 
 ::: draft
 [Signed actions](/specs/signed-actions) would let anyone check who wrote a message.
@@ -63,6 +63,8 @@ In 1.3, messages in servers, groups and ordinary direct messages aren't signed. 
 ## What other websites can see
 
 Pictures and link previews from other websites come through your site, so those websites don't see your address. There are three exceptions. Video players, such as YouTube's, connect to their own website directly, and so does the GIF search. A file that is too big for your site to pass on loads directly only if you agree.
+
+Bots can have a [dashboard](/bots/dashboards), which is a website of whoever made the bot. Nothing loads from it until you press **Open**. Then it sees your address, as any website does, and gets an ID for you that no other bot gets. It only learns who you are if you agree. **Settings**, then **Bots**, lists those you told, and there you can stop.
 
 When you follow a link to another website, Slyng asks first. You can add websites you trust under **Trusted domains** in Settings.
 

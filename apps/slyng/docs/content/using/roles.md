@@ -14,37 +14,37 @@ For each permission, a role says **Allow**, **Deny** or **Inherit**. Inherit mea
 
 The last column says whether `everyone` has the permission in a new server.
 
-| Permission            | What it allows                                                      | At the start |
-| --------------------- | ------------------------------------------------------------------- | ------------ |
-| Administrator         | Everything, except acting on people and roles at or above their own | No           |
-| Manage Server         | Change the server's settings                                        | No           |
-| Manage Roles          | Make, change and give out roles below their own                     | No           |
-| Manage Channels       | Make, change and delete channels, categories and webhooks           | No           |
-| Manage Emoji          | Add and remove server emoji, stickers and GIFs                      | No           |
-| Kick Members          | Remove people, who can come back with an invite                     | No           |
-| Ban Members           | Remove people and keep them out                                     | No           |
-| Time Out Members      | Stop people from posting, reacting and joining calls for a while    | No           |
-| Create Invites        | Make invites                                                        | Yes          |
-| Manage Invites        | See and revoke everybody's invites                                  | No           |
-| View Audit Log        | Read the record of changes                                          | No           |
-| View Removed Messages | Show deleted messages in a channel                                  | No           |
-| View Trash            | See and restore deleted things                                      | No           |
-| Hard Delete           | Delete things in the trash forever                                  | No           |
-| Read Messages         | See a channel and its messages                                      | Yes          |
-| Send Messages         | Write in text channels and threads                                  | Yes          |
-| Manage Messages       | Delete and pin others' messages, and handle reports                 | No           |
-| Embed Links           | Not enforced, see below                                             | Yes          |
-| Attach Files          | Not enforced, see below                                             | Yes          |
-| Add Reactions         | React to messages and vote in polls                                 | Yes          |
-| Create Polls          | Post polls                                                          | Yes          |
-| Mention @everyone     | Notify everybody at once                                            | No           |
-| Connect to Voice      | Join calls in voice channels                                        | Yes          |
-| Speak                 | Not enforced, see below                                             | Yes          |
-| Mute Members          | Not enforced, see below                                             | No           |
-| Deafen Members        | Not enforced, see below                                             | No           |
+| Permission            | What it allows                                                        | At the start |
+| --------------------- | --------------------------------------------------------------------- | ------------ |
+| Administrator         | Everything, except acting on people and roles at or above their own   | No           |
+| Manage Server         | Change the server's settings                                          | No           |
+| Manage Roles          | Make, change and give out roles below their own                       | No           |
+| Manage Channels       | Make, change and delete channels, categories and webhooks             | No           |
+| Manage Emoji          | Add and remove server emoji, stickers and GIFs                        | No           |
+| Kick Members          | Remove people, who can come back with an invite                       | No           |
+| Ban Members           | Remove people and keep them out                                       | No           |
+| Time Out Members      | Stop people from posting, reacting and joining calls for a while      | No           |
+| Create Invites        | Make invites                                                          | Yes          |
+| Manage Invites        | See and revoke everybody's invites                                    | No           |
+| View Audit Log        | Read the record of changes                                            | No           |
+| View Removed Messages | Show deleted messages in a channel                                    | No           |
+| View Trash            | See and restore deleted things                                        | No           |
+| Hard Delete           | Delete things in the trash forever                                    | No           |
+| Read Messages         | See a channel and its messages                                        | Yes          |
+| Send Messages         | Write in text channels and threads                                    | Yes          |
+| Manage Messages       | Delete and pin others' messages, and handle reports                   | No           |
+| Embed Links           | Links get a preview, and bots can send embeds                         | Yes          |
+| Attach Files          | Send files, pictures and GIFs                                         | Yes          |
+| Add Reactions         | React to messages and vote in polls                                   | Yes          |
+| Create Polls          | Post polls                                                            | Yes          |
+| Mention @everyone     | Notify everybody at once                                              | No           |
+| Connect to Voice      | Join calls in voice channels                                          | Yes          |
+| Speak                 | Use microphone and camera, share a screen. Others can join and listen | Yes          |
+| Mute Members          | Take away someone's sound in every call of the server                 | No           |
+| Deafen Members        | Take away what someone hears and sees in every call                   | No           |
 
 ::: warning
-You can set Embed Links, Attach Files, Speak, Mute Members and Deafen Members, but Slyng 1.3 doesn't check them. Denying Attach Files doesn't stop files, and denying Speak doesn't silence anyone. To keep people from talking in a voice channel, deny Connect to Voice. To keep files out of a channel, deny Send Messages.
+Before Slyng 1.4, Embed Links, Attach Files, Speak, Mute Members and Deafen Members had no effect. If you denied one of them back then, it counts now. Look through your roles after the update. They are only about servers, not about direct messages and groups.
 :::
 
 ## Who can change what

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { eavesdrop, framesShown, greenness, loudest, quietShare, received } from '../lib/call';
+import {
+	CALL_KEYS,
+	eavesdrop,
+	framesShown,
+	greenness,
+	loudest,
+	quietShare,
+	received
+} from '../lib/call';
 import { makeServer, signUp, type Person } from '../lib/people';
 
 const join = (page: Page) => page.getByRole('button', { name: 'Join voice' }).click();
@@ -62,6 +70,8 @@ test('whoever runs the server can take part but not listen', async ({ browser })
 	await join(his);
 	await hers.getByTitle('Turn on camera').click();
 
+	// A moment after a server changed, whoever doesn't belong in its calls is removed.
+	await hers.waitForTimeout(2000);
 	const operator = await eavesdrop(browser, space.channels.Workbench, 'did:web:operator.example');
 	await expect
 		.poll(async () => (await received(operator)).framesReceived, { timeout: 20_000 })
@@ -91,6 +101,16 @@ test('a call needs a key', async () => {
 	const space = await makeRoom(maren, []);
 	const channel_id = space.channels.Workbench;
 	expect((await maren.call('POST', '/voice/token', { channel_id })).status).toBe(400);
-	const weak = { channel_id, public_key: 'none' };
+	const weak = { channel_id, public_key: 'none', pq_key_hash: CALL_KEYS.pq_key_hash };
 	expect((await maren.call('POST', '/voice/token', weak)).status).toBe(400);
+	// What an app from before 1.4 sends, and one that gets it wrong.
+	const { public_key } = CALL_KEYS;
+	for (const more of [{}, { pq_key_hash: '' }, { pq_key_hash: 'short' }]) {
+		const old = await maren.call('POST', '/voice/token', { channel_id, public_key, ...more });
+		expect(old.status).toBe(400);
+		expect(old.body.message).toContain('Update Slyng to join calls');
+	}
+	const { token } = await maren.ok('POST', '/voice/token', { channel_id, ...CALL_KEYS });
+	const { metadata } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+	expect(JSON.parse(metadata)).toEqual({ did: maren.did, ...CALL_KEYS });
 });

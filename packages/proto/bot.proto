@@ -65,6 +65,8 @@ service Bot {
   rpc ListBans(ListMembersRequest) returns (BanList);
   rpc TimeoutMember(TimeoutMemberRequest) returns (Empty);
   rpc RemoveTimeout(MemberRef) returns (Empty);
+  rpc SetMemberMute(SetMemberVoiceRequest) returns (Empty);
+  rpc SetMemberDeaf(SetMemberVoiceRequest) returns (Empty);
 
   rpc ListRoles(ServerRef) returns (RoleList);
   rpc CreateRole(CreateRoleRequest) returns (Role);
@@ -176,6 +178,7 @@ message ServerFrame {
     ServerRef emojis_update = 38;
     ServerRef overrides_update = 39;
     VoiceStateEvent voice_state_update = 40;
+    UserIdChange user_id_change = 41;
     Interaction interaction_create = 50;
   }
 }
@@ -189,6 +192,11 @@ message Ready {
   repeated VoiceState voice_states = 6;
 }
 message Resumed {}
+// Somebody the bot shares a place with has a new ID. Rename what you keep.
+message UserIdChange {
+  string from = 1;
+  string to = 2;
+}
 // The connection ends after this. `reconnect` is false when the token was
 // revoked or the bot was deleted.
 message Disconnected {
@@ -299,6 +307,8 @@ message Member {
   repeated string role_ids = 4;
   optional string joined_at = 5;
   optional string timeout_until = 6;
+  bool voice_muted = 7; // by a moderator
+  bool voice_deafened = 8;
 }
 message MemberList {
   repeated Member items = 1;
@@ -326,6 +336,11 @@ message TimeoutMemberRequest {
   string user_id = 2;
   uint32 seconds = 3;
   optional string reason = 4;
+}
+message SetMemberVoiceRequest {
+  string server_id = 1;
+  string user_id = 2;
+  bool on = 3;
 }
 message Ban {
   string user_id = 1;
@@ -434,8 +449,15 @@ message Message {
   optional string edited_at = 18;
   string created_at = 19;
   repeated string mentions = 20;
+  // Only in the answer to sending it: the permission without which a part of
+  // it had no effect, such as MENTION_EVERYONE.
+  optional string missing = 21;
 }
-message MessageList { repeated Message items = 1; }
+message MessageList {
+  repeated Message items = 1;
+  // Only after a search that has more: pass it as `cursor` for the next page.
+  optional string next = 2;
+}
 // The interaction a message answers.
 message MessageInteraction {
   string id = 1;
@@ -487,8 +509,25 @@ message ListMessagesRequest {
 message SearchMessagesRequest {
   string server_id = 1;
   string query = 2;
+  // At most 50.
   optional uint32 limit = 3;
   optional uint32 offset = 4;
+  // Any of these. An empty list leaves it open.
+  repeated string sender_ids = 5;
+  repeated string channel_ids = 6;
+  repeated string mentions = 7;
+  // link, image, video, audio, file, embed or poll.
+  repeated string has = 8;
+  // people or bots.
+  optional string author = 9;
+  optional bool pinned = 10;
+  // Times. Both are included.
+  optional string since = 11;
+  optional string until = 12;
+  // newest (the default) or oldest.
+  optional string order = 13;
+  // `next` of the page before. Better than `offset`, as new messages don't move it.
+  optional string cursor = 14;
 }
 message SendMessageRequest {
   string channel_id = 1;
@@ -677,6 +716,8 @@ message Command {
   // Who may use it: permissions as a bitmask. Everyone when absent.
   optional string required_permissions = 6;
   optional bool direct_messages = 7; // also usable in a DM with the bot; yes unless false
+  // What the bot itself needs to carry it out, as a bitmask.
+  optional string bot_permissions = 8;
 }
 message CommandOption {
   // string, integer, number, boolean, user, channel, role or subcommand
@@ -816,11 +857,15 @@ message VoiceState {
   bool self_deaf = 5;
   bool has_camera = 6;
   bool has_screen = 7;
+  bool server_mute = 8; // by a moderator
+  bool server_deaf = 9;
 }
 message VoiceStateList { repeated VoiceState items = 1; }
 message VoiceTokenRequest {
   string channel_id = 1;
   string public_key = 2; // for the call's encryption
+  // SHA-256 of the ML-KEM-768 key, in base64url. Needed since 1.4.
+  string pq_key_hash = 3;
 }
 message VoiceTokenResponse {
   string token = 1;

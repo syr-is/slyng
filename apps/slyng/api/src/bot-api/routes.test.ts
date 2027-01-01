@@ -1,7 +1,8 @@
 import { status } from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { MissingPermission } from '../auth/missing-permission';
 import { CallError, fromHttp } from './errors';
 import { BotClient } from './proto';
 import { ROUTES, type Api } from './routes';
@@ -129,6 +130,31 @@ describe('the rpc table', () => {
 		expect(calls).toEqual([]);
 	});
 
+	it('narrows a search, and says where its next page starts', async () => {
+		const search = vi.fn(async (_call: string) => ({ items: [], total: 1, next: '5_message:a' }));
+		const reply = await ROUTES.SearchMessages(
+			{
+				server_id: 'server:s1',
+				query: 'a, b',
+				sender_ids: ['did:syr:a', 'did:syr:b'],
+				channel_ids: [],
+				has: ['image'],
+				order: 'oldest'
+			},
+			{ did: 'did:syr:bot', send: search, attempt: vi.fn() }
+		);
+		const params = new URL(search.mock.calls[0][0].slice(4), 'http://x').searchParams;
+		expect(Object.fromEntries(params)).toEqual({
+			q: 'a, b',
+			limit: '50',
+			offset: '0',
+			sender_id: 'did:syr:a,did:syr:b',
+			has: 'image',
+			order: 'oldest'
+		});
+		expect(reply.next).toBe('5_message:a');
+	});
+
 	it('passes a change along with only the parts it has', async () => {
 		const { api, calls } = recorder();
 		const edit = (body: Fields) => ROUTES.EditMessage({ ...FULL, ...body }, api);
@@ -182,5 +208,17 @@ describe('refusals', () => {
 			data: { message: 'Validation failed', errors: [{ path: ['name'], message: 'Too long' }] }
 		});
 		expect(invalid.details).toBe('Validation failed: name: Too long');
+	});
+});
+
+describe('a refusal over permissions', () => {
+	it('names the permission for programs too', () => {
+		const body = new MissingPermission('BAN_MEMBERS').getResponse();
+		const { code, details, metadata } = fromHttp({ status: 403, data: body } as never);
+		expect({ code, details, missing: metadata.get('missing-permission') }).toEqual({
+			code: status.PERMISSION_DENIED,
+			details: 'BAN_MEMBERS required',
+			missing: ['BAN_MEMBERS']
+		});
 	});
 });

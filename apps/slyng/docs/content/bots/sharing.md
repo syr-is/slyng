@@ -81,4 +81,10 @@ If you publish the bot's code, people can also run a copy of their own, with a p
 
 ## Finding public bots
 
-Slyng has no list of public bots to search. A bot is found through its link, so post it on your website or in a server. Being public doesn't mean that anyone has checked the bot. Before you add one, read [what a bot can see and do](/bots#what-a-bot-can-see-and-do).
+Every site has a page of its public bots at `/bots`. You can search them by name and description and add one to a server you manage. It is also in the menu of a server, as **Find bots**. The bots in the most servers come first. Each one shows who made it and how many servers it is in, but not which.
+
+A bot is only there if its owner switches on **On the list of public bots**, under **Install** on the bot's page. It has to be public and have a description. Making the bot private takes it off the list.
+
+An admin of the site can take a bot off the list. Its owner then can't put it back until an admin allows it again. The bot stays in its servers, and its link keeps working.
+
+Slyng 1.3 has no list of public bots to search. A bot is found through its link, so post it on your website or in a server. Being public doesn't mean that anyone has checked the bot. Before you add one, read [what a bot can see and do](/bots#what-a-bot-can-see-and-do).

@@ -6,6 +6,8 @@
 
 import { idpJson } from '../idp-fetch.js';
 import type {
+	IdentityMoveOverview,
+	IdentityMovePatch,
 	InstanceLimits,
 	InstanceLimitsPatch,
 	InstanceUsersPage,
@@ -62,6 +64,16 @@ export async function saveInstanceLimits(patch: InstanceLimitsPatch): Promise<In
 	limits = body.data;
 	return body.data;
 }
+
+/** Admin — how many accounts have a new ID, and who may get one. */
+export const adminIdentities = () =>
+	idpJson<{ data: IdentityMoveOverview }>('/instance/identities').then(({ data }) => data);
+
+export const adminSetIdentityMoves = (patch: IdentityMovePatch) =>
+	idpJson<{ data: IdentityMoveOverview }>('/instance/identities', {
+		method: 'PATCH',
+		body: JSON.stringify(patch)
+	}).then(({ data }) => data);
 
 /** Admin — paginated local user table with per-user storage use. */
 export async function adminListUsers(params: {

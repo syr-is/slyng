@@ -3,11 +3,12 @@
  * via CHANNEL_CREATE / CHANNEL_UPDATE / CHANNEL_DELETE WS events.
  */
 
-import { WsOp } from '@slyng/types';
+import { WsOp, type IdentityChanged } from '@slyng/types';
 import type { Server, Channel, ChannelCategory } from '@slyng/client';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { normalizeServer, normalizeChannel, normalizeCategory } from './normalize';
+import { followIds } from '../utils/rename-id';
 
 export interface ServerData {
 	id: string;
@@ -36,6 +37,8 @@ export interface ChannelData {
 	position: number;
 	topic?: string;
 	slow_mode_seconds?: number;
+	/** Dashboard channels only: the bot whose website it shows. */
+	bot_did?: string;
 	my_permissions?: string;
 }
 
@@ -145,14 +148,14 @@ function matchesActiveServer(serverIdField: unknown): boolean {
 	return String(serverIdField) === activeServerId;
 }
 
-onWsEvent(WsOp.CHANNEL_CREATE, (data) => {
+function addChannel(data: unknown) {
 	const ch = data as ChannelData;
 	if (!matchesActiveServer((ch as any).server_id)) return;
 	if (serverChannels.some((c) => c.id === ch.id)) return;
 	serverChannels = [...serverChannels, ch].sort((a, b) => a.position - b.position);
-});
+}
 
-onWsEvent(WsOp.CHANNEL_UPDATE, (data) => {
+function changeChannel(data: unknown) {
 	const ch = data as ChannelData;
 	if (!matchesActiveServer((ch as any).server_id)) return;
 	const idx = serverChannels.findIndex((c) => c.id === ch.id);
@@ -160,6 +163,13 @@ onWsEvent(WsOp.CHANNEL_UPDATE, (data) => {
 	const next = [...serverChannels];
 	next[idx] = { ...next[idx], ...ch };
 	serverChannels = next.sort((a, b) => a.position - b.position);
+}
+
+onWsEvent(WsOp.CHANNEL_CREATE, addChannel);
+onWsEvent(WsOp.CHANNEL_UPDATE, changeChannel);
+onWsEvent(WsOp.DASHBOARD_CHANNEL, (data) => {
+	changeChannel(data);
+	addChannel(data);
 });
 
 onWsEvent(WsOp.CHANNEL_DELETE, (data) => {
@@ -220,4 +230,10 @@ onWsEvent(WsOp.MEMBER_REMOVE, (data) => {
 	const selfDid = getAuth().identity?.did;
 	if (!selfDid || user_id !== selfDid) return;
 	removeServer(String(server_id));
+});
+
+followIds(() => [servers, serverChannels, serverCategories]);
+onWsEvent(WsOp.IDENTITY_CHANGED, (data) => {
+	const { from, to } = data as IdentityChanged;
+	if (activeServerOwnerId === from) activeServerOwnerId = to;
 });

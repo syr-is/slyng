@@ -189,6 +189,8 @@ ffmpeg follows redirects and the addresses inside playlists by itself. Without `
 
 **When the connection breaks**, the call emits `reconnecting`, gets back in by itself and emits `reconnected`. A file waits meanwhile, a live stream goes on. `closed` means it is over: you left, the bot was removed or may not join anymore, or five minutes of trying didn't help.
 
+**Versions, sound tracks and subtitles.** `play()` also takes `video`, a list of formats (`h264`, `vp9`, `vp8`), sizes and bitrates that viewers' apps pick from, `audio`, a list of sound tracks, and `subtitles`, from inside the file or from `.srt` and `.vtt` files. `probe(source, options)` tells what a source has. Only versions that somebody watches are encoded.
+
 **Listening.** `call.on('audio')` and `call.on('video')` give you what others send, as Opus packets and VP8 frames. `createAudioDecoder()` turns the packets into samples.
 
 ## Events

@@ -12,6 +12,7 @@ import { WsOp } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { api } from '../api';
+import { followIds } from '../utils/rename-id';
 
 type AllowDms = 'open' | 'friends_only' | 'closed';
 type AllowFriendRequests = 'open' | 'mutual' | 'closed';
@@ -219,3 +220,5 @@ onWsEvent(WsOp.DM_POLICY_UPDATE, (data) => {
 	if (d.allow_dms) allowDms = d.allow_dms;
 	if (d.allow_friend_requests) allowFriendRequests = d.allow_friend_requests;
 });
+
+followIds(() => [friends, blocked, ignored, incoming, outgoing, instances]);

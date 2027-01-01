@@ -3,7 +3,13 @@
  */
 
 import type {
+  CurrentRoot,
+  GenesisRecord,
   Keypair,
+  MovedStatement,
+  RootHistory,
+  RootRotation,
+  RootSignature,
   RotationStatement,
   SigilObject,
   AegisBundle,
@@ -202,7 +208,10 @@ export function verifyRotationChain(
   statements: RotationStatement[],
 ): Uint8Array {
   try {
-    return getWasm().verify_rotation_chain_wasm(did, JSON.stringify(statements));
+    return getWasm().verify_rotation_chain_wasm(
+      did,
+      JSON.stringify(statements),
+    );
   } catch (err) {
     throw new Error(String(err), { cause: err });
   }
@@ -232,6 +241,121 @@ export function genesisRootMultibase(did: string): string {
     throw new Error(String(err), { cause: err });
   }
 }
+
+// ---- Two root keys, and IDs that contain a hash ----
+
+const bytesOf = (payload: Uint8Array | string) =>
+  typeof payload === "string" ? new TextEncoder().encode(payload) : payload;
+
+/** Errors from WASM are plain strings. */
+function attempt<T>(work: () => T): T {
+  try {
+    return work();
+  } catch (err) {
+    throw err instanceof Error ? err : new Error(String(err), { cause: err });
+  }
+}
+
+/** Does this ID contain the hash of a record, and not a key? */
+export const isHashDid = (did: string): boolean =>
+  getWasm().is_hash_did_wasm(did);
+
+/** The ID, and the record it is the hash of, for this root seed. */
+export function createIdentity(
+  seed: Uint8Array,
+  createdAt = new Date(),
+): { did: string; genesis: GenesisRecord } {
+  const random = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const nonce = Array.from(random, (b) => b.toString(16).padStart(2, "0"));
+  return attempt(() => {
+    const json = getWasm().create_genesis_wasm(
+      seed,
+      createdAt.toISOString(),
+      nonce.join(""),
+    );
+    return {
+      did: getWasm().did_from_genesis_wasm(json),
+      genesis: JSON.parse(json),
+    };
+  });
+}
+
+export const didFromGenesis = (genesis: GenesisRecord): string =>
+  attempt(() => getWasm().did_from_genesis_wasm(JSON.stringify(genesis)));
+
+/** Sign with both root keys of this seed. */
+export const signRoot = (
+  payload: Uint8Array | string,
+  seed: Uint8Array,
+): RootSignature =>
+  attempt(() => JSON.parse(getWasm().sign_root_wasm(bytesOf(payload), seed)));
+
+/**
+ * The root keys that count now, for either kind of ID.
+ * @throws {Error} If the record or the list of rotations isn't right.
+ */
+export const currentRoot = (did: string, history: RootHistory): CurrentRoot =>
+  attempt(() =>
+    JSON.parse(
+      getWasm().current_root_wasm(
+        did,
+        history.genesis ? JSON.stringify(history.genesis) : undefined,
+        JSON.stringify(history.rotations),
+      ),
+    ),
+  );
+
+/** Did the root key sign this? An identity with two keys needs both. */
+export const verifyByRoot = (
+  payload: Uint8Array | string,
+  signed: { signature: string; pq_signature?: string | null },
+  root: CurrentRoot,
+): boolean =>
+  getWasm().verify_by_root_wasm(
+    bytesOf(payload),
+    signed.signature,
+    signed.pq_signature ?? undefined,
+    JSON.stringify(root),
+  );
+
+/** Announce the root keys of `newSeed`, signed with those of `seed`. */
+export const createRootRotation = (
+  history: { genesis: GenesisRecord; rotations: RootRotation[] },
+  newSeed: Uint8Array,
+  seed: Uint8Array,
+  rotatedAt = new Date(),
+): RootRotation =>
+  attempt(() =>
+    JSON.parse(
+      getWasm().create_root_rotation_wasm(
+        JSON.stringify(history.genesis),
+        JSON.stringify(history.rotations),
+        newSeed,
+        seed,
+        rotatedAt.toISOString(),
+      ),
+    ),
+  );
+
+/** `seed` is the current root key of the older ID. */
+export const createMoved = (
+  did: string,
+  to: string,
+  seed: Uint8Array,
+  movedAt = new Date(),
+): MovedStatement =>
+  attempt(() =>
+    JSON.parse(
+      getWasm().create_moved_wasm(did, to, movedAt.toISOString(), seed),
+    ),
+  );
+
+/** `root` is the current root key of the older ID. */
+export const verifyMoved = (
+  moved: MovedStatement,
+  root: CurrentRoot,
+): boolean =>
+  getWasm().verify_moved_wasm(JSON.stringify(moved), JSON.stringify(root));
 
 // ---- Sigil ----
 
@@ -279,10 +403,10 @@ export interface ParsedDid {
   publicKey: Uint8Array;
 }
 
-/** An Ed25519 verification method in a DID Document. */
+/** A verification method in a DID Document. */
 export interface VerificationMethod {
   id: string;
-  type: "Ed25519VerificationKey2020";
+  type: "Ed25519VerificationKey2020" | "Multikey";
   controller: string;
   publicKeyMultibase: string;
 }
@@ -308,8 +432,8 @@ export interface DidDocument {
 }
 
 /**
- * Check if a string is a valid did:syr identifier (syntax, multibase
- * decoding, multicodec prefix, Ed25519 key length).
+ * Check if a string is a valid did:syr identifier: one that contains the first
+ * root key, or one with the hash of its record.
  */
 export function isValidSyrDid(did: string): boolean {
   return getWasm().is_valid_syr_did_wasm(did);
@@ -341,12 +465,15 @@ export function parseDid(did: string): ParsedDid {
 export function buildDidDocument(input: {
   did: string;
   publicKeyMultibase: string;
+  /** The second root key, if the identity has one. */
+  pqPublicKeyMultibase?: string | null;
   serviceEndpoint?: string;
 }): DidDocument {
   try {
     const json = getWasm().build_did_document_wasm(
       input.did,
       input.publicKeyMultibase,
+      input.pqPublicKeyMultibase ?? null,
       input.serviceEndpoint ?? null,
     );
     return JSON.parse(json);

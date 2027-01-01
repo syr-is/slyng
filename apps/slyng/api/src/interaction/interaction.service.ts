@@ -12,6 +12,8 @@ import {
 	hasPermission,
 	INTERACTION_ANSWER_MS,
 	INTERACTION_LIFE_MS,
+	missingPermissions,
+	PERMISSION_LABELS,
 	Permissions,
 	PRIVATE_MESSAGE,
 	stringToRecordId,
@@ -27,6 +29,7 @@ import {
 	type ValueOption
 } from '@slyng/types';
 import { MemberAccessService } from '../auth/member-access.service';
+import { MissingPermission } from '../auth/missing-permission';
 import { UserRepository } from '../auth/user.repository';
 import { RateLimit } from '../common/rate-limit';
 import {
@@ -83,7 +86,11 @@ interface Live {
 	timer: NodeJS.Timeout;
 }
 
-type Used = Pick<Live, 'name' | 'bot' | 'source' | 'parent'> & Partial<Interaction>;
+type Used = Pick<Live, 'name' | 'bot' | 'source' | 'parent'> &
+	Partial<Interaction> & {
+		/** Permissions the bot can't do without, as a bitmask. */
+		needs?: string;
+	};
 type Update = InteractionUpdate extends infer U
 	? U extends InteractionUpdate
 		? Omit<U, 'id' | 'channel_id'>
@@ -134,6 +141,20 @@ export class InteractionService {
 			throw new NotFoundException('This bot is no longer here');
 		}
 		if (!channel.server_id) await this.checkConversation(channelId, user, used.bot, input.type);
+		else if (input.type === 'command' && used.needs) {
+			const held = await this.roles.computePermissions(
+				used.bot,
+				stringToRecordId.encode(channel.server_id),
+				channelId
+			);
+			const missing = missingPermissions(held, BigInt(used.needs));
+			if (missing.length) {
+				const names = missing.map((name) => `"${PERMISSION_LABELS[name]}"`).join(', ');
+				throw new ForbiddenException(
+					`The bot can't do this here. Its role needs ${missing.length === 1 ? 'the permission' : 'these permissions'}: ${names}`
+				);
+			}
+		}
 		if (!this.gateway.isOnline(used.bot)) {
 			throw new ServiceUnavailableException('This bot is offline');
 		}
@@ -176,6 +197,7 @@ export class InteractionService {
 			bot: command.bot_did,
 			command_id: command.id,
 			command_name: command.name,
+			needs: command.bot_permissions,
 			subcommand: input.subcommand
 		};
 		if (input.type === 'autocomplete') {
@@ -336,7 +358,7 @@ export class InteractionService {
 		channelId: string,
 		user: string,
 		type: Live['type'],
-		{ name, bot, source, parent, ...details }: Used
+		{ name, bot, source, parent, needs: _needs, ...details }: Used
 	): Promise<string> {
 		const serverId = channel.server_id && stringToRecordId.encode(channel.server_id);
 		const permissions =
@@ -570,7 +592,7 @@ export class InteractionService {
 			live.channelId
 		);
 		if (!hasPermission(permissions, Permissions.SEND_MESSAGES)) {
-			throw new ForbiddenException('SEND_MESSAGES required');
+			throw new MissingPermission('SEND_MESSAGES');
 		}
 	}
 
@@ -598,6 +620,7 @@ export class InteractionService {
 			return message;
 		}
 
+		await this.checkPrivate(live, { attachments, embeds });
 		const now = new Date().toISOString();
 		const sender = await this.users.findOne({ did: live.bot });
 		const message = this.privates.add(
@@ -644,6 +667,7 @@ export class InteractionService {
 		}
 		const old = this.privates.get(id, { bot: live.bot });
 		if (!old) throw new NotFoundException('This message has run out');
+		await this.checkPrivate(live, { attachments, embeds });
 		const parts = {
 			...(content === undefined ? {} : { content }),
 			...(attachments ? { attachments } : {}),
@@ -660,6 +684,14 @@ export class InteractionService {
 		}) as Message;
 		this.tell(live, { status: 'private', message });
 		return message;
+	}
+
+	/** `MessageService` never sees these, so files and embeds are checked here. */
+	private async checkPrivate(
+		live: Live,
+		parts: Pick<InteractionMessageBody, 'attachments' | 'embeds'>
+	): Promise<void> {
+		await this.messages.checkParts(await this.channels.findById(live.channelId), live.bot, parts);
 	}
 
 	private async canRead(did: string, channelId: string): Promise<boolean> {

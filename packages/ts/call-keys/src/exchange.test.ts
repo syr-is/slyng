@@ -1,19 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCallKeyPair, type MediaKey } from './call-keys';
-import { CallKeyExchange, KEY_TOPIC, type CallMember, type CallParticipant } from './exchange';
+import {
+	ASK_TOPIC,
+	CallKeyExchange,
+	KEY_TOPIC,
+	PQ_KEY_TOPIC,
+	type CallMember,
+	type CallParticipant
+} from './exchange';
 
 /** A call without LiveKit: messages go straight to whoever they are for. */
 class FakeCall {
 	readonly people = new Map<string, FakePerson>();
 	/** Return true to lose a message. */
 	lose: (to: string, topic: string) => boolean = () => false;
+	/** What the server makes of a message on its way. */
+	change: (topic: string, data: Uint8Array) => Uint8Array = (_topic, data) => data;
 
-	async join(did: string, sid = `${did}-1`, withKey = true) {
+	async join(did: string, sid = `${did}-1`, keys: 'both' | 'old app' | 'none' = 'both') {
 		const pair = await createCallKeyPair();
 		const person = new FakePerson(this, did, {
 			identity: did,
 			sid,
-			metadata: withKey ? JSON.stringify({ public_key: pair.publicKey }) : undefined
+			metadata:
+				keys === 'none'
+					? undefined
+					: JSON.stringify({
+							public_key: pair.publicKey,
+							...(keys === 'both' ? { pq_key_hash: pair.pqKeyHash } : {})
+						})
 		});
 		person.exchange = new CallKeyExchange('call', did, pair, person);
 		await person.exchange.start();
@@ -47,7 +62,7 @@ class FakePerson {
 
 	async send(to: string, topic: string, data: Uint8Array) {
 		if (this.call.lose(to, topic)) return;
-		this.call.people.get(to)?.exchange.receive(this.did, topic, data);
+		this.call.people.get(to)?.exchange.receive(this.did, topic, this.call.change(topic, data));
 	}
 	setKey(did: string, key: MediaKey, own: boolean) {
 		if (own) this.own = key;
@@ -105,10 +120,73 @@ describe('CallKeyExchange', () => {
 		expect(lost).toBeGreaterThan(2);
 	});
 
-	it('shows people without a key and sends them nothing', async () => {
+	it('is quick, also when a joiner has to be asked', async () => {
+		call = new FakeCall();
+		// Until they are connected themselves, nothing reaches someone new.
+		let deaf = '';
+		call.lose = (to) => to === deaf;
+		const maren = await call.join('maren');
+		deaf = 'teo';
+		const teo = await call.join('teo');
+		deaf = '';
+		const since = performance.now();
+		await hears(teo, maren);
+		await hears(maren, teo);
+		expect(performance.now() - since).toBeLessThan(1900);
+	});
+
+	it.each([PQ_KEY_TOPIC, ASK_TOPIC])(
+		'gets over losing messages on %s',
+		async (lossy) => {
+			call = new FakeCall();
+			let lost = 0;
+			call.lose = (_to, topic) => topic === lossy && lost++ < 4;
+			const maren = await call.join('maren');
+			const teo = await call.join('teo');
+			await vi.waitFor(() => expect(maren.keys.get('teo')).toEqual(teo.own), 8000);
+			await vi.waitFor(() => expect(teo.keys.get('maren')).toEqual(maren.own), 8000);
+			expect(lost).toBeGreaterThanOrEqual(4);
+		},
+		20_000
+	);
+
+	it('sends nothing to an ML-KEM key that differs from its hash', async () => {
+		call = new FakeCall();
+		const planted = (await createCallKeyPair()).kem.publicKey;
+		const sealed: string[] = [];
+		call.lose = (to, topic) => topic === KEY_TOPIC && !!sealed.push(to) && false;
+		call.change = (topic, data) => (topic === PQ_KEY_TOPIC ? planted : data);
+		const maren = await call.join('maren');
+		const teo = await call.join('teo');
+		await vi.waitFor(() => expect(maren.own?.epoch).toBe(1));
+		await new Promise((done) => setTimeout(done, 1200));
+		expect(sealed).toEqual([]);
+		expect(teo.keys.size + maren.keys.size).toBe(0);
+		// The same people once the server stops.
+		call.change = (_topic, data) => data;
+		await hears(teo, maren);
+	});
+
+	it('settles after people came and went quickly', async () => {
 		call = new FakeCall();
 		const maren = await call.join('maren');
-		const stranger = await call.join('stranger', 's1', false);
+		const teo = await call.join('teo');
+		for (let i = 0; i < 6; i++) {
+			const priya = await call.join('priya', `visit-${i}`);
+			if (i % 2) await new Promise((done) => setTimeout(done, 60));
+			call.leave(priya);
+		}
+		const last = await call.join('priya', 'stays');
+		await new Promise((done) => setTimeout(done, 1300));
+		const everyone = [maren, teo, last];
+		for (const a of everyone) for (const b of everyone) if (a !== b) await hears(a, b);
+		await vi.waitFor(() => expect(last.code).toEqual(maren.code));
+	});
+
+	it.each(['old app', 'none'] as const)('sends nothing to someone with keys: %s', async (keys) => {
+		call = new FakeCall();
+		const maren = await call.join('maren');
+		const stranger = await call.join('stranger', 's1', keys);
 		await vi.waitFor(() => expect(maren.own?.epoch).toBe(1));
 		expect(maren.members).toEqual([{ did: 'stranger', hasKey: false, ready: false }]);
 		expect(maren.code).toEqual([]);

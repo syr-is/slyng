@@ -6,13 +6,11 @@
 import {
 	EncryptedSchema,
 	WsOp,
-	trustedNow,
 	type ConversationEncryption,
-	type DeviceApprove,
 	type DeviceKeys,
 	type DeviceLog,
-	type DeviceRequest,
 	type Encrypted,
+	type IdentityChanged,
 	type MessagePayload
 } from '@slyng/types';
 import type { Message } from '@slyng/client';
@@ -20,27 +18,24 @@ import { SvelteMap } from 'svelte/reactivity';
 import { api } from '../api';
 import { RequestError, idpJson } from '../idp-fetch';
 import { getAuth } from '../stores/auth.svelte';
-import { getConversations, loadConversations } from '../stores/conversations.svelte';
+import { getConversations } from '../stores/conversations.svelte';
 import type { MessageData } from '../stores/messages.svelte';
 import { normalizeMessage } from '../stores/normalize';
 import { onWsEvent } from '../stores/ws.svelte';
 import {
-	makeHandover,
 	myself,
 	onDevicesChange,
 	prepareDevice,
 	refreshDevices,
 	type Me
 } from './devices.svelte';
-import { loadConversation, saveConversation } from './key-store';
+import { loadConversation, loadPerson, saveConversation } from './key-store';
 import {
-	changeDevices,
 	conversationCode,
 	createEpoch,
 	importKey,
 	openEpochKey,
 	openMessage,
-	passKeyOn,
 	readEpoch,
 	sealMessage,
 	type VerifiedEpoch
@@ -56,7 +51,7 @@ export interface ConversationSecurity {
 	encrypted: boolean;
 	/** Thirty digits, the same for both people. Empty until both have a device. */
 	code: string[];
-	/** They have a device to encrypt for. */
+	/** They have a device to encrypt for, with the keys that are needed now. */
 	peerReady: boolean;
 	/** The other person started over: their code has to be accepted first. */
 	changed: boolean;
@@ -131,22 +126,31 @@ async function load(channel: string): Promise<Context> {
 		latest: served.epochs.length,
 		security: { encrypted: false, code: [], peerReady: false, changed: false }
 	};
-	const did = getAuth().identity?.did ?? '';
+	const did = me?.did ?? getAuth().identity?.did ?? '';
 	const known = await loadConversation(did, channel).catch(() => undefined);
-	const them = served.people.find((p) => p.did !== did);
+	const them = served.people.find((p) => p.did !== did && p.former !== did);
 	const listed = getConversations().find(channel)?.other_user_id;
-	if (them && ((known && known.peer !== them.did) || (listed && listed !== them.did))) {
-		throw new Error('This conversation is not with who it seems to be');
+	if (them) {
+		// Someone whose ID changed is still who we know, as long as we do know
+		// them: `meetPerson` then holds them to it.
+		const is = (id: string) => id === them.did || id === them.former;
+		const lost =
+			known && known.peer !== them.did && !(await loadPerson(did, known.peer).catch(() => null));
+		if ((known && !is(known.peer)) || (listed && !is(listed)) || lost) {
+			throw new Error('This conversation is not with who it seems to be');
+		}
 	}
 	// Whatever the server says later, nothing goes out in plain text again.
 	context.encrypted ||= !!known;
 
 	let code: string[] = [];
+	let peerReady = !!them?.logs.length;
 	if (me && them) {
 		if (context.encrypted && !known) await saveConversation(did, { channel, peer: them.did });
-		context.peer = await meetPerson(did, them.did, them.logs, context.encrypted);
+		context.peer = await meetPerson(did, them, context.encrypted, known?.peer);
 		await openEpochs(context, me, context.peer);
 		const theirs = context.peer.offered.at(-1) ?? context.peer.logs.at(-1);
+		peerReady = theirs?.version === 2;
 		if (theirs) {
 			code = await conversationCode([
 				{ did, root: me.log.root },
@@ -157,7 +161,7 @@ async function load(channel: string): Promise<Context> {
 	context.security = {
 		encrypted: context.encrypted,
 		code,
-		peerReady: !!them?.logs.length,
+		peerReady,
 		changed: context.encrypted && !!context.peer?.offered.length
 	};
 	return context;
@@ -171,10 +175,15 @@ const keysOf = (logs: DeviceLog[], id: string): DeviceKeys | undefined =>
 async function openEpochs(context: Context, me: Me, peer: Person): Promise<void> {
 	const logs = logsOf(me, peer);
 	const verified = await Promise.all(
-		context.served.epochs.map((signed) => readEpoch(signed, context.channel, logs))
+		context.served.epochs.map((signed) =>
+			readEpoch(signed, context.channel, [me.person.logs, peer.logs])
+		)
 	);
-	for (const epoch of verified) {
-		if (!epoch) continue;
+	let version = 1;
+	for (const epoch of verified.filter((e) => e !== null).sort((a, b) => a.epoch - b.epoch)) {
+		// Once both have the new keys, nobody goes back to the old ones.
+		if (epoch.version < version) continue;
+		version = epoch.version;
 		const bytes = await epochKey(context, me, logs, epoch);
 		context.epochs.set(epoch.epoch, { epoch, key: bytes && (await importKey(bytes)) });
 	}
@@ -234,6 +243,10 @@ export async function openMessageRow(message: MessageData): Promise<MessageData>
 	}
 	const { me, peer } = context;
 	if (!me || !peer) return failed('device');
+	const wrote = (p: Person) =>
+		p.did === message.sender_id || p.logs.some((log) => log.did === message.sender_id);
+	const mine = wrote(me.person);
+	if (!mine && !wrote(peer)) return failed('forged');
 	const entry = context.epochs.get(parsed.data.epoch);
 	if (!entry?.key) {
 		const given = context.served.keys.some((k) => k.epoch === parsed.data.epoch);
@@ -241,14 +254,11 @@ export async function openMessageRow(message: MessageData): Promise<MessageData>
 	}
 	try {
 		const { epoch, key } = entry;
-		const payload = await openMessage(
-			epoch,
-			key,
-			logsOf(me, peer),
-			message.sender_id,
-			parsed.data
-		);
-		if (!belongsTo(message.id, `${message.sender_id} ${parsed.data.id}`)) return failed('forged');
+		const logs = mine ? me.person.logs : peer.logs;
+		const payload = await openMessage(epoch, key, logs, parsed.data);
+		// Not by the sender's ID, which can change while we look.
+		const text = `${message.channel_id} ${mine ? 'me' : 'them'} ${parsed.data.id}`;
+		if (!belongsTo(message.id, text)) return failed('forged');
 		return {
 			...hidden,
 			content: payload.text,
@@ -286,8 +296,14 @@ async function currentEpoch(channel: string) {
 	const { me, peer, epochs, latest } = await ready(channel);
 	const theirs = peer.logs.at(-1);
 	if (!theirs) throw new Error('They have no device for encrypted messages yet');
-	const entry = epochs.get(latest);
 	const { log } = me;
+	if (log.version < 2 || log.did !== me.did) {
+		throw new Error("This device couldn't get its new keys yet. Reload Slyng to try again.");
+	}
+	if (theirs.version < 2) {
+		throw new Error('They have to open the new version of Slyng before you can write to them');
+	}
+	const entry = epochs.get(latest);
 	if (entry?.key && entry.epoch.heads.includes(log.head) && entry.epoch.heads.includes(theirs.head)) {
 		return { me, epoch: entry.epoch, key: entry.key };
 	}
@@ -329,7 +345,7 @@ async function write(
 		const current = await currentEpoch(channel);
 		if (!current) return null;
 		const { me, epoch, key } = current;
-		const encrypted = await sealMessage(me.device, epoch, key, me.did, about, payload);
+		const encrypted = await sealMessage(me.device, epoch, key, me.log.did, about, payload);
 		return idpJson<MessageData>(request.path, {
 			method: request.method,
 			body: JSON.stringify({ encrypted })
@@ -368,28 +384,22 @@ export function editEncrypted(message: MessageData, text: string): Promise<Messa
 
 const PAGE = 50;
 
-/** Goes back through the history, handing over each page's matches, newest first. */
-export async function searchMessages(
+/**
+ * Goes back through the history, handing over each page's matches, newest
+ * first. Those from before encryption was turned on count as well.
+ */
+export async function searchOnDevice(
 	channel: string,
-	query: string,
+	matches: (message: MessageData) => boolean,
 	found: (matches: MessageData[]) => void,
 	signal: AbortSignal
 ): Promise<void> {
-	const wanted = query.toLowerCase();
 	let before: string | undefined;
 	while (!signal.aborted) {
 		const page = await api.channels.messages(channel, { before, limit: PAGE });
 		const opened = await openMessageRows(page.filter((m) => !m.deleted));
 		if (signal.aborted) return;
-		found(
-			opened
-				.filter(({ content, attachments }) =>
-					[content, ...(attachments ?? []).map((a) => a.filename)].some((text) =>
-						text.toLowerCase().includes(wanted)
-					)
-				)
-				.reverse()
-		);
+		found(opened.filter(matches).reverse());
 		if (page.length < PAGE) return;
 		before = page[0].created_at;
 	}
@@ -411,45 +421,6 @@ export async function acceptChange(channel: string): Promise<void> {
 	if (!me || !peer) throw new Error('This device has to be approved first');
 	await acceptPerson(me.did, peer);
 	await refresh(channel);
-}
-
-/** Let another device of yours in, with all this one can read. */
-export async function approveDevice(request: DeviceRequest): Promise<void> {
-	for (let tries = 0; ; tries++) {
-		try {
-			await approve(request);
-			break;
-		} catch (err) {
-			if (!(err instanceof RequestError) || err.status !== 409 || tries === 2) throw err;
-			await refreshDevices();
-		}
-	}
-	await refreshDevices();
-}
-
-async function approve(request: DeviceRequest): Promise<void> {
-	const me = myself();
-	if (!me) throw new Error('This device has to be approved first');
-	await loadConversations();
-	const channels = getConversations().list.filter((c) => c.encrypted);
-	const contexts = await Promise.all(channels.map((c) => reload(c.id)));
-	const passed = contexts.flatMap((context) => {
-		const { peer } = context;
-		if (!peer) return [];
-		return [...context.epochs.values()].map(async ({ epoch }) => {
-			const key = await epochKey(context, me, logsOf(me, peer), epoch);
-			if (!key) return null;
-			const sealed = await passKeyOn(me.device, request, epoch, key);
-			return { channel_id: context.channel, epoch: epoch.epoch, sealed };
-		});
-	});
-	const body: DeviceApprove = {
-		keys: (await Promise.all(passed)).filter((k) => k !== null),
-		held: contexts.reduce((total, c) => total + c.served.keys.length, 0),
-		entry: await changeDevices(me.device, me.did, me.log, { add: request }),
-		handover: await makeHandover(me, request)
-	};
-	await idpJson('/encryption/devices/approve', { method: 'POST', body: JSON.stringify(body) });
 }
 
 // ── Keeping current ──
@@ -481,10 +452,16 @@ onWsEvent(WsOp.READY, (data) => {
 onWsEvent(WsOp.ENCRYPTION_UPDATE, (data) => {
 	const { did, channel_id } = data as { did?: string; channel_id?: string };
 	if (channel_id && visited.has(channel_id)) refreshAll([channel_id]);
-	if (!did || did === getAuth().identity?.did) return;
+	if (did && did !== getAuth().identity?.did) refreshWith(did);
+});
+
+// Our own is followed in `devices.svelte`.
+onWsEvent(WsOp.IDENTITY_CHANGED, (data) => refreshWith((data as IdentityChanged).from));
+
+function refreshWith(did: string): void {
 	for (const [channel, loading] of [...contexts]) {
 		loading.then(({ served }) => {
 			if (served.people.some((p) => p.did === did)) refreshAll([channel]);
 		}, () => {});
 	}
-});
+}

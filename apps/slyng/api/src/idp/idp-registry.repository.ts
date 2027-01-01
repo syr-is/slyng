@@ -86,6 +86,9 @@ export interface OutboxRow extends Record<string, unknown> {
 	// Populated once signed (at a password-in-hand sync); enables autonomous
 	// redelivery by the poller without re-signing.
 	signature?: string;
+	/** The ones from the second root key, which every ID with a hash has. */
+	pq_signature?: string;
+	directory_pq_signature?: string;
 	signed_updated_at?: string;
 	signed_deleted_at?: string;
 	directory_signature?: string;
@@ -176,6 +179,8 @@ export class OutboxRepository extends BaseRepository<OutboxRow> {
 			Pick<
 				OutboxRow,
 				| 'signature'
+				| 'pq_signature'
+				| 'directory_pq_signature'
 				| 'signed_updated_at'
 				| 'signed_deleted_at'
 				| 'directory_signature'
@@ -223,7 +228,7 @@ export class OutboxRepository extends BaseRepository<OutboxRow> {
 	async clearUpdateSignaturesForActor(did: string): Promise<void> {
 		await this.db.query(
 			`UPDATE outbox SET
-				signature = NONE, signed_updated_at = NONE, directory_signature = NONE,
+				signature = NONE, pq_signature = NONE, directory_pq_signature = NONE, signed_updated_at = NONE, directory_signature = NONE,
 				status = 'pending', attempts = 0, next_retry_at = NONE, last_error = NONE,
 				updated_at = time::now()
 			 WHERE actor_did = $did AND action = 'update'

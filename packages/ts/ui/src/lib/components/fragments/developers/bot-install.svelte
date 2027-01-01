@@ -13,6 +13,17 @@
 	let asked = $derived(BigInt(saved));
 	let busy = $state(false);
 
+	const listable = $derived(bot.is_public && !!bot.description && !bot.list_blocked);
+	const listHint = $derived(
+		bot.list_blocked
+			? 'An admin of this site took it off the list.'
+			: !bot.is_public
+				? 'Only public bots can be there.'
+				: !bot.description
+					? 'Give it a description first, on the profile page.'
+					: 'Everyone here can find it, with your name and how many servers it is in.'
+	);
+
 	async function save(change: UpdateBot) {
 		busy = true;
 		try {
@@ -35,6 +46,13 @@
 		checked={bot.is_public}
 		disabled={busy}
 		onChange={(is_public) => save({ is_public })}
+	/>
+	<SwitchRow
+		label="On the list of public bots"
+		hint={listHint}
+		checked={bot.listed}
+		disabled={busy || (!bot.listed && !listable)}
+		onChange={(listed) => save({ listed })}
 	/>
 </div>
 <h2 class="mb-2 text-sm font-medium">Install link</h2>

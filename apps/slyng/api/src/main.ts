@@ -7,6 +7,8 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import cookieParser from 'cookie-parser';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import { AppModule } from './app.module';
+import { useCurrentIds } from './idp/former-ids';
+import { IdentityAliasRepository } from './idp/identity-alias.repository';
 import { openApiDocument, setApiPrefix } from './openapi';
 
 /**
@@ -53,6 +55,7 @@ async function bootstrap() {
 	(app.getHttpAdapter().getInstance() as any).set?.('etag', false);
 
 	app.use(cookieParser());
+	app.use(useCurrentIds(app.get(IdentityAliasRepository)));
 	app.useWebSocketAdapter(new WsAdapter(app));
 	// `.well-known` discovery must live at the site root — federated syr
 	// consumers resolve `{origin}/.well-known/syr[/:did]`, never under /api.
@@ -138,9 +141,9 @@ async function bootstrap() {
 	);
 	const PUBLIC_FEDERATION_READS = [
 		/^\/\.well-known\/syr(?:\/[^/]+)?$/,
-		/^\/\.well-known\/did\/[^/]+$/,
+		/^\/\.well-known\/did(?:\.json|\/[^/]+)$/,
 		/^\/api\/public\//,
-		/^\/api\/identity\/[^/]+\/(?:document|rotations)$/
+		/^\/api\/identity\/[^/]+\/(?:document|rotations|genesis|moved)$/
 	];
 	const isFederationRead = (req: { method?: string; path?: string; url?: string }): boolean => {
 		if (!publicApiOpen) return false;

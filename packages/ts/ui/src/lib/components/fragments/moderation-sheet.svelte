@@ -19,6 +19,8 @@
 		Shield,
 		Eye,
 		Volume2,
+		MicOff,
+		HeadphoneOff,
 		Loader2,
 		ChevronDown,
 		ChevronUp
@@ -39,6 +41,7 @@
 	import PaginatedTable from './paginated-table.svelte';
 	import { createCountdown } from '@slyng/app-core/stores/countdown.svelte';
 	import { idpJson } from '@slyng/app-core/idp-fetch';
+	import { setVoiceLimit } from '@slyng/app-core/voice/moderate';
 	import TimeoutDialog from './timeout-dialog.svelte';
 	import MemberActionDialog from './server-settings/member-action-dialog.svelte';
 	import PurgeMessagesDialog from './server-settings/purge-messages-dialog.svelte';
@@ -345,6 +348,14 @@
 		member?.timeout_until ? new Date(member.timeout_until).getTime() : 0
 	);
 
+	async function limitVoice(limit: 'mute' | 'deafen', on: boolean) {
+		try {
+			await setVoiceLimit(serverId, userId, limit, on);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'That did not work');
+		}
+	}
+
 	async function endTimeout() {
 		try {
 			await idpJson(
@@ -613,6 +624,16 @@
 								<Clock class="mr-1.5 h-4 w-4" /> Time out…
 							</Button>
 						{/if}
+					{/if}
+					{#if perms.canMute && !isOwner && !isSelf && canManageThisMember && !isFormerMember}
+						<Button size="sm" variant="outline" onclick={() => limitVoice('mute', !member?.voice_muted)}>
+							<MicOff class="mr-1.5 h-4 w-4" /> {member?.voice_muted ? 'Unmute in calls' : 'Mute in calls'}
+						</Button>
+					{/if}
+					{#if perms.canDeafen && !isOwner && !isSelf && canManageThisMember && !isFormerMember}
+						<Button size="sm" variant="outline" onclick={() => limitVoice('deafen', !member?.voice_deafened)}>
+							<HeadphoneOff class="mr-1.5 h-4 w-4" /> {member?.voice_deafened ? 'Undeafen in calls' : 'Deafen in calls'}
+						</Button>
 					{/if}
 					{#if perms.canBan && !isOwner && !isSelf}
 						{#if activeBan}

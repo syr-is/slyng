@@ -1,24 +1,73 @@
 /** Plays files and streams into a call. */
 
 import { EventEmitter } from 'node:events';
-import type { Readable } from 'node:stream';
 import OpusScript from 'opusscript';
+import {
+	STREAM_LIMITS,
+	type StreamPicture,
+	type StreamSound,
+	type StreamSubtitles
+} from '@slyng/call-keys';
 import type { Call, Output } from './call';
 import type { Encoded } from './containers';
-import { runFfmpeg, type Decoded, type Picture } from './ffmpeg';
-import type { Kind } from './frame-crypto';
-import { GATED, gateAddress, throughGate } from './gate';
+import { PictureEncoder } from './encoder';
+import {
+	ENCODERS,
+	PICKY,
+	runFfmpeg,
+	runOnce,
+	type Decoded,
+	type Picture,
+	type RawSize,
+	type Version
+} from './ffmpeg';
+import type { VideoCodec } from './frame-crypto';
+import { openInput, type Input, type PlaySource, type SourceOptions } from './input';
 import { PlayerError } from './player-error';
 import { Playout } from './playout';
-import { checkSource, type SourceRules } from './source';
+import { StreamSender } from './stream';
+import { loadSubtitles, readCues, textAt, type Cue } from './subtitles';
 
-/**
- * A path or address, a stream of a file's bytes, or your own ffmpeg arguments
- * up to and including `-i`. Those last ones aren't checked at all.
- */
-export type PlaySource = string | URL | Readable | { input: string[] };
+export type { PlaySource };
 
-export interface PlayOptions extends SourceRules {
+export interface PictureOptions {
+	codec: VideoCodec;
+	/** The picture is made to fit in this, never bigger. Default 1280 by 720. */
+	width?: number;
+	height?: number;
+	/** Default 30. */
+	fps?: number;
+	/** Bits per second. Default 2.5 million. */
+	bitrate?: number;
+}
+
+/** What viewers see in the menu. All of it can be left out. */
+interface Named<Kind> {
+	/** Such as `en` or `pt-BR`. */
+	language?: string;
+	label?: string;
+	kind?: Kind;
+}
+
+/** Which one of the source, as `probe()` numbers them. */
+export interface SoundOptions extends Named<StreamSound['kind']> {
+	index: number;
+}
+
+/** One of the source, or a file or address of its own, such as an `.srt` file. */
+export type SubtitleOptions = Named<StreamSubtitles['kind']> &
+	({ index: number } | { source: string | URL });
+
+export interface PlayOptions extends SourceOptions {
+	/**
+	 * Versions of the picture for each viewer's app to choose from, instead of
+	 * the one that `width`, `height`, `fps` and `bitrate` describe.
+	 */
+	video?: PictureOptions[];
+	/** Sound tracks to choose from, the usual one first. Default the first there is. */
+	audio?: SoundOptions[];
+	/** Subtitles to choose from. They have to be text. */
+	subtitles?: SubtitleOptions[];
 	/** The picture is made to fit in this, never bigger. Default 1280 by 720. */
 	width?: number;
 	height?: number;
@@ -32,10 +81,6 @@ export interface PlayOptions extends SourceRules {
 	start?: number;
 	/** Whether to stay with the present after a stall. Found out by itself. */
 	live?: boolean;
-	/** What to tell web servers we are. */
-	userAgent?: string;
-	/** Where ffmpeg is, if not where the system looks for programs. */
-	ffmpeg?: string;
 }
 
 export type PlayerState = 'idle' | 'buffering' | 'playing' | 'paused';
@@ -59,21 +104,52 @@ const RETRY_MS = [1000, 2000, 4000, 8000, 15_000, 30_000];
 const MAX_RETRIES = 8;
 /** After playing for so long, earlier failures don't count anymore. */
 const STEADY_MS = 30_000;
-const NETWORK = 'http,https,tcp,tls,crypto';
+/** Older sound than this is of no use anymore. */
+const LATE_MS = 500;
+const PICTURE = 'picture';
+
+const MIMES: Record<VideoCodec, string> = {
+	vp8: 'video/VP8',
+	vp9: 'video/VP9;profile-id=0',
+	h264: 'video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f'
+};
+
+/** A version of the picture, for as long as it is offered. */
+interface Offered {
+	version: Version;
+	output?: Output;
+	encoder?: PictureEncoder;
+	watched: boolean;
+}
+
+interface Sound {
+	options: Partial<SoundOptions>;
+	output?: Output;
+	encoder?: OpusScript;
+	/** What the last packet was played at, to get to a new volume smoothly. */
+	loudness: number;
+}
+
+interface Subtitles {
+	options: SubtitleOptions;
+	cues: Cue[];
+}
 
 interface Session {
 	/** Waiting to open the source again. */
 	retry?: NodeJS.Timeout;
-	/** ffmpeg's arguments up to `-i`, given where to start. */
-	input(start: number, tolerant: boolean): string[];
-	env?: Record<string, string>;
-	stream?: Readable;
+	input: Input;
 	options: PlayOptions;
-	remote: boolean;
-	seekable: boolean;
-	anyInput: boolean;
+	/** What the source is made to fit. Unset for sound only. */
 	picture?: Picture;
-	sound: boolean;
+	versions: Offered[];
+	sounds: Sound[];
+	subtitles: Subtitles[];
+	/** Set while it is shared in the call. */
+	sender?: StreamSender;
+	/** The viewers know what there is. */
+	sharing: boolean;
+	size?: RawSize;
 	/** Set once ffmpeg refused a playlist for the names in it. */
 	tolerant: boolean;
 	live: boolean;
@@ -90,15 +166,26 @@ interface Session {
 	timers: Set<ReturnType<typeof setTimeout>>;
 }
 
+const even = (size: number) => Math.max(2, Math.round(size / 2) * 2);
+
+function readVersion({ codec, fps = 30, bitrate = 2_500_000, ...box }: PictureOptions): Version {
+	if (!(codec in ENCODERS)) throw new RangeError(`There is no format called ${codec}`);
+	const height = box.height ?? (box.width ? even((box.width * 9) / 16) : 720);
+	return { codec, width: box.width ?? even((height * 16) / 9), height, fps, bitrate };
+}
+
+/** In the shape the picture already has, and never bigger. */
+function fitted(version: Version, { width, height }: RawSize): Version {
+	const scale = Math.min(1, version.width / width, version.height / height);
+	return { ...version, width: even(width * scale), height: even(height * scale) };
+}
+
 export class Player extends EventEmitter<PlayerEvents> {
 	private session: Session | null = null;
 	private current: PlayerState = 'idle';
-	private readonly outputs = new Map<Kind, Promise<Output>>();
-	private readonly ready = new Map<Kind, Output>();
-	private encoder: OpusScript | null = null;
+	/** What isn't shared anymore, or won't be in a moment. */
+	private closing: Promise<unknown> = Promise.resolve();
 	private loudness = 1;
-	/** What the last packet was played at, to get to a new volume smoothly. */
-	private lastLoudness = 1;
 	private tickTimer?: ReturnType<typeof setTimeout>;
 
 	constructor(private readonly call: Call) {
@@ -117,7 +204,6 @@ export class Player extends EventEmitter<PlayerEvents> {
 		call.on('closed', () => {
 			const error = new PlayerError('left', 'The bot is not in the call anymore');
 			if (this.session) this.drop(this.session, error);
-			void this.closeOutputs();
 		});
 	}
 
@@ -152,15 +238,21 @@ export class Player extends EventEmitter<PlayerEvents> {
 	 */
 	async play(source: PlaySource, options: PlayOptions = {}): Promise<void> {
 		if (this.session) this.drop(this.session, new PlayerError('stopped', 'Something else came on'));
-		const { width = 1280, height = 720, fps = 30, bitrate = 2_500_000 } = options;
+		const { video, audio = [{}], subtitles = [], width = 1280, height = 720 } = options;
+		const single = { codec: 'vp8' as const, width, height, fps: options.fps };
+		const versions = options.audioOnly
+			? []
+			: (video ?? [{ ...single, bitrate: options.bitrate }]).map(readVersion);
+		// The biggest one tells the shape, and the others are made from it.
+		const [biggest] = [...versions].sort((a, b) => b.width * b.height - a.width * a.height);
 		const session: Session = {
-			input: () => [],
+			input: { args: () => [], remote: false, seekable: false, anyInput: false },
 			options,
-			remote: false,
-			seekable: false,
-			anyInput: false,
-			picture: options.audioOnly ? undefined : { width, height, fps, bitrate },
-			sound: true,
+			picture: biggest && { ...biggest, fps: Math.max(...versions.map((v) => v.fps)) },
+			versions: versions.map((version) => ({ version, watched: true })),
+			sounds: audio.map((track) => ({ options: track, loudness: this.loudness })),
+			subtitles: subtitles.map((track) => ({ options: track, cues: [] })),
+			sharing: false,
 			tolerant: false,
 			live: false,
 			duration: null,
@@ -177,7 +269,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 		started.catch(() => {});
 		this.set('buffering');
 		try {
-			await this.prepare(session, source);
+			session.input = await this.prepare(session, source);
 			if (this.session === session) this.launch(session, options.start ?? 0);
 		} catch (error) {
 			// Unless something else came on, which the outputs are for now.
@@ -192,7 +284,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 		if (!session || session.paused) return;
 		session.paused = true;
 		session.playout?.hold('paused');
-		if (session.live && session.remote) this.kill(session);
+		if (session.live && session.input.remote) this.kill(session);
 		this.set('paused');
 	}
 
@@ -212,13 +304,13 @@ export class Player extends EventEmitter<PlayerEvents> {
 
 	async stop(): Promise<void> {
 		if (this.session) this.drop(this.session, new PlayerError('stopped', 'Stopped'));
-		await this.closeOutputs();
+		await this.closing;
 	}
 
 	/** To a position in milliseconds. Only for files and recordings. */
 	seek(position: number): void {
 		const { session } = this;
-		if (!session?.seekable || session.duration === null || session.live) {
+		if (!session?.input.seekable || session.duration === null || session.live) {
 			throw new PlayerError('not_seekable', 'This can only be played from start to end');
 		}
 		this.kill(session);
@@ -228,78 +320,111 @@ export class Player extends EventEmitter<PlayerEvents> {
 		this.launch(session, Math.min(Math.max(0, position), session.duration));
 	}
 
-	private async prepare(session: Session, source: PlaySource): Promise<void> {
-		const { options } = session;
-		if (typeof source === 'string' || source instanceof URL) {
-			const checked = await checkSource(source, options);
-			const { remote } = checked;
-			const gated = remote && !options.allowLocal;
-			const input = gated ? throughGate(checked.input) : checked.input;
-			session.remote = remote;
-			session.seekable = true;
-			if (gated) {
-				session.env = { http_proxy: await gateAddress(), no_proxy: '' };
-			}
-			session.input = (start, tolerant) => [
-				...['-protocol_whitelist', gated ? GATED : remote ? NETWORK : 'file,crypto'],
-				...(remote
-					? [
-							...['-rw_timeout', '15000000', '-reconnect', '1', '-reconnect_streamed', '1'],
-							...['-reconnect_delay_max', '5'],
-							...(options.userAgent ? ['-user_agent', options.userAgent] : [])
-						]
-					: []),
-				// It can't open files whatever they are called, so any name will do.
-				...(tolerant ? ['-allowed_extensions', 'ALL', '-extension_picky', '0'] : []),
-				...(start > 0 ? ['-ss', (start / 1000).toFixed(3)] : []),
-				...['-i', input]
-			];
-		} else if ('input' in source) {
-			session.input = () => source.input;
-			session.anyInput = true;
-		} else {
-			session.stream = source;
-			session.input = () => ['-protocol_whitelist', 'pipe,crypto', '-i', 'pipe:0'];
+	/** Everything that can be known to be wrong before opening the source. */
+	private async prepare(session: Session, source: PlaySource): Promise<Input> {
+		const { options, versions, sounds, subtitles } = session;
+		const { video: pictures, audio, subtitles: texts } = STREAM_LIMITS;
+		if (versions.length > pictures || sounds.length > audio || subtitles.length > texts) {
+			const most = `${pictures} pictures, ${audio} sound tracks and ${texts} subtitles`;
+			throw new PlayerError('too_many_tracks', `A stream can have ${most}`);
 		}
+		const input = await openInput(source, options);
+		if (versions.length) {
+			const { out } = await runOnce(options.ffmpeg ?? 'ffmpeg', ['-hide_banner', '-encoders']);
+			for (const { codec } of versions.map(({ version }) => version)) {
+				if (out.includes(` ${ENCODERS[codec]} `)) continue;
+				const without = `this ffmpeg comes without ${ENCODERS[codec]}`;
+				throw new PlayerError('encoder_missing', `${codec} can't be made: ${without}`);
+			}
+		}
+		await Promise.all(
+			subtitles.map(async (track) => {
+				if ('source' in track.options) {
+					track.cues = await loadSubtitles(track.options.source, options);
+				} else if ((track.options as { text?: boolean }).text === false) {
+					throw new PlayerError('subtitles_not_text', 'These subtitles are pictures, not text');
+				}
+			})
+		);
+		return input;
 	}
 
 	private launch(session: Session, start: number): void {
-		const { picture, sound, stream, env, anyInput, options } = session;
-		const { ffmpeg } = options;
+		const { picture, sounds, subtitles, options, input } = session;
 		clearTimeout(session.retry);
-		const from = session.live ? 0 : start;
-		const input = session.input(from, session.tolerant);
-		const decoded = runFfmpeg({ input, picture, sound, anyInput, stream, env, ffmpeg });
+		this.stopEncoders(session);
+		const inside = subtitles.filter(({ options }) => 'index' in options);
+		for (const track of inside) track.cues = [];
+		const { stream, env, anyInput } = input;
+		const decoded = runFfmpeg({
+			input: input.args(session.live ? 0 : start, session.tolerant),
+			picture,
+			sounds: sounds.map(({ options }) => options.index ?? null),
+			subtitles: inside.map(({ options }) => ('index' in options ? options.index : 0)),
+			anyInput,
+			stream,
+			env,
+			ffmpeg: options.ffmpeg
+		});
 		session.decoded = decoded;
 		session.lastData = performance.now();
 		void decoded.duration.then((duration) => {
 			if (session.decoded !== decoded) return;
 			session.duration = duration;
-			session.live = options.live ?? (session.remote && duration === null);
+			session.live = options.live ?? (input.remote && duration === null);
+			const names = sounds.map((_, i) => `sound ${i}`);
 			const playout = new Playout({
 				start,
 				live: session.live,
 				tracks: {
-					...(picture && { video: 1000 / picture.fps }),
-					...(sound && { audio: PACKET_MS })
+					...(picture && { [PICTURE]: 1000 / picture.fps }),
+					...Object.fromEntries(names.map((name) => [name, PACKET_MS]))
 				},
-				send: (kind, data, at) => this.send(kind, data, at)
+				bulky: PICTURE,
+				send: (name, item, at) => {
+					if (name !== PICTURE) this.sendSound(sounds[names.indexOf(name)], item, at);
+					else for (const { encoder } of session.versions) encoder?.show(item.time, at);
+				}
 			});
 			session.playout = playout;
 			playout.hold('outputs');
 			if (session.paused) playout.hold('paused');
 			if (!this.call.isConnected && !session.live) playout.hold('offline');
-			if (decoded.video) void this.read(session, decoded, playout, 'video', decoded.video, start);
-			if (decoded.audio) void this.read(session, decoded, playout, 'audio', decoded.audio, start);
+			const read = (name: string, frames: AsyncIterable<Encoded>) =>
+				void this.read(session, decoded, playout, name, frames, start);
+			if (decoded.pictures) read(PICTURE, decoded.pictures);
+			decoded.sounds.forEach((frames, i) => read(names[i], frames));
+			inside.forEach((track, i) => {
+				void this.readSubtitles(session, decoded, track, readCues(decoded.subtitles[i]), start);
+			});
 		});
 		this.watch(session, decoded);
+	}
+
+	private async readSubtitles(
+		session: Session,
+		decoded: Decoded,
+		track: Subtitles,
+		cues: AsyncIterable<Cue>,
+		start: number
+	): Promise<void> {
+		try {
+			for await (const cue of cues) {
+				if (session.decoded !== decoded) return;
+				const now = session.playout?.position ?? 0;
+				track.cues = track.cues.filter(({ end }) => end > now);
+				track.cues.push({ ...cue, start: start + cue.start, end: start + cue.end });
+			}
+		} catch {
+			// The pipe broke, which `exited` explains.
+		}
 	}
 
 	private async read(
 		session: Session,
 		decoded: Decoded,
 		playout: Playout,
-		kind: Kind,
+		name: string,
 		frames: AsyncIterable<Encoded>,
 		start: number
 	): Promise<void> {
@@ -308,11 +433,14 @@ export class Player extends EventEmitter<PlayerEvents> {
 			for await (const { data, time } of frames) {
 				if (session.decoded !== decoded) return;
 				session.lastData = performance.now();
-				playout.push(kind, { data, time: start + time });
-				if (!any) void this.openOutputs(session, playout);
+				const item = { data, time: start + time };
+				if (playout.push(name, item) && name === PICTURE) {
+					for (const { encoder } of session.versions) encoder?.feed(item);
+				}
+				if (!any) void this.share(session, decoded, playout);
 				any = true;
 				if (!playout.running) this.tick();
-				while (!playout.hasRoom(kind) && session.decoded === decoded) {
+				while (!playout.hasRoom(name) && session.decoded === decoded) {
 					await new Promise<void>((resolve) => session.waiting.push(resolve));
 				}
 			}
@@ -320,80 +448,133 @@ export class Player extends EventEmitter<PlayerEvents> {
 			// The pipe broke, which `exited` explains.
 		}
 		if (session.decoded !== decoded) return;
-		playout.finish(kind);
+		playout.finish(name);
 		this.tick();
 	}
 
-	/** Shares what the source has, and stops sharing what it hasn't. */
-	private async openOutputs(session: Session, playout: Playout): Promise<void> {
-		const { picture, sound } = session;
-		try {
-			if (!picture) await this.closeOutput('video');
-			if (!sound) await this.closeOutput('audio');
-			if (this.session !== session || session.playout !== playout) return;
-			await Promise.all([
-				picture && this.openOutput('video', () => this.call.publishVideo(picture)),
-				sound && this.openOutput('audio', () => this.call.publishAudio())
-			]);
-		} catch (error) {
-			if (this.session !== session) return;
-			this.fail(session, new PlayerError('left', (error as Error).message));
-			return;
+	/** Offers what the source has in the call, once we know that it does. */
+	private async share(session: Session, decoded: Decoded, playout: Playout): Promise<void> {
+		const size = await decoded.size;
+		if (session.decoded !== decoded || (session.picture && !size)) return;
+		session.size = size ?? undefined;
+		this.encodeWatched(session);
+		if (!session.sender) {
+			session.sender = new StreamSender(this.call);
+			try {
+				await this.closing;
+				await this.publish(session, session.sender);
+			} catch (error) {
+				if (this.session === session) {
+					this.fail(session, new PlayerError('left', (error as Error).message));
+				}
+				return;
+			}
 		}
-		playout.release('outputs');
+		// It may have moved on to another part of the source meanwhile.
+		if (session.sharing) session.playout?.release('outputs');
 		this.tick();
 	}
 
-	private async openOutput(kind: Kind, open: () => Promise<Output>): Promise<void> {
-		let output = this.outputs.get(kind);
-		if (!output) {
-			output = open();
-			this.outputs.set(kind, output);
-			output.catch(() => this.outputs.delete(kind));
+	private async publish(session: Session, sender: StreamSender): Promise<void> {
+		const { versions, sounds, subtitles, size } = session;
+		const about = ({ language = 'und', label = '' }: Named<unknown>) => ({ language, label });
+		const video = versions.map(async (offered, i): Promise<StreamPicture> => {
+			const { codec, width, height, fps, bitrate } = fitted(offered.version, size!);
+			const track = sender.trackName(`v${i + 1}`);
+			const picture = { width, height, bitrate };
+			const output = await this.call.publishVideo({
+				...picture,
+				codec,
+				name: track,
+				onWatched: (watched) => {
+					offered.watched = watched;
+					this.encodeWatched(session);
+				}
+			});
+			this.keep(session, offered, output);
+			return { ...picture, track, mime: MIMES[codec], fps };
+		});
+		const audio = sounds.map(async (sound, i): Promise<StreamSound> => {
+			const track = sender.trackName(`a${i + 1}`);
+			this.keep(session, sound, await this.call.publishAudio({ name: track }));
+			return { track, ...about(sound.options), kind: sound.options.kind ?? 'main' };
+		});
+		const offer = {
+			video: await Promise.all(video),
+			audio: await Promise.all(audio),
+			subtitles: subtitles.map(({ options }, i) => {
+				return { id: `s${i + 1}`, ...about(options), kind: options.kind ?? 'subtitles' };
+			})
+		};
+		if (this.session !== session) return;
+		sender.start(offer);
+		session.sharing = true;
+	}
+
+	/** Unless it was stopped in the meantime. */
+	private keep(session: Session, of: { output?: Output }, output: Output): void {
+		if (this.session === session) of.output = output;
+		else void output.close();
+	}
+
+	/** Encodes what somebody watches, and nothing else. */
+	private encodeWatched(session: Session): void {
+		const { size, playout, versions, options } = session;
+		if (this.session !== session || !session.decoded || !size || !playout) return;
+		for (const offered of versions) {
+			if (!offered.watched) {
+				offered.encoder?.stop();
+				offered.encoder = undefined;
+			} else if (!offered.encoder) {
+				offered.encoder = new PictureEncoder(
+					size,
+					fitted(offered.version, size),
+					(data, at) => offered.output?.write(data, at),
+					(reason) => {
+						if (this.session !== session) return;
+						const { codec } = offered.version;
+						const message = `The ${codec} picture can't be made: ${reason}`;
+						this.fail(session, new PlayerError('source_failed', message));
+					},
+					options.ffmpeg
+				);
+				for (const item of playout.queued(PICTURE)) offered.encoder.feed(item);
+			}
 		}
-		const opened = await output;
-		if (this.outputs.get(kind) === output) this.ready.set(kind, opened);
 	}
 
-	private async closeOutput(kind: Kind): Promise<void> {
-		const output = this.outputs.get(kind);
-		this.outputs.delete(kind);
-		this.ready.delete(kind);
-		await (await output?.catch(() => undefined))?.close();
+	private stopEncoders({ versions }: Session): void {
+		for (const offered of versions) {
+			offered.encoder?.stop();
+			offered.encoder = undefined;
+		}
 	}
 
-	private async closeOutputs(): Promise<void> {
-		this.encoder?.delete();
-		this.encoder = null;
-		await Promise.all([this.closeOutput('video'), this.closeOutput('audio')]);
+	private sendSound(sound: Sound, { data }: Encoded, at: number): void {
+		if (!sound.output || performance.now() - at > LATE_MS) return;
+		sound.output.write(this.encode(sound, data), at);
 	}
 
-	private send(kind: Kind, data: Buffer, at: number): void {
-		const output = this.ready.get(kind);
-		if (!output) return;
-		output.write(kind === 'audio' ? this.encode(data) : data, at);
-	}
-
-	private encode(pcm: Buffer): Buffer {
-		if (!this.encoder) {
-			this.encoder = new OpusScript(48_000, 2, OpusScript.Application.AUDIO);
-			this.encoder.setBitrate(SOUND_BITRATE);
+	private encode(sound: Sound, pcm: Buffer): Buffer {
+		if (!sound.encoder) {
+			sound.encoder = new OpusScript(48_000, 2, OpusScript.Application.AUDIO);
+			sound.encoder.setBitrate(SOUND_BITRATE);
 			// Enough about each packet in the next one to fill in for a lost one.
-			this.encoder.encoderCTL(4012, 1);
-			this.encoder.encoderCTL(4014, 5);
+			sound.encoder.encoderCTL(4012, 1);
+			sound.encoder.encoderCTL(4014, 5);
 		}
-		if (this.loudness !== 1 || this.lastLoudness !== 1) pcm = this.scale(pcm);
-		return this.encoder.encode(pcm, 48 * PACKET_MS);
+		if (this.loudness !== 1 || sound.loudness !== 1) pcm = this.scale(sound, pcm);
+		return sound.encoder.encode(pcm, 48 * PACKET_MS);
 	}
 
-	private scale(pcm: Buffer): Buffer {
+	private scale(sound: Sound, pcm: Buffer): Buffer {
 		const out = Buffer.allocUnsafe(pcm.length);
-		const step = (this.loudness - this.lastLoudness) / pcm.length;
+		const step = (this.loudness - sound.loudness) / pcm.length;
 		for (let at = 0; at < pcm.length; at += 2) {
-			const sample = pcm.readInt16LE(at) * (this.lastLoudness + step * at);
+			const sample = pcm.readInt16LE(at) * (sound.loudness + step * at);
 			out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sample))), at);
 		}
-		this.lastLoudness = this.loudness;
+		sound.loudness = this.loudness;
 		return out;
 	}
 
@@ -408,6 +589,9 @@ export class Player extends EventEmitter<PlayerEvents> {
 			void this.finished(session, session.decoded);
 			return;
 		}
+		session.sender?.showText((id) =>
+			textAt(session.subtitles[Number(id.slice(1)) - 1].cues, playout.position)
+		);
 		this.tell(session);
 		// Someone listening may have changed everything.
 		if (this.session !== session || next === 'waiting') return;
@@ -429,12 +613,16 @@ export class Player extends EventEmitter<PlayerEvents> {
 
 		if (problem && !session.playingSince) {
 			const { video, audio } = decoded.found();
-			const picture = video ? session.picture : undefined;
-			const sound = audio && session.sound;
-			const less = picture !== session.picture || sound !== session.sound;
-			const picky = !session.tolerant && /allowed_(segment_)?extensions/.test(problem);
-			if ((less && (picture || sound) && !session.stream) || (picky && session.remote)) {
-				if (less && (picture || sound)) Object.assign(session, { picture, sound });
+			const noPicture = !!session.picture && !video;
+			// Those that someone chose have to be there.
+			const noSound = session.sounds.length > 0 && !audio && !session.options.audio;
+			const less =
+				(noPicture && session.sounds.length > 0 && !noSound) ||
+				(noSound && !!session.picture && video);
+			const picky = !session.tolerant && PICKY.test(problem);
+			if ((less && !session.input.stream) || (picky && session.input.remote)) {
+				if (less && noPicture) Object.assign(session, { picture: undefined, versions: [] });
+				if (less && noSound) session.sounds = [];
 				session.tolerant ||= picky;
 				this.launch(session, at);
 				return;
@@ -443,12 +631,10 @@ export class Player extends EventEmitter<PlayerEvents> {
 		if (!problem && !session.live) {
 			this.drop(session);
 			this.emit('ended');
-			// Unless something new was put on just now.
-			if (!this.session) await this.closeOutputs();
 			return;
 		}
 		problem ??= 'the stream ended';
-		if (!session.remote || !session.playingSince || session.failures >= MAX_RETRIES) {
+		if (!session.input.remote || !session.playingSince || session.failures >= MAX_RETRIES) {
 			this.fail(session, new PlayerError('source_failed', `This can't be played: ${problem}`));
 			return;
 		}
@@ -465,10 +651,10 @@ export class Player extends EventEmitter<PlayerEvents> {
 		this.later(session, 1000, () => {
 			if (session.decoded !== decoded) return;
 			const now = performance.now();
-			const { playingSince, playout, paused, remote } = session;
+			const { playingSince, playout, paused, input } = session;
 			if (playout?.running && now - playingSince > STEADY_MS) session.failures = 0;
 			const starved = playout ? playout.starved : !paused;
-			if (remote && starved && now - session.lastData > SILENCE_MS) {
+			if (input.remote && starved && now - session.lastData > SILENCE_MS) {
 				decoded.kill('the server stopped answering');
 			}
 			this.watch(session, decoded);
@@ -488,6 +674,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 		const { decoded } = session;
 		session.decoded = undefined;
 		decoded?.kill();
+		this.stopEncoders(session);
 		clearTimeout(this.tickTimer);
 		session.playout?.hold('gone');
 		for (const resume of session.waiting.splice(0)) resume();
@@ -496,7 +683,6 @@ export class Player extends EventEmitter<PlayerEvents> {
 	private fail(session: Session, error: PlayerError): void {
 		const wasStarted = !session.started;
 		this.drop(session, error);
-		void this.closeOutputs();
 		if (wasStarted) this.emit('error', error);
 	}
 
@@ -506,11 +692,19 @@ export class Player extends EventEmitter<PlayerEvents> {
 		for (const timer of session.timers) clearTimeout(timer);
 		clearTimeout(this.tickTimer);
 		this.session = null;
+		this.unshare(session);
 		this.set('idle');
 		// Too short to ever play is still played.
 		if (why) session.started?.reject(why);
 		else session.started?.resolve();
 		session.started = undefined;
+	}
+
+	private unshare({ sender, versions, sounds }: Session): void {
+		sender?.end();
+		for (const sound of sounds) sound.encoder?.delete();
+		const outputs = [...versions, ...sounds].map(({ output }) => output?.close());
+		this.closing = Promise.all([this.closing, ...outputs]);
 	}
 
 	private tell(session: Session): void {

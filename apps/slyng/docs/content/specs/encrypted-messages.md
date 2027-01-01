@@ -158,9 +158,9 @@ Messages go through the normal message endpoints, with the object above as `encr
 - **The web app comes from the server.** Whoever runs it could send altered code. See [Trust](/identity/trust).
 - Older messages stay as they were when encryption is turned on.
 
-::: planned 1.4
-Conversation keys are planned to be sealed with ML-KEM-768 together with P-256. See [Post-quantum keys](/specs/post-quantum#encrypted-messages).
-:::
+## Since Slyng 1.4
+
+Devices have a third key, and conversation keys are sealed with ML-KEM-768 together with P-256. An older device log starts again as version 2, signed by a device from the older one. `GET /encryption/devices/keys` returns all conversation keys of a device, to pass them on. See [Post-quantum keys](/specs/post-quantum#encrypted-messages).
 
 ## Changes
 

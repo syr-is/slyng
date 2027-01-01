@@ -3,13 +3,12 @@ import {
 	generateDeviceKeypair,
 	sign,
 	canonicalize,
-	decodeMultibase,
 	encodeMultibase,
-	verify,
+	verifyByRoot,
 	ED25519_MULTICODEC_PREFIX
 } from '@slyng/idp-crypto';
 import type { AegisBundle } from '@slyng/types';
-import { RootKeyService } from './root-key.service';
+import { RootKeyService, signAs, type RootSigned, type RootSignFn } from './root-key.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import {
 	DelegatedKeyRepository,
@@ -47,9 +46,9 @@ export class PlatformService {
 		did: string;
 		platformOrigin: string;
 		platformName: string;
-		rootSignFn: (delegationStatement: string) => Promise<Uint8Array>;
+		rootSignFn: RootSignFn;
 	}): Promise<{ delegatePublicKey: string; delegatedKeyId: string }> {
-		const { did, platformOrigin, platformName, rootSignFn } = params;
+		const { did, platformOrigin, rootSignFn } = params;
 
 		const identity = await this.identities.findByDid(did);
 		if (!identity) throw new Error('User has no identity.');
@@ -64,6 +63,22 @@ export class PlatformService {
 			};
 		}
 
+		const row = await this.approve(params);
+		const dk = await this.delegatedKeys.create(row);
+		this.logger.log(
+			`Created delegated_key for ${did.slice(0, 20)}… origin=${platformOrigin}`
+		);
+		return { delegatePublicKey: row.public_key, delegatedKeyId: String(dk.id.id) };
+	}
+
+	/** A new key for a site, approved by the root. Not stored yet. */
+	async approve(params: {
+		did: string;
+		platformOrigin: string;
+		platformName: string;
+		rootSignFn: RootSignFn;
+	}) {
+		const { did, platformOrigin, platformName, rootSignFn } = params;
 		const delegateKeypair = await generateDeviceKeypair();
 		const delegatePublicKeyMultibase = encodeMultibase(
 			new Uint8Array([...ED25519_MULTICODEC_PREFIX, ...delegateKeypair.publicKey])
@@ -80,8 +95,7 @@ export class PlatformService {
 		};
 		const canonicalDelegation = canonicalize(delegationStatement);
 
-		const signatureBytes = await rootSignFn(canonicalDelegation);
-		const signatureMultibase = encodeMultibase(signatureBytes);
+		const signed = await rootSignFn(canonicalDelegation);
 
 		let aegisDelegate: AegisBundle;
 		try {
@@ -91,23 +105,16 @@ export class PlatformService {
 			delegateKeypair.privateKey.fill(0);
 		}
 
-		const dk = await this.delegatedKeys.createPlatformDelegatedKey({
-			did,
-			publicKey: delegatePublicKeyMultibase,
-			platformOrigin,
-			platformName,
-			aegisDelegate,
-			createdAt: now,
-			signature: signatureMultibase,
-			canonicalDelegation
-		});
-		this.logger.log(
-			`Created delegated_key for ${did.slice(0, 20)}… origin=${platformOrigin}`
-		);
-
 		return {
-			delegatePublicKey: delegatePublicKeyMultibase,
-			delegatedKeyId: String(dk.id.id)
+			did,
+			public_key: delegatePublicKeyMultibase,
+			scope: 'platform',
+			platform_origin: platformOrigin,
+			platform_name: platformName,
+			aegis_delegate: aegisDelegate,
+			created_at: now,
+			...signed,
+			canonical_delegation: canonicalDelegation
 		};
 	}
 
@@ -121,7 +128,7 @@ export class PlatformService {
 		platformName: string;
 		delegatePublicKeyMultibase: string;
 		aegisDelegate: AegisBundle;
-		signatureMultibase: string;
+		signed: RootSigned;
 		canonicalDelegation: string;
 		createdAt: Date;
 	}): Promise<{ delegatePublicKey: string; delegatedKeyId: string }> {
@@ -133,10 +140,9 @@ export class PlatformService {
 			params.platformOrigin
 		);
 		// One from before the key was replaced convinces nobody any more.
-		const root = await this.rootKey.getCurrentRootKey(params.did);
+		const root = await this.rootKey.current(params.did);
 		const stands =
-			existing &&
-			(await verify(existing.canonical_delegation, decodeMultibase(existing.signature), root));
+			existing && verifyByRoot(existing.canonical_delegation, existing, root);
 		if (existing && !stands) await this.delegatedKeys.revoke(existing.id);
 		if (existing && stands) {
 			return {
@@ -152,7 +158,7 @@ export class PlatformService {
 			platformName: params.platformName,
 			aegisDelegate: params.aegisDelegate,
 			createdAt: params.createdAt,
-			signature: params.signatureMultibase,
+			signed: params.signed,
 			canonicalDelegation: params.canonicalDelegation
 		});
 
@@ -166,15 +172,12 @@ export class PlatformService {
 	 * Root signing function for Aegis identities: decrypts the root seed
 	 * with the user's password, signs, zeroes.
 	 */
-	createAegisRootSignFn(
-		identity: IdentityRow,
-		password: string
-	): (statement: string) => Promise<Uint8Array> {
+	createAegisRootSignFn(identity: IdentityRow, password: string): RootSignFn {
 		return (statement: string) =>
 			this.crypto.withSeed({
 				bundle: this.crypto.aegisBundleFromIdentity(identity),
 				password,
-				action: (seed) => sign(statement, seed)
+				action: (seed) => signAs(identity.did, statement, seed)
 			});
 	}
 

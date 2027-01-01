@@ -1,7 +1,7 @@
 import { apiEnv } from './env';
 
 /** Ask the test database directly, for things no API should tell you. */
-export async function sql<T = any>(query: string): Promise<T[]> {
+export async function sql<T = any>(query: string, env = apiEnv): Promise<T[]> {
 	const auth = Buffer.from(`${apiEnv.SURREALDB_USER}:${apiEnv.SURREALDB_PASS}`).toString('base64');
 	const res = await fetch(`${apiEnv.SURREALDB_URL.replace('ws', 'http').replace('/rpc', '/sql')}`, {
 		method: 'POST',
@@ -9,7 +9,7 @@ export async function sql<T = any>(query: string): Promise<T[]> {
 			accept: 'application/json',
 			authorization: `Basic ${auth}`,
 			'surreal-ns': apiEnv.SURREALDB_NAMESPACE,
-			'surreal-db': apiEnv.SURREALDB_DATABASE
+			'surreal-db': env.SURREALDB_DATABASE
 		},
 		body: query
 	});

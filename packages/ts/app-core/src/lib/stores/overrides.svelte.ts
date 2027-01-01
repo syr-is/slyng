@@ -8,6 +8,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { WsOp } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 import { api } from '../api';
+import { followIds } from '../utils/rename-id';
 
 export interface OverrideData {
 	id: string;
@@ -82,3 +83,5 @@ onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, (raw) => {
 		invalidateOverrides('server', null);
 	}
 });
+
+followIds(() => [cache]);

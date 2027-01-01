@@ -1,7 +1,11 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-	entry: { index: 'src/index.ts', 'voice/index': 'src/voice/index.ts' },
+	entry: {
+		index: 'src/index.ts',
+		'voice/index': 'src/voice/index.ts',
+		dashboard: 'src/dashboard.ts'
+	},
 	format: ['esm', 'cjs'],
 	platform: 'node',
 	target: 'node20',
