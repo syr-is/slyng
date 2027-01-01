@@ -1,0 +1,20 @@
+[package]
+name = "slyng-bot-media-python"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+name = "slyng_bot_media"
+crate-type = ["cdylib"]
+
+[dependencies]
+media = { package = "slyng-bot-media", path = "../core" }
+# One build for every Python from 3.11 on.
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+
+serde_json = "1"
+
+[build-dependencies]
+pyo3-build-config = "0.30"

@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Signable } from '../auth/acting-gate';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { CategoryService } from './category.service';
 import { CategoryReorderDto, CreateCategoryDto, UpdateCategoryDto } from '../dto';
@@ -17,6 +18,7 @@ export class CategoryController {
 	}
 
 	@Post('servers/:serverId/categories')
+	@Signable('CreateCategory')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Create a category' })
 	async create(
@@ -34,6 +36,7 @@ export class CategoryController {
 	}
 
 	@Patch('categories/:categoryId')
+	@Signable('UpdateCategory')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Update a category' })
 	async update(
@@ -51,6 +54,7 @@ export class CategoryController {
 	}
 
 	@Delete('categories/:categoryId')
+	@Signable('DeleteCategory')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Delete a category (uncategorizes child channels)' })
 	async remove(@Param('categoryId') categoryId: string, @Req() req: AuthedRequest) {

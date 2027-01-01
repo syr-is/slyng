@@ -3,9 +3,10 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"start": "node --env-file=.env index.js"
+		"start": "node --env-file=.env index.js",
+		"key": "node -e \"import('@slyng/bot').then((b) => console.log(b.newBotKey()))\""
 	},
 	"dependencies": {
-		"@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.0/slyng-bot.tgz"
+		"@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng-bot.tgz"
 	}
 }

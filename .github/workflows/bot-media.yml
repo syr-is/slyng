@@ -1,0 +1,187 @@
+name: Calls for bots
+
+# Builds the Rust that does calls for bots, once for each system: @slyng/bot-media
+# for Node and slyng-bot-media for Python.
+#   Release    → adds the files to that release
+#   Pull request or by hand → keeps them with the run, for trying out
+# Nothing goes to npm or PyPI. Its tests are in test.yml.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/bot-media.yml
+      - packages/rust/slyng-bot-media/**
+      - packages/ts/bot-media/**
+      - packages/py/slyng-bot-media/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-media-${{ github.ref }}
+  # A release that stops halfway leaves files missing; a pull request doesn't mind.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CRATE: packages/rust/slyng-bot-media
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  # Its assembly for Windows comes ready made, so nothing has to be installed.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    env:
+      # macOS doesn't load a module whose symbols were taken out this way.
+      CARGO_PROFILE_RELEASE_STRIP: ${{ startsWith(matrix.system, 'darwin') && 'none' || 'symbols' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: darwin-arm64
+            runner: macos-26
+            target: aarch64-apple-darwin
+          - system: darwin-x64
+            runner: macos-26
+            target: x86_64-apple-darwin
+          # Zig has the C libraries of older systems, so that these run there too.
+          - system: linux-x64-gnu
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            wheel: manylinux_2_28
+            node: node:24-bookworm-slim
+            python: python:3.11-slim-bookworm
+          - system: linux-arm64-gnu
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            wheel: manylinux_2_28
+            node: node:24-bookworm-slim
+            python: python:3.11-slim-bookworm
+          - system: linux-x64-musl
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            wheel: musllinux_1_2
+            node: node:24-alpine
+            python: python:3.11-alpine
+          - system: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            wheel: musllinux_1_2
+            node: node:24-alpine
+            python: python:3.11-alpine
+          # Node on Windows only takes what was made with Microsoft's tools.
+          - system: win32-x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Check that the release and the packages have the same version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(node -p "require('./packages/ts/bot-media/package.json').version")
+          grep -qx "version = \"$version\"" "$CRATE/Cargo.toml"
+          test "${TAG#v}" = "$version"
+
+      - name: Install what builds it
+        run: |
+          rustup target add ${{ matrix.target }}
+          pip install maturin==1.17.3 ${{ matrix.wheel && 'ziglang==0.17.1 cargo-zigbuild==0.25.1' || '' }}
+
+      - name: Collect the licenses of what is in it
+        run: node "$CRATE/notices.mjs"
+
+      - name: Build for Node
+        env:
+          # The C library of the system has to be used, not a copy of it.
+          RUSTFLAGS: ${{ contains(matrix.target, 'musl') && '-C target-feature=-crt-static' || '' }}
+        run: |
+          cd "$CRATE"
+          case ${{ matrix.target }} in
+            *-gnu) cargo zigbuild --release --locked -p slyng-bot-media-node --target ${{ matrix.target }}.2.28 ;;
+            *-musl) cargo zigbuild --release --locked -p slyng-bot-media-node --target ${{ matrix.target }} ;;
+            *) cargo build --release --locked -p slyng-bot-media-node --target ${{ matrix.target }} ;;
+          esac
+          for file in libslyng_bot_media_node.so libslyng_bot_media_node.dylib slyng_bot_media_node.dll; do
+            file="$PWD/target/${{ matrix.target }}/release/$file"
+            if [ -f "$file" ]; then node ../../ts/bot-media/build.mjs "$file" ${{ matrix.system }}; fi
+          done
+          cd ../../ts/bot-media
+          npm pack
+          version=$(node -p "require('./package.json').version")
+          mkdir -p "$GITHUB_WORKSPACE/made"
+          mv "slyng-bot-media-$version.tgz" "$GITHUB_WORKSPACE/made/slyng-bot-media-$version-${{ matrix.system }}.tgz"
+
+      - name: Build for Python
+        working-directory: packages/py/slyng-bot-media
+        run: |
+          maturin build --release --target ${{ matrix.target }} --out "$GITHUB_WORKSPACE/made" \
+            ${{ matrix.wheel && format('--zig --compatibility {0}', matrix.wheel) || '' }}
+          ls -l "$GITHUB_WORKSPACE/made"
+
+      # The Intel one can't start here. Its tests run on arm64, from the same code.
+      - name: Load both
+        if: matrix.system != 'darwin-x64' && !matrix.wheel
+        run: |
+          cd made
+          npm install --no-save --prefix node ./slyng-bot-media-*-${{ matrix.system }}.tgz
+          node -p "new (require('./node/node_modules/@slyng/bot-media').Host)(() => {}).key()"
+          pip install ./*.whl
+          python -c "import slyng_bot_media as m; print(m.VERSION, m.Host(lambda: None).key())"
+          rm -rf node
+
+      - name: Load both, on the system they are for
+        if: matrix.wheel
+        run: |
+          docker run --rm -v "$PWD/made:/made:ro" ${{ matrix.node }} sh -ec '
+            mkdir /try && cd /try && npm install --no-audit --no-fund /made/*.tgz
+            node -p "new (require(\"@slyng/bot-media\").Host)(() => {}).key()"'
+          docker run --rm -v "$PWD/made:/made:ro" ${{ matrix.python }} sh -ec '
+            pip install --quiet --root-user-action ignore /made/*.whl
+            python -c "import slyng_bot_media as m; print(m.VERSION, m.Host(lambda: None).key())"'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bot-media-${{ matrix.system }}
+          path: |
+            made/*.tgz
+            made/*.whl
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'release' && 1 || 14 }}
+
+  # All of them or none, so that a release never has only some.
+  release:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to add the files to the release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bot-media-*
+          path: made
+          merge-multiple: true
+      - name: Add them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" made/*.tgz made/*.whl --clobber

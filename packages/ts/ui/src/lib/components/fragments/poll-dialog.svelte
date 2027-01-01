@@ -10,7 +10,11 @@
 	import { defaults, superForm } from 'sveltekit-superforms';
 	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
 
-	const { channelId, onClose }: { channelId: string; onClose: () => void } = $props();
+	const {
+		serverId,
+		channelId,
+		onClose
+	}: { serverId?: string; channelId: string; onClose: () => void } = $props();
 
 	const DURATIONS = [
 		{ label: '1 hour', hours: 1 },
@@ -33,7 +37,7 @@
 			onUpdate: async ({ form: f }) => {
 				if (!f.valid) return;
 				try {
-					await createPoll(channelId, f.data);
+					await createPoll({ server: serverId, channel: channelId }, f.data);
 					onClose();
 				} catch (err) {
 					toast.error(err instanceof Error ? err.message : 'Failed to post the poll');

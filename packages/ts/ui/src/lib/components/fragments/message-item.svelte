@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
-	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
+	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban, Signature } from '@lucide/svelte';
 	import PollCard from './poll-card.svelte';
 	import type { Thread, Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
@@ -25,6 +25,9 @@
 	import { IsMobile } from '../ui/sidebar/is-mobile.svelte.js';
 	import { getActiveMessageRow, setActiveMessageRow } from './active-message-row.svelte.js';
 	import BotBadge from './bot-badge.svelte';
+	import ThroughBot from './through-bot.svelte';
+	import SignatureDialog from './signatures/signature-dialog.svelte';
+	import { messageSignature } from '@slyng/app-core/signing/signatures.svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		isMisdated,
@@ -59,6 +62,8 @@
 			poll_mine?: string[];
 			sender_id: string;
 			sender_instance_url?: string;
+			/** The bot that sent it for them. */
+			via_bot?: string;
 			content: string;
 			created_at: string;
 			edited_at?: string;
@@ -224,6 +229,7 @@
 	let editing = $state(false);
 	let editContent = $state('');
 	let confirmDelete = $state(false);
+	let showSignature = $state(false);
 
 	// When the rune moves to a different row (or to null), make sure
 	// this row's transient sub-state goes back to neutral too.
@@ -313,6 +319,7 @@
 						<span class="truncate font-medium">
 							{parentName(msg.sender_id, msg.sender_instance_url)}
 						</span>
+						<ThroughBot bot={msg.via_bot} />
 						<span class="shrink-0">·</span>
 						<span class="truncate">
 							{msg.content || (msg.attachments?.length ? '[attachment]' : msg.unreadable ? '[encrypted]' : '')}
@@ -430,6 +437,7 @@
 						<BotBadge {profile} />
 					</span>
 				</ProfileHoverCard>
+				<ThroughBot bot={message.via_bot} />
 				<span class="text-[11px] text-muted-foreground" title={fullTime}>{time}</span>
 				{#if message.edited_at}
 					<span class="text-[10px] text-muted-foreground">(edited)</span>
@@ -706,6 +714,11 @@
 					{/if}
 				</button>
 			{/if}
+			{#if message.channel_id}
+				<button onclick={() => (showSignature = true)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Who signed this">
+					<Signature class="h-4 w-4" />
+				</button>
+			{/if}
 			{#if !isOwn && onReport}
 				<button onclick={() => onReport(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Report to moderators">
 					<Flag class="h-4 w-4" />
@@ -746,5 +759,14 @@
 		items={pictures}
 		startIndex={lightboxIndex}
 		onClose={() => (lightboxOpen = false)}
+	/>
+{/if}
+
+{#if showSignature && message.channel_id}
+	{@const channelId = message.channel_id}
+	<SignatureDialog
+		person={senderName}
+		load={() => messageSignature(channelId, message.id)}
+		onClose={() => (showSignature = false)}
 	/>
 {/if}

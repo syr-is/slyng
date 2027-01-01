@@ -1,4 +1,4 @@
-import OpusScript from 'opusscript';
+import { OpusDecoder } from './opus';
 
 export interface AudioDecoder {
 	/** Samples from -1 to 1 at 48 kHz, for the left and the right. */
@@ -8,10 +8,10 @@ export interface AudioDecoder {
 
 /** Turns someone's Opus packets into samples. Each track needs its own. */
 export function createAudioDecoder(): AudioDecoder {
-	const decoder = new OpusScript(48_000, 2);
+	const decoder = new OpusDecoder();
 	return {
 		decode(packet) {
-			const pcm = decoder.decode(Buffer.from(packet));
+			const pcm = decoder.decode(packet);
 			const left = new Float32Array(pcm.length / 4);
 			const right = new Float32Array(pcm.length / 4);
 			for (let i = 0; i < left.length; i++) {

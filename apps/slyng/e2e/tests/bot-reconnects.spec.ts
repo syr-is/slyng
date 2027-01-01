@@ -3,7 +3,7 @@ import { Player } from '@slyng/bot/voice';
 import { expect, test } from '@playwright/test';
 import { picture } from '../lib/call-bot';
 import { peopleInCall } from '../lib/call';
-import { BOT_PORT } from '../lib/env';
+import { BOT_MEDIA, BOT_PORT } from '../lib/env';
 import { makeServer, signUp } from '../lib/people';
 
 test('a bot gets back into a call and goes on playing when its connection breaks', async ({
@@ -19,7 +19,7 @@ test('a bot gets back into a call and goes on playing when its connection breaks
 	await hers.getByRole('button', { name: 'Join voice' }).click();
 	await expect(hers.getByText('Encrypted', { exact: true })).toBeVisible();
 
-	const client = new Client({ url: `http://localhost:${BOT_PORT}` });
+	const client = new Client({ url: `http://localhost:${BOT_PORT}`, media: BOT_MEDIA });
 	const ready = new Promise((done) => client.once('ready', done));
 	await client.login(token);
 	await ready;
@@ -44,12 +44,14 @@ test('a bot gets back into a call and goes on playing when its connection breaks
 		call.on('reconnecting', () => seen.push('reconnecting'));
 		call.on('reconnected', () => seen.push('reconnected'));
 		// There is no way to break it from outside without a proxy in between.
-		const { livekit } = call as unknown as {
-			livekit: { ws: WebSocket; close(reason: string, final: boolean): void };
+		const inside = call as unknown as {
+			livekit?: { ws: WebSocket; close(reason: string, final: boolean): void };
+			_breakOff?(all: boolean): void;
 		};
 
 		await test.step('only the line to the server: nobody notices', async () => {
-			livekit.ws.close();
+			if (inside._breakOff) inside._breakOff(false);
+			else inside.livekit!.ws.close();
 			await hers.waitForTimeout(3000);
 			await watching();
 			expect(await visit()).toBe(first);
@@ -58,7 +60,8 @@ test('a bot gets back into a call and goes on playing when its connection breaks
 
 		await test.step('all of it: a new visit with the same code', async () => {
 			const at = player.position;
-			livekit.close('test', false);
+			if (inside._breakOff) inside._breakOff(true);
+			else inside.livekit!.close('test', false);
 			await expect.poll(() => seen).toEqual(['reconnecting', 'reconnected']);
 			expect(player.position - at).toBeLessThan(1500);
 			await watching();

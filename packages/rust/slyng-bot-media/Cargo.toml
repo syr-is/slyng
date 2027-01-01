@@ -1,0 +1,23 @@
+# A workspace of its own: these crates are MIT, like @slyng/bot, and can't use
+# the AGPL crates next to them.
+[workspace]
+resolver = "2"
+members = ["core", "node", "python"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+rust-version = "1.89"
+version = "1.4.1"
+
+# The tests play videos by the clock. Codecs that aren't optimized can't keep up
+# with that on a small machine.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# What is left of a library after that, the newest macOS refuses to load.
+strip = "none"

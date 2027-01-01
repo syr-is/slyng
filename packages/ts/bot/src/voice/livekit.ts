@@ -54,6 +54,7 @@ import {
 } from 'werift';
 import { STREAM_TRACK } from '@slyng/call-keys';
 import type { Kind, VideoCodec } from './frame-crypto';
+import { takeInTurn } from './in-turn';
 
 const PROTOCOL = 15;
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -73,6 +74,8 @@ const REASONS: Partial<Record<DisconnectReason, string>> = {
 	[DisconnectReason.ROOM_DELETED]: 'the call was ended',
 	[DisconnectReason.SERVER_SHUTDOWN]: 'the call server is restarting'
 };
+/** For the server to hear that we leave, at most. */
+const GOODBYE_MS = 2000;
 const reasonOf = (reason: DisconnectReason) => REASONS[reason] ?? 'the server ended the call';
 
 const CODECS = { vp8: useVP8, vp9: useVP9, h264: useH264 };
@@ -373,6 +376,16 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		this.emit('closed', reason, final);
 	}
 
+	/** Resolves once the server has read that we left. */
+	async closeAndWait(reason: string): Promise<void> {
+		const { ws } = this;
+		const isRead =
+			ws.readyState === WebSocket.CLOSED ||
+			new Promise((done) => ws.addEventListener('close', done, { once: true }));
+		this.close(reason);
+		await Promise.race([isRead, new Promise((done) => setTimeout(done, GOODBYE_MS))]);
+	}
+
 	/** To one person, or to everyone. */
 	async sendData(to: string | null, topic: string, payload: Uint8Array): Promise<void> {
 		await this.reliableOpen;
@@ -508,6 +521,7 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		this.subscriber = new Peer(connect(useVP8()), SignalTarget.SUBSCRIBER, send, lost);
 
 		this.subscriber.pc.onDataChannel.subscribe((channel) => {
+			takeInTurn(this.subscriber.pc, channel);
 			channel.onMessage.subscribe((data) => this.receiveData(data));
 			if (channel.label === '_reliable') this.emit('reachable');
 		});

@@ -13,6 +13,7 @@ import {
 import { ReportRepository } from '../report/report.repository';
 import { ChannelRepository } from '../channel/channel.repository';
 import { WebhookRepository } from '../integration/integration.repository';
+import { BotAccessService } from '../bot-access/bot-access.service';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { UserRepository } from '../auth/user.repository';
@@ -37,6 +38,7 @@ export class ServerService {
 		private readonly roleService: RoleService,
 		private readonly userRepository: UserRepository,
 		private readonly audit: AuditLogService,
+		private readonly botAccess: BotAccessService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -120,6 +122,7 @@ export class ServerService {
 			icon_url?: string | null;
 			banner_url?: string | null;
 			invite_background_url?: string | null;
+			bots_for_members?: boolean;
 		}
 	) {
 		const server = await this.servers.findById(serverId);
@@ -131,7 +134,9 @@ export class ServerService {
 		if (data.description !== undefined) merge.description = data.description;
 		if (data.icon_url !== undefined) merge.icon_url = data.icon_url;
 		if (data.banner_url !== undefined) merge.banner_url = data.banner_url;
-		if (data.invite_background_url !== undefined) merge.invite_background_url = data.invite_background_url;
+		if (data.invite_background_url !== undefined)
+			merge.invite_background_url = data.invite_background_url;
+		if (data.bots_for_members !== undefined) merge.bots_for_members = data.bots_for_members;
 
 		await this.servers.merge(serverId, merge);
 		await this.audit.record({
@@ -192,14 +197,19 @@ export class ServerService {
 	async transferOwnership(serverId: string, actorUserId: string, newOwnerId: string) {
 		const server = await this.servers.findById(serverId);
 		if (!server) throw new Error('Server not found');
+		if (server.sandbox_did) throw new Error('A test server stays with whoever made it');
 		if (server.owner_id !== actorUserId)
 			throw new Error('Only the current owner can transfer ownership');
-		if (newOwnerId === actorUserId)
-			throw new Error('Cannot transfer ownership to yourself');
+		if (newOwnerId === actorUserId) throw new Error('Cannot transfer ownership to yourself');
 
 		const ref = stringToRecordId.decode(serverId);
 		const targetMember = await this.members.findOne({ server_id: ref, user_id: newOwnerId });
 		if (!targetMember) throw new Error('Target must be an existing member');
+		if (await this.botAccess.hasSandbox(ref)) {
+			throw new Error(
+				'Remove the sandbox bots from this server first. They only stay with their makers'
+			);
+		}
 
 		// Step 1 — Former Owner role at top of hierarchy with ADMINISTRATOR.
 		const allRoles = await this.roles.findMany({ server_id: ref });
@@ -318,6 +328,7 @@ export class ServerService {
 			this.webhooks.deleteWhere({ server_id: id })
 		]);
 		await this.servers.delete(serverId);
+		this.gateway?.leftServer?.next({ server_id: serverId });
 
 		this.logger.log(`Server deleted: ${serverId}`);
 	}
@@ -366,7 +377,9 @@ export class ServerService {
 			if (!targetValue) throw new Error('Instance-scoped invite needs a host');
 			// Strip protocol/path if user pasted a URL
 			try {
-				targetValue = new URL(targetValue.startsWith('http') ? targetValue : `https://${targetValue}`).host;
+				targetValue = new URL(
+					targetValue.startsWith('http') ? targetValue : `https://${targetValue}`
+				).host;
 			} catch {
 				throw new Error('Invalid instance host');
 			}
@@ -428,14 +441,21 @@ export class ServerService {
 	async listInvites(
 		serverId: string,
 		actorUserId: string,
-		options: { limit?: number; offset?: number; sort?: string; order?: 'asc' | 'desc'; q?: string } = {}
+		options: {
+			limit?: number;
+			offset?: number;
+			sort?: string;
+			order?: 'asc' | 'desc';
+			q?: string;
+		} = {}
 	) {
 		// Permission enforced at route layer via `@RequirePermission('CREATE_INVITES')`.
 		const serverRef = stringToRecordId.decode(serverId);
 
-		const sortField = options.sort && ['created_at', 'uses', 'expires_at', 'code'].includes(options.sort)
-			? options.sort
-			: 'created_at';
+		const sortField =
+			options.sort && ['created_at', 'uses', 'expires_at', 'code'].includes(options.sort)
+				? options.sort
+				: 'created_at';
 		const sortOrder: 'asc' | 'desc' = options.order === 'asc' ? 'asc' : 'desc';
 
 		const { items, total } = await this.invites.findPage(
@@ -444,7 +464,9 @@ export class ServerService {
 				sort: { field: sortField, order: sortOrder },
 				limit: options.limit,
 				offset: options.offset,
-				search: options.q ? { fields: ['code', 'target_value', 'label'], query: options.q } : undefined
+				search: options.q
+					? { fields: ['code', 'target_value', 'label'], query: options.q }
+					: undefined
 			}
 		);
 
@@ -678,6 +700,10 @@ export class ServerService {
 
 		const existing = await this.members.findOne({ server_id: inv.server_id, user_id: userId });
 		if (existing) return { server_id: inv.server_id, already_member: true };
+		const { sandbox_did } = (await this.servers.findById(inv.server_id)) ?? {};
+		if (sandbox_did && !(await this.botAccess.canUse(userId, sandbox_did))) {
+			throw new Error('This is a test server, only for those who make or test its bot');
+		}
 
 		await this.addMember(inv.server_id, userId);
 		await this.invites.merge(inv.id as RecordId, { uses: inv.uses + 1, updated_at: new Date() });

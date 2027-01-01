@@ -260,6 +260,12 @@ pub struct Message {
 	pub signer_delegate_key: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub sender_instance_url: Option<String>,
+	/// The bot that did this for the sender. Only the site sets it.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub via_bot: Option<String>,
+	/// The ID of the signed action behind it. Missing if it wasn't signed.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub action_id: Option<String>,
 	#[serde(default)]
 	pub deleted: bool,
 	#[serde(skip_serializing_if = "Option::is_none", default)]

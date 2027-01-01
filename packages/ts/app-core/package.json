@@ -53,6 +53,12 @@
 			"import": "./dist/second-factor.svelte.js",
 			"default": "./dist/second-factor.svelte.js"
 		},
+		"./confirm": {
+			"types": "./dist/confirm.svelte.d.ts",
+			"svelte": "./dist/confirm.svelte.js",
+			"import": "./dist/confirm.svelte.js",
+			"default": "./dist/confirm.svelte.js"
+		},
 		"./account-security": {
 			"types": "./dist/account-security.d.ts",
 			"svelte": "./dist/account-security.js",
@@ -95,6 +101,12 @@
 			"import": "./dist/encryption/*.js",
 			"default": "./dist/encryption/*.js"
 		},
+		"./signing/*": {
+			"types": "./dist/signing/*.d.ts",
+			"svelte": "./dist/signing/*.js",
+			"import": "./dist/signing/*.js",
+			"default": "./dist/signing/*.js"
+		},
 		"./upload/*": {
 			"types": "./dist/upload/*.d.ts",
 			"svelte": "./dist/upload/*.js",
@@ -121,6 +133,7 @@
 	"dependencies": {
 		"@simplewebauthn/browser": "^14.2.0",
 		"@slyng/call-keys": "workspace:*",
+		"@slyng/key-trees": "workspace:*",
 		"@slyng/client": "workspace:*",
 		"@slyng/types": "workspace:*",
 		"livekit-client": "^2.18.3"

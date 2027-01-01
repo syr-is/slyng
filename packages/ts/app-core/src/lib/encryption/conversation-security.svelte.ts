@@ -16,7 +16,10 @@ import {
 import type { Message } from '@slyng/client';
 import { SvelteMap } from 'svelte/reactivity';
 import { api } from '../api';
+import { messageBody } from '@slyng/key-trees';
 import { RequestError, idpJson } from '../idp-fetch';
+import { writingTo } from '../signing/actions';
+import { signedJson } from '../signing/device-key';
 import { getAuth } from '../stores/auth.svelte';
 import { getConversations } from '../stores/conversations.svelte';
 import type { MessageData } from '../stores/messages.svelte';
@@ -336,7 +339,9 @@ async function write(
 	channel: string,
 	about: Pick<Encrypted, 'id' | 'kind'>,
 	payload: MessagePayload,
-	request: { path: string; method: string }
+	request: { path: string; method: string },
+	/** For a change: the message, and the action that it changes. */
+	edit?: { id: string; edits: string | null }
 ): Promise<MessageData> {
 	if (payload.text.length > MAX_TEXT) {
 		throw new Error(`Messages can have up to ${MAX_TEXT} characters`);
@@ -346,10 +351,15 @@ async function write(
 		if (!current) return null;
 		const { me, epoch, key } = current;
 		const encrypted = await sealMessage(me.device, epoch, key, me.log.did, about, payload);
-		return idpJson<MessageData>(request.path, {
-			method: request.method,
-			body: JSON.stringify({ encrypted })
-		});
+		return signedJson<MessageData>(
+			request.path,
+			{ method: request.method, body: JSON.stringify({ encrypted }) },
+			writingTo(
+				{ channel },
+				messageBody({ encrypted }, edit && { edits: edit.edits }),
+				edit?.id
+			)
+		);
 	}));
 	writing = sending.catch(() => {});
 	return openMessageRow(await sending);
@@ -376,7 +386,8 @@ export function editEncrypted(message: MessageData, text: string): Promise<Messa
 			reply_to: Array.isArray(reply_to) ? reply_to : reply_to ? [reply_to] : [],
 			attachments: attachments ?? []
 		},
-		{ path: `${messages(message.channel_id)}/${encodeURIComponent(message.id)}`, method: 'PATCH' }
+		{ path: `${messages(message.channel_id)}/${encodeURIComponent(message.id)}`, method: 'PATCH' },
+		{ id: message.id, edits: message.action_id ?? null }
 	);
 }
 

@@ -27,6 +27,8 @@ import {
 	type PictureChoice
 } from './stream-choice';
 
+import { startRewind, stopRewind, type Rewind, type RewindSource } from './rewind.svelte';
+
 export type StreamFit = 'contain' | 'cover' | 'fill';
 
 const POLL_MS = 250;
@@ -160,6 +162,7 @@ export class ViewedStream {
 		preferences.subtitles = this.manifest?.subtitles.find((s) => s.id === id) ?? null;
 		this.subtitles = id;
 		this.text = '';
+		this.rewind?.addText('');
 		this.want();
 	}
 
@@ -192,6 +195,7 @@ export class ViewedStream {
 			if (text.subtitles !== this.subtitles) return;
 			this.answered = true;
 			this.text = text.text;
+			this.rewind?.addText(text.text);
 			return;
 		}
 		const next = readManifest(message);
@@ -209,6 +213,23 @@ export class ViewedStream {
 	}
 
 	private readonly ended = new Set<string>();
+	/** Only for live streams. */
+	private rewind: Rewind | null = null;
+
+	private rewindSources(): RewindSource[] {
+		const { target, picture } = this;
+		const pictures = target?.track === picture?.track ? [picture] : [picture, target];
+		const sound = this.publication(this.sound)?.track;
+		return [
+			...pictures.flatMap((one): RewindSource[] => {
+				const track = one && this.publication(one.track)?.track;
+				if (!track) return [];
+				const codec = formatOf(one).toLowerCase();
+				return [{ track, kind: 'picture', codec, isOn: one === picture }];
+			}),
+			...(sound ? [{ track: sound, kind: 'sound' as const, codec: 'opus', isOn: true }] : [])
+		];
+	}
 
 	private async accept(next: StreamManifest): Promise<void> {
 		if (this.manifest && this.manifest.stream !== next.stream) {
@@ -217,6 +238,12 @@ export class ViewedStream {
 		}
 		const codecs = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
 		this.unplayable = new Set(next.video.filter((v) => !canPlay(v, codecs)).map((v) => v.track));
+		if (!next.live || next.rewind === 0 || !next.video.length) {
+			if (this.rewind) stopRewind(this.did, this.rewind);
+			this.rewind = null;
+		} else if (!this.rewind || this.manifest?.rewind !== next.rewind) {
+			this.rewind = startRewind(this.did, () => this.rewindSources(), next.rewind);
+		}
 		this.manifest = next;
 		this.lastText = 0;
 		this.sound = (alike(next.audio, preferences.sound) ?? next.audio[0])?.track ?? null;
@@ -309,6 +336,7 @@ export class ViewedStream {
 			else this.taken.delete(pub.trackSid);
 			pub.setSubscribed(want);
 		}
+		this.rewind?.sync();
 	}
 	private readonly taken = new Set<string>();
 	/** What is on screen. The same version comes back as another one after being deafened. */
@@ -394,6 +422,8 @@ export class ViewedStream {
 	/** Their stream is over, but maybe another begins. */
 	private clear(): void {
 		const had = this.picture;
+		if (this.rewind) stopRewind(this.did, this.rewind);
+		this.rewind = null;
 		this.manifest = null;
 		this.target = this.picture = null;
 		this.sound = this.subtitles = null;

@@ -1,22 +1,23 @@
-import { status, type ClientDuplexStream, type ServiceError } from '@grpc/grpc-js';
-import { SlyngError } from './errors';
-import { retryAfter, type Request, type Rpc } from './rpc';
+import type { ClientDuplexStream, ServiceError } from '@grpc/grpc-js';
+import { core, type Ending, type Session } from './core';
+import { toSlyngError, type SlyngError } from './errors';
+import type { Request, Rpc } from './rpc';
 import { sleep } from './sleep';
+import { BACKOFF_MS, GOODBYE_MS, HEARTBEAT_MS, MAX_BACKOFF_MS, SILENCE_MS } from './tables';
 import type { ClientFrame, ServerFrame } from './wire';
 
 /** How often things happen, shorter in the tests. */
 export const TIMING = {
-	heartbeatMs: 30_000,
+	heartbeatMs: HEARTBEAT_MS,
 	/** Nothing at all from the server for this long: the line is dead. */
-	silenceMs: 75_000,
-	backoffMs: 1_000,
-	maxBackoffMs: 60_000
+	silenceMs: SILENCE_MS,
+	backoffMs: BACKOFF_MS,
+	maxBackoffMs: MAX_BACKOFF_MS,
+	/** After the bot's own key couldn't be looked up. Until then it signs nothing. */
+	keyAgainMs: 5_000
 };
-/** `login` gives up after this many. Once it worked, we never do. */
-const LOGIN_ATTEMPTS = 5;
-const GOODBYE_MS = 1_000;
 
-export type EventName = Exclude<keyof ServerFrame, 'sequence'>;
+export type EventName = Exclude<keyof ServerFrame, 'sequence' | 'viaBot'>;
 
 interface Handlers {
 	event(name: EventName, frame: ServerFrame): void;
@@ -27,14 +28,9 @@ interface Handlers {
 	failed(error: SlyngError): void;
 }
 
-type Ending = { fatal: SlyngError } | { retryIn?: number; error?: SlyngError };
-
-/** Keeps the event stream going, and picks up where it left off. */
+/** Keeps the event stream going. The core knows where it left off, and when to try again. */
 export class Connection {
 	#stream: ClientDuplexStream<Request<ClientFrame>, ServerFrame> | null = null;
-	#session: string | null = null;
-	#sequence = 0;
-	#wasReady = false;
 	#open = false;
 	readonly #stop = new AbortController();
 
@@ -49,20 +45,20 @@ export class Connection {
 
 	async run(): Promise<void> {
 		const { signal } = this.#stop;
-		let attempt = 0;
+		const session = new (core().live.Session)({
+			silence: TIMING.silenceMs,
+			backoff: TIMING.backoffMs,
+			maxBackoff: TIMING.maxBackoffMs
+		});
 		while (!signal.aborted) {
-			const ending = await this.#connect(() => (attempt = 0));
+			const ending = await this.#connect(session);
 			if (signal.aborted) return;
-			if ('fatal' in ending) return this.on.failed(ending.fatal);
-			attempt++;
-			if (!this.#wasReady && attempt >= LOGIN_ATTEMPTS) {
-				return this.on.failed(
-					ending.error ?? new SlyngError('unavailable', 'The server kept ending the connection')
-				);
+			const then = session.ended(ending, Math.random());
+			if (then.tag === 'give-up') {
+				const call = ending.tag === 'refused' ? 'Connect' : undefined;
+				return this.on.failed(toSlyngError(then.val, call));
 			}
-			const longest = Math.min(TIMING.maxBackoffMs, TIMING.backoffMs * 2 ** (attempt - 1));
-			// Spread out, or every bot would be back in the same second.
-			const delay = ending.retryIn ?? Math.round(longest * (0.5 + Math.random() / 2));
+			const { attempt, delay } = then.val;
 			this.on.reconnecting(attempt, delay);
 			await sleep(delay, signal);
 		}
@@ -86,18 +82,15 @@ export class Connection {
 		setTimeout(() => stream.cancel(), GOODBYE_MS).unref();
 	}
 
-	#connect(connected: () => void): Promise<Ending> {
+	#connect(session: Session): Promise<Ending> {
 		return new Promise((resolve) => {
 			const stream = this.rpc.connect();
 			this.#stream = stream;
-			let lastHeard = Date.now();
+			const hello = session.hello(Date.now()) ?? {};
 
 			const heartbeat = setInterval(() => {
-				if (Date.now() - lastHeard > TIMING.silenceMs) {
-					finish({ error: new SlyngError('timeout', 'The server went quiet') });
-				} else {
-					stream.write({ heartbeat: {} });
-				}
+				if (session.beat(Date.now())) stream.write({ heartbeat: {} });
+				else finish({ tag: 'silent' });
 			}, TIMING.heartbeatMs);
 
 			const { signal } = this.#stop;
@@ -116,54 +109,35 @@ export class Connection {
 
 			stream.on('data', (frame: ServerFrame) => {
 				if (finished || signal.aborted) return;
-				lastHeard = Date.now();
-				const { sequence, ...events } = frame;
+				const now = Date.now();
+				const { sequence, viaBot: _, ...events } = frame;
 				// Only the one that happened is there.
 				const event = Object.keys(events)[0] as EventName | undefined;
 				if (event === 'disconnected') {
-					const { reason, reconnect } = frame.disconnected!;
-					const why = reason || 'The server ended the connection';
-					finish(reconnect ? {} : { fatal: new SlyngError('bad_token', why) });
+					finish({ tag: 'told', val: frame.disconnected! });
 					return;
 				}
-				if (!event || event === 'heartbeat') return;
 				if (event === 'ready') {
-					const again = this.#wasReady;
-					this.#session = frame.ready!.sessionId;
-					this.#sequence = sequence;
-					this.#wasReady = this.#open = true;
-					connected();
+					const again = session.ready(frame.ready!.sessionId, sequence, now);
+					this.#open = true;
 					this.on.event(event, frame);
 					if (again) this.on.resumed(false);
 					return;
 				}
 				if (event === 'resumed') {
+					session.resumed(now);
 					this.#open = true;
-					connected();
 					this.on.resumed(true);
 					return;
 				}
-				// Sent again after resuming, though it had arrived.
-				if (sequence && sequence <= this.#sequence) return;
-				if (sequence) this.#sequence = sequence;
-				this.on.event(event, frame);
+				// Some are sent again after resuming, though they had arrived.
+				const isNew = session.received(sequence, now);
+				if (isNew && event && event !== 'heartbeat') this.on.event(event, frame);
 			});
-			stream.on('end', () => finish({}));
-			stream.on('error', (error: ServiceError) => finish(this.#ending(error)));
+			stream.on('end', () => finish({ tag: 'closed' }));
+			stream.on('error', (error: ServiceError) => finish(this.rpc.turnedDown(error)));
 
-			stream.write({
-				hello: this.#session ? { sessionId: this.#session, lastSequence: this.#sequence } : {}
-			});
+			stream.write({ hello });
 		});
-	}
-
-	#ending(error: ServiceError): Ending {
-		const readable = this.rpc.error(error, 'Connect');
-		const refused =
-			error.code === status.UNAUTHENTICATED ||
-			error.code === status.PERMISSION_DENIED ||
-			// While a server restarts, whatever is in front of it may answer this.
-			(error.code === status.UNIMPLEMENTED && !this.#wasReady);
-		return refused ? { fatal: readable } : { error: readable, retryIn: retryAfter(error) };
 	}
 }

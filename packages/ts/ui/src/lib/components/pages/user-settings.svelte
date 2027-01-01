@@ -50,6 +50,8 @@
 		setEchoCancellation,
 		setNoiseSuppression,
 		setAutoGainControl,
+		setRewindMinutes,
+		REWIND_MINUTES,
 		audioConstraints,
 		videoConstraints
 	} from '@slyng/app-core/stores/media-settings.svelte';
@@ -76,6 +78,7 @@
 	import BotsPanel from '@slyng/ui/fragments/settings/bots-panel.svelte';
 	import NotificationsPanel from '@slyng/ui/fragments/settings/notifications-panel.svelte';
 	import RelationsPanel from '@slyng/ui/fragments/settings/relations-panel.svelte';
+	import ApprovedConnections from '@slyng/ui/fragments/settings/approved-connections.svelte';
 	import ConnectionsPanel from '@slyng/ui/fragments/settings/connections-panel.svelte';
 	import ProfileEditor from '@slyng/ui/fragments/settings/profile-editor.svelte';
 	import EmojiManager from '@slyng/ui/fragments/settings/emoji-manager.svelte';
@@ -601,6 +604,27 @@
 				This preview is local. Turn the camera on in a voice channel to share it.
 			</p>
 		</section>
+
+		<Separator class="my-6" />
+
+		<label class="flex items-center justify-between gap-4">
+			<span>
+				<span class="block text-sm font-medium">Rewind live streams</span>
+				<span class="block text-xs text-muted-foreground">
+					While you watch, the last minutes stay in memory so that you can go back. More minutes
+					need more memory.
+				</span>
+			</span>
+			<select
+				value={settings.rewindMinutes}
+				onchange={(e) => setRewindMinutes(Number(e.currentTarget.value))}
+				class="h-8 rounded-md border border-input bg-background px-2 text-sm"
+			>
+				{#each REWIND_MINUTES as minutes (minutes)}
+					<option value={minutes}>{minutes ? `${minutes} minutes` : 'Off'}</option>
+				{/each}
+			</select>
+		</label>
 	{/if}
 
 	{#if activeTab === 'notifications'}
@@ -638,10 +662,11 @@
 	{/if}
 
 	{#if activeTab === 'connections'}
-		<h1 class="mb-2 text-xl font-semibold">Connections</h1>
-		<p class="mb-4 text-sm text-muted-foreground">
-			Platforms holding a signing key delegated from your identity. Revoking a connection
-			invalidates that platform's key immediately.
+		<h1 class="mb-4 text-xl font-semibold">Connections</h1>
+		<ApprovedConnections />
+		<h2 class="mt-8 mb-1 text-sm font-medium">Sites that sign for you</h2>
+		<p class="mb-3 text-sm text-muted-foreground">
+			These sites hold a key that your identity approved. A key you revoke stops working right away.
 		</p>
 		<ConnectionsPanel />
 	{/if}

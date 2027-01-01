@@ -5722,6 +5722,195 @@
 				]
 			}
 		},
+		"/api/connections": {
+			"get": {
+				"operationId": "GrantsController_list",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The bots and websites you approved, and what they may do",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/devices": {
+			"get": {
+				"operationId": "GrantsController_devices",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Your devices that sign what you do",
+				"tags": [
+					"connections"
+				]
+			},
+			"post": {
+				"operationId": "GrantsController_addDevice",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeviceGrantDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Let a key of this device sign for you, until you sign out",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/devices/{grantId}": {
+			"delete": {
+				"operationId": "GrantsController_endDevice",
+				"parameters": [
+					{
+						"name": "grantId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Sign one of your devices out, and end its key",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/grants/{grantId}": {
+			"delete": {
+				"operationId": "GrantsController_endGrant",
+				"parameters": [
+					{
+						"name": "grantId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End one thing a bot may do for you",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/{id}": {
+			"delete": {
+				"operationId": "GrantsController_remove",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove a bot or website, with everything it may do for you",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}/signature": {
+			"get": {
+				"operationId": "SignaturesController_ofMessage",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who signed a message, and whether that holds up",
+				"tags": [
+					"signatures"
+				]
+			}
+		},
+		"/api/servers/{serverId}/audit-log/{entryId}/signature": {
+			"get": {
+				"operationId": "SignaturesController_ofEntry",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "entryId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who signed what an audit log entry is about",
+				"tags": [
+					"signatures"
+				]
+			}
+		},
 		"/api/servers/{serverId}/dashboards": {
 			"get": {
 				"operationId": "DashboardController_choices",
@@ -7839,6 +8028,928 @@
 				]
 			}
 		},
+		"/api/bot-teams": {
+			"get": {
+				"operationId": "BotTeamController_list",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Teams of bot makers you are in",
+				"tags": [
+					"bot teams"
+				]
+			},
+			"post": {
+				"operationId": "BotTeamController_create",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateTeamDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Make a team to own bots together",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-teams/{teamId}": {
+			"get": {
+				"operationId": "BotTeamController_get",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "One of your teams",
+				"tags": [
+					"bot teams"
+				]
+			},
+			"patch": {
+				"operationId": "BotTeamController_update",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateTeamDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Rename a team, or choose whether its members are shown",
+				"tags": [
+					"bot teams"
+				]
+			},
+			"delete": {
+				"operationId": "BotTeamController_delete",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Delete a team that has no bots left",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-teams/{teamId}/members": {
+			"get": {
+				"operationId": "BotTeamController_members",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who is in a team, and who is invited",
+				"tags": [
+					"bot teams"
+				]
+			},
+			"post": {
+				"operationId": "BotTeamController_invite",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/InviteToTeamDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Invite somebody on this site. They join once they accept",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-teams/{teamId}/members/{member}": {
+			"patch": {
+				"operationId": "BotTeamController_updateMember",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "member",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateTeamMemberDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Change what somebody may do, and with which bots",
+				"tags": [
+					"bot teams"
+				]
+			},
+			"delete": {
+				"operationId": "BotTeamController_removeMember",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "member",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove somebody, or take an invitation back",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-teams/{teamId}/leave": {
+			"post": {
+				"operationId": "BotTeamController_leave",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Leave a team",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-teams/{teamId}/activity": {
+			"get": {
+				"operationId": "BotTeamController_activity",
+				"parameters": [
+					{
+						"name": "teamId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who did what in a team, newest first (paginated)",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-invitations": {
+			"get": {
+				"operationId": "BotInvitationController_list",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Teams and sandboxes that invited you",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-invitations/{id}/accept": {
+			"post": {
+				"operationId": "BotInvitationController_accept",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Accept an invitation",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bot-invitations/{id}/refuse": {
+			"post": {
+				"operationId": "BotInvitationController_refuse",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Refuse an invitation",
+				"tags": [
+					"bot teams"
+				]
+			}
+		},
+		"/api/bots/@me/environment": {
+			"get": {
+				"operationId": "SandboxController_environment",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Whether this token belongs to the live bot or to a sandbox",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/status": {
+			"get": {
+				"operationId": "SandboxController_status",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Whether a bot runs, and how much it is used. Only counts",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/sandboxes": {
+			"post": {
+				"operationId": "SandboxController_create",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateSandboxDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Make a sandbox of a bot",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/sandbox": {
+			"patch": {
+				"operationId": "SandboxController_update",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateSandboxDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Rename a sandbox, or set when it ends",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/reset": {
+			"post": {
+				"operationId": "SandboxController_reset",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Clear what a sandbox gathered. Settings, tokens and keys stay",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/testers": {
+			"get": {
+				"operationId": "SandboxController_listTesters",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who may use a sandbox besides its makers",
+				"tags": [
+					"bot sandboxes"
+				]
+			},
+			"post": {
+				"operationId": "SandboxController_addTester",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddTesterDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Ask somebody on this site to test. They can refuse",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/testers/{person}": {
+			"delete": {
+				"operationId": "SandboxController_removeTester",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "person",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove a tester, with everything they allowed the sandbox",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/test-servers": {
+			"get": {
+				"operationId": "SandboxController_listServers",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The servers made to try a sandbox out",
+				"tags": [
+					"bot sandboxes"
+				]
+			},
+			"post": {
+				"operationId": "SandboxController_addServer",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Make a private server with the sandbox in it",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/test-servers/{testServer}/reset": {
+			"post": {
+				"operationId": "SandboxController_resetServer",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "testServer",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Clear the messages of a test server",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/test-servers/{testServer}": {
+			"delete": {
+				"operationId": "SandboxController_deleteServer",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "testServer",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Delete a test server",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/copy": {
+			"get": {
+				"operationId": "CopyController_compare",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "from",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"maxLength": 200,
+							"pattern": "^did:.*",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What copying the settings of another side of the bot would change",
+				"tags": [
+					"bot sandboxes"
+				]
+			},
+			"post": {
+				"operationId": "CopyController_copy",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CopyBotDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Copy settings here. Never tokens, keys or secrets",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/proposals": {
+			"get": {
+				"operationId": "CopyController_list",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What somebody in the team wants to copy to the live bot",
+				"tags": [
+					"bot sandboxes"
+				]
+			},
+			"post": {
+				"operationId": "CopyController_propose",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProposeCopyDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Ask for settings of a sandbox to be copied to the live bot",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/proposals/{proposal}/approve": {
+			"post": {
+				"operationId": "CopyController_approve",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "proposal",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApproveProposalDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Carry a proposal out, as it was shown",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/proposals/{proposal}/refuse": {
+			"post": {
+				"operationId": "CopyController_refuse",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "proposal",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Refuse a proposal",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
+		"/api/bots/{did}/proposals/{proposal}": {
+			"delete": {
+				"operationId": "CopyController_withdraw",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "proposal",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Take back a proposal of your own",
+				"tags": [
+					"bot sandboxes"
+				]
+			}
+		},
 		"/api/account/deletion": {
 			"get": {
 				"operationId": "AccountDeletionController_check",
@@ -8111,6 +9222,28 @@
 			}
 		},
 		"/api/bots/{did}": {
+			"get": {
+				"operationId": "BotController_get",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "One bot you manage, or one of its sandboxes",
+				"tags": [
+					"bots"
+				]
+			},
 			"patch": {
 				"operationId": "BotController_update",
 				"parameters": [
@@ -8155,12 +9288,56 @@
 						}
 					}
 				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmDto"
+							}
+						}
+					}
+				},
 				"responses": {
 					"200": {
 						"description": ""
 					}
 				},
-				"summary": "Delete a bot",
+				"summary": "Delete a bot, with its sandboxes, or one sandbox",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/move": {
+			"post": {
+				"operationId": "BotController_move",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MoveBotDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Hand a bot to a team, or take it out of one",
 				"tags": [
 					"bots"
 				]
@@ -8217,6 +9394,48 @@
 					}
 				},
 				"summary": "Create another token, which is only in this response",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/tokens/{tokenId}/replace": {
+			"post": {
+				"operationId": "BotController_replaceToken",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "tokenId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReplaceBotTokenDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Make a new token for one, which goes on working for a while",
 				"tags": [
 					"bots"
 				]
@@ -8615,6 +9834,613 @@
 				"summary": "Replace the address",
 				"tags": [
 					"webhooks"
+				]
+			}
+		},
+		"/api/channels/{channelId}/commands": {
+			"get": {
+				"operationId": "CommandController_available",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The commands you can use in a channel",
+				"tags": [
+					"commands"
+				]
+			}
+		},
+		"/api/commands": {
+			"get": {
+				"operationId": "CommandController_list",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "A bot's commands for everywhere",
+				"tags": [
+					"commands"
+				]
+			},
+			"put": {
+				"operationId": "CommandController_replace",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetCommandsDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Replace a bot's commands for everywhere",
+				"tags": [
+					"commands"
+				]
+			}
+		},
+		"/api/servers/{serverId}/commands": {
+			"get": {
+				"operationId": "CommandController_listForServer",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "A bot's commands for one server",
+				"tags": [
+					"commands"
+				]
+			},
+			"put": {
+				"operationId": "CommandController_replaceForServer",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetCommandsDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Replace a bot's commands for one server",
+				"tags": [
+					"commands"
+				]
+			}
+		},
+		"/api/channels/{channelId}/interactions": {
+			"post": {
+				"operationId": "InteractionController_use",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Use a command, button, menu or form",
+				"tags": [
+					"interactions"
+				]
+			}
+		},
+		"/api/interactions/{id}/respond": {
+			"post": {
+				"operationId": "InteractionController_respond",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Answer an interaction, once",
+				"tags": [
+					"interactions"
+				]
+			}
+		},
+		"/api/interactions/{id}/messages": {
+			"post": {
+				"operationId": "InteractionController_followUp",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/FollowUpDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Say more after answering",
+				"tags": [
+					"interactions"
+				]
+			}
+		},
+		"/api/interactions/{id}/messages/{messageId}": {
+			"patch": {
+				"operationId": "InteractionController_edit",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EditInteractionMessageDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Change an answer, or fill in a deferred one (`@original`)",
+				"tags": [
+					"interactions"
+				]
+			},
+			"delete": {
+				"operationId": "InteractionController_remove",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Take an answer back",
+				"tags": [
+					"interactions"
+				]
+			}
+		},
+		"/.well-known/openid-configuration": {
+			"get": {
+				"operationId": "OAuthController_discovery",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Where everything for Sign in with Slyng is",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/jwks.json": {
+			"get": {
+				"operationId": "OAuthController_jwks",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The key that ID tokens are signed with",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/authorize": {
+			"get": {
+				"operationId": "OAuthController_authorize",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Where a website sends people to sign in",
+				"tags": [
+					"sign-in"
+				]
+			},
+			"post": {
+				"operationId": "OAuthController_authorizeForm",
+				"parameters": [],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "The same, from a form",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/token": {
+			"post": {
+				"operationId": "OAuthController_token",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Swap a code for an ID token",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/userinfo": {
+			"get": {
+				"operationId": "OAuthController_userinfo",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What the person shares with the website, as it is now",
+				"tags": [
+					"sign-in"
+				]
+			},
+			"post": {
+				"operationId": "OAuthController_userinfoForm",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The same, for libraries that send a form",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/oauth/revoke": {
+			"post": {
+				"operationId": "OAuthController_revoke",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End an access token",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/sign-in/signed-out": {
+			"post": {
+				"operationId": "SignInController_signedOut",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignInQueryDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What to do for a website while nobody is signed in",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/sign-in/ask": {
+			"post": {
+				"operationId": "SignInController_ask",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignInQueryDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What a website asks for, or where to go if you approved it before",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/sign-in/answer": {
+			"post": {
+				"operationId": "SignInController_answer",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SignInAnswerDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Let a website know you, or refuse",
+				"tags": [
+					"sign-in"
+				]
+			}
+		},
+		"/api/bots/{did}/website": {
+			"get": {
+				"operationId": "WebsiteController_view",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The website of a bot that people sign in to with Slyng",
+				"tags": [
+					"bots"
+				]
+			},
+			"put": {
+				"operationId": "WebsiteController_save",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BotWebsiteDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Register or change the website of a bot",
+				"tags": [
+					"bots"
+				]
+			},
+			"delete": {
+				"operationId": "WebsiteController_remove",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove the website, so nobody can sign in to it",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/website/secrets": {
+			"post": {
+				"operationId": "WebsiteController_addSecret",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Make a secret for the website. It is shown once",
+				"tags": [
+					"bots"
+				]
+			}
+		},
+		"/api/bots/{did}/website/secrets/{id}": {
+			"delete": {
+				"operationId": "WebsiteController_removeSecret",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End a secret at once",
+				"tags": [
+					"bots"
 				]
 			}
 		},
@@ -9199,74 +11025,27 @@
 				]
 			}
 		},
-		"/api/channels/{channelId}/commands": {
-			"get": {
-				"operationId": "CommandController_available",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "The commands you can use in a channel",
-				"tags": [
-					"commands"
-				]
-			}
-		},
-		"/api/commands": {
-			"get": {
-				"operationId": "CommandController_list",
+		"/api/grant-requests": {
+			"post": {
+				"operationId": "BotGrantsController_ask",
 				"parameters": [],
 				"responses": {
-					"200": {
+					"201": {
 						"description": ""
 					}
 				},
-				"summary": "A bot's commands for everywhere",
+				"summary": "A bot asks someone to let it know them or act for them",
 				"tags": [
-					"commands"
-				]
-			},
-			"put": {
-				"operationId": "CommandController_replace",
-				"parameters": [],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/SetCommandsDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Replace a bot's commands for everywhere",
-				"tags": [
-					"commands"
+					"bot grants"
 				]
 			}
 		},
-		"/api/servers/{serverId}/commands": {
+		"/api/grant-requests/{id}/answer": {
 			"get": {
-				"operationId": "CommandController_listForServer",
+				"operationId": "BotGrantsController_answer",
 				"parameters": [
 					{
-						"name": "serverId",
+						"name": "id",
 						"required": true,
 						"in": "path",
 						"schema": {
@@ -9279,16 +11058,122 @@
 						"description": ""
 					}
 				},
-				"summary": "A bot's commands for one server",
+				"summary": "What came of a request, for the bot that made it",
 				"tags": [
-					"commands"
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}": {
+			"get": {
+				"operationId": "BotGrantsController_show",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What the permission screen shows, for the person who was asked",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}/allow": {
+			"post": {
+				"operationId": "BotGrantsController_allow",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PermissionAnswerDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Allow a bot some of what it asked for",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}/refuse": {
+			"post": {
+				"operationId": "BotGrantsController_refuse",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Refuse, which also keeps the bot from asking again for an hour",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/bots/{did}/key": {
+			"get": {
+				"operationId": "BotGrantsController_key",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "A bot's own public key. Bots use `@me`",
+				"tags": [
+					"bot grants"
 				]
 			},
-			"put": {
-				"operationId": "CommandController_replaceForServer",
+			"post": {
+				"operationId": "BotGrantsController_register",
 				"parameters": [
 					{
-						"name": "serverId",
+						"name": "did",
 						"required": true,
 						"in": "path",
 						"schema": {
@@ -9301,89 +11186,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/SetCommandsDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Replace a bot's commands for one server",
-				"tags": [
-					"commands"
-				]
-			}
-		},
-		"/api/channels/{channelId}/interactions": {
-			"post": {
-				"operationId": "InteractionController_use",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Use a command, button, menu or form",
-				"tags": [
-					"interactions"
-				]
-			}
-		},
-		"/api/interactions/{id}/respond": {
-			"post": {
-				"operationId": "InteractionController_respond",
-				"parameters": [
-					{
-						"name": "id",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Answer an interaction, once",
-				"tags": [
-					"interactions"
-				]
-			}
-		},
-		"/api/interactions/{id}/messages": {
-			"post": {
-				"operationId": "InteractionController_followUp",
-				"parameters": [
-					{
-						"name": "id",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/FollowUpDto"
+								"$ref": "#/components/schemas/RegisterBotKeyDto"
 							}
 						}
 					}
@@ -9393,66 +11196,74 @@
 						"description": ""
 					}
 				},
-				"summary": "Say more after answering",
+				"summary": "Register a bot's key. Only whoever manages it can replace one",
 				"tags": [
-					"interactions"
-				]
-			}
-		},
-		"/api/interactions/{id}/messages/{messageId}": {
-			"patch": {
-				"operationId": "InteractionController_edit",
-				"parameters": [
-					{
-						"name": "id",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/EditInteractionMessageDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Change an answer, or fill in a deferred one (`@original`)",
-				"tags": [
-					"interactions"
+					"bot grants"
 				]
 			},
 			"delete": {
-				"operationId": "InteractionController_remove",
+				"operationId": "BotGrantsController_end",
 				"parameters": [
 					{
-						"name": "id",
+						"name": "did",
 						"required": true,
 						"in": "path",
 						"schema": {
 							"type": "string"
 						}
-					},
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EndBotKeyDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End a bot's key",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/bots/{did}/key/challenge": {
+			"post": {
+				"operationId": "BotGrantsController_challenge",
+				"parameters": [
 					{
-						"name": "messageId",
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "A text to sign with a new key, good for once and 10 minutes",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/channels/{channelId}/bots": {
+			"get": {
+				"operationId": "BotGrantsController_reading",
+				"parameters": [
+					{
+						"name": "channelId",
 						"required": true,
 						"in": "path",
 						"schema": {
@@ -9465,9 +11276,9 @@
 						"description": ""
 					}
 				},
-				"summary": "Take an answer back",
+				"summary": "Bots that somebody in this direct message lets read along",
 				"tags": [
-					"interactions"
+					"bot grants"
 				]
 			}
 		}
@@ -9475,7 +11286,7 @@
 	"info": {
 		"title": "Slyng HTTP API",
 		"description": "The API behind the Slyng app. Bots should use the bot API instead.",
-		"version": "1.4.0",
+		"version": "1.4.1",
 		"contact": {}
 	},
 	"tags": [
@@ -9543,6 +11354,9 @@
 					},
 					"invite_background_url": {
 						"type": "string"
+					},
+					"bots_for_members": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -11695,6 +13509,9 @@
 						"type": "number",
 						"minimum": 0.1,
 						"maximum": 10000
+					},
+					"bots_for_members": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -12533,6 +14350,25 @@
 					"keys"
 				]
 			},
+			"DeviceGrantDto": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"key",
+					"name"
+				]
+			},
 			"OpenDashboardDto": {
 				"type": "object",
 				"properties": {
@@ -12907,6 +14743,475 @@
 					"categoryIds"
 				]
 			},
+			"CreateTeamDto": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"UpdateTeamDto": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					},
+					"show_members": {
+						"type": "boolean"
+					}
+				}
+			},
+			"ConfirmDto": {
+				"type": "object",
+				"properties": {
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"InviteToTeamDto": {
+				"type": "object",
+				"properties": {
+					"username": {
+						"type": "string",
+						"minLength": 3,
+						"maxLength": 30,
+						"pattern": "^[a-zA-Z0-9_-]+$"
+					},
+					"role": {
+						"type": "string",
+						"enum": [
+							"viewer",
+							"developer",
+							"admin",
+							"owner"
+						]
+					},
+					"bots": {
+						"minItems": 1,
+						"maxItems": 25,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200,
+							"pattern": "^did:.*"
+						},
+						"default": null,
+						"nullable": true
+					},
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				"required": [
+					"username",
+					"role"
+				]
+			},
+			"UpdateTeamMemberDto": {
+				"type": "object",
+				"properties": {
+					"role": {
+						"type": "string",
+						"enum": [
+							"viewer",
+							"developer",
+							"admin",
+							"owner"
+						]
+					},
+					"bots": {
+						"minItems": 1,
+						"maxItems": 25,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 200,
+							"pattern": "^did:.*"
+						},
+						"nullable": true
+					},
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			},
+			"CreateSandboxDto": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40
+					},
+					"copy_from": {
+						"type": "string",
+						"maxLength": 200,
+						"pattern": "^did:.*"
+					},
+					"ends_at": {
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+						"nullable": true
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"UpdateSandboxDto": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 40
+					},
+					"ends_at": {
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+						"nullable": true
+					}
+				}
+			},
+			"AddTesterDto": {
+				"type": "object",
+				"properties": {
+					"username": {
+						"type": "string",
+						"minLength": 3,
+						"maxLength": 30,
+						"pattern": "^[a-zA-Z0-9_-]+$"
+					}
+				},
+				"required": [
+					"username"
+				]
+			},
+			"CopyBotDto": {
+				"type": "object",
+				"properties": {
+					"from": {
+						"type": "string",
+						"maxLength": 200,
+						"pattern": "^did:.*"
+					},
+					"parts": {
+						"minItems": 1,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"profile",
+								"commands",
+								"dashboard",
+								"permissions",
+								"website"
+							]
+						}
+					},
+					"fingerprint": {
+						"type": "string",
+						"minLength": 20,
+						"maxLength": 100
+					}
+				},
+				"required": [
+					"from",
+					"parts",
+					"fingerprint"
+				]
+			},
+			"ProposeCopyDto": {
+				"type": "object",
+				"properties": {
+					"from": {
+						"type": "string",
+						"maxLength": 200,
+						"pattern": "^did:.*"
+					},
+					"parts": {
+						"minItems": 1,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"profile",
+								"commands",
+								"dashboard",
+								"permissions",
+								"website"
+							]
+						}
+					},
+					"fingerprint": {
+						"type": "string",
+						"minLength": 20,
+						"maxLength": 100
+					},
+					"note": {
+						"default": "",
+						"type": "string",
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"from",
+					"parts",
+					"fingerprint"
+				]
+			},
+			"ApproveProposalDto": {
+				"type": "object",
+				"properties": {
+					"fingerprint": {
+						"type": "string",
+						"minLength": 20,
+						"maxLength": 100
+					}
+				},
+				"required": [
+					"fingerprint"
+				]
+			},
 			"AccountDeletionDto": {
 				"type": "object",
 				"properties": {
@@ -13057,11 +15362,109 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 80
+					},
+					"team_id": {
+						"type": "string",
+						"maxLength": 100,
+						"pattern": "^bot_team:.*"
 					}
 				},
 				"required": [
 					"username",
 					"display_name"
+				]
+			},
+			"MoveBotDto": {
+				"type": "object",
+				"properties": {
+					"team_id": {
+						"type": "string",
+						"maxLength": 100,
+						"pattern": "^bot_team:.*",
+						"nullable": true
+					},
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				"required": [
+					"team_id"
 				]
 			},
 			"UpdateBotDto": {
@@ -13133,10 +15536,204 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 40
+					},
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
 					}
 				},
 				"required": [
 					"name"
+				]
+			},
+			"ReplaceBotTokenDto": {
+				"type": "object",
+				"properties": {
+					"overlap_hours": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									0
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									1
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									24
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									168
+								]
+							}
+						]
+					},
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				"required": [
+					"overlap_hours"
 				]
 			},
 			"AddBotDto": {
@@ -13211,44 +15808,6 @@
 						"nullable": true
 					}
 				}
-			},
-			"ReportCreateDto": {
-				"type": "object",
-				"properties": {
-					"reason": {
-						"type": "string",
-						"enum": [
-							"spam",
-							"harassment",
-							"hate",
-							"sexual",
-							"danger",
-							"other"
-						]
-					},
-					"details": {
-						"type": "string",
-						"maxLength": 1000
-					}
-				},
-				"required": [
-					"reason"
-				]
-			},
-			"ReportCloseDto": {
-				"type": "object",
-				"properties": {
-					"status": {
-						"type": "string",
-						"enum": [
-							"resolved",
-							"dismissed"
-						]
-					}
-				},
-				"required": [
-					"status"
-				]
 			},
 			"SetCommandsDto": {
 				"type": "object",
@@ -14056,6 +16615,373 @@
 				"required": [
 					"body"
 				]
+			},
+			"SignInQueryDto": {
+				"type": "object",
+				"properties": {
+					"query": {
+						"type": "string",
+						"maxLength": 8000
+					}
+				},
+				"required": [
+					"query"
+				]
+			},
+			"SignInAnswerDto": {
+				"type": "object",
+				"properties": {
+					"query": {
+						"type": "string",
+						"maxLength": 8000
+					},
+					"did": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"answer": {
+						"type": "object",
+						"properties": {
+							"servers": {
+								"minItems": 1,
+								"maxItems": 100,
+								"type": "array",
+								"items": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 200
+								},
+								"nullable": true
+							},
+							"days": {
+								"anyOf": [
+									{
+										"type": "number",
+										"enum": [
+											1
+										]
+									},
+									{
+										"type": "number",
+										"enum": [
+											30
+										]
+									},
+									{
+										"type": "number",
+										"enum": [
+											90
+										]
+									}
+								],
+								"nullable": true
+							}
+						},
+						"required": [
+							"servers",
+							"days"
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"query",
+					"did",
+					"answer"
+				]
+			},
+			"BotWebsiteDto": {
+				"type": "object",
+				"properties": {
+					"redirect_uris": {
+						"minItems": 1,
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 500
+						}
+					},
+					"client_type": {
+						"type": "string",
+						"enum": [
+							"confidential",
+							"public"
+						]
+					},
+					"backchannel_logout_uri": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500,
+						"nullable": true
+					}
+				},
+				"required": [
+					"redirect_uris",
+					"client_type",
+					"backchannel_logout_uri"
+				]
+			},
+			"ReportCreateDto": {
+				"type": "object",
+				"properties": {
+					"reason": {
+						"type": "string",
+						"enum": [
+							"spam",
+							"harassment",
+							"hate",
+							"sexual",
+							"danger",
+							"other"
+						]
+					},
+					"details": {
+						"type": "string",
+						"maxLength": 1000
+					}
+				},
+				"required": [
+					"reason"
+				]
+			},
+			"ReportCloseDto": {
+				"type": "object",
+				"properties": {
+					"status": {
+						"type": "string",
+						"enum": [
+							"resolved",
+							"dismissed"
+						]
+					}
+				},
+				"required": [
+					"status"
+				]
+			},
+			"PermissionAnswerDto": {
+				"type": "object",
+				"properties": {
+					"identity": {
+						"type": "string",
+						"enum": [
+							"private",
+							"server",
+							"site"
+						]
+					},
+					"abilities": {
+						"maxItems": 50,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"servers.read",
+								"messages.send",
+								"reactions.*",
+								"threads.manage",
+								"messages.read",
+								"dms.read",
+								"dms.send",
+								"messages.moderate",
+								"members.moderate",
+								"servers.manage"
+							]
+						}
+					},
+					"servers": {
+						"minItems": 1,
+						"maxItems": 100,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"nullable": true
+					},
+					"days": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									1
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									30
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									90
+								]
+							}
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"identity",
+					"abilities",
+					"servers",
+					"days"
+				]
+			},
+			"RegisterBotKeyDto": {
+				"type": "object",
+				"properties": {
+					"proof": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"syr.key-proof/0.1"
+								]
+							},
+							"bot": {
+								"type": "string",
+								"maxLength": 200,
+								"pattern": "^did:syr:z[1-9A-HJ-NP-Za-km-z]+$"
+							},
+							"site": {
+								"type": "string",
+								"maxLength": 300,
+								"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+							},
+							"key": {
+								"type": "string",
+								"maxLength": 64,
+								"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+							},
+							"challenge": {
+								"type": "string",
+								"minLength": 16,
+								"maxLength": 64
+							},
+							"signature": {
+								"type": "string",
+								"maxLength": 100,
+								"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$"
+							}
+						},
+						"required": [
+							"type",
+							"bot",
+							"site",
+							"key",
+							"challenge",
+							"signature"
+						],
+						"additionalProperties": false
+					},
+					"replace": {
+						"type": "boolean"
+					},
+					"compromised_since": {
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+					},
+					"confirm": {
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"maxLength": 1024
+							},
+							"second_factor": {
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"totp"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 20
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"backup"
+												]
+											},
+											"code": {
+												"type": "string",
+												"maxLength": 40
+											}
+										},
+										"required": [
+											"method",
+											"code"
+										]
+									},
+									{
+										"type": "object",
+										"properties": {
+											"method": {
+												"type": "string",
+												"enum": [
+													"passkey"
+												]
+											},
+											"response": {
+												"type": "object",
+												"properties": {
+													"id": {
+														"type": "string",
+														"maxLength": 2048
+													}
+												},
+												"required": [
+													"id"
+												],
+												"additionalProperties": {}
+											}
+										},
+										"required": [
+											"method",
+											"response"
+										]
+									}
+								]
+							}
+						}
+					}
+				},
+				"required": [
+					"proof"
+				]
+			},
+			"EndBotKeyDto": {
+				"type": "object",
+				"properties": {
+					"compromised_since": {
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+					}
+				}
 			}
 		}
 	}

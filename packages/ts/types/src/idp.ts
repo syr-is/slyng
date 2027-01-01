@@ -236,6 +236,8 @@ export const PublicProfileDataSchema = z.object({
 	banner_url: z.string().nullish(),
 	/** An account run by a program. */
 	bot: z.boolean().optional(),
+	/** The name of the sandbox, if the bot is one. */
+	sandbox: z.string().optional(),
 	identity_host_url: z.string().nullable(),
 	content_signature: z.string().nullish(),
 	signed_payload_json: z.string().nullish(),
@@ -253,9 +255,7 @@ export type LocalProfilePatch = z.infer<typeof LocalProfilePatchSchema>;
 
 // ── Platform delegation (syr: platform-delegation.ts, ported) ────────
 
-export const DidSyrSchema = z
-	.string()
-	.startsWith('did:syr:', 'Must be a did:syr identifier');
+export const DidSyrSchema = z.string().startsWith('did:syr:', 'Must be a did:syr identifier');
 
 export const IdentityAuthScopeSchema = z.enum([
 	'identity:read',
@@ -621,7 +621,9 @@ export const InstanceLimitsSchema = z.object({
 	max_file_size_mb: z.number(),
 	max_file_size_bytes: z.number(),
 	storage_limit_gb: z.number(),
-	storage_limit_bytes: z.number()
+	storage_limit_bytes: z.number(),
+	/** Whether bots may act for people here. Older sites don't say, and have no such bots. */
+	bots_for_members: z.boolean().optional()
 });
 export type InstanceLimits = z.infer<typeof InstanceLimitsSchema>;
 
@@ -629,9 +631,10 @@ export type InstanceLimits = z.infer<typeof InstanceLimitsSchema>;
 export const InstanceLimitsPatchSchema = z
 	.object({
 		max_file_size_mb: z.number().int().min(1).max(4096).optional(),
-		storage_limit_gb: z.number().min(0.1).max(10000).optional()
+		storage_limit_gb: z.number().min(0.1).max(10000).optional(),
+		bots_for_members: z.boolean().optional()
 	})
-	.refine((v) => v.max_file_size_mb !== undefined || v.storage_limit_gb !== undefined, {
+	.refine((v) => Object.values(v).some((value) => value !== undefined), {
 		message: 'Provide at least one limit to update'
 	});
 export type InstanceLimitsPatch = z.infer<typeof InstanceLimitsPatchSchema>;
@@ -700,10 +703,9 @@ export const CommentUpdateSchema = z
 		visibility: CommentVisibilitySchema.optional(),
 		status: CommentStatusSchema.optional()
 	})
-	.refine(
-		(v) => v.content !== undefined || v.visibility !== undefined || v.status !== undefined,
-		{ message: 'Provide at least one field to update' }
-	);
+	.refine((v) => v.content !== undefined || v.visibility !== undefined || v.status !== undefined, {
+		message: 'Provide at least one field to update'
+	});
 export type CommentUpdate = z.infer<typeof CommentUpdateSchema>;
 
 /** A comment on the wire — owner-facing and public reads share this shape
@@ -1047,9 +1049,7 @@ export const IndependentLoginStatusResponseSchema = z.object({
 	verified: z.boolean(),
 	bridge: z.string().nullable()
 });
-export type IndependentLoginStatusResponse = z.infer<
-	typeof IndependentLoginStatusResponseSchema
->;
+export type IndependentLoginStatusResponse = z.infer<typeof IndependentLoginStatusResponseSchema>;
 
 // ════════════════════════════════════════════════════════════════════════
 // P11 — Identity import / export

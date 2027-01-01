@@ -15,15 +15,24 @@ export const COLUMNS: Record<string, string[]> = {
 		'metadata.from_user_id',
 		'metadata.to_user_id',
 		'metadata.sender_id',
-		'metadata.target_value'
+		'metadata.target_value',
+		'metadata.bot_did',
+		'metadata.via_bot'
 	],
-	bot: ['did', 'owner_id'],
+	// Secrets of its website name their makers too: see `identity-upgrade.repository.ts`.
+	bot: ['did', 'owner_id', 'production_did', 'created_by'],
 	bot_command: ['bot_did'],
-	bot_token: ['bot_did'],
+	bot_day: ['bot_did'],
+	bot_proposal: ['production_did', 'sandbox_did', 'proposed_by', 'decided_by'],
+	bot_team: ['created_by'],
+	bot_team_member: ['user_id', 'invited_by'],
+	bot_tester: ['bot_did', 'user_id', 'invited_by'],
+	bot_token: ['bot_did', 'made_by'],
 	channel: ['created_by', 'deleted_by', 'bot_did'],
 	channel_participant: ['user_id', 'requested_by'],
 	channel_read_state: ['user_id'],
 	comment: ['post_did'],
+	connection: ['did', 'bot_did'],
 	conversation_key: ['did'],
 	dashboard_visit: ['user_id', 'bot_did'],
 	// What it says is signed, and goes on naming the older ID.
@@ -31,8 +40,11 @@ export const COLUMNS: Record<string, string[]> = {
 	folder: ['owner_id'],
 	identity_registry: ['identity_did'],
 	idp_audit_log: ['actor_did', 'target_id', 'metadata.post_did', 'metadata.followed_did'],
+	// What these say is signed too, and they ended with the move.
+	key_grant: ['did', 'bot_did', 'made_by'],
+	key_revocation: ['did'],
 	local_account: ['did'],
-	message: ['sender_id', 'deleted_by', 'pinned_by', 'interaction.user_id'],
+	message: ['sender_id', 'deleted_by', 'pinned_by', 'via_bot', 'interaction.user_id'],
 	message_reaction: ['user_id'],
 	notification_level: ['did'],
 	outbox: ['actor_did', 'did'],
@@ -44,7 +56,7 @@ export const COLUMNS: Record<string, string[]> = {
 	reaction: ['parent_did'],
 	report: ['reporter_id', 'target_user_id', 'closed_by'],
 	second_factor: ['did'],
-	server: ['owner_id'],
+	server: ['owner_id', 'sandbox_did'],
 	server_ban: ['user_id', 'banned_by', 'unbanned_by'],
 	server_emoji: ['created_by'],
 	server_gif: ['created_by'],
@@ -53,6 +65,7 @@ export const COLUMNS: Record<string, string[]> = {
 	server_role: ['deleted_by'],
 	server_timeout: ['user_id'],
 	server_voice_limit: ['user_id'],
+	signed_action: ['did', 'bot_did'],
 	thread_follow: ['user_id'],
 	upload: ['uploader_id'],
 	user: ['did'],
@@ -90,4 +103,4 @@ export const KEPT: Record<string, string> = {
 };
 
 /** Tables without anyone's ID. */
-export const WITHOUT = ['channel_category', 'webhook'];
+export const WITHOUT = ['channel_category', 'used_nonce', 'webhook'];

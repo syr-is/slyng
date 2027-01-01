@@ -5,7 +5,22 @@
 	import NotificationMenu from './notification-menu.svelte';
 	import { getThreads } from '@slyng/app-core/stores/threads.svelte';
 	import { getNotifications } from '@slyng/app-core/stores/notifications.svelte';
-	import { LayoutDashboard, MessagesSquare, BellOff, Flag, Hash, Volume2, ChevronDown, ChevronRight, Settings, UserPlus, MoreVertical, ScrollText, LogOut, Bot } from '@lucide/svelte';
+	import {
+		LayoutDashboard,
+		MessagesSquare,
+		BellOff,
+		Flag,
+		Hash,
+		Volume2,
+		ChevronDown,
+		ChevronRight,
+		Settings,
+		UserPlus,
+		MoreVertical,
+		ScrollText,
+		LogOut,
+		Bot
+	} from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { Separator } from '@slyng/ui/separator';
 	import { Button } from '@slyng/ui/button';
@@ -112,10 +127,15 @@
 	let auditSheet = $state<{ channelId?: string } | null>(null);
 </script>
 
-{#snippet channelRow(channel: { id: string; name?: string; type: string; topic?: string }, active: boolean)}
+{#snippet channelRow(
+	channel: { id: string; name?: string; type: string; topic?: string },
+	active: boolean
+)}
 	<div class="group relative flex items-center">
 		<a
-			href="/channels/{encodeURIComponent(serverState.activeServerId ?? '')}/{encodeURIComponent(channel.id)}"
+			href="/channels/{encodeURIComponent(serverState.activeServerId ?? '')}/{encodeURIComponent(
+				channel.id
+			)}"
 			class="flex flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition-colors tap:py-3 motion-safe:active:scale-[0.98]
 				{active
 				? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
@@ -138,23 +158,23 @@
 				/>
 			{/if}
 		</a>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					aria-label="Channel options"
-					class="absolute right-1 hidden h-6 w-6 items-center justify-center rounded text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:flex tap:right-0 tap:flex tap:h-11 tap:w-11 data-[state=open]:flex motion-safe:active:scale-95"
-				>
-					<MoreVertical class="h-4 w-4" />
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="w-44">
-					<NotificationMenu serverId={serverState.activeServerId ?? ''} channelId={channel.id} />
-					{#if perms.canViewAuditLog}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger
+				aria-label="Channel options"
+				class="absolute right-1 hidden h-6 w-6 items-center justify-center rounded text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground group-hover:flex tap:right-0 tap:flex tap:h-11 tap:w-11 data-[state=open]:flex motion-safe:active:scale-95"
+			>
+				<MoreVertical class="h-4 w-4" />
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content class="w-44">
+				<NotificationMenu serverId={serverState.activeServerId ?? ''} channelId={channel.id} />
+				{#if perms.canViewAuditLog}
 					<DropdownMenu.Item onclick={() => (auditSheet = { channelId: channel.id })}>
 						<ScrollText class="mr-2 h-4 w-4" />
 						Audit Log
 					</DropdownMenu.Item>
-					{/if}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+				{/if}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	</div>
 	{#each threads.under(channel.id) as thread (thread.id)}
 		{@const href = `/channels/${encodeURIComponent(serverState.activeServerId ?? '')}/${encodeURIComponent(thread.id)}`}
@@ -194,9 +214,19 @@
 					aria-hidden="true"
 					class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40"
 				/>
-				<div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-sidebar/80 via-sidebar/40 to-transparent"></div>
+				<div
+					class="pointer-events-none absolute inset-0 bg-gradient-to-r from-sidebar/80 via-sidebar/40 to-transparent"
+				></div>
 			{/if}
-			<span class="relative truncate text-sm font-semibold text-sidebar-foreground drop-shadow-sm">{serverName}</span>
+			<span class="relative truncate text-sm font-semibold text-sidebar-foreground drop-shadow-sm"
+				>{serverName}</span
+			>
+			{#if serverState.activeServer?.sandbox_did}
+				<span
+					class="relative mr-auto ml-2 shrink-0 rounded bg-muted px-1 py-px text-[10px] leading-4 font-semibold text-muted-foreground"
+					>Test server</span
+				>
+			{/if}
 			{#if reports.waiting}
 				<span
 					class="relative ml-auto mr-1 rounded-full bg-destructive px-1.5 text-[11px] font-semibold tabular-nums text-white"
@@ -235,7 +265,8 @@
 					<Flag class="mr-2 h-4 w-4" />
 					Reports
 					{#if reports.waiting}
-						<span class="ml-auto text-xs tabular-nums text-muted-foreground">{reports.waiting}</span>
+						<span class="ml-auto text-xs tabular-nums text-muted-foreground">{reports.waiting}</span
+						>
 					{/if}
 				</DropdownMenu.Item>
 			{/if}
@@ -309,7 +340,12 @@
 	</div>
 </div>
 
-<Dialog.Root open={showLeaveConfirm} onOpenChange={(v) => { if (!v && !leaving) showLeaveConfirm = false; }}>
+<Dialog.Root
+	open={showLeaveConfirm}
+	onOpenChange={(v) => {
+		if (!v && !leaving) showLeaveConfirm = false;
+	}}
+>
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title class="flex items-center gap-2 text-destructive">

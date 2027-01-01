@@ -58,10 +58,11 @@ Some words that you may meet in the syr documentation:
 - [Signing in to a site](/identity/sign-in): what you approve, and what the site gets
 - [Moving to another home](/identity/moving)
 - [Recovery and new keys](/identity/rotation-and-recovery): forgotten passwords and stolen keys
+- [Key trees](/identity/key-trees): how devices and bots get a limited part of your power
 - [Trust](/identity/trust): what others can believe about you, and when to use a second identity
 
 ::: draft
-Keys could pass on a limited part of their power, so that a bot can act for you and you can stop it at any time. Read about [key trees](/identity/key-trees) and [credentials](/identity/credentials), which let you prove something that another party says about you.
+[Credentials](/identity/credentials) would let you prove something that another party says about you.
 :::
 
 If you are writing software, the exact rules are in [Sign-in between sites](/specs/platform-sign-in).

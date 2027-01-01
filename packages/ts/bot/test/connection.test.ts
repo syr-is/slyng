@@ -57,6 +57,33 @@ describe('the token', () => {
 		expect(error).toMatchObject({ code: 'bad_token' });
 		expect(inspect(error, { depth: 9, showHidden: true })).not.toContain('wrong-token');
 	});
+	it('starts only as what the program expects', async () => {
+		const fake = await fakeServer();
+		const wrong = { code: 'wrong_environment' };
+		// From the token alone, without connecting.
+		const live = newClient(fake, { expect: 'sandbox' });
+		await expect(live.login('slyng_live_secret')).rejects.toMatchObject(wrong);
+		const trial = newClient(fake, { expect: 'production' });
+		await expect(trial.login('slyng_sandbox_secret')).rejects.toMatchObject(wrong);
+		expect(fake.hellos).toHaveLength(0);
+
+		// An old token doesn't say, so the server does.
+		fake.onHello = (_, stream) =>
+			fake.ready(stream, { environment: { kind: 'sandbox', sandboxName: 'Staging' } });
+		const ready = vi.fn();
+		const old = newClient(fake, { expect: 'production' });
+		old.on('ready', ready);
+		await expect(old.login(TOKEN)).rejects.toMatchObject(wrong);
+		expect(ready).not.toHaveBeenCalled();
+
+		const right = newClient(fake, { expect: 'sandbox' });
+		await right.login(TOKEN);
+		expect(right.environment).toEqual({ kind: 'sandbox', name: 'Staging' });
+	});
+	it('takes a server that says nothing of sandboxes for a live one', async () => {
+		const { client } = await connected({ expect: 'production' });
+		expect(client.environment).toEqual({ kind: 'production', name: null });
+	});
 	it('refuses an empty or broken one before connecting', async () => {
 		const client = newClient(await fakeServer());
 		await expect(client.login('')).rejects.toMatchObject({ code: 'bad_token' });
@@ -112,6 +139,25 @@ describe('staying connected', () => {
 		await until(() => seen.length === 2);
 		expect(seen).toEqual(['one', 'two']);
 		expect(fake.hellos[1]).toMatchObject({ sessionId: 'session:1', lastSequence: 2 });
+	});
+
+	it('says afterwards which calls it joined and left during a break', async () => {
+		const { fake, client } = await connected();
+		client.setVoiceState({ channelId: 'channel:talk' });
+		client.setVoiceState({ channelId: 'channel:stays' });
+		await until(() => fake.frames.length === 2);
+		fake.onHello = (_, stream) => void stream.write({ sequence: 0, resumed: {} });
+		const [away, resumed] = [next(client, 'reconnecting'), next(client, 'resumed')];
+		fake.streams[0]!.end();
+		await away;
+		client._leftCall('channel:talk');
+		client.setVoiceState({ channelId: 'channel:other' });
+		await resumed;
+		await until(() => fake.frames.length === 4);
+		expect(fake.frames.slice(2).map(({ voice }) => voice)).toMatchObject([
+			{ channelId: 'channel:talk', inCall: false },
+			{ channelId: 'channel:other', inCall: true }
+		]);
 	});
 
 	it('starts over when the session is gone, and says so', async () => {

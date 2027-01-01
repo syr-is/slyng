@@ -17,7 +17,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
@@ -33,6 +33,7 @@ jobs:
           path: |
             ~/.cargo/registry
             packages/rust/target
+            packages/rust/slyng-bot-media/target
           key: cargo-${{ hashFiles('packages/rust/**/Cargo.toml') }}
 
       - name: Install wasm-pack
@@ -47,7 +48,7 @@ jobs:
         run: pnpm --filter @slyng/e2e build:deps
 
       - name: Type check
-        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/bot --filter @slyng/e2e --filter @slyng/native check
+        run: pnpm --filter @slyng/api --filter @slyng/web --filter @slyng/ui --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/key-trees --filter @slyng/bot --filter @slyng/e2e --filter @slyng/native check
 
       - name: Bot API definition is up to date
         run: node scripts/generate-bot-proto.mjs --check
@@ -63,11 +64,51 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Unit tests
-        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/idp-crypto --filter @slyng/native test
+        run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/key-trees --filter @slyng/idp-crypto --filter @slyng/native test
+
+      - name: Calls for bots in Rust
+        working-directory: packages/rust/slyng-bot-media
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked -p slyng-bot-media
+          node notices.mjs
+          node ../../ts/bot-media/build.mjs
 
       # They play videos by the clock, so nothing else may run next to them.
       - name: Bot unit tests
+        env:
+          SLYNG_NATIVE: 1 # fail rather than skip those of the module in Rust
         run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11' # the oldest that bots may use
+
+      - name: Install the Python bot library
+        working-directory: packages/py/slyng-bot
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -e . ../slyng-bot-media --group dev
+
+      - name: Core of the bot libraries
+        run: |
+          rustup component add rustfmt clippy
+          pnpm --filter @slyng/bot core:check
+          cargo clippy --manifest-path packages/rust/Cargo.toml -p slyng-bot-core --all-targets -- -D warnings
+          cargo test --manifest-path packages/rust/Cargo.toml -p slyng-bot-core
+
+      - name: Python bot library
+        working-directory: packages/py/slyng-bot
+        env:
+          SLYNG_NATIVE: 1
+        run: |
+          .venv/bin/ruff check . ../../../examples/python-bot
+          .venv/bin/ruff format --check . ../../../examples/python-bot
+          .venv/bin/mypy
+          .venv/bin/pytest
 
       - name: Worker unit tests
         run: cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker
@@ -76,9 +117,13 @@ jobs:
         run: |
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
+          # All of them, to see everything that is wrong at once.
+          failed=0
           # Encoding and decoding 720p takes the whole machine, so one by one.
-          pnpm --filter @slyng/e2e e2e bot-video iptv-bot streams --workers=1
-          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|iptv-bot|streams.spec'
+          pnpm --filter @slyng/e2e e2e bot-video bot-calls bot-python-calls iptv-bot streams rewind --workers=1 || failed=1
+          BOT_MEDIA=native pnpm --filter @slyng/e2e e2e bot-video bot-calls streams --workers=1 || failed=1
+          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|bot-python-calls|iptv-bot|streams.spec|rewind.spec' || failed=1
+          exit $failed
 
       - uses: actions/upload-artifact@v7
         if: failure()

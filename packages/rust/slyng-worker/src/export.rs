@@ -58,10 +58,20 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
         "SELECT * FROM identity WHERE did = $did LIMIT 1;
          SELECT * FROM identity_rotation WHERE did = $did ORDER BY seq ASC;
          SELECT * FROM profile WHERE account_id = (SELECT id FROM local_account WHERE did = $did LIMIT 1)[0].id LIMIT 1;
-         SELECT VALUE did FROM identity_alias WHERE to = $did LIMIT 1;",
+         SELECT VALUE did FROM identity_alias WHERE to = $did LIMIT 1;
+         SELECT kind, bot_did, identity, server_id, origin, created_at, expires_at, last_used_at
+            FROM connection WHERE did = $did ORDER BY created_at ASC;
+         SELECT created_at, statement FROM key_grant WHERE did = $did ORDER BY created_at ASC;
+         SELECT created_at, statement FROM key_revocation WHERE did = $did ORDER BY created_at ASC;
+         SELECT team_id.name AS team, role, state, created_at
+            FROM bot_team_member WHERE user_id = $did ORDER BY created_at ASC;
+         SELECT bot_did, state, created_at
+            FROM bot_tester WHERE user_id = $did ORDER BY created_at ASC;",
         json!({ "did": did }),
     ))?;
-    let [identity, rotations, profile, former] = &account[..] else {
+    let [identity, rotations, profile, former, connections, grants, revocations, teams, testing] =
+        &account[..]
+    else {
         anyhow::bail!("database: missing answers");
     };
     let identity = &identity[0];
@@ -152,6 +162,18 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
         about["former_did"] = former.into();
     }
     archive.json("identity.json", &about)?;
+    // What the person allowed on this site. It means nothing on another one, so
+    // it's there to be read, and an import leaves it out.
+    archive.json(
+        "connections.json",
+        &json!({
+            "connections": connections,
+            "grants": statements(grants),
+            "revocations": statements(revocations),
+            "bot_teams": teams,
+            "testing": testing,
+        }),
+    )?;
 
     let mut asset_bytes = 0;
     for folder in &assets.folders {
@@ -271,6 +293,12 @@ fn write_asset(job: &Job, key: &str, archive: &mut Archive) -> Result<bool> {
     }
     archive.end();
     Ok(true)
+}
+
+/// Only what was signed. What the site keeps next to it is its own.
+fn statements(rows: &Value) -> Vec<&Value> {
+    let rows = rows.as_array().into_iter().flatten();
+    rows.map(|row| &row["statement"]).collect()
 }
 
 /// As it was signed: the two kinds of ID have a form of their own.

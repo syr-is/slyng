@@ -2,7 +2,9 @@
  * A bot in a call, run as a program of its own. It plays a test picture and a
  * tone, or SOURCE, and prints a line of JSON about what it sees and hears every
  * half second. With VERSIONS it offers those of the picture, and every sound
- * track and subtitle that SOURCE has. It takes `pause`, `resume` and
+ * track and subtitle that SOURCE has. With CLOCK the picture and the tone say
+ * how many seconds have passed, see `rewind.ts`. LIVE calls it live, and REWIND
+ * is how many minutes viewers may go back. It takes `pause`, `resume` and
  * `seek <ms>` on its input, and leaves when that is closed.
  */
 
@@ -10,6 +12,8 @@ import { spawn } from 'node:child_process';
 import { Call, createAudioDecoder, Player, probe } from '@slyng/bot/voice';
 
 const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, SOURCE, VERSIONS, TONE = '440' } = process.env;
+const { CLOCK, LIVE, REWIND } = process.env;
+const live = { ...(LIVE && { live: true }), ...(REWIND && { rewind: Number(REWIND) }) };
 const authorization = `Bot ${TOKEN}`;
 const WIDTH = 64;
 const HEIGHT = 36;
@@ -56,8 +60,15 @@ function watch() {
 	};
 }
 
-const call = await Call.join({
+let stage = 'joining';
+setTimeout(() => {
+	if (stage !== 'playing') console.error(`The bot is still ${stage}`, call?.members);
+}, 10_000).unref();
+
+let call;
+call = await Call.join({
 	channelId: CHANNEL_ID,
+	media: process.env.BOT_MEDIA,
 	async getAccess(publicKey, pq_key_hash) {
 		// A key nobody has the other half of: what a bot without the right key is.
 		const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
@@ -74,6 +85,8 @@ const call = await Call.join({
 		return res.json();
 	}
 });
+
+stage = 'connecting to the server';
 
 /** Since the last report, for each person. */
 let heard = {};
@@ -99,8 +112,15 @@ const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);
 const send = (op, d) => ws.send(JSON.stringify({ event: 'message', data: { op, d } }));
 ws.onopen = () => send(1, { token: authorization });
 await new Promise((ready) => {
-	ws.onmessage = ({ data }) => JSON.parse(data).op === 10 && ready();
+	ws.onmessage = ({ data }) => {
+		const { op, d } = JSON.parse(data);
+		if (op !== 10) return;
+		if (d.error) throw new Error(`The server doesn't know us: ${d.error}`);
+		ready();
+	};
 });
+ws.onclose = ws.onerror = (event) => console.error('The server hung up on the bot', event.code);
+stage = 'starting to play';
 send(7, { channel_id: CHANNEL_ID, self_mute: false, self_deaf: false });
 
 const picture = 'testsrc2=size=1280x720:rate=30';
@@ -115,13 +135,25 @@ const testCard = {
 		...['-f', 'lavfi', '-i', `sine=frequency=${TONE}:sample_rate=48000`]
 	]
 };
-if (VERSIONS) {
+const video = VERSIONS && JSON.parse(VERSIONS);
+if (CLOCK) {
+	// A square for each binary digit of the seconds, and a tone for the last four.
+	const bits = Array.from({ length: 9 }, (_, i) => {
+		const square = `drawbox=x=${100 + 120 * i}:y=300:w=100:h=100:t=fill:c`;
+		return `${square}=black,${square}=white:enable='mod(floor(t/${2 ** i}),2)'`;
+	});
+	const tone = 'aevalsrc=0.4*sin(2*PI*t*(600+200*mod(floor(t)\\,16))):s=48000';
+	const input = ['-re', '-f', 'lavfi', '-i', `${picture},${bits.join(',')}`];
+	input.push('-re', '-f', 'lavfi', '-i', tone);
+	await player.play({ input }, { allowLocal: true, video, ...live });
+} else if (VERSIONS) {
 	const files = { allowFiles: true };
 	const { audio, subtitles } = await probe(SOURCE, files);
-	await player.play(SOURCE, { ...files, video: JSON.parse(VERSIONS), audio, subtitles });
+	await player.play(SOURCE, { ...files, video, audio, subtitles, ...live });
 } else {
 	await player.play(SOURCE ?? testCard, { allowLocal: true });
 }
+stage = 'playing';
 send(7, { channel_id: CHANNEL_ID, has_camera: false, has_screen: true });
 
 let cpu = process.cpuUsage();

@@ -1,16 +1,30 @@
 import { EventEmitter } from 'node:events';
+import { Acting } from './acting';
 import { Collection } from './collection';
-import { Connection, type EventName } from './connection';
-import { SlyngError } from './errors';
+import { Connection, type EventName, TIMING } from './connection';
+import { core } from './core';
+import { SlyngError, trying } from './errors';
+import {
+	askFor,
+	ownIdentity,
+	type BotGrant,
+	type GrantNews,
+	type GrantRequest,
+	type GrantRequestOptions
+} from './grants';
 import { idOf, type MessageOptions, type Ref } from './message-options';
+import { loadNative } from './native-module';
 import { Rpc, type Request } from './rpc';
+import { signCall, type Identity, type Place } from './signing';
 import { sleep } from './sleep';
 import { TextChannel, ThreadChannel, VoiceChannel } from './structures/channel';
 import { interactionFrom, type AnyInteraction } from './structures/interaction';
 import { Message, type PollResults } from './structures/message';
 import { Commands, Member, Role, Server, type Category } from './structures/server';
 import { User, type Presence } from './structures/user';
+import type { Broadcast, VoiceConnection } from './voice-types';
 import { VoiceState } from './structures/voice-state';
+import { ANSWERS_KEPT, AUTHOR_WAIT_MS, JUST_JOINED_MS, LOOK_AGAIN_MS } from './tables';
 import type * as wire from './wire';
 
 export interface PresenceOptions {
@@ -22,8 +36,29 @@ export interface ClientOptions {
 	/** The address of the Slyng site, such as `https://app.slyng.gg`. */
 	url: string;
 	presence?: PresenceOptions;
+	/**
+	 * The bot's own key, from `newBotKey()` or the page for developers. With it the bot can
+	 * ask people to act for them, and signs what it does. Keep it where the token is.
+	 */
+	key?: string;
+	/**
+	 * Only start as this one. With the token of the other, `login()` fails with
+	 * `wrong_environment`, before the bot has seen anything.
+	 */
+	expect?: BotEnvironment['kind'];
+	/**
+	 * `native` has `@slyng/bot-media` do the calls, which has to be installed too.
+	 * `new Client()` throws `native_unavailable` if it can't be loaded.
+	 */
+	media?: 'typescript' | 'native';
 	/** Allow plain http:// to another computer. Anyone in between can then read the token. */
 	allowInsecure?: boolean;
+}
+/** The live bot, or a sandbox to try things out in. */
+export interface BotEnvironment {
+	kind: 'production' | 'sandbox';
+	/** Of the sandbox, such as `Staging`. */
+	name: string | null;
 }
 export interface OwnVoiceState {
 	channelId: string;
@@ -48,12 +83,16 @@ export interface ReactionChange {
 	value: string;
 	kind?: string;
 	imageUrl?: string;
+	/** The bot that did it for that person, if it was one. */
+	viaBot: string | null;
 }
 export interface PinChange {
 	messageId: string;
 	channel: TextChannel;
 	message: Message | null;
 	pinnedBy: string | null;
+	/** The bot that did it for that person, if it was one. */
+	viaBot: string | null;
 }
 export interface PollChange {
 	messageId: string;
@@ -87,6 +126,10 @@ export interface ClientEvents {
 	/** Started, renamed, archived, or someone wrote in it. */
 	threadUpdate: Change<ThreadChannel>;
 	interactionCreate: [interaction: AnyInteraction];
+	/** Something a person allowed ends in 3 days. The bot can ask them again. */
+	grantEnding: [grant: GrantNews];
+	/** It is over. Forget the grant. */
+	grantEnded: [grant: GrantNews];
 
 	channelCreate: [channel: TextChannel];
 	channelUpdate: Change<TextChannel>;
@@ -117,13 +160,6 @@ export interface ClientEvents {
 	emojisUpdate: [server: Server];
 	overridesUpdate: [server: Server];
 }
-
-/** A message waits at most this long for its author's name. */
-const AUTHOR_WAIT_MS = 2_000;
-/** After failing to look someone up, leave it for a while. */
-const LOOK_AGAIN_MS = 60_000;
-/** The server says "changed" for someone who joined, too. Only a join is this fresh. */
-const JUST_JOINED_MS = 2 * 60_000;
 
 class Users {
 	/** Everyone the bot came across. */
@@ -180,12 +216,17 @@ export class Client extends EventEmitter<ClientEvents> {
 	/** Commands that work in every server and in direct messages. */
 	readonly commands: Commands = new Commands(this);
 	readonly presences = new Collection<string, Presence>();
-	/** Who is in a call, by DID. */
+	/**
+	 * Who is in a call, by DID. Bots can be in several, and here it is the one
+	 * they joined last. `voiceStatesOf()` has all of them.
+	 */
 	readonly voiceStates = new Collection<string, VoiceState>();
+	/** The calls this bot is in, by the ID of their channel. */
+	readonly calls = new Collection<string, VoiceConnection>();
 	/** The bot. Null until it is ready. */
 	user: User | null = null;
-	/** The call the bot said it is in. */
-	voiceState: OwnVoiceState | null = null;
+	/** Whether it is the live one. Null until it is ready. */
+	environment: BotEnvironment | null = null;
 
 	readonly #options: ClientOptions;
 	#presence?: PresenceOptions;
@@ -193,14 +234,28 @@ export class Client extends EventEmitter<ClientEvents> {
 	#connection: Connection | null = null;
 	#ready = false;
 	#session = new AbortController();
+	#own: Promise<Identity> | null = null;
+	#ownId: string | null = null;
+	/** What came of requests, until somebody asks. */
+	readonly #answers = new Map<string, wire.GrantUpdate>();
+	readonly #answered = new EventEmitter<Record<string, [wire.GrantUpdate]>>();
 	readonly #queues = new Map<string, Promise<unknown>>();
 	readonly #lookedUp = new Map<string, number>();
+	/** @internal Joins on their way, by channel. */
+	readonly _joining = new Map<string, Promise<void>>();
+	/** DID → channel → where they are. */
+	readonly #inCalls = new Map<string, Map<string, VoiceState>>();
+	/** What the bot said about itself, for each of its calls. */
+	readonly #ownVoice = new Map<string, OwnVoiceState>();
+	/** Calls it joined, left or changed while there was no connection to say so. */
+	readonly #unsaid = new Set<string>();
 	readonly #onDestroy = new Set<() => void>();
 
 	constructor(options: ClientOptions) {
 		super({ captureRejections: true });
 		// Each collector listens too, so there is no telling how many are too many.
 		this.setMaxListeners(0);
+		if (options.media === 'native') loadNative();
 		this.#options = options;
 		this.#presence = options.presence;
 	}
@@ -216,16 +271,13 @@ export class Client extends EventEmitter<ClientEvents> {
 	 */
 	async login(token: string): Promise<void> {
 		if (this.#rpc) throw new SlyngError('invalid', 'This client is already logged in');
-		const secret = typeof token === 'string' ? token.trim() : '';
-		// grpc would refuse other characters with an error that quotes them.
-		if (!/^[\x21-\x7e]+$/.test(secret)) {
-			throw new SlyngError(
-				'bad_token',
-				secret ? 'The token has characters that no token has' : 'There is no token'
-			);
-		}
+		const secret = trying(() => core().calls.checkToken(typeof token === 'string' ? token : ''));
+		// Tokens from before 1.4.1 don't say. The server does, once the bot is connected.
+		const told = /^slyng_(live|sandbox)_/.exec(secret)?.[1];
+		if (told) this.#check(told === 'live' ? 'production' : 'sandbox');
 		const rpc = new Rpc(this.#options.url, secret, this.#options.allowInsecure);
 		this.#rpc = rpc;
+		rpc.sign = (method, request) => this.#signed(method, request);
 		this.#session = new AbortController();
 		const { signal } = this.#session;
 
@@ -236,13 +288,25 @@ export class Client extends EventEmitter<ClientEvents> {
 			this.#connection = new Connection(rpc, {
 				event: (name, frame) => {
 					if (name !== 'ready') return this.#handle(name, frame);
+					const { environment } = frame.ready!;
+					const kind = environment?.kind === 'sandbox' ? 'sandbox' : 'production';
+					try {
+						this.#check(kind);
+					} catch (err) {
+						reject(err);
+						return this.destroy();
+					}
+					this.environment = { kind, name: environment?.sandboxName || null };
 					this.#start(frame.ready!);
 					if (this.#ready) return;
 					this.#ready = true;
 					resolve();
 					this.emit('ready', this);
 				},
-				resumed: (replayed) => this.emit('resumed', { missed: !replayed }),
+				resumed: (replayed) => {
+					this.#sayVoice();
+					this.emit('resumed', { missed: !replayed });
+				},
 				reconnecting: (attempt, delayMs) => this.emit('reconnecting', { attempt, delayMs }),
 				failed: (error) => {
 					const wasReady = this.#ready;
@@ -255,16 +319,132 @@ export class Client extends EventEmitter<ClientEvents> {
 		});
 	}
 
+	#check(kind: BotEnvironment['kind']): void {
+		const { expect } = this.#options;
+		if (!expect || expect === kind) return;
+		const names = { production: 'the live bot', sandbox: 'a sandbox' };
+		throw new SlyngError(
+			'wrong_environment',
+			`This is the token of ${names[kind]}, and the program expects ${names[expect]}`
+		);
+	}
+
 	/** Disconnects. Nothing keeps the process alive after this. */
 	destroy(): void {
 		this.#connection?.close();
 		this.#rpc?.close();
 		this.#connection = null;
 		this.#rpc = null;
+		this.#own = this.#ownId = null;
 		this.#ready = false;
-		this.voiceState = null;
+		this.environment = null;
+		this.#ownVoice.clear();
+		this.#unsaid.clear();
 		this.#session.abort();
 		for (const run of [...this.#onDestroy]) run();
+	}
+
+	// ── Acting for people ──────────────────────────────────────────────────
+
+	/** Does things for someone who allowed it. Each of them is signed with that grant. */
+	as(grant: BotGrant): Acting {
+		return new Acting(this, grant);
+	}
+
+	/**
+	 * Asks someone to let the bot know them or act for them. Send them the link or the
+	 * button, and wait for the `answer()`. Needs the option `key`.
+	 */
+	async requestGrant(options: GrantRequestOptions): Promise<GrantRequest> {
+		// If it didn't work before, the creator may have set it right since.
+		if (!this.#ownId) this.#own = null;
+		return askFor(this.rpc, await this.#identity(), options, (id, withinMs) =>
+			this.#newsOf(id, withinMs)
+		);
+	}
+
+	/** The bot itself, as it signs. Asked for once per connection. */
+	#identity(): Promise<Identity> {
+		const { key } = this.#options;
+		if (!key) {
+			return Promise.reject(
+				new SlyngError('no_key', 'Give the client a key first. newBotKey() makes one')
+			);
+		}
+		if (!this.user) return Promise.reject(new SlyngError('not_ready', 'The bot is not ready yet'));
+		if (!this.#own) {
+			const asked = ownIdentity(this.rpc, key, this.user.id).then((own) => {
+				this.#ownId = own.grant;
+				return own;
+			});
+			this.#own = asked;
+			// It may have been the server that was restarting, so not for good.
+			asked.catch(() => {
+				const forget = () => {
+					if (this.#own === asked) this.#own = null;
+				};
+				setTimeout(forget, TIMING.keyAgainMs).unref();
+			});
+		}
+		return this.#own;
+	}
+
+	/** What the bot changes as itself is signed too, where it knows enough to do so. */
+	#signed(method: string, request: unknown): Promise<Uint8Array | undefined> | undefined {
+		if (!this.#options.key || !this.user) return;
+		if (!core().signing.signedAsBot(method)) return;
+		const { channelId, threadId, serverId, messageId } = request as Record<string, string>;
+		const place: Place = { serverId };
+		if (channelId || threadId) {
+			const channel = this.channels.cache.get(channelId ?? threadId);
+			if (!channel || channel.partial) return;
+			place.serverId = channel.serverId;
+			if (method === 'EditMessage' || method === 'DeleteMessage') {
+				const message = channel.messages.cache.get(messageId);
+				if (!message) return;
+				place.edits = message.actionId;
+				if (message.authorId !== this.user.id) place.action = 'messages.moderate';
+			}
+		} else if (!serverId && method !== 'OpenDirectMessage') return;
+		return this.#identity().then(
+			(own) => signCall(method, request, own, place),
+			// It goes on without, as bots without a key do. `requestGrant` says what is wrong.
+			() => undefined
+		);
+	}
+
+	async #newsOf(id: string, withinMs: number): Promise<wire.GrantUpdate | null> {
+		const early = this.#answers.get(id);
+		if (early) {
+			this.#answers.delete(id);
+			return early;
+		}
+		const { signal } = this.#session;
+		const over = new AbortController();
+		const told = new Promise<wire.GrantUpdate>((resolve) => {
+			this.#answered.once(id, resolve);
+			over.signal.addEventListener('abort', () => this.#answered.off(id, resolve));
+		});
+		const stop = AbortSignal.any([signal, over.signal]);
+		const news = await Promise.race([told, sleep(withinMs, stop).then(() => null)]);
+		over.abort();
+		if (signal.aborted) throw new SlyngError('destroyed', 'The client was destroyed');
+		return news;
+	}
+
+	#grantNews(update: wire.GrantUpdate): void {
+		const { state, request, grantId, expiresAt, code } = update;
+		if (request) {
+			if (this.#answered.emit(request, update)) return;
+			this.#answers.set(request, update);
+			if (this.#answers.size > ANSWERS_KEPT)
+				this.#answers.delete(this.#answers.keys().next().value!);
+		} else if (grantId && state === 'ending') {
+			this.emit('grantEnding', { grantId, expiresAt: new Date(expiresAt!) });
+		} else if (grantId && state === 'ended') {
+			if (grantId === this.#ownId) this.#own = this.#ownId = null;
+			this.emit('grantEnded', { grantId, code: code as GrantNews['code'] });
+		}
 	}
 
 	setPresence(presence: PresenceOptions): void {
@@ -273,10 +453,85 @@ export class Client extends EventEmitter<ClientEvents> {
 		this._send({ presence: { status, ...custom } });
 	}
 
-	/** Tells everyone about the bot in a call. `channel.join()` does it by itself. */
+	/** What the bot said about the call it joined last, of those it is in. */
+	get voiceState(): OwnVoiceState | null {
+		return [...this.#ownVoice.values()].at(-1) ?? null;
+	}
+
+	/**
+	 * Tells everyone about the bot in a call, and changes nothing about its
+	 * others. `channel.join()` does it by itself. With null it is in none.
+	 */
 	setVoiceState(state: OwnVoiceState | null): void {
-		this.voiceState = state;
-		this._send({ voice: state ?? {} });
+		const before = [...this.#ownVoice.keys()];
+		if (!state) this.#ownVoice.clear();
+		else this.#ownVoice.set(state.channelId, state);
+		if (this._send({ voice: state ? { ...state, inCall: true } : {} })) return;
+		for (const id of state ? [state.channelId] : before) this.#unsaid.add(id);
+	}
+
+	/** What changed while the connection was away. */
+	#sayVoice(): void {
+		const changed = [...this.#unsaid];
+		this.#unsaid.clear();
+		for (const channelId of changed) {
+			const state = this.#ownVoice.get(channelId);
+			if (state) this.setVoiceState(state);
+			else this.#sayLeft(channelId);
+		}
+	}
+
+	#sayLeft(channelId: string): void {
+		// For the last one, in the words that sites from before 1.4 know too.
+		const voice = this.#ownVoice.size ? { channelId, inCall: false } : {};
+		if (!this._send({ voice })) this.#unsaid.add(channelId);
+	}
+
+	/** @internal */
+	_leftCall(channelId: string): void {
+		if (this.#ownVoice.delete(channelId)) this.#sayLeft(channelId);
+	}
+
+	/** Every call someone is in. More than one only for bots. */
+	voiceStatesOf(user: Ref): VoiceState[] {
+		return [...(this.#inCalls.get(idOf(user))?.values() ?? [])];
+	}
+
+	/** @internal By DID, for a channel or server. */
+	_voiceStatesIn(matches: (state: VoiceState) => boolean): Collection<string, VoiceState> {
+		const found = new Collection<string, VoiceState>();
+		for (const calls of this.#inCalls.values()) {
+			for (const state of calls.values()) if (matches(state)) found.set(state.userId, state);
+		}
+		return found;
+	}
+
+	#joinedCall(state: VoiceState): void {
+		const calls = this.#inCalls.get(state.userId) ?? new Map<string, VoiceState>();
+		this.#inCalls.set(state.userId, calls.set(state.channelId!, state));
+		this.voiceStates.set(state.userId, state);
+	}
+
+	/** Out of this call, or all of them. */
+	#leftCalls(userId: string, matches: (state: VoiceState) => boolean = () => true): void {
+		const calls = this.#inCalls.get(userId);
+		for (const [id, state] of calls ?? []) if (matches(state)) calls!.delete(id);
+		const last = [...(calls?.values() ?? [])].at(-1);
+		if (last) this.voiceStates.set(userId, last);
+		else {
+			this.#inCalls.delete(userId);
+			this.voiceStates.delete(userId);
+		}
+	}
+
+	/** Something for any number of this client's calls to show, all at the same point. */
+	async createBroadcast(): Promise<Broadcast> {
+		return (await import('./voice')).createBroadcast({ media: this._media });
+	}
+
+	/** @internal */
+	get _media(): ClientOptions['media'] {
+		return this.#options.media;
 	}
 
 	/** @internal */
@@ -285,8 +540,8 @@ export class Client extends EventEmitter<ClientEvents> {
 		return this.#rpc;
 	}
 	/** @internal */
-	_send(frame: Request<wire.ClientFrame>): void {
-		this.#connection?.send(frame);
+	_send(frame: Request<wire.ClientFrame>): boolean {
+		return this.#connection?.send(frame) ?? false;
 	}
 	/** @internal */
 	_onDestroy(run: () => void): () => void {
@@ -368,12 +623,13 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.presences.clear();
 		for (const presence of presences) this.presences.set(presence.userId, presence);
 		this.voiceStates.clear();
-		for (const state of voiceStates) {
-			this.voiceStates.set(state.userId, new VoiceState(this, state));
-		}
+		this.#inCalls.clear();
+		for (const state of voiceStates) this.#joinedCall(new VoiceState(this, state));
 
 		if (this.#presence) this.setPresence(this.#presence);
-		if (this.voiceState) this.setVoiceState(this.voiceState);
+		// A new session has none of the calls of the old one.
+		this.#unsaid.clear();
+		for (const state of [...this.#ownVoice.values()]) this.setVoiceState(state);
 	}
 
 	/**
@@ -447,9 +703,11 @@ export class Client extends EventEmitter<ClientEvents> {
 				);
 			}
 			case 'reactionAdd':
-				return this.#reaction(frame.reactionAdd!, 1);
+				return this.#reaction(frame.reactionAdd!, 1, frame.viaBot);
 			case 'reactionRemove':
-				return this.#reaction(frame.reactionRemove!, -1);
+				return this.#reaction(frame.reactionRemove!, -1, frame.viaBot);
+			case 'grantUpdate':
+				return this.#grantNews(frame.grantUpdate!);
 			case 'pinAdd':
 			case 'pinRemove': {
 				const pinned = name === 'pinAdd';
@@ -461,7 +719,8 @@ export class Client extends EventEmitter<ClientEvents> {
 						messageId,
 						channel,
 						message,
-						pinnedBy
+						pinnedBy,
+						viaBot: frame.viaBot ?? null
 					})
 				);
 			}
@@ -531,7 +790,9 @@ export class Client extends EventEmitter<ClientEvents> {
 				const channels = server.channels.cache;
 				this.servers.cache.delete(server.id);
 				for (const id of channels.keys()) this.channels.cache.delete(id);
-				for (const id of server.voiceStates.keys()) this.voiceStates.delete(id);
+				for (const id of server.voiceStates.keys()) {
+					this.#leftCalls(id, (state) => state.serverId === server.id);
+				}
 				this.emit('serverDelete', server);
 				return;
 			}
@@ -555,7 +816,8 @@ export class Client extends EventEmitter<ClientEvents> {
 			}
 			case 'userIdChange': {
 				const { from, to } = frame.userIdChange!;
-				for (const map of [this.users.cache, this.presences, this.voiceStates]) map.delete(from);
+				for (const map of [this.users.cache, this.presences]) map.delete(from);
+				this.#leftCalls(from);
 				const again: Promise<unknown>[] = [];
 				for (const { members } of this.servers.cache.values()) {
 					if (members.cache.delete(from)) again.push(members.fetch(to));
@@ -570,10 +832,14 @@ export class Client extends EventEmitter<ClientEvents> {
 				const { action, state } = frame.voiceStateUpdate!;
 				if (!state) return;
 				const left = action === 'leave' || !state.channelId;
-				const before = this.voiceStates.get(state.userId) ?? null;
+				const { userId, channelId } = state;
+				// Sites from before 1.4 don't say which one someone left.
+				const before =
+					(channelId ? this.#inCalls.get(userId)?.get(channelId) : this.voiceStates.get(userId)) ??
+					null;
 				const after = new VoiceState(this, left ? { ...state, channelId: undefined } : state);
-				if (left) this.voiceStates.delete(state.userId);
-				else this.voiceStates.set(state.userId, after);
+				if (left) this.#leftCalls(userId, (s) => !channelId || s.channelId === channelId);
+				else this.#joinedCall(after);
 				this.emit('voiceStateUpdate', before, after);
 				return;
 			}
@@ -660,7 +926,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		return { channel, message: channel.messages.cache.get(messageId) ?? null };
 	}
 
-	#reaction(data: wire.ReactionEvent, change: 1 | -1): void {
+	#reaction(data: wire.ReactionEvent, change: 1 | -1, viaBot: string | null = null): void {
 		const { channelId, messageId, userId, value, kind, imageUrl } = data;
 		const { channel, message } = this.#messageAt(channelId, messageId);
 		if (message) {
@@ -674,7 +940,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#inOrder(channelId, null, () =>
 			this.emit(
 				change === 1 ? 'messageReactionAdd' : 'messageReactionRemove',
-				{ messageId, channel, message, value, kind, imageUrl },
+				{ messageId, channel, message, value, kind, imageUrl, viaBot },
 				this._user(userId)
 			)
 		);

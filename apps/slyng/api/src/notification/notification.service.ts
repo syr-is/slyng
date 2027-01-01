@@ -11,6 +11,7 @@ import {
 	type NotificationLevel,
 	type NotificationLevelSet,
 	type NotificationSettings,
+	type PushMessage,
 	type PushSubscribe
 } from '@slyng/types';
 import { UserRepository } from '../auth/user.repository';
@@ -129,7 +130,7 @@ export class NotificationService {
 		if (!byPerson.size) return;
 
 		const [senderName, server] = await Promise.all([
-			this.nameOf(message.sender_id),
+			this.authorOf(message),
 			serverId ? this.servers.findById(serverId) : null
 		]);
 		await Promise.all(
@@ -155,6 +156,21 @@ export class NotificationService {
 				await Promise.all(devices.map((device) => this.sender.send(device, push)));
 			})
 		);
+	}
+
+	/** Something about the account itself, on every device of that person. Never fails. */
+	async tell(did: string, push: PushMessage): Promise<void> {
+		try {
+			const devices = await this.subscriptions.findLive([did]);
+			await Promise.all(devices.map((device) => this.sender.send(device, push)));
+		} catch (err) {
+			this.logger.error(`Notifications failed: ${(err as Error).message}`);
+		}
+	}
+
+	private async authorOf({ sender_id, via_bot }: MessageRow): Promise<string> {
+		const [person, bot] = await Promise.all([sender_id, via_bot].map((d) => d && this.nameOf(d)));
+		return bot ? `${person}, through ${bot}` : (person ?? '');
 	}
 
 	/** Those mentioned, plus those who asked to hear about everything. */

@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import type { Snippet } from 'svelte';
 	import * as Dialog from '@slyng/ui/dialog';
 	import { Button } from '@slyng/ui/button';
 	import { ExternalLink, TriangleAlert } from '@lucide/svelte';
 	import { originHost } from '@slyng/app-core/utils/proxy';
+	import { permissionPath } from '@slyng/app-core/stores/integrations.svelte';
 	import { isTrusted, addTrustedDomain } from '@slyng/app-core/stores/trusted-domains.svelte';
 
 	const {
@@ -23,6 +25,9 @@
 
 	function openConfirm(e: MouseEvent | KeyboardEvent) {
 		e.preventDefault();
+		// What a bot asks is answered here, not on a website.
+		const ask = permissionPath(href);
+		if (ask) return void goto(ask);
 		if (isTrusted(host)) {
 			window.open(href, '_blank', 'noopener,noreferrer');
 			return;

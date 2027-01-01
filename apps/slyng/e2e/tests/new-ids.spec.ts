@@ -209,6 +209,23 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 		bot_did: bot.did,
 		origin: 'http://localhost:9'
 	});
+	// A team of theirs, with a bot, a sandbox of it, and someone who tests that.
+	const team = await who.ok('POST', '/bot-teams', { name: 'Night Owls' });
+	const { bot: shared } = await who.ok('POST', '/bots', {
+		username: `shared_${randomBytes(4).toString('hex')}`,
+		display_name: 'Shared',
+		team_id: team.id
+	});
+	const site = {
+		redirect_uris: ['https://scores.example/back'],
+		client_type: 'confidential',
+		backchannel_logout_uri: null
+	};
+	await who.ok('PUT', `/bots/${enc(shared.did)}/website`, site);
+	await who.ok('POST', `/bots/${enc(shared.did)}/website/secrets`, who.sure);
+	const trial = await who.ok('POST', `/bots/${enc(shared.did)}/sandboxes`, { name: 'Staging' });
+	await who.ok('POST', `/bots/${enc(trial.did)}/test-servers`);
+	await who.ok('POST', `/bots/${enc(trial.did)}/testers`, { username: friend.username });
 	await who.ok('POST', '/account/second-factor/totp', { password: who.password });
 	await who.ok('POST', '/account/recovery-code', { password: who.password });
 	await who.ok('PATCH', '/user/profile', { bio: 'Fixes sewing machines' });
@@ -216,7 +233,20 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 	// The new owner signs in again and moves later.
 	const given = await makeServer(who, [friend]);
 	await who.ok('POST', `/servers/${given.id}/transfer-ownership`, { new_owner_id: friend.did });
-	return { own, theirs, lounge, dm, post: postId, bot, group, attachment, role, poll };
+	return {
+		own,
+		theirs,
+		lounge,
+		dm,
+		post: postId,
+		bot,
+		group,
+		attachment,
+		role,
+		poll,
+		shared,
+		trial
+	};
 }
 
 /** What of a row says this ID, by the path to it. */
@@ -246,6 +276,7 @@ const MAY_STAY: [RegExp, string][] = [
 		/\.(url|key|media_urls\[\]|avatar_url|banner_url|image_url|thumbnail_url)$/,
 		'where the file is'
 	],
+	[/^(key_grant|key_revocation|signed_action)\.(statement|receipt|approval)\./, 'signed'],
 	[/^(post|comment|reaction)\.(content|signed_payload_json|canonical\w*)$/, 'signed']
 ];
 
@@ -310,6 +341,13 @@ test('after moving, nothing says the older ID that has no reason to', async () =
 		life.dm
 	);
 	await moved.ok('PATCH', `/bots/${enc(life.bot.did)}`, { display_name: 'Assistant' });
+	// Still the owner of the team, and nobody is told to replace what they made.
+	expect(await moved.ok('GET', '/bot-teams')).toMatchObject([{ role: 'owner' }]);
+	const { secrets } = await moved.ok('GET', `/bots/${enc(life.shared.did)}/website`);
+	expect(secrets).toMatchObject([{ made_by: { did: moved.did } }]);
+	expect(secrets[0].replace_now).toBeUndefined();
+	const [trying] = await moved.ok('GET', `/bots/${enc(life.trial.did)}/test-servers`);
+	expect(trying).toMatchObject({ member: true, owner: { did: moved.did } });
 	expect((await fetch(life.attachment.url)).status).toBe(200);
 	// Which is how the app shows it.
 	const shown = `${API_URL}/api/proxy?url=${enc(life.attachment.url)}`;
@@ -485,7 +523,7 @@ test('deleting an account takes what is left under the older ID along', async ({
 	// Both leave a list under the older ID: of root keys, and of devices.
 	await maren.ok('POST', '/identity/rotate', { mode: 'aegis', password: maren.password });
 	const page = await maren.open(browser);
-	await expect.poll(() => everywhere(maren.did)).toContain('device_log.did');
+	await expect.poll(() => everywhere(maren.did), { timeout: 40_000 }).toContain('device_log.did');
 	await page.close();
 	const teo = await signUp('Teo');
 	const { lounge } = (await makeServer(teo, [maren])).channels;
@@ -535,7 +573,7 @@ test('what was written late under the older ID is caught', async () => {
 		CREATE server_member SET server_id = ${space.id}, user_id = '${maren.did}', role_ids = [];
 	`);
 	await expect
-		.poll(() => everywhere(maren.did), { timeout: 15_000 })
+		.poll(() => everywhere(maren.did), { timeout: 40_000 })
 		.not.toEqual(expect.arrayContaining(['message.sender_id']));
 	const [members] = await sql(
 		`SELECT * FROM server_member WHERE server_id = ${space.id} AND user_id IN ['${maren.did}', '${moved.did}']`

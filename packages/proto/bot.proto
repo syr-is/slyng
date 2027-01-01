@@ -5,6 +5,10 @@
 // and permissions are the bitmask as a decimal string. A call can do exactly
 // what the same bot could do over HTTP. Errors use the usual gRPC codes, and
 // RESOURCE_EXHAUSTED carries `retry-after-ms` in its trailing metadata.
+//
+// To act for someone who allowed it, sign the call and send the signed action in
+// the metadata `slyng-action-bin`. What goes wrong with that has its own code in
+// the trailing metadata `slyng-error`, such as `grant_revoked`.
 syntax = "proto3";
 
 package slyng.bot.v1;
@@ -15,6 +19,8 @@ service Bot {
   rpc Connect(stream ClientFrame) returns (stream ServerFrame);
 
   rpc GetMe(Empty) returns (User);
+  // Whether this is the live bot or a sandbox of it.
+  rpc GetEnvironment(Empty) returns (Environment);
   rpc GetUser(UserRef) returns (User);
 
   rpc ListServers(Empty) returns (ServerList);
@@ -53,6 +59,8 @@ service Bot {
   rpc CreatePoll(CreatePollRequest) returns (Message);
   rpc EndPoll(MessageRef) returns (Empty);
   rpc ListPollVoters(ListPollVotersRequest) returns (PollVoterList);
+  // An empty list takes the vote back.
+  rpc VotePoll(VotePollRequest) returns (Empty);
 
   rpc ListThreads(ChannelRef) returns (ThreadList);
   rpc CreateThread(CreateThreadRequest) returns (Thread);
@@ -103,6 +111,17 @@ service Bot {
   // The media itself goes through LiveKit, end-to-end encrypted.
   rpc GetVoiceToken(VoiceTokenRequest) returns (VoiceTokenResponse);
   rpc ListVoiceStates(ServerRef) returns (VoiceStateList);
+
+  // The bot's own key, which signs requests to people and what it does as
+  // itself. The token is only enough for the first one.
+  rpc GetKey(Empty) returns (BotKey);
+  rpc StartKey(Empty) returns (KeyChallenge);
+  rpc RegisterKey(RegisterKeyRequest) returns (BotKey);
+
+  // Ask someone to let the bot know them or act for them. The answer comes as
+  // `grant_update`, and can be fetched for an hour after that.
+  rpc RequestGrant(GrantRequest) returns (GrantRequestRef);
+  rpc GetGrantAnswer(GrantRequestRef) returns (GrantAnswer);
 }
 
 message Empty {}
@@ -131,13 +150,16 @@ message SetPresence {
   optional string custom_emoji = 3;
 }
 message StartTyping { string channel_id = 1; }
-// Without a channel the bot leaves the call.
+// Without a channel the bot leaves every call of this connection.
 message SetVoiceState {
   optional string channel_id = 1;
   optional bool self_mute = 2;
   optional bool self_deaf = 3;
   optional bool has_camera = 4;
   optional bool has_screen = 5;
+  // True: in this call, beside any others. False: left this one. Without it,
+  // joining a call leaves the earlier one of this connection, as before 1.4.
+  optional bool in_call = 6;
 }
 
 message ServerFrame {
@@ -180,7 +202,11 @@ message ServerFrame {
     VoiceStateEvent voice_state_update = 40;
     UserIdChange user_id_change = 41;
     Interaction interaction_create = 50;
+    GrantUpdate grant_update = 51;
   }
+  // The bot that caused this for someone. The site sets it, no bot can. Left out
+  // of `message_delete`, which never says who removed a message.
+  optional string via_bot = 60;
 }
 
 message Ready {
@@ -190,6 +216,11 @@ message Ready {
   repeated Channel channels = 4; // every channel the bot can read
   repeated Presence presences = 5;
   repeated VoiceState voice_states = 6;
+  Environment environment = 7;
+}
+message Environment {
+  string kind = 1; // production or sandbox
+  optional string sandbox_name = 2;
 }
 message Resumed {}
 // Somebody the bot shares a place with has a new ID. Rename what you keep.
@@ -236,7 +267,8 @@ message DeletedEvent {
   string id = 1;
   string server_id = 2;
 }
-// `action` is join, leave or state_update.
+// `action` is join, leave or state_update. A bot can be in several calls, so
+// `channel_id` names the one it is about, also for leave.
 message VoiceStateEvent {
   string action = 1;
   VoiceState state = 2;
@@ -452,6 +484,10 @@ message Message {
   // Only in the answer to sending it: the permission without which a part of
   // it had no effect, such as MENTION_EVERYONE.
   optional string missing = 21;
+  // The bot that sent it for `sender_id`, who allowed that.
+  optional string via_bot = 22;
+  // The signed action behind it.
+  optional string action_id = 23;
 }
 message MessageList {
   repeated Message items = 1;
@@ -598,6 +634,11 @@ message ListPollVotersRequest {
   string option = 3;
   optional uint32 limit = 4;
   optional uint32 offset = 5;
+}
+message VotePollRequest {
+  string channel_id = 1;
+  string message_id = 2;
+  repeated string options = 3; // ids
 }
 message PollVoter {
   string user_id = 1;
@@ -870,4 +911,41 @@ message VoiceTokenRequest {
 message VoiceTokenResponse {
   string token = 1;
   string url = 2;
+}
+
+// ── Acting for people ──────────────────────────────────────────────────────
+
+message BotKey {
+  // Absent if the bot has none yet.
+  optional string key = 1;
+  // How the site calls itself in what is signed.
+  string site = 2;
+  // What an action signed with it names as its grant.
+  optional string grant_id = 3;
+}
+message KeyChallenge {
+  string challenge = 1; // good for once and 10 minutes
+  string site = 2;
+}
+// A `syr.key-proof/0.1` as JSON, signed by the new key.
+message RegisterKeyRequest { string proof = 1; }
+// A `syr.grant-request/0.1` as JSON, signed by the bot's own key.
+message GrantRequest { string request = 1; }
+message GrantRequestRef {
+  string id = 1;
+  // Where the person answers. Only in the reply to `RequestGrant`.
+  string url = 2;
+}
+message GrantAnswer {
+  // Absent while nobody has answered.
+  optional GrantUpdate answer = 1;
+}
+message GrantUpdate {
+  string state = 1; // granted, refused, ending or ended
+  optional string request = 2; // granted and refused: which request this answers
+  optional string grant = 3; // granted: the signed grant as JSON
+  optional string statement = 4; // granted without abilities: who the person is, signed by the site
+  optional string grant_id = 5; // ending and ended
+  optional string expires_at = 6; // ending
+  optional string code = 7; // refused and ended, such as grant_revoked
 }

@@ -131,5 +131,14 @@ export const WsOp = {
 	DASHBOARD_CHANNEL: 81,
 
 	/** A bot's dashboard changed, or what you agreed to share with it: `{ bot_did }`. */
-	DASHBOARD_UPDATE: 82
+	DASHBOARD_UPDATE: 82,
+
+	/** The bots, websites and devices you approved changed: fetch them again. Only to that person. */
+	CONNECTIONS_UPDATE: 83,
+
+	/** News of a grant or a request, a `GrantUpdate`. Only to the bot it is about. */
+	GRANT_UPDATE: 84,
+
+	/** Which bots read along in a direct message or group changed: `{ channel_id }`, to its people. */
+	CONVERSATION_BOTS: 88
 } as const;

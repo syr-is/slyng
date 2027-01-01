@@ -1,7 +1,8 @@
 ---
 title: Key trees, explained
-description: How your root key could let sites, devices and bots act for you with limits, how others check that, and what it means when a key ends.
-status: draft
+description: How your root key lets sites, devices and bots act for you with limits, how others check that, and what it means when a key ends.
+status: available
+since: '1.4'
 order: 2
 ---
 
@@ -9,11 +10,11 @@ Think of a company. The owner has every right. She doesn't sign each delivery he
 
 A key tree works in the same way. The root key is at the top, and every key below it has a signed note that says what it may do, where and until when. This note is called a **grant**.
 
-## What exists today, and what is added
+## The levels
 
-Slyng 1.3 has the first step. When you [sign in to a site](/identity/sign-in), your root key approves one key for that site. The approval has no limits besides the site, no end date, and nothing below it.
+The first level is a site. When you [sign in to a site](/identity/sign-in), your root key approves one key for that site. The approval has no limits besides the site, no end date, and nothing below it.
 
-The draft adds the levels under it:
+Your devices and the bots you allow come below that key, and have limits:
 
 ```mermaid
 flowchart TD
@@ -32,13 +33,19 @@ flowchart TD
 - **Everybody makes their own key.** Only the public half goes into the grant, so no secret has to be sent around.
 - **A key belongs to one site.** The key for `chat.example` is useless on `games.example`. If a bot wants to act for you in both places, it asks twice.
 
+::: draft
+All of this works on one site, which keeps the keys below its own and checks them itself. Checking them from another site is still an idea, and so are keys further down than devices and bots. The next section and the parts about your home below describe how that would work.
+:::
+
 ## Why copies of the tree can differ
 
-Your home keeps your whole tree. Each site keeps the branches that grow on it, because it has to know them to do its job. So there are copies on different computers, run by different people.
+::: draft
+Your home would keep your whole tree. Each site keeps the branches that grow on it, because it has to know them to do its job. So there are copies on different computers, run by different people.
 
 They can disagree for ordinary reasons. You stopped a bot on `chat.example` a second ago and your home hasn't heard yet, or your home was offline for an hour. They can also disagree because someone hides something.
 
 That's why each grant names the **host** that answers for it. If you want to know whether the bot's key above still counts, you ask `chat.example`. For that site's own key, you ask your home.
+:::
 
 ## Expired and revoked are different
 
@@ -54,21 +61,25 @@ A signature alone doesn't prove when it was made, since a thief can write any da
 
 ## Verified up to a point
 
-To check a message, software follows the tree from the key that signed it up to your root key, and asks each host on the way. Suppose that your home doesn't answer:
+To check a message, software follows the tree from the key that signed it up to your root key. On one site, that site knows all of it. The result is at every message, under **Who signed this**.
+
+::: draft
+If the message comes from elsewhere, each host on the way has to be asked. Suppose that your home doesn't answer:
 
 - the signature on the message is good
 - the site says that the bot's key was allowed and hadn't been revoked
 - nobody can say right now whether you have revoked the site's key
 
-The honest answer is "Verified up to `chat.example`". Slyng would show it in those words, and never the same way as a full check. This will be in the menu of every message, under **Who signed this**.
+The honest answer is "Verified up to `chat.example`". Software must never show it the same way as a full check.
 
 This is about showing old messages. For **doing** something new, a site has to refuse if a host above doesn't answer. There is one exception, which lets people go on chatting for up to a day while their home is down.
+:::
 
 ## Bots, and how much they learn about you
 
 A bot that acts for you gets a place in your tree, with your permission. A bot that only needs to remember you doesn't. When you open its dashboard, the site gives it a **private ID**, made for you and this one bot. Two bots that compare their lists can't see that they both know you.
 
-Messages that a bot sends for you will say so, such as "Ines, through Scorekeeper". The site decides that by looking at which key was used, so a bot can't leave it out.
+Messages that a bot sends for you say so, such as "Ines, through Scorekeeper". The site decides that by looking at which key was used, so a bot can't leave it out.
 
 ## What it won't solve
 

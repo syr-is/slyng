@@ -1,7 +1,8 @@
 ---
 title: Key trees
 description: How one root key gives limited powers to other keys, so that the root key can stay out of daily use.
-status: draft
+status: available
+since: '1.4'
 order: 1
 spec: '0.1'
 ---
@@ -24,6 +25,10 @@ flowchart TD
 ```
 
 Slyng already makes the first level when you [sign in to a site](/specs/platform-sign-in). This specification adds the levels below it, limits, and a way to publish the tree.
+
+::: draft
+Slyng has grants **on one site**: the site's key for a person gives grants to that person's devices and to bots, all with a `depth` of 0, and the same site hosts and checks them. These parts are still drafts: a `depth` above 0, grants signed by the root key itself, the tree that a home keeps and publishes, and moving it to another home.
+:::
 
 ## Grants
 
@@ -70,7 +75,7 @@ Slyng already makes the first level when you [sign in to a site](/specs/platform
 
 ### Abilities
 
-An ability is words separated by dots, from general to particular. `messages.*` covers `messages.send` and everything else that begins with `messages.`. `*` covers all abilities, apart from two that no pattern covers. `tree.publish` has to be named. `credentials.issue` MUST NOT be in any grant, because [people issue credentials with their root key only](/specs/credentials#issuers-and-their-keys). Nothing else is a pattern.
+An ability is words separated by dots, from general to particular. `messages.*` covers `messages.send` and everything else that begins with `messages.`. `*` covers all abilities, apart from two that no pattern covers. `tree.publish` has to be named. `credentials.issue` MUST NOT be in any grant, because [people issue credentials with their root key only](/specs/credentials#issuers-and-their-keys), as the draft on credentials says. Nothing else is a pattern.
 
 ## A key can only pass on what it has
 
@@ -95,7 +100,7 @@ The root key can live at the person's home, whatever software that runs, or on a
 A site's own key is made by the identity's home, as it is today. Until homes sign grants of this kind, the approval from [sign-in](/specs/platform-sign-in) counts as a first-level grant with:
 
 - `holder` of kind `site`, and `sites` with only its `platform_origin`
-- all abilities, a `depth` of 3, and no end
+- all abilities, a `depth` of 3, and no end. Slyng only gives grants with a `depth` of 0 below it
 - the approval's own text and signature as the thing to check, and the SHA-256 of that text as its ID
 - the home that the person signed in from as its `host`
 
@@ -103,6 +108,7 @@ One site's key is never accepted on another site. To act on a second site, a bot
 
 ## The tree of an identity
 
+::: draft
 The home of the root key keeps the whole tree. Other sites keep the branches they took part in. Copies can differ, so a verifier asks the host named in each grant.
 
 A home publishes a signed **head**, so that two people can tell whether they were shown the same tree:
@@ -141,6 +147,9 @@ The tree says which sites and bots someone uses, which is nobody else's business
 | `GET {key_tree}/all`               | Everything. Only for the person themselves                                                            |
 
 `key_tree` is a new endpoint in the [identity manifest](/specs/platform-sign-in).
+:::
+
+Until that is built, a person sees the grants on a site under **Settings**: bots and websites in **Connections**, devices in **Security**. The branch behind a message is shown to whoever can read the message, as in [Signed actions](/specs/signed-actions#who-signed-this).
 
 ## Replacing the root key
 
@@ -148,11 +157,19 @@ A new root key takes over through the rotation chain that syr and Slyng already 
 
 - grants signed by the old root key can't be used for new actions
 - actions that a site received before then still verify
-- the person approves the sites and bots they want to keep once more. Software SHOULD show them as one list.
+- the person approves the sites and bots they want to keep once more
+
+::: draft
+Software SHOULD show them as one list. Slyng doesn't have that list yet.
+:::
+
+A move to a [new ID](/specs/post-quantum) ends all grants as well. Devices get new ones without being asked, and bots may ask again.
 
 ## Moving to another site
 
+::: draft
 The DID stays the same. An export contains the tree, and the new home publishes it. Sites learn about the new home the same way they do today. Keys that the old home held stay behind: the new home makes its own, and revokes the old ones when the person asks for it.
+:::
 
 ## Security
 

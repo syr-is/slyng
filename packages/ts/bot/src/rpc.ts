@@ -2,23 +2,19 @@ import {
 	credentials,
 	loadPackageDefinition,
 	Metadata,
-	status,
 	Client as GrpcClient,
 	type ClientDuplexStream,
 	type ServiceClientConstructor,
 	type ServiceError
 } from '@grpc/grpc-js';
 import { fromJSON } from '@grpc/proto-loader';
+import { ACTION_METADATA } from '@slyng/key-trees';
 import { BOT_PROTO } from './bot-proto';
-import { SlyngError, toSlyngError } from './errors';
+import { core, refusalOf, type Ending } from './core';
+import { SlyngError, toSlyngError, trying } from './errors';
 import { sleep } from './sleep';
+import { DEADLINE_MS, MAX_MESSAGE_BYTES } from './tables';
 import type { ClientFrame, Methods, ServerFrame } from './wire';
-
-const DEADLINE_MS = 30_000;
-/** More rate limits in a row than this and something else is wrong. */
-const ATTEMPTS = 6;
-/** The first message holds every channel the bot can read. */
-const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 
 /** A request leaves out whatever it doesn't set. */
 export type Request<T> = T extends (infer U)[]
@@ -64,12 +60,6 @@ export function botService(): ServiceClientConstructor {
 	return loaded.slyng.bot.v1.Bot;
 }
 
-const isLocal = (host: string) =>
-	host === 'localhost' ||
-	host.endsWith('.localhost') ||
-	host === '[::1]' ||
-	/^127\.\d+\.\d+\.\d+$/.test(host);
-
 /** Where a url points, and whether the way there is encrypted. */
 export function parseUrl(
 	input: string,
@@ -81,25 +71,8 @@ export function parseUrl(
 	} catch {
 		throw new SlyngError('bad_url', 'The url should look like https://app.slyng.gg');
 	}
-	const secure = url.protocol === 'https:';
-	if (!secure && url.protocol !== 'http:') {
-		throw new SlyngError('bad_url', 'The url has to start with https:// or http://');
-	}
-	if (!secure && !allowInsecure && !isLocal(url.hostname)) {
-		throw new SlyngError(
-			'insecure_url',
-			`The token would travel unencrypted to ${url.hostname}. Use https://, or set allowInsecure if you trust the network in between`
-		);
-	}
-	return { address: `${url.hostname}:${url.port || (secure ? 443 : 80)}`, secure };
-}
-
-/** Milliseconds the server asked us to wait, if it did. */
-export function retryAfter(error: ServiceError): number | undefined {
-	if (error.code !== status.RESOURCE_EXHAUSTED) return undefined;
-	const [value] = error.metadata?.get('retry-after-ms') ?? [];
-	const ms = Number(value);
-	return value !== undefined && Number.isFinite(ms) && ms >= 0 ? ms : undefined;
+	const scheme = url.protocol.slice(0, -1);
+	return trying(() => core().calls.checkAddress(scheme, url.hostname, url.port, allowInsecure));
 }
 
 type Unary = (
@@ -113,6 +86,8 @@ export class Rpc {
 	readonly #token: string;
 	readonly #client: GrpcClient;
 	readonly #closed = new AbortController();
+	/** Signs what the bot does as itself, once it has a key. */
+	sign?: (method: string, request: unknown) => Promise<Uint8Array | undefined> | undefined;
 
 	constructor(url: string, token: string, allowInsecure?: boolean) {
 		const { address, secure } = parseUrl(url, allowInsecure);
@@ -139,33 +114,41 @@ export class Rpc {
 	 */
 	async call<M extends keyof Methods>(
 		method: M,
-		request: Request<Methods[M][0]> = {} as Request<Methods[M][0]>
+		request: Request<Methods[M][0]> = {} as Request<Methods[M][0]>,
+		/** Signs it for someone. Asked each time, as a signature only works once. */
+		signFor?: () => Promise<Uint8Array | undefined>
 	): Promise<Methods[M][1]> {
-		const isRead = /^(Get|List|Search)/.test(method);
+		let sign = signFor ?? (() => this.sign?.(method, request));
 		for (let attempt = 1; ; attempt++) {
 			if (this.#closed.signal.aborted)
 				throw new SlyngError('destroyed', 'The client was destroyed');
 			try {
-				return await this.#once(method, request);
+				return await this.#once(method, request, await sign());
 			} catch (e) {
-				const error = e as ServiceError;
-				let wait = retryAfter(error);
-				if (isRead && error.code === status.UNAVAILABLE) wait = 250 * 2 ** attempt;
-				if (wait === undefined || attempt === ATTEMPTS) {
-					throw toSlyngError(error, this.#token, method);
-				}
-				await sleep(wait, this.#closed.signal);
+				if (e instanceof SlyngError) throw e;
+				const refusal = refusalOf(e as ServiceError);
+				const next = core().calls.afterFailure(method, refusal, this.#token, attempt, !signFor);
+				if (next.tag === 'give-up') throw toSlyngError(next.val, method);
+				if (next.tag === 'wait') await sleep(next.val, this.#closed.signal);
+				// As itself. What is done for a person is never sent without a signature.
+				else sign = signFor = async () => undefined;
 			}
 		}
 	}
 
-	#once<M extends keyof Methods>(method: M, request: unknown): Promise<Methods[M][1]> {
+	#once<M extends keyof Methods>(
+		method: M,
+		request: unknown,
+		action?: Uint8Array
+	): Promise<Methods[M][1]> {
+		const metadata = this.#metadata(true);
+		if (action) metadata.set(ACTION_METADATA, Buffer.from(action));
 		return new Promise((resolve, reject) => {
 			const call = (this.#client as unknown as Record<string, Unary>)[method];
 			call.call(
 				this.#client,
 				request,
-				this.#metadata(true),
+				metadata,
 				{ deadline: Date.now() + DEADLINE_MS },
 				(error, answer) => (error ? reject(error) : resolve(answer as Methods[M][1]))
 			);
@@ -179,8 +162,9 @@ export class Rpc {
 		return Connect.call(this.#client, this.#metadata(false));
 	}
 
-	error(error: ServiceError, call?: string): SlyngError {
-		return toSlyngError(error, this.#token, call);
+	/** An error of the live connection, for the core. */
+	turnedDown(error: ServiceError): Ending {
+		return { tag: 'refused', val: { refusal: refusalOf(error), token: this.#token } };
 	}
 
 	close(): void {

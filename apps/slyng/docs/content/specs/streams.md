@@ -43,6 +43,8 @@ Each version is a LiveKit track of its own. The **manifest** tells viewers what 
 	"type": "slyng.stream-manifest/0.1",
 	"stream": "9f2c41d07be3a85610cf42de",
 	"seq": 1,
+	"live": true,
+	"rewind": 5,
 	"video": [
 		{
 			"track": "stream-9f2c41d0-v1",
@@ -73,6 +75,8 @@ Each version is a LiveKit track of its own. The **manifest** tells viewers what 
 | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `stream`                            | At least 16 random characters. New for each stream                                                  |
 | `seq`                               | Goes up with each change. A viewer MUST ignore a lower one                                          |
+| `live`                              | `true` if it happens now. Left out, or anything else, means that it isn't live                      |
+| `rewind`                            | For live streams, the most minutes a viewer may go back, see [below](#going-back). Optional         |
 | `video`, `audio`, `subtitles`       | The three groups. A viewer picks at most one from each                                              |
 | `track`                             | The name of the LiveKit track, see below                                                            |
 | `mime`                              | The format with its parameters, as used in WebRTC. It says exactly which variant of the codec it is |
@@ -184,6 +188,21 @@ The streamer keeps the times and sends each text at the moment it has to appear,
 
 Subtitles in a file can also be pictures, as on DVDs and Blu-rays. They can't be sent as text. A streamer can draw them into the video for everybody, or leave them out.
 
+## Going back
+
+A viewer can go back in a live stream without the streamer or anyone else noticing. Their app keeps what it received and plays it again. Nothing is sent for it.
+
+- An app MUST offer this only if `live` is `true`. Everything else is watched together, and only the streamer can jump in it.
+- `rewind` is a number of minutes, and can be a fraction. `0` means not at all. Without it, the viewer's own setting counts. With it, the lower of the two does. An app MUST take anything that isn't a number above 0 as `0`.
+- A streamer SHOULD leave out both for what isn't live. `rewind` means nothing without `live`.
+- Apps and bots that don't know the two members ignore them, as they do with any other.
+- An app MUST keep the frames in memory only, and MUST forget them when the stream ends, the viewer leaves the call, or a moderator deafens the viewer.
+- It is a wish of the streamer, not a protection. Whoever can see a stream can keep it.
+
+Slyng's app copies each frame after it was decrypted and before it goes to the decoder, still encoded. It begins and cuts at keyframes, which streamers send every two seconds. When the viewer changes to another version, what was kept of the earlier one stays. Sound, picture and subtitles go by the time they were played live.
+
+A shared screen has no manifest. A person who lets others go back in it gives its tracks the LiveKit name `screen_share_rewind` instead of the usual one, and their app sends a keyframe every four seconds.
+
 ## For streamers
 
 ### Look first: probe()
@@ -251,4 +270,4 @@ These are for the streamer. An app that gets no valid manifest shows no picture 
 
 ## Changes
 
-- **0.1**: first version.
+- **0.1**: first version. `live` and `rewind` were added later, and both are optional.

@@ -1,0 +1,31 @@
+{
+  "name": "@slyng/bot-media",
+  "version": "1.4.1",
+  "description": "Calls and video for @slyng/bot, written in Rust. Optional.",
+  "license": "MIT",
+  "homepage": "https://github.com/syr-is/slyng/tree/main/packages/ts/bot-media#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/syr-is/slyng.git",
+    "directory": "packages/ts/bot-media"
+  },
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "*.node",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "scripts": {
+    "build:native": "node build.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "catalog:"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

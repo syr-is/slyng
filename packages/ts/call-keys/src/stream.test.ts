@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createMediaKey } from './call-keys';
-import { readManifest, readStreamText, readStreamWant, StreamBox } from './stream';
+import {
+	readManifest,
+	readStreamText,
+	readStreamWant,
+	StreamBox,
+	type StreamManifest
+} from './stream';
 
 const TOPIC = 'slyng.stream';
 const picture = {
@@ -89,6 +95,19 @@ describe('messages', () => {
 		['a size that makes no sense', { ...manifest, video: [{ ...picture, width: -1 }] }],
 		['a number too big', { ...manifest, video: [{ ...picture, fps: Infinity }] }]
 	])('refuses %s', (_, raw) => expect(readManifest(raw)).toBeNull());
+
+	it('says whether it is live, and how far viewers may go back', () => {
+		const read = (more: object) => {
+			const { live, rewind } = readManifest({ ...manifest, ...more }) as StreamManifest;
+			return [live, rewind];
+		};
+		expect(read({ live: true })).toEqual([true, undefined]);
+		expect(read({ live: true, rewind: 5 })).toEqual([true, 5]);
+		expect(read({ live: true, rewind: 0 })).toEqual([true, 0]);
+		// Only a clear yes is one.
+		expect(read({ live: 'yes' })).toEqual([undefined, undefined]);
+		for (const rewind of [-1, '5', null, NaN]) expect(read({ live: true, rewind })[1]).toBe(0);
+	});
 
 	it('reads subtitles and wishes', () => {
 		const { stream } = manifest;

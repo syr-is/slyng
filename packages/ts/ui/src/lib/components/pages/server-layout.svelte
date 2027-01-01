@@ -12,6 +12,7 @@
 	import ModerationSheet from '@slyng/ui/fragments/moderation-sheet.svelte';
 	import { getModerationTarget, closeModeration } from '@slyng/app-core/stores/moderation-target.svelte';
 	import {
+		countChannelEvents,
 		getServerState,
 		setActiveServer,
 		setActiveServerOwner,
@@ -259,6 +260,10 @@
 				const { user_id, server_id } = data as { user_id?: string; server_id?: string };
 				if (user_id === auth.identity?.did && server_id === serverId) void refreshChannels();
 			}),
+			// What changed while we were loading, or while the connection was down.
+			onWsEvent(WsOp.SUBSCRIBED, (data) => {
+				if ((data as { channel_ids: string[] }).channel_ids.includes(serverId)) refreshSoon();
+			}),
 			onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, () => void refreshChannels()),
 			...[WsOp.ROLE_CREATE, WsOp.ROLE_UPDATE, WsOp.ROLE_DELETE].map((op) =>
 				onWsEvent(op, refreshSoon)
@@ -292,16 +297,27 @@
 		refreshTimer = setTimeout(refreshChannels, 150);
 	}
 
+	let latestRefresh = 0;
 	/** Channels, and what we may do in each, after our access changed. */
 	async function refreshChannels() {
 		const id = serverId;
 		if (!id) return;
+		const turn = ++latestRefresh;
+		const events = countChannelEvents();
 		try {
-			const channels = await api.servers.channels(id);
+			const [channels, categories] = await Promise.all([
+				api.servers.channels(id),
+				api.categories.list(id).catch(() => null)
+			]);
+			if (turn !== latestRefresh) return;
+			// Something changed while this was on its way, and it may not be in here.
+			if (events !== countChannelEvents()) return refreshSoon();
 			// Bail if the user switched servers while the fetch was in flight:
 			// otherwise we'd overwrite the new server's channel list with this
 			// one's, and leak the old server's topics into `subscribedTopics`.
 			if (id !== serverId) return;
+			// First, as a channel in an unknown one isn't shown.
+			if (categories) setServerCategories(categories);
 			setServerChannels(channels);
 			const known = new Set(subscribedTopics);
 			const missing = channels.map((c) => String(c.id)).filter((cid) => !known.has(cid));

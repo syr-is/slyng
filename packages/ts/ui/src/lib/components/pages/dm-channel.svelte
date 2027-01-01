@@ -8,6 +8,7 @@
 	import MessageInput from '@slyng/ui/fragments/message-input.svelte';
 	import ProfileHoverCard from '@slyng/ui/fragments/profile-hover-card.svelte';
 	import { onDestroy } from 'svelte';
+	import { deleteMessage, editMessage, sendMessage } from '@slyng/app-core/signing/actions';
 	import { api } from '@slyng/app-core/api';
 	import { toggleReaction } from '@slyng/app-core/reactions';
 	import { goto } from '$app/navigation';
@@ -26,6 +27,7 @@
 	import VoiceRoomView from '../fragments/voice-room-view.svelte';
 	import ConversationEncryption from '../fragments/conversation-encryption.svelte';
 	import SearchPanel from '../fragments/message-search/search-panel.svelte';
+	import ConversationBots from '../fragments/conversation-bots.svelte';
 	import EncryptionNotice from '../fragments/encryption-notice.svelte';
 	import type { Attachment } from '@slyng/app-core/upload/upload-client';
 	import { getDevices } from '@slyng/app-core/encryption/devices.svelte';
@@ -237,7 +239,7 @@
 		let prev: (typeof visibleMessages)[number] | undefined;
 		for (const m of visibleMessages) {
 			const hasReply = Array.isArray(m.reply_to) ? m.reply_to.length > 0 : !!m.reply_to;
-			const sameSender = !!prev && prev.sender_id === m.sender_id;
+			const sameSender = !!prev && prev.sender_id === m.sender_id && prev.via_bot === m.via_bot;
 			const withinWindow =
 				!!prev &&
 				new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < GROUP_WINDOW_MS;
@@ -377,7 +379,10 @@
 						reply_to: replyToIds ?? [],
 						attachments: attachments ?? []
 					})
-				: await api.channels.send(reqChannelId, { content, reply_to: replyToIds, attachments });
+				: await sendMessage(
+						{ channel: reqChannelId },
+						{ content, reply_to: replyToIds, attachments }
+					);
 			if (loadedChannelId !== reqChannelId) return;
 			if (messageStore.behind) await backToNewest();
 			else addMessage(msg);
@@ -414,7 +419,13 @@
 		try {
 			const message = messageStore.list.find((m) => m.id === messageId);
 			if (encrypted && message) updateMessage(await editEncrypted(message, newContent));
-			else await api.channels.editMessage(reqChannelId, messageId, newContent);
+			else {
+				await editMessage(
+					{ channel: reqChannelId },
+					message ?? { id: messageId },
+					newContent
+				);
+			}
 		} catch (err) {
 			if (plain && (await nowEncrypted(reqChannelId))) return handleEdit(messageId, newContent);
 			if (loadedChannelId === reqChannelId) {
@@ -426,7 +437,7 @@
 	async function handleDelete(messageId: string) {
 		const reqChannelId = channelId;
 		try {
-			await api.channels.deleteMessage(reqChannelId, messageId);
+			await deleteMessage({ channel: reqChannelId }, messageId, true);
 		} catch {
 			if (loadedChannelId === reqChannelId) toast.error('Failed to delete message');
 		}
@@ -693,6 +704,8 @@
 			{otherName} gets this as a message request. You can call them once they accept.
 		</p>
 	{/if}
+
+	{#if !encrypted}<ConversationBots {channelId} />{/if}
 
 	<!-- Files picked before encryption was turned on aren't encrypted, so start afresh. -->
 	{#key encrypted}

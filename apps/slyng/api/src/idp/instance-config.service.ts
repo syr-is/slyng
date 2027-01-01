@@ -6,6 +6,7 @@ import { KvService } from './kv.service';
 const INSTANCE_CONFIG_TYPE = 'instance_config';
 const KEY_MAX_FILE_SIZE_MB = 'max_file_size_mb';
 const KEY_STORAGE_LIMIT_GB = 'storage_limit_gb';
+const KEY_BOTS_FOR_MEMBERS = 'bots_for_members';
 
 const DEFAULT_MAX_FILE_SIZE_MB = 100;
 const DEFAULT_STORAGE_LIMIT_GB = 5;
@@ -59,6 +60,15 @@ export class InstanceConfigService {
 		return { maxFileMb, storageGb };
 	}
 
+	/** Whether bots may act for people on this site at all. They may unless an admin said no. */
+	async botsMayActForMembers(): Promise<boolean> {
+		return (await this.kv.get<boolean>(INSTANCE_CONFIG_TYPE, KEY_BOTS_FOR_MEMBERS)) ?? true;
+	}
+
+	async setBotsMayActForMembers(allowed: boolean): Promise<void> {
+		await this.kv.set(INSTANCE_CONFIG_TYPE, KEY_BOTS_FOR_MEMBERS, allowed);
+	}
+
 	async getMaxFileSizeBytes(): Promise<number> {
 		return Math.floor((await this.read()).maxFileMb * 1024 * 1024);
 	}
@@ -73,7 +83,8 @@ export class InstanceConfigService {
 			max_file_size_mb: maxFileMb,
 			max_file_size_bytes: Math.floor(maxFileMb * 1024 * 1024),
 			storage_limit_gb: storageGb,
-			storage_limit_bytes: Math.floor(storageGb * 1024 * 1024 * 1024)
+			storage_limit_bytes: Math.floor(storageGb * 1024 * 1024 * 1024),
+			bots_for_members: await this.botsMayActForMembers()
 		};
 	}
 

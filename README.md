@@ -36,7 +36,7 @@ Then open the app at your `PUBLIC_URL` (e.g. `http://192.168.1.10:5174`). The AP
 SLYNG_API_PROXY=http://host.docker.internal:5175 docker compose up -d slyng-web
 ```
 
-The web container's Vite dev proxy forwards `/api`, `/ws` and `/.well-known` to `SLYNG_API_PROXY` — the containerized `slyng-api` by default, or override it to point at a host-run API (`pnpm dev:api`) or any LAN address.
+The web container's Vite dev proxy forwards `/api`, `/ws`, `/oauth` and `/.well-known` to `SLYNG_API_PROXY` — the containerized `slyng-api` by default, or override it to point at a host-run API (`pnpm dev:api`) or any LAN address.
 
 The web app's own source hot-reloads (bind-mounted). Editing a shared package (`@slyng/ui`, `@slyng/app-core`, …), the API or the worker needs a rebuild: `docker compose build slyng-web slyng-api slyng-worker`.
 
@@ -180,7 +180,7 @@ See `CLAUDE.md` for conventions.
 ## Features in detail
 
 - [Encrypted direct messages](https://docs.slyng.gg/using/encrypted-messages), and [their specification](https://docs.slyng.gg/specs/encrypted-messages)
-- [Bots](https://docs.slyng.gg/bots) and [webhooks](https://docs.slyng.gg/bots/webhooks). The library is [packages/ts/bot](packages/ts/bot/README.md), with an example in `examples/iptv-bot`.
+- [Bots](https://docs.slyng.gg/bots) and [webhooks](https://docs.slyng.gg/bots/webhooks). The library is [packages/ts/bot](packages/ts/bot/README.md) for TypeScript and [packages/py/slyng-bot](packages/py/slyng-bot/README.md) for Python, with examples in `examples`.
 - [Message requests and blocking](https://docs.slyng.gg/using/privacy)
 - [Account exports](https://docs.slyng.gg/using/exports)
 - [What is planned](https://docs.slyng.gg/roadmap)
@@ -191,4 +191,4 @@ Slyng is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`
 
 The crates that come from syr stay under MIT, as marked in their `Cargo.toml`: `syr-crypto-core`, `syr-crypto-aegis`, `syr-crypto-sigil`, `syr-did` and `slyng-idp-crypto` in `packages/rust`.
 
-`packages/proto`, `packages/ts/bot`, `packages/ts/call-keys` and `examples` are under MIT too, so a bot can have any licence you like.
+`packages/proto`, `packages/ts/bot`, `packages/ts/call-keys`, `packages/ts/key-trees`, `packages/rust/slyng-bot-core`, `packages/py/slyng-bot` and `examples` are under MIT too, so a bot can have any licence you like.

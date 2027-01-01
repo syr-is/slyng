@@ -212,6 +212,32 @@ describe('servers', () => {
 		expect((await removed)[0]).toBe(is);
 	});
 
+	it('knows every call that a bot is in', async () => {
+		const { fake, client } = await connected();
+		const at = (channelId: string) => ({ userId: ANN, channelId, serverId: 'server:1' });
+		const say = async (action: string, channelId?: string) => {
+			const heard = next(client, 'voiceStateUpdate');
+			fake.send({ voiceStateUpdate: { action, state: { ...at(channelId!), channelId } } });
+			return heard;
+		};
+		const channels = () => client.voiceStatesOf(ANN).map((s) => s.channelId);
+		const talk = client.channels.cache.get('channel:talk') as VoiceChannel;
+		await say('join', talk.id);
+		const [before] = await say('join', 'channel:other');
+		expect(before).toBeNull();
+		expect(channels()).toEqual([talk.id, 'channel:other']);
+		expect(client.voiceStates.get(ANN)?.channelId).toBe('channel:other');
+		expect(talk.voiceStates.size).toBe(1);
+		const [was, now] = await say('leave', 'channel:other');
+		expect([was?.channelId, now.channelId]).toEqual(['channel:other', null]);
+		expect(client.voiceStates.get(ANN)?.channelId).toBe(talk.id);
+		await say('join', 'channel:other');
+		// A site from before 1.4 doesn't say which.
+		await say('leave');
+		expect(channels()).toEqual([]);
+		expect(client.voiceStates.size).toBe(0);
+	});
+
 	it('follows presence, calls, typing and people', async () => {
 		const { fake, client } = await connected();
 		const presence = next(client, 'presenceUpdate');

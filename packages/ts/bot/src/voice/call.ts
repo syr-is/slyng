@@ -28,6 +28,16 @@ import {
 	type OutgoingTrack,
 	type RemoteTrack
 } from './livekit';
+import {
+	Broadcast,
+	Player,
+	sourceOf,
+	type Playback,
+	type PlayerState,
+	type PlayOptions
+} from './player';
+import { PlayerError } from './player-error';
+import type { PlaySource } from './input';
 import { Vp8Assembler } from './vp8';
 
 export type { CallMember };
@@ -80,6 +90,8 @@ export interface JoinOptions {
 	 * made anew.
 	 */
 	getAccess(publicKey: string, pqKeyHash: string): Promise<{ url: string; token: string }>;
+	/** `native` has `@slyng/bot-media` do it. Fails with `native_unavailable` if that can't be loaded. */
+	media?: 'typescript' | 'native';
 }
 
 export interface VideoOptions {
@@ -142,11 +154,14 @@ function packetizerFor(codec: VideoCodec) {
 
 /** Waiting times between attempts to get back in, the last one over and over. */
 const RETRY_MS = [0, 1000, 2000, 4000, 5000];
+/** More packets than this on their way out, and the connection can't keep up. */
+const MAX_LEAVING = 1000;
+/** The same for messages to viewers, while there is no way out for them. */
+const MAX_TELLING = 500;
 /** After this long without getting back in, give up. */
 const GIVE_UP_MS = 5 * 60_000;
 export class Call extends EventEmitter<CallEvents> {
-	/** Frames that arrived but that we had no key for. */
-	undecryptable = 0;
+	private missedFrames = 0;
 	private currentMembers: CallMember[] = [];
 	private currentCode: string[] = [];
 	private readonly video = new Map<
@@ -157,6 +172,8 @@ export class Call extends EventEmitter<CallEvents> {
 	private readonly crypto = new FrameCrypto();
 	private box!: StreamBox;
 	private telling: Promise<unknown> = Promise.resolve();
+	private untold = 0;
+	private ownPlayer?: Player;
 	/** @internal What viewers say about a stream of ours, and when they are gone. */
 	readonly viewers = new EventEmitter<{
 		message: [from: string, topic: string, message: unknown];
@@ -168,15 +185,22 @@ export class Call extends EventEmitter<CallEvents> {
 	private state: 'connected' | 'reconnecting' | 'closed' = 'reconnecting';
 	private ownDid = '';
 
-	private constructor(
+	/** @internal Whether `@slyng/bot-media` does the work. Only its broadcasts fit in then. */
+	readonly _isNative: boolean = false;
+
+	protected constructor(
 		readonly channelId: string,
-		private readonly pair: CallKeyPair,
+		private readonly pair: CallKeyPair | null,
 		private readonly getAccess: JoinOptions['getAccess']
 	) {
 		super();
 	}
 
-	static async join({ channelId, getAccess }: JoinOptions): Promise<Call> {
+	static async join({ channelId, getAccess, media }: JoinOptions): Promise<Call> {
+		if (media === 'native') {
+			const { CallInRust } = await import('./native');
+			return CallInRust.join({ channelId, getAccess });
+		}
 		const call = new Call(channelId, await createCallKeyPair(), getAccess);
 		await call.connect();
 		return call;
@@ -184,7 +208,8 @@ export class Call extends EventEmitter<CallEvents> {
 
 	/** With the same key pair each time, so the code to compare stays the same. */
 	private async connect(): Promise<void> {
-		const { publicKey, pqKeyHash } = this.pair;
+		const pair = this.pair!;
+		const { publicKey, pqKeyHash } = pair;
 		const { url, token } = await this.getAccess(publicKey, pqKeyHash);
 		this.ownDid = claimsOf(token).sub;
 		const renew = async () => (await this.getAccess(publicKey, pqKeyHash)).token;
@@ -195,7 +220,7 @@ export class Call extends EventEmitter<CallEvents> {
 		}
 		this.livekit = livekit;
 		const box = (this.box = new StreamBox(this.channelId, this.did));
-		const keys = (this.keys = new CallKeyExchange(this.channelId, this.did, this.pair, {
+		const keys = (this.keys = new CallKeyExchange(this.channelId, this.did, pair, {
 			send: (to, topic, data) => livekit.sendData(to, topic, data),
 			setKey: (of, key, own) => {
 				box.setKey(of, key);
@@ -293,6 +318,11 @@ export class Call extends EventEmitter<CallEvents> {
 		return this.state === 'connected';
 	}
 
+	/** We are out of it for good. */
+	get isClosed(): boolean {
+		return this.state === 'closed';
+	}
+
 	/** Everyone else in the call. */
 	get members(): CallMember[] {
 		return this.currentMembers;
@@ -303,19 +333,119 @@ export class Call extends EventEmitter<CallEvents> {
 		return this.currentCode;
 	}
 
+	/** Frames that arrived but that we had no key for. */
+	get undecryptable(): number {
+		return this.missedFrames;
+	}
+
 	/** `reason` is only for your own `closed` listeners. */
 	leave(reason = 'left'): void {
 		this.livekit.close(reason);
 		this.end(reason);
 	}
 
+	/**
+	 * @internal Before we join here again. The server knows us by our name, so
+	 * it could take a goodbye after that for one from the new visit.
+	 */
+	async _makeWay(): Promise<void> {
+		const reason = 'joined again';
+		const isRead = this.livekit.closeAndWait(reason);
+		this.end(reason);
+		await isRead;
+	}
+
+	// ── What is on here ───────────────────────────────────────────────────────
+	// These act on this call alone, also while it shows a broadcast.
+
+	/** The player of this call. It has a position of its own, whatever else plays elsewhere. */
+	get player(): Player {
+		return (this.ownPlayer ??= new Player(this));
+	}
+
+	/** The broadcast this call shows, if it shows one. */
+	get broadcast(): Broadcast | null {
+		const source = this._source;
+		return source instanceof Broadcast ? source : null;
+	}
+
+	/** @internal The right kind for this call. */
+	_newPlayer(): Player {
+		return new Player(this);
+	}
+
+	/** @internal */
+	get _source(): Playback {
+		return sourceOf(this) ?? this.player;
+	}
+
+	/** Plays this here, and nowhere else. The same as `call.player.play()`. */
+	play(source: PlaySource, options?: PlayOptions): Promise<void> {
+		return this.player.play(source, options);
+	}
+
+	/** What is on here: `paused` also if only this call is. */
+	get playerState(): PlayerState {
+		const { _source: source } = this;
+		return source.state !== 'idle' && source._isPausedIn(this) ? 'paused' : source.state;
+	}
+	/** In milliseconds. */
+	get position(): number {
+		return this._source.position;
+	}
+	get isLive(): boolean {
+		return this._source.isLive;
+	}
+	get canPause(): boolean {
+		return !!this.broadcast || this._source.canPause;
+	}
+	/** Not in a broadcast: everyone it goes to is at the same point. */
+	get canSeek(): boolean {
+		return !this.broadcast && this._source.canSeek;
+	}
+
+	/** A broadcast goes on without this call. */
+	pause(): void {
+		const { broadcast } = this;
+		if (broadcast) broadcast._pauseIn(this, true);
+		else this._source.pause();
+	}
+
+	/** Back to where the broadcast is by now. Anything else goes on as `player.resume()` says. */
+	resume(): void {
+		const { broadcast } = this;
+		if (broadcast) broadcast._pauseIn(this, false);
+		else this._source.resume();
+	}
+
+	/** To a position in milliseconds. Throws `shared` while this call shows a broadcast. */
+	seek(position: number): void {
+		if (this.broadcast) {
+			throw new PlayerError(
+				'shared',
+				"One call of a broadcast can't be somewhere else. Seek the broadcast, for all its calls, or give this one its own player with call.play(source, { start })"
+			);
+		}
+		this._source.seek(position);
+	}
+
+	/** Nothing is on here anymore. A broadcast goes on elsewhere, and the bot stays in the call. */
+	async stop(): Promise<void> {
+		const { broadcast } = this;
+		if (broadcast) await broadcast.detach(this);
+		else await this._source.stop();
+	}
+
 	/** @internal Something about a stream of ours, to one viewer or all of them. In order. */
 	tell(to: string | null, topic: string, message: object): void {
 		const { box, livekit } = this;
+		if (this.untold >= MAX_TELLING) return;
+		this.untold++;
 		this.telling = this.telling
 			.then(async () => livekit.sendData(to, topic, await box.seal(topic, message)))
 			// Whoever misses the manifest asks for it.
-			.catch(() => {});
+			.catch(() => {})
+			.finally(() => this.untold--);
 	}
 
 	private async hear(from: string, topic: string | undefined, payload: Uint8Array): Promise<void> {
@@ -393,16 +523,27 @@ export class Call extends EventEmitter<CallEvents> {
 				if (this.state === 'closed') throw error;
 			});
 		}
+		let leaving = 0;
+		let broken = false;
+		const left = () => void leaving--;
 		return {
 			write: (frame, time) => {
 				const { sender } = out;
 				if (!sender || !frame.length) return;
+				// Leave some out rather than pile them up. What follows needs a keyframe.
+				if (leaving > MAX_LEAVING) {
+					broken = out.kind === 'video';
+					return;
+				}
 				const timestamp = Math.round(time * ticksPerMs) >>> 0;
 				const { codec } = out.track;
 				const keyframe = out.kind === 'video' && isKeyframe(frame, codec);
+				if (broken && !keyframe) return;
+				broken = false;
 				const sealed = this.crypto.encrypt(out.kind, frame, codec);
 				for (const packet of packetize(sealed, timestamp, keyframe)) {
-					void sender.sendRtp(packet).catch(() => {});
+					leaving++;
+					void sender.sendRtp(packet).then(left, left);
 				}
 			},
 			close: async () => {
@@ -417,7 +558,7 @@ export class Call extends EventEmitter<CallEvents> {
 	}
 
 	private missed(did: string): void {
-		this.undecryptable++;
+		this.missedFrames++;
 		this.keys.missed(did);
 	}
 

@@ -13,14 +13,15 @@ Since 1.2 a separate program, `slyng-worker`, puts these files together and read
 
 ## What's in the file
 
-| Path             | Content                                                                                         |
-| ---------------- | ----------------------------------------------------------------------------------------------- |
-| `records/*.json` | Lists of `posts`, `stories`, `uploads`, `emojis`, `gifs`, `comments`, `reactions` and `follows` |
-| `profile.json`   | Display name, bio, picture and banner, with the profile's signature                             |
-| `identity.json`  | The DID, the first public key, the rotation chain and the locked key                            |
-| `assets.json`    | A list of the files, each with `key` and `mime`                                                 |
-| `assets/{key}`   | The files themselves                                                                            |
-| `manifest.json`  | A list of all the others with their hashes, and the signature                                   |
+| Path               | Content                                                                                                                                                                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `records/*.json`   | Lists of `posts`, `stories`, `uploads`, `emojis`, `gifs`, `comments`, `reactions` and `follows`                                                                                                                                                                      |
+| `profile.json`     | Display name, bio, picture and banner, with the profile's signature                                                                                                                                                                                                  |
+| `identity.json`    | The DID, the first public key, the rotation chain and the locked key                                                                                                                                                                                                 |
+| `connections.json` | Since 1.4. The bots and websites the person approved, and the signed grants and revocations, which are described in [key trees](/specs/key-trees). Since 1.4.1 also `bot_teams`, the teams they make bots in with their role, and `testing`, the sandboxes they test |
+| `assets.json`      | A list of the files, each with `key` and `mime`                                                                                                                                                                                                                      |
+| `assets/{key}`     | The files themselves                                                                                                                                                                                                                                                 |
+| `manifest.json`    | A list of all the others with their hashes, and the signature                                                                                                                                                                                                        |
 
 It holds what belongs to the identity. Servers, channels, chat messages, direct messages, friends and the keys for encrypted messages belong to the site and aren't in it. Only files that the person uploaded to the site and still uses in a record or the profile are included.
 
@@ -121,6 +122,7 @@ In both cases an import:
 - works out the type of a file from its name or its first bytes, and ignores the type in the file
 - changes links to those files so that they point to the new site
 - replaces records with the same `local_id`, so the same file can be imported twice
+- leaves out `connections.json`, because what it allows only counts on the site it came from
 - skips single records that the database refuses, and goes on
 
 The result says how many records of each kind were stored.

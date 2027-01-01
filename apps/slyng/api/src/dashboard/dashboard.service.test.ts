@@ -27,7 +27,8 @@ function site() {
 		person: 'did:old:person',
 		bots: ['did:old:bot', 'did:old:other'],
 		moved: {} as Record<string, string>,
-		visit: null as any
+		visit: null as any,
+		stranger: false
 	};
 	const make = () => {
 		const siteKey = new SiteKeyService(kv as any, crypto, config);
@@ -47,8 +48,7 @@ function site() {
 				merge: async (_: unknown, change: any) => void Object.assign(world.visit, change)
 			} as any,
 			{
-				former: async (id: string) =>
-					Object.entries(world.moved).find(([, to]) => to === id)?.[0] ?? null
+				former: (id: string) => Object.entries(world.moved).find(([, to]) => to === id)?.[0] ?? null
 			} as any,
 			{
 				canReadChannels: async (_: string, ids: string[]) => new Set(ids),
@@ -66,7 +66,8 @@ function site() {
 			crypto,
 			siteKey,
 			{ record: vi.fn() } as any,
-			{ emitToUser: vi.fn() } as any
+			{ emitToUser: vi.fn() } as any,
+			{ canUseBot: async () => !world.stranger } as any
 		);
 		return { service, siteKey };
 	};
@@ -121,6 +122,12 @@ describe('statements', () => {
 		expect(method.publicKeyMultibase).toBe(signed.site_key);
 		const key = decodeMultibase(signed.site_key).slice(2);
 		expect(await verify(canonicalize(signed), decodeMultibase(signature), key)).toBe(true);
+	});
+
+	it('stop for somebody who does not test the sandbox anymore', async () => {
+		const { state } = await opened('did:old:bot');
+		world.stranger = true;
+		await expect(state()).rejects.toThrow();
 	});
 
 	it('are not given anymore once the bot is gone', async () => {

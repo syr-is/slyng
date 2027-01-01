@@ -1,6 +1,13 @@
 import type { Surreal, RecordId } from 'surrealdb';
 import { stringToRecordId } from '@slyng/types';
 import { DbService } from './db.service';
+import { retryOnConflict } from './retry-on-conflict';
+
+/** A change that is made together with another one, or not at all. */
+export type Write =
+	| { create: RecordId | string; data: Record<string, unknown> }
+	| { merge: RecordId; data: Record<string, unknown> }
+	| { remove: RecordId };
 
 /**
  * Base Repository
@@ -22,13 +29,15 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 
 	// ── CREATE ──
 
-	async create(data: Partial<T>): Promise<T> {
+	async create(data: Partial<T>, also: Write[] = []): Promise<T> {
+		if (also.length) return this.together({ create: this.tableName, data }, also);
 		const result = await this.db.create(this.tableName, data as Record<string, unknown>);
 		return (Array.isArray(result) ? result[0] : result) as T;
 	}
 
-	async createWithId(id: RecordId | string, data: Partial<T>): Promise<T> {
+	async createWithId(id: RecordId | string, data: Partial<T>, also: Write[] = []): Promise<T> {
 		const recordId = this.toRecordId(id);
+		if (also.length) return this.together({ create: recordId, data }, also);
 		const result = await this.db.create(recordId, data as Record<string, unknown>);
 		return (Array.isArray(result) ? result[0] : result) as T;
 	}
@@ -128,10 +137,9 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 	async findByIds(ids: (RecordId | string)[]): Promise<T[]> {
 		if (!ids.length) return [];
 		const recordIds = ids.map((id) => this.toRecordId(id));
-		const result = await this.db.query<[T[]]>(
-			`SELECT * FROM ${this.tableName} WHERE id IN $ids`,
-			{ ids: recordIds }
-		);
+		const result = await this.db.query<[T[]]>(`SELECT * FROM ${this.tableName} WHERE id IN $ids`, {
+			ids: recordIds
+		});
 		return result[0] ?? [];
 	}
 
@@ -154,8 +162,9 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 
 	// ── UPDATE ──
 
-	async merge(id: RecordId | string, data: Partial<T>): Promise<T> {
+	async merge(id: RecordId | string, data: Partial<T>, also: Write[] = []): Promise<T> {
 		const recordId = this.toRecordId(id);
+		if (also.length) return this.together({ merge: recordId, data }, also);
 		const record = await this.db.merge(recordId, data as Record<string, unknown>);
 		return record as T;
 	}
@@ -175,10 +184,30 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 		return result[0] ?? [];
 	}
 
+	/** All of it in one transaction. Gives back the first record. */
+	private async together(first: Write, also: Write[]): Promise<T> {
+		const values: Record<string, unknown> = {};
+		const lines = [first, ...also].map((write, i) => {
+			if ('data' in write) values[`data${i}`] = write.data;
+			if ('create' in write && typeof write.create === 'string') {
+				return `CREATE ${write.create} CONTENT $data${i};`;
+			}
+			if ('create' in write) values[`id${i}`] = write.create;
+			else values[`id${i}`] = 'merge' in write ? write.merge : write.remove;
+			if ('create' in write) return `CREATE $id${i} CONTENT $data${i};`;
+			return 'merge' in write ? `UPDATE $id${i} MERGE $data${i};` : `DELETE $id${i} RETURN BEFORE;`;
+		});
+		const [records] = await retryOnConflict(() =>
+			this.db.query<[T[]]>(`BEGIN TRANSACTION;\n${lines.join('\n')}\nCOMMIT TRANSACTION;`, values)
+		);
+		return records[0];
+	}
+
 	// ── DELETE ──
 
-	async delete(id: RecordId | string): Promise<void> {
+	async delete(id: RecordId | string, also: Write[] = []): Promise<void> {
 		const recordId = this.toRecordId(id);
+		if (also.length) return void (await this.together({ remove: recordId }, also));
 		await this.db.delete(recordId);
 	}
 
@@ -186,9 +215,6 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 		const conditions = Object.keys(filters)
 			.map((key) => `${key} = $${key}`)
 			.join(' AND ');
-		await this.db.query(
-			`DELETE ${this.tableName} WHERE ${conditions}`,
-			filters
-		);
+		await this.db.query(`DELETE ${this.tableName} WHERE ${conditions}`, filters);
 	}
 }

@@ -4,7 +4,7 @@
 	import { Input } from '@slyng/ui/input';
 	import { UserMinus, Ban } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '@slyng/app-core/api';
+	import { banMember, kickMember } from '@slyng/app-core/signing/actions';
 
 	type Kind = 'kick' | 'ban';
 
@@ -57,13 +57,10 @@
 		const secs = parseInt(deleteSeconds, 10);
 		try {
 			if (kind === 'kick') {
-				await api.servers.kickMember(serverId, targetUserId, {
-					delete_seconds: secs > 0 ? secs : undefined
-				});
+				await kickMember(serverId, targetUserId, secs > 0 ? secs : undefined);
 				toast.success('Member kicked');
 			} else {
-				await api.servers.banMember(serverId, {
-					user_id: targetUserId,
+				await banMember(serverId, targetUserId, {
 					reason: reason.trim() || undefined,
 					delete_seconds: secs > 0 ? secs : undefined
 				});

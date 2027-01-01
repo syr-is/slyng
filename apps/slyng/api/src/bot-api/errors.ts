@@ -1,4 +1,5 @@
 import { Metadata, status } from '@grpc/grpc-js';
+import { GRANT_ERRORS, type GrantErrorCode } from '@slyng/key-trees';
 import type { HttpReply } from './loopback';
 
 /** What a gRPC call ends with when it fails. */
@@ -36,6 +37,8 @@ type ErrorBody = {
 	message?: string | string[];
 	retry_after?: number;
 	missing?: string;
+	code?: string;
+	reason?: string;
 	errors?: { path?: (string | number)[]; message?: string }[];
 };
 
@@ -49,6 +52,13 @@ export function fromHttp({ status: http, data }: HttpReply): CallError {
 		.map(({ path = [], message: text = '' }) => [path.join('.'), text].filter(Boolean).join(': '));
 	const metadata = new Metadata();
 	if (body.missing) metadata.set('missing-permission', body.missing);
+	const code = body.code as GrantErrorCode | undefined;
+	if (code && Object.hasOwn(GRANT_ERRORS, code)) {
+		metadata.set('slyng-error', code);
+		if (body.reason) metadata.set('slyng-error-reason', body.reason);
+		return new CallError(status[GRANT_ERRORS[code].grpc], message, metadata);
+	}
+	if (body.code) metadata.set('error-code', body.code);
 	return new CallError(
 		CODES[http] ?? (http >= 500 ? status.INTERNAL : status.INVALID_ARGUMENT),
 		[message, issues.join('; ')].filter(Boolean).join(': ').slice(0, 1000),

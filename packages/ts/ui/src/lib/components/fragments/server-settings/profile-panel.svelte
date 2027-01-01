@@ -5,6 +5,7 @@
 	import { api } from '@slyng/app-core/api';
 	import { getServerState, upsertServer } from '@slyng/app-core/stores/servers.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
+	import SwitchRow from '../developers/switch-row.svelte';
 	import ImageField from '../image-field.svelte';
 
 	const { serverId }: { serverId: string } = $props();
@@ -21,15 +22,28 @@
 	let inviteBgUrl = $state<string | null>(null);
 	let saving = $state(false);
 
-	// Seed state from the store when it becomes available
+	/** Compared as text, so that other changes to the server leave what is being typed alone. */
+	const saved = $derived(
+		JSON.stringify([
+			server?.name ?? '',
+			server?.description ?? '',
+			server?.icon_url ?? null,
+			server?.banner_url ?? null,
+			server?.invite_background_url ?? null
+		])
+	);
 	$effect(() => {
-		if (!server) return;
-		name = server.name ?? '';
-		description = server.description ?? '';
-		iconUrl = server.icon_url ?? null;
-		bannerUrl = server.banner_url ?? null;
-		inviteBgUrl = server.invite_background_url ?? null;
+		[name, description, iconUrl, bannerUrl, inviteBgUrl] = JSON.parse(saved);
 	});
+
+	async function allowBots(bots_for_members: boolean) {
+		try {
+			await api.servers.update(serverId, { bots_for_members });
+			upsertServer({ id: serverId, bots_for_members });
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Couldn't change that");
+		}
+	}
 
 	async function save() {
 		if (!name.trim()) return;
@@ -77,6 +91,16 @@
 		onChange={(v) => (inviteBgUrl = v)}
 		aspect="wide"
 	/>
+
+	<div class="rounded-lg border border-border bg-card px-3">
+		<SwitchRow
+			label="Bots may act for members"
+			hint="Only bots that are in this server, and only for people who allowed it. They can never do more than that person."
+			checked={server?.bots_for_members !== false}
+			disabled={!canEdit}
+			onChange={allowBots}
+		/>
+	</div>
 
 	{#if canEdit}
 		<div class="pt-2">

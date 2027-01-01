@@ -1,7 +1,11 @@
-/** Plays files and streams into a call. */
+/**
+ * Plays files and streams into calls. A `Player` is for one call, and a
+ * `Broadcast` for any number of them. What a broadcast plays is read and
+ * encoded once. Each call encrypts and sends it for itself, as nothing about
+ * keys or packets may be the same in two calls.
+ */
 
 import { EventEmitter } from 'node:events';
-import OpusScript from 'opusscript';
 import {
 	STREAM_LIMITS,
 	type StreamPicture,
@@ -21,8 +25,9 @@ import {
 	type RawSize,
 	type Version
 } from './ffmpeg';
-import type { VideoCodec } from './frame-crypto';
+import { isKeyframe, type VideoCodec } from './frame-crypto';
 import { openInput, type Input, type PlaySource, type SourceOptions } from './input';
+import { OpusEncoder } from './opus';
 import { PlayerError } from './player-error';
 import { Playout } from './playout';
 import { StreamSender } from './stream';
@@ -79,8 +84,16 @@ export interface PlayOptions extends SourceOptions {
 	audioOnly?: boolean;
 	/** Where to start, in milliseconds. Not for live streams. */
 	start?: number;
-	/** Whether to stay with the present after a stall. Found out by itself. */
+	/**
+	 * Whether this happens now: it stays with the present after a stall, and
+	 * viewers can go back in it by themselves. Found out by itself.
+	 */
 	live?: boolean;
+	/**
+	 * How many minutes each viewer may go back in a live stream, for themselves.
+	 * 0 is not at all. Without this, it is up to them. Nothing for anything else.
+	 */
+	rewind?: number;
 }
 
 export type PlayerState = 'idle' | 'buffering' | 'playing' | 'paused';
@@ -94,6 +107,16 @@ export interface PlayerEvents {
 	ended: [];
 	/** It broke off for good. If it never starts, only `play()` rejects. */
 	error: [error: PlayerError];
+	/** `seek()` was called. It goes on from there once it has read that part. */
+	seeked: [position: number];
+	/** Something else was put on, or nothing is on anymore. */
+	sourceChange: [source: PlaySource | null];
+	/** This call gets it from now on. */
+	attached: [call: Call];
+	/** This call doesn't get it anymore. `error` if nobody asked for that. */
+	detached: [call: Call, error: PlayerError | null];
+	/** Someone in this call started to watch the picture, or the last one stopped. */
+	viewers: [change: { call: Call; watching: boolean }];
 }
 
 const PACKET_MS = 20;
@@ -107,6 +130,8 @@ const STEADY_MS = 30_000;
 /** Older sound than this is of no use anymore. */
 const LATE_MS = 500;
 const PICTURE = 'picture';
+const NO_PICTURE =
+	'There is no picture from here on. Start earlier, or play only the sound of this';
 
 const MIMES: Record<VideoCodec, string> = {
 	vp8: 'video/VP8',
@@ -114,18 +139,49 @@ const MIMES: Record<VideoCodec, string> = {
 	h264: 'video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f'
 };
 
+/**
+ * A call that comes on later waits this long for word of what is watched there,
+ * before every version is encoded just in case.
+ */
+const WORD_MS = 3000;
+
 /** A version of the picture, for as long as it is offered. */
 interface Offered {
 	version: Version;
-	output?: Output;
 	encoder?: PictureEncoder;
-	watched: boolean;
+}
+
+interface FeedPicture {
+	output?: Output;
+	/** Unset while the server hasn't said so yet. */
+	watched?: boolean;
+	/** It has had a keyframe to build on. */
+	begun: boolean;
+}
+
+/** What one call gets of a session. */
+interface Feed {
+	call: Call;
+	sender: StreamSender;
+	/** For each version. */
+	pictures: FeedPicture[];
+	sounds: { output?: Output }[];
+	/** The viewers know what there is. */
+	sharing: boolean;
+	/** As last told with `viewers`. */
+	watching: boolean;
+}
+
+/** A call that gets this, also while nothing plays. */
+interface Attached {
+	/** For this call alone. */
+	paused: boolean;
+	stopListening(): void;
 }
 
 interface Sound {
 	options: Partial<SoundOptions>;
-	output?: Output;
-	encoder?: OpusScript;
+	encoder?: OpusEncoder;
 	/** What the last packet was played at, to get to a new volume smoothly. */
 	loudness: number;
 }
@@ -136,6 +192,7 @@ interface Subtitles {
 }
 
 interface Session {
+	source: PlaySource;
 	/** Waiting to open the source again. */
 	retry?: NodeJS.Timeout;
 	input: Input;
@@ -145,10 +202,9 @@ interface Session {
 	versions: Offered[];
 	sounds: Sound[];
 	subtitles: Subtitles[];
-	/** Set while it is shared in the call. */
-	sender?: StreamSender;
-	/** The viewers know what there is. */
-	sharing: boolean;
+	/** Set once it is known what there is to offer. */
+	shared: boolean;
+	feeds: Map<Call, Feed>;
 	size?: RawSize;
 	/** Set once ffmpeg refused a playlist for the names in it. */
 	tolerant: boolean;
@@ -156,6 +212,8 @@ interface Session {
 	duration: number | null;
 	paused: boolean;
 	decoded?: Decoded;
+	/** The one whose first picture is there, which is never `decoded` right after a seek. */
+	ready?: Decoded;
 	playout?: Playout;
 	/** Readers waiting for room. */
 	waiting: (() => void)[];
@@ -180,35 +238,126 @@ function fitted(version: Version, { width, height }: RawSize): Version {
 	return { ...version, width: even(width * scale), height: even(height * scale) };
 }
 
-export class Player extends EventEmitter<PlayerEvents> {
+/** What each call is showing. One thing at a time. */
+const sources = new WeakMap<Call, Playback>();
+/** Calls that are about to show something else. */
+const taken = new WeakSet<Call>();
+/** What isn't shared in a call anymore, or won't be in a moment. */
+const closings = new WeakMap<Call, Promise<unknown>>();
+
+/** @internal What plays in this call, if anything was put on there. */
+export const sourceOf = (call: Call): Playback | undefined => sources.get(call);
+
+/** What a `Player` and a `Broadcast` have in common. */
+export abstract class Playback extends EventEmitter<PlayerEvents> {
 	private session: Session | null = null;
 	private current: PlayerState = 'idle';
-	/** What isn't shared anymore, or won't be in a moment. */
-	private closing: Promise<unknown> = Promise.resolve();
+	protected readonly attached = new Map<Call, Attached>();
 	private loudness = 1;
 	private tickTimer?: ReturnType<typeof setTimeout>;
 
-	constructor(private readonly call: Call) {
-		super();
-		call.on('reconnecting', () => {
+	/** Whether this is for one call, so that what happens there happens to all of it. */
+	protected abstract readonly isForOne: boolean;
+
+	/** Whether someone watches the picture, in this call or in any. */
+	isWatched(call?: Call): boolean {
+		const feeds = [...(this.session?.feeds.values() ?? [])];
+		return feeds.some((feed) => feed.watching && (!call || feed.call === call));
+	}
+
+	protected show(call: Call, withCurrent = true): void {
+		if (this.attached.has(call)) return;
+		if (call._isNative) {
+			const message = 'This call is done by @slyng/bot-media, and this is not. Use';
+			throw new PlayerError('other_media', `${message} call.player or client.createBroadcast()`);
+		}
+		if (call.isClosed) throw new PlayerError('left', 'The bot is not in the call anymore');
+		// Whoever hears that theirs is over can't take the call back before this is in it.
+		if (taken.has(call)) throw new PlayerError('stopped', 'Something else came on');
+		taken.add(call);
+		try {
+			sources.get(call)?.release(call, null);
+		} finally {
+			taken.delete(call);
+		}
+		sources.set(call, this);
+
+		const reconnecting = () => {
 			const { session } = this;
 			// Live streams go on without us, a film waits.
-			if (!session?.playout || session.live) return;
+			if (!this.isForOne || !session?.playout || session.live) return;
 			session.playout.hold('offline');
 			this.tell(session);
-		});
-		call.on('reconnected', () => {
+		};
+		const reconnected = () => {
 			this.session?.playout?.release('offline');
 			this.tick();
-		});
-		call.on('closed', () => {
+		};
+		const closed = () => {
 			const error = new PlayerError('left', 'The bot is not in the call anymore');
-			if (this.session) this.drop(this.session, error);
-		});
+			this.release(call, error);
+		};
+		call.on('reconnecting', reconnecting).on('reconnected', reconnected).on('closed', closed);
+		const stopListening = () => {
+			call.off('reconnecting', reconnecting).off('reconnected', reconnected).off('closed', closed);
+		};
+		this.attached.set(call, { paused: false, stopListening });
+		this.emit('attached', call);
+		const { session } = this;
+		if (withCurrent && session?.shared && this.attached.has(call) && !session.feeds.has(call)) {
+			void this.offer(session, call);
+		}
+	}
+
+	protected release(call: Call, error: PlayerError | null): void {
+		const attached = this.attached.get(call);
+		if (!attached) return;
+		attached.stopListening();
+		this.attached.delete(call);
+		if (sources.get(call) === this) sources.delete(call);
+		const { session } = this;
+		const feed = session?.feeds.get(call);
+		if (this.isForOne) {
+			// What only this call could show has no use without it. Last, since someone who
+			// hears of it may want to play the next thing.
+			const why = error ?? new PlayerError('stopped', 'Something else came on');
+			if (session) this.drop(session, why);
+		} else if (session && feed) {
+			session.feeds.delete(call);
+			this.unshare(feed);
+			this.encodeWatched(session);
+			this.begin(session);
+		}
+		this.emit('detached', call, error);
+	}
+
+	/** @internal For one call of several. The others don't notice. */
+	_pauseIn(call: Call, paused: boolean): void {
+		const attached = this.attached.get(call);
+		if (!attached || attached.paused === paused) return;
+		attached.paused = paused;
+		const { session } = this;
+		// It goes on with what is on by then, which needs a keyframe.
+		for (const picture of session?.feeds.get(call)?.pictures ?? []) picture.begun = false;
+		if (session) this.encodeWatched(session);
+	}
+
+	/** @internal */
+	_isPausedIn(call: Call): boolean {
+		return this.current === 'paused' || !!this.attached.get(call)?.paused;
+	}
+
+	/** Those that get something right now. */
+	private activeFeeds(session: Session): Feed[] {
+		return [...session.feeds.values()].filter(({ call }) => !this.attached.get(call)?.paused);
 	}
 
 	get state(): PlayerState {
 		return this.current;
+	}
+	/** What `play()` was given. An address may have a password in it. */
+	get source(): PlaySource | null {
+		return this.session?.source ?? null;
 	}
 	/** In milliseconds. */
 	get position(): number {
@@ -220,6 +369,19 @@ export class Player extends EventEmitter<PlayerEvents> {
 	}
 	get isLive(): boolean {
 		return this.session?.live ?? false;
+	}
+	/** Whether `seek()` works with what is on. Not for live streams, nor before it starts. */
+	get canSeek(): boolean {
+		const { session } = this;
+		return !!session?.input.seekable && session.duration !== null && !session.live;
+	}
+	/**
+	 * Whether `pause()` works with what is on. Something live can only be paused
+	 * if it has an address to open again at the present.
+	 */
+	get canPause(): boolean {
+		const { session } = this;
+		return !!session && (!session.live || session.input.remote);
 	}
 	/** 1 is as loud as the source. */
 	get volume(): number {
@@ -237,8 +399,15 @@ export class Player extends EventEmitter<PlayerEvents> {
 	 * rejects with a `PlayerError` if it can't.
 	 */
 	async play(source: PlaySource, options: PlayOptions = {}): Promise<void> {
-		if (this.session) this.drop(this.session, new PlayerError('stopped', 'Something else came on'));
+		if (this.session) {
+			this.drop(this.session, new PlayerError('stopped', 'Something else came on'), true);
+		}
 		const { video, audio = [{}], subtitles = [], width = 1280, height = 720 } = options;
+		if (options.rewind !== undefined && !(options.rewind >= 0 && options.rewind < Infinity)) {
+			throw new RangeError(
+				'The minutes to go back can only be a number from 0. Without it, it is up to the viewer'
+			);
+		}
 		const single = { codec: 'vp8' as const, width, height, fps: options.fps };
 		const versions = options.audioOnly
 			? []
@@ -246,13 +415,15 @@ export class Player extends EventEmitter<PlayerEvents> {
 		// The biggest one tells the shape, and the others are made from it.
 		const [biggest] = [...versions].sort((a, b) => b.width * b.height - a.width * a.height);
 		const session: Session = {
+			source,
 			input: { args: () => [], remote: false, seekable: false, anyInput: false },
 			options,
 			picture: biggest && { ...biggest, fps: Math.max(...versions.map((v) => v.fps)) },
-			versions: versions.map((version) => ({ version, watched: true })),
+			versions: versions.map((version) => ({ version })),
 			sounds: audio.map((track) => ({ options: track, loudness: this.loudness })),
 			subtitles: subtitles.map((track) => ({ options: track, cues: [] })),
-			sharing: false,
+			shared: false,
+			feeds: new Map(),
 			tolerant: false,
 			live: false,
 			duration: null,
@@ -268,6 +439,7 @@ export class Player extends EventEmitter<PlayerEvents> {
 		// `prepare` may take a while, and `started` may fail during that.
 		started.catch(() => {});
 		this.set('buffering');
+		this.emit('sourceChange', source);
 		try {
 			session.input = await this.prepare(session, source);
 			if (this.session === session) this.launch(session, options.start ?? 0);
@@ -278,10 +450,16 @@ export class Player extends EventEmitter<PlayerEvents> {
 		return started;
 	}
 
-	/** A live stream comes back at the present, anything else where it was. */
+	/**
+	 * A live stream comes back at the present, anything else where it was.
+	 * Throws `not_pausable` if neither is possible.
+	 */
 	pause(): void {
 		const { session } = this;
 		if (!session || session.paused) return;
+		if (!this.canPause) {
+			throw new PlayerError('not_pausable', "This is live and can't be opened again later");
+		}
 		session.paused = true;
 		session.playout?.hold('paused');
 		if (session.live && session.input.remote) this.kill(session);
@@ -304,20 +482,22 @@ export class Player extends EventEmitter<PlayerEvents> {
 
 	async stop(): Promise<void> {
 		if (this.session) this.drop(this.session, new PlayerError('stopped', 'Stopped'));
-		await this.closing;
+		await Promise.all([...this.attached.keys()].map((call) => closings.get(call)));
 	}
 
 	/** To a position in milliseconds. Only for files and recordings. */
 	seek(position: number): void {
 		const { session } = this;
-		if (!session?.input.seekable || session.duration === null || session.live) {
+		if (!session || !this.canSeek) {
 			throw new PlayerError('not_seekable', 'This can only be played from start to end');
 		}
 		this.kill(session);
 		for (const timer of session.timers) clearTimeout(timer);
 		session.timers.clear();
 		if (!session.paused) this.set('buffering');
-		this.launch(session, Math.min(Math.max(0, position), session.duration));
+		const to = Math.min(Math.max(0, position), session.duration!);
+		this.launch(session, to);
+		this.emit('seeked', to);
 	}
 
 	/** Everything that can be known to be wrong before opening the source. */
@@ -382,14 +562,15 @@ export class Player extends EventEmitter<PlayerEvents> {
 				},
 				bulky: PICTURE,
 				send: (name, item, at) => {
-					if (name !== PICTURE) this.sendSound(sounds[names.indexOf(name)], item, at);
+					if (name !== PICTURE) this.sendSound(session, names.indexOf(name), item, at);
 					else for (const { encoder } of session.versions) encoder?.show(item.time, at);
 				}
 			});
 			session.playout = playout;
 			playout.hold('outputs');
 			if (session.paused) playout.hold('paused');
-			if (!this.call.isConnected && !session.live) playout.hold('offline');
+			const isAway = [...this.attached.keys()].some((call) => !call.isConnected);
+			if (this.isForOne && isAway && !session.live) playout.hold('offline');
 			const read = (name: string, frames: AsyncIterable<Encoded>) =>
 				void this.read(session, decoded, playout, name, frames, start);
 			if (decoded.pictures) read(PICTURE, decoded.pictures);
@@ -441,6 +622,12 @@ export class Player extends EventEmitter<PlayerEvents> {
 				any = true;
 				if (!playout.running) this.tick();
 				while (!playout.hasRoom(name) && session.decoded === decoded) {
+					// ffmpeg gets to the first picture only if we go on with the sound.
+					if (!session.shared && session.picture && !playout.queued(PICTURE).length) {
+						if (!playout.isAlone(name)) break;
+						this.fail(session, new PlayerError('source_failed', NO_PICTURE));
+						return;
+					}
 					await new Promise<void>((resolve) => session.waiting.push(resolve));
 				}
 			}
@@ -452,51 +639,97 @@ export class Player extends EventEmitter<PlayerEvents> {
 		this.tick();
 	}
 
-	/** Offers what the source has in the call, once we know that it does. */
+	/** Offers what the source has in the calls, once we know that it does. */
 	private async share(session: Session, decoded: Decoded, playout: Playout): Promise<void> {
+		// After a seek there may be no picture left to come, but there is still sound.
+		if (session.playout === playout) this.begin(session);
 		const size = await decoded.size;
-		if (session.decoded !== decoded || (session.picture && !size)) return;
-		session.size = size ?? undefined;
-		this.encodeWatched(session);
-		if (!session.sender) {
-			session.sender = new StreamSender(this.call);
-			try {
-				await this.closing;
-				await this.publish(session, session.sender);
-			} catch (error) {
-				if (this.session === session) {
-					this.fail(session, new PlayerError('left', (error as Error).message));
-				}
-				return;
-			}
+		if (session.decoded !== decoded) return;
+		if (session.picture && !size) {
+			// After a seek it goes on with the sound, but this can't even be offered.
+			if (!session.shared) this.fail(session, new PlayerError('source_failed', NO_PICTURE));
+			return;
 		}
-		// It may have moved on to another part of the source meanwhile.
-		if (session.sharing) session.playout?.release('outputs');
+		session.size = size ?? undefined;
+		session.ready = decoded;
+		if (!session.shared) {
+			session.shared = true;
+			for (const call of this.attached.keys()) void this.offer(session, call);
+		}
+		this.encodeWatched(session);
+		if (session.playout === playout) this.begin(session);
+	}
+
+	/** The beginning waits until the first call can show it. Later ones join in. */
+	private begin(session: Session): void {
+		if (this.session !== session || !session.shared) return;
+		const feeds = [...session.feeds.values()];
+		if (!feeds.length || feeds.some(({ sharing }) => sharing)) session.playout?.release('outputs');
 		this.tick();
 	}
 
-	private async publish(session: Session, sender: StreamSender): Promise<void> {
+	private async offer(session: Session, call: Call): Promise<void> {
+		// At first nothing tells yet which ones are needed, and all are.
+		const isLate = session.versions.some(({ encoder }) => encoder);
+		const watched = isLate ? undefined : true;
+		const feed: Feed = {
+			call,
+			sender: new StreamSender(call),
+			pictures: session.versions.map(() => ({ watched, begun: false })),
+			sounds: session.sounds.map(() => ({})),
+			sharing: false,
+			watching: false
+		};
+		session.feeds.set(call, feed);
+		try {
+			await closings.get(call);
+			await this.publish(session, feed);
+		} catch (error) {
+			if (!this.isFed(session, feed)) return;
+			const why = new PlayerError('left', (error as Error).message);
+			if (this.isForOne) this.fail(session, why);
+			else this.release(call, why);
+			return;
+		}
+		if (!this.isFed(session, feed)) return;
+		this.encodeWatched(session);
+		// It may have moved on to another part of the source meanwhile.
+		this.begin(session);
+	}
+
+	private isFed(session: Session, feed: Feed): boolean {
+		return this.session === session && session.feeds.get(feed.call) === feed;
+	}
+
+	private async publish(session: Session, feed: Feed): Promise<void> {
+		if (!this.isFed(session, feed)) return;
 		const { versions, sounds, subtitles, size } = session;
+		const { call, sender } = feed;
 		const about = ({ language = 'und', label = '' }: Named<unknown>) => ({ language, label });
 		const video = versions.map(async (offered, i): Promise<StreamPicture> => {
 			const { codec, width, height, fps, bitrate } = fitted(offered.version, size!);
 			const track = sender.trackName(`v${i + 1}`);
 			const picture = { width, height, bitrate };
-			const output = await this.call.publishVideo({
+			const mine = feed.pictures[i];
+			const output = await call.publishVideo({
 				...picture,
 				codec,
 				name: track,
 				onWatched: (watched) => {
-					offered.watched = watched;
+					// Until it is there, this is only a guess.
+					if (watched && !mine.output) return;
+					if (!watched) mine.begun = false;
+					mine.watched = watched;
 					this.encodeWatched(session);
+					this.tellViewers(session, feed);
 				}
 			});
-			this.keep(session, offered, output);
+			this.keep(session, feed, mine, output);
 			return { ...picture, track, mime: MIMES[codec], fps };
 		});
 		const audio = sounds.map(async (sound, i): Promise<StreamSound> => {
 			const track = sender.trackName(`a${i + 1}`);
-			this.keep(session, sound, await this.call.publishAudio({ name: track }));
+			this.keep(session, feed, feed.sounds[i], await call.publishAudio({ name: track }));
 			return { track, ...about(sound.options), kind: sound.options.kind ?? 'main' };
 		});
 		const offer = {
@@ -504,32 +737,51 @@ export class Player extends EventEmitter<PlayerEvents> {
 			audio: await Promise.all(audio),
 			subtitles: subtitles.map(({ options }, i) => {
 				return { id: `s${i + 1}`, ...about(options), kind: options.kind ?? 'subtitles' };
-			})
+			}),
+			...(session.live && { live: true, rewind: session.options.rewind })
 		};
-		if (this.session !== session) return;
+		if (!this.isFed(session, feed)) return;
 		sender.start(offer);
-		session.sharing = true;
+		feed.sharing = true;
+		// Not one of the session's timers, which a seek clears.
+		const timer = setTimeout(() => {
+			for (const picture of feed.pictures) picture.watched ??= true;
+			if (this.isFed(session, feed)) this.encodeWatched(session);
+		}, WORD_MS);
+		timer.unref();
 	}
 
-	/** Unless it was stopped in the meantime. */
-	private keep(session: Session, of: { output?: Output }, output: Output): void {
-		if (this.session === session) of.output = output;
+	/** Unless it was taken out in the meantime. */
+	private keep(session: Session, feed: Feed, of: { output?: Output }, output: Output): void {
+		if (this.isFed(session, feed)) of.output = output;
 		else void output.close();
 	}
 
-	/** Encodes what somebody watches, and nothing else. */
+	private tellViewers(session: Session, feed: Feed): void {
+		const watching = feed.pictures.some(({ output, watched }) => output && watched);
+		if (!this.isFed(session, feed) || watching === feed.watching) return;
+		feed.watching = watching;
+		this.emit('viewers', { call: feed.call, watching });
+	}
+
+	/** Encodes what somebody watches in any of the calls, and nothing else. */
 	private encodeWatched(session: Session): void {
 		const { size, playout, versions, options } = session;
 		if (this.session !== session || !session.decoded || !size || !playout) return;
-		for (const offered of versions) {
-			if (!offered.watched) {
+		// After a seek, what is there until the first picture is from before.
+		if (session.ready !== session.decoded) return;
+		const feeds = this.activeFeeds(session);
+		versions.forEach((offered, i) => {
+			const isWanted = feeds.some(({ pictures }) => pictures[i].watched ?? !!offered.encoder);
+			if (!isWanted) {
 				offered.encoder?.stop();
 				offered.encoder = undefined;
 			} else if (!offered.encoder) {
+				for (const { pictures } of session.feeds.values()) pictures[i].begun = false;
 				offered.encoder = new PictureEncoder(
 					size,
 					fitted(offered.version, size),
-					(data, at) => offered.output?.write(data, at),
+					(data, at) => this.sendPicture(session, i, data, at),
 					(reason) => {
 						if (this.session !== session) return;
 						const { codec } = offered.version;
@@ -540,6 +792,32 @@ export class Player extends EventEmitter<PlayerEvents> {
 				);
 				for (const item of playout.queued(PICTURE)) offered.encoder.feed(item);
 			}
+		});
+	}
+
+	/**
+	 * To each call where it is watched, beginning with a keyframe. There is one
+	 * every two seconds, so calls never ask the encoder for more of them, which
+	 * everyone else would pay for.
+	 */
+	private sendPicture(session: Session, version: number, data: Buffer, at: number): void {
+		const { codec } = session.versions[version].version;
+		let keyframe: boolean | undefined;
+		for (const { pictures } of this.activeFeeds(session)) {
+			const picture = pictures[version];
+			if (!picture.output || picture.watched === false) continue;
+			if (!picture.begun && !(keyframe ??= isKeyframe(data, codec))) continue;
+			picture.begun = this.write(picture.output, data, at);
+		}
+	}
+
+	/** Trouble in one call is no reason to keep it from the others. */
+	private write(output: Output, data: Uint8Array, at: number): boolean {
+		try {
+			output.write(data, at);
+			return true;
+		} catch {
+			return false;
 		}
 	}
 
@@ -550,21 +828,17 @@ export class Player extends EventEmitter<PlayerEvents> {
 		}
 	}
 
-	private sendSound(sound: Sound, { data }: Encoded, at: number): void {
-		if (!sound.output || performance.now() - at > LATE_MS) return;
-		sound.output.write(this.encode(sound, data), at);
+	private sendSound(session: Session, index: number, { data }: Encoded, at: number): void {
+		const outputs = this.activeFeeds(session).flatMap(({ sounds }) => sounds[index].output ?? []);
+		if (!outputs.length || performance.now() - at > LATE_MS) return;
+		const packet = this.encode(session.sounds[index], data);
+		for (const output of outputs) this.write(output, packet, at);
 	}
 
 	private encode(sound: Sound, pcm: Buffer): Buffer {
-		if (!sound.encoder) {
-			sound.encoder = new OpusScript(48_000, 2, OpusScript.Application.AUDIO);
-			sound.encoder.setBitrate(SOUND_BITRATE);
-			// Enough about each packet in the next one to fill in for a lost one.
-			sound.encoder.encoderCTL(4012, 1);
-			sound.encoder.encoderCTL(4014, 5);
-		}
+		sound.encoder ??= new OpusEncoder(SOUND_BITRATE);
 		if (this.loudness !== 1 || sound.loudness !== 1) pcm = this.scale(sound, pcm);
-		return sound.encoder.encode(pcm, 48 * PACKET_MS);
+		return sound.encoder.encode(pcm);
 	}
 
 	private scale(sound: Sound, pcm: Buffer): Buffer {
@@ -589,9 +863,11 @@ export class Player extends EventEmitter<PlayerEvents> {
 			void this.finished(session, session.decoded);
 			return;
 		}
-		session.sender?.showText((id) =>
-			textAt(session.subtitles[Number(id.slice(1)) - 1].cues, playout.position)
-		);
+		for (const { sender } of this.activeFeeds(session)) {
+			sender.showText((id) =>
+				textAt(session.subtitles[Number(id.slice(1)) - 1].cues, playout.position)
+			);
+		}
 		this.tell(session);
 		// Someone listening may have changed everything.
 		if (this.session !== session || next === 'waiting') return;
@@ -686,25 +962,27 @@ export class Player extends EventEmitter<PlayerEvents> {
 		if (wasStarted) this.emit('error', error);
 	}
 
-	private drop(session: Session, why?: PlayerError): void {
+	private drop(session: Session, why?: PlayerError, isReplaced = false): void {
 		if (this.session !== session) return;
 		this.kill(session);
 		for (const timer of session.timers) clearTimeout(timer);
 		clearTimeout(this.tickTimer);
 		this.session = null;
-		this.unshare(session);
+		for (const feed of session.feeds.values()) this.unshare(feed);
+		session.feeds.clear();
+		for (const sound of session.sounds) sound.encoder?.delete();
 		this.set('idle');
 		// Too short to ever play is still played.
 		if (why) session.started?.reject(why);
 		else session.started?.resolve();
 		session.started = undefined;
+		if (!isReplaced && !this.session) this.emit('sourceChange', null);
 	}
 
-	private unshare({ sender, versions, sounds }: Session): void {
-		sender?.end();
-		for (const sound of sounds) sound.encoder?.delete();
-		const outputs = [...versions, ...sounds].map(({ output }) => output?.close());
-		this.closing = Promise.all([this.closing, ...outputs]);
+	private unshare({ call, sender, pictures, sounds }: Feed): void {
+		sender.end();
+		const outputs = [...pictures, ...sounds].map(({ output }) => output?.close());
+		closings.set(call, Promise.allSettled([closings.get(call), ...outputs]));
 	}
 
 	private tell(session: Session): void {
@@ -721,5 +999,51 @@ export class Player extends EventEmitter<PlayerEvents> {
 		if (this.current === state) return;
 		this.current = state;
 		if (state !== 'idle') this.emit(state);
+	}
+}
+
+/** Plays into one call, with a position of its own. A film waits while the call is away. */
+export class Player extends Playback {
+	protected readonly isForOne = true;
+
+	constructor(private readonly call: Call) {
+		super();
+		// Done by whoever does the call.
+		if (call._isNative && new.target === Player) return call._newPlayer();
+	}
+
+	/** Takes the place of whatever the call was showing, a broadcast too. */
+	override async play(source: PlaySource, options?: PlayOptions): Promise<void> {
+		this.show(this.call, false);
+		return super.play(source, options);
+	}
+}
+
+/**
+ * Something playing that any number of calls can show, all at the same point.
+ * It belongs to none of them: it can be made and controlled from anywhere, and
+ * calls come and go without the others noticing. It goes on when there are
+ * none, and then the source is only read and nothing encoded.
+ */
+export class Broadcast extends Playback {
+	protected readonly isForOne = false;
+
+	/** The calls that get this. */
+	get calls(): Call[] {
+		return [...this.attached.keys()];
+	}
+
+	/**
+	 * Shows this in a call, from where it is now, instead of whatever the call
+	 * was showing. Throws if the bot isn't in the call anymore.
+	 */
+	attach(call: Call): void {
+		this.show(call);
+	}
+
+	/** Takes this out of a call, which the bot stays in. Resolves once it is gone. */
+	async detach(call: Call): Promise<void> {
+		this.release(call, null);
+		await closings.get(call);
 	}
 }

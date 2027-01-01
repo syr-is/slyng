@@ -13,6 +13,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import type { AuthedUser } from '../auth/authed-request';
 import { MemberAccessService } from '../auth/member-access.service';
+import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { ChannelRepository } from '../channel/channel.repository';
 import { hashToken, newToken } from '../common/access-token';
 import { RateLimit } from '../common/rate-limit';
@@ -22,7 +23,7 @@ import { IdpAuditService } from '../idp/idp-audit.service';
 import { IdpCryptoService } from '../idp/idp-crypto.service';
 import { IdpPublicService } from '../idp/idp-public.service';
 import { KvService } from '../idp/kv.service';
-import { keyedHash } from '../idp/server-secret';
+import { privateId } from '../idp/private-id';
 import { SiteKeyService } from '../idp/site-key.service';
 import { BotRepository, type BotWithDashboard } from '../integration/integration.repository';
 import { VoiceService } from '../voice/voice.service';
@@ -66,13 +67,17 @@ export class DashboardService {
 		private readonly crypto: IdpCryptoService,
 		private readonly siteKey: SiteKeyService,
 		private readonly audit: IdpAuditService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly botAccess: BotAccessService
 	) {}
 
 	/** The dashboards this person can open in this channel, call or conversation now. */
 	async openable(did: string, channelId: string): Promise<DashboardView[]> {
 		const { surface, present } = await this.place(did, channelId);
-		const bots = surface ? await this.withDashboard(present, surface) : [];
+		const bots = [];
+		for (const bot of surface ? await this.withDashboard(present, surface) : []) {
+			if (await this.botAccess.canUseBot(did, bot)) bots.push(bot);
+		}
 		return Promise.all(
 			bots.map(async (bot) => {
 				const origin = new URL(bot.dashboard.url).origin;
@@ -164,7 +169,7 @@ export class DashboardService {
 			type: 'slyng.dashboard-launch/0.1',
 			audience: origin,
 			bot: bot.did,
-			private_id: await this.privateId(did, bot.did),
+			private_id: privateId(this.crypto.serverSecret(), this.aliases, did, bot.did),
 			surface,
 			...where,
 			nonce,
@@ -215,16 +220,6 @@ export class DashboardService {
 		return bot ? new URL(bot.dashboard.url).origin : null;
 	}
 
-	/**
-	 * What this bot knows the person by. Made from the oldest ID of both, so it
-	 * stays the same when either of them moves to a newer kind of ID.
-	 */
-	private async privateId(did: string, botDid: string): Promise<string> {
-		const oldest = async (id: string) => (await this.aliases.former(id)) ?? id;
-		const pair = `${await oldest(did)}\n${await oldest(botDid)}`;
-		return `pid_${keyedHash(this.crypto.serverSecret(), 'dashboard-private-id', pair)}`;
-	}
-
 	/** Someone whose account is on another site shares only the ID from here. */
 	private async sharedProfile(did: string) {
 		const profile = await this.profiles.getPublicProfile(did).catch(() => null);
@@ -268,9 +263,9 @@ export class DashboardService {
 	): Promise<BotWithDashboard[]> {
 		const bots = await this.bots.withDashboard(dids);
 		return bots.filter(
-			({ dashboard }) =>
+			({ dashboard, production_did }) =>
 				(!surface || dashboard.surfaces.includes(surface)) &&
-				!dashboardProblem(dashboard.url, this.config)
+				!dashboardProblem(dashboard.url, this.config, !!production_did)
 		);
 	}
 
@@ -281,6 +276,9 @@ export class DashboardService {
 		}
 		const [bot] = await this.withDashboard([botDid], surface);
 		if (!bot) throw refuse(403, 'not_registered', "This bot doesn't have a dashboard for here.");
+		if (!(await this.botAccess.canUseBot(did, bot))) {
+			throw refuse(403, 'bot_not_here', SANDBOX_ONLY);
+		}
 		return { bot, surface, server };
 	}
 

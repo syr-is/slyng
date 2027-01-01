@@ -13,6 +13,7 @@ import type {
 } from '@slyng/types';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
+import { retryOnConflict } from '../db/retry-on-conflict';
 import type { Stretch } from './message-search';
 
 /**
@@ -45,6 +46,10 @@ export interface MessageRow extends Record<string, unknown> {
 	kinds?: ContentKind[];
 	/** A bot or a webhook wrote it. Stored, as it outlives the bot. Absent like `kinds`. */
 	from_bot?: boolean;
+	/** The bot that did this for the sender, with a grant. */
+	via_bot?: string;
+	/** The `signed_action` behind it. */
+	action_id?: string;
 	pinned?: boolean;
 	pinned_at?: Date;
 	pinned_by?: string;
@@ -194,7 +199,9 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		const forwards = order === 'oldest';
 		const bindings: Record<string, unknown> = { at: after.at, end };
 		const where = [
-			forwards ? 'created_at >= $at AND created_at < $end' : 'created_at <= $at AND created_at > $end',
+			forwards
+				? 'created_at >= $at AND created_at < $end'
+				: 'created_at <= $at AND created_at > $end',
 			'deleted != true',
 			'encrypted = NONE'
 		];
@@ -406,6 +413,23 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		return result[0] ?? [];
 	}
 
+	/** Empties channels: the rows stay, without what was in them. */
+	async clearChannels(
+		channels: RecordId[],
+		by: string
+	): Promise<{ id: RecordId; channel_id: RecordId }[]> {
+		const [rows] = await this.db.query<[{ id: RecordId; channel_id: RecordId }[]]>(
+			`UPDATE ${this.tableName} SET content = '', encrypted = NONE, attachments = [], embeds = [],
+				components = NONE, mentions = [], poll = NONE, kinds = [], deleted = true,
+				deleted_at = deleted_at ?? time::now(), deleted_by = deleted_by ?? $by,
+				updated_at = time::now()
+			 WHERE channel_id IN $channels RETURN id, channel_id;
+			 DELETE pinned_message WHERE channel_id IN $channels;`,
+			{ channels, by }
+		);
+		return rows ?? [];
+	}
+
 	/**
 	 * Messages in `channelRefs` that mention `did` (directly or via
 	 * `@everyone`), newest first, excluding the reader's own. Bounded by
@@ -448,20 +472,22 @@ export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 	 * the person got a new ID has another one.
 	 */
 	async put(id: RecordId, row: Omit<PollVoteRow, 'id'>): Promise<void> {
-		await this.db.query(
-			`BEGIN TRANSACTION;
+		await retryOnConflict(() =>
+			this.db.query(
+				`BEGIN TRANSACTION;
 			 DELETE poll_vote WHERE message_id = $row.message_id AND user_id = $row.user_id AND id != $id;
 			 UPSERT $id CONTENT $row RETURN NONE;
 			 COMMIT TRANSACTION;`,
-			{ id, row }
+				{ id, row }
+			)
 		);
 	}
 
 	async takeBack(message_id: RecordId, user_id: string): Promise<void> {
-		await this.db.query(
-			`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`,
-			{ message_id, user_id }
-		);
+		await this.db.query(`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`, {
+			message_id,
+			user_id
+		});
 	}
 
 	async findVoters(

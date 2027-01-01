@@ -114,6 +114,22 @@ describe('versions of a stream', { timeout: 20_000, retry: process.env.CI ? 2 : 
 		expect(call.sounds.every((s) => s.packets > 20)).toBe(true);
 	});
 
+	it('says so only if it is live, and how far viewers may go back', async () => {
+		await player.play(film, { ...files, audioOnly: true, rewind: 3 });
+		expect(call.manifest).not.toHaveProperty('live');
+		expect(call.manifest).not.toHaveProperty('rewind');
+		await player.stop();
+		call.told = [];
+		await player.play(film, { ...files, audioOnly: true, live: true, rewind: 3 });
+		expect(call.manifest).toMatchObject({ live: true, rewind: 3 });
+		await player.stop();
+		call.told = [];
+		await player.play(film, { ...files, audioOnly: true, live: true });
+		expect(call.manifest.live).toBe(true);
+		expect(call.manifest.rewind).toBeUndefined();
+		await expect(player.play(film, { ...files, rewind: -1 })).rejects.toThrow(RangeError);
+	});
+
 	it('stops encoding what nobody watches, and starts again with a keyframe', async () => {
 		await play();
 		await wait(400);

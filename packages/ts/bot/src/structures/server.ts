@@ -243,7 +243,8 @@ export interface RoleOptions {
 	allow?: PermissionInput;
 	deny?: PermissionInput;
 }
-const roleToWire = ({ name, color, allow, deny }: RoleOptions) => ({
+/** @internal */
+export const roleToWire = ({ name, color, allow, deny }: RoleOptions) => ({
 	name,
 	color,
 	permissionsAllow: mask(allow),
@@ -519,7 +520,7 @@ export class Server extends Structure {
 	}
 
 	get voiceStates(): Collection<string, VoiceState> {
-		return this.client.voiceStates.filter((state) => state.serverId === this.id);
+		return this.client._voiceStatesIn((state) => state.serverId === this.id);
 	}
 
 	async edit(changes: ServerEdit): Promise<this> {

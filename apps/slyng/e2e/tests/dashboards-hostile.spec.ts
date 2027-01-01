@@ -1,5 +1,5 @@
 import { verifyDashboardLaunch } from '@slyng/bot/dashboard';
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type Browser, type Frame } from '@playwright/test';
 import { Permissions } from '@slyng/types';
 import { around, inside, makeDashboardBot, startDashboard } from '../lib/dashboard';
 import { API_URL, OTHER_WEB_URL, WEB_URL } from '../lib/env';
@@ -243,6 +243,53 @@ test('signing out ends an open dashboard', async () => {
 	expect((await state()).status).toBe(200);
 	await t.teo.ok('POST', '/auth/logout');
 	expect(await state()).toMatchObject({ status: 401, body: { code: 'expired' } });
+	t.stop();
+});
+
+test('the page around a dashboard tells the desktop and phone apps what to do', async ({
+	page
+}) => {
+	const t = await trap();
+	// Their windows and sheets catch these on the way, and the page stays.
+	const left: string[] = [];
+	await page.context().route(/dashboards\/closed$|example\.org/, (route) => {
+		left.push(route.request().url());
+		return route.fulfill({ status: 204 });
+	});
+	const show = async (how: string) => {
+		const path = `/api/dashboards/frame/${encodeURIComponent(t.did)}`;
+		await page.goto('about:blank');
+		await page.goto(`${WEB_URL}${path}?in=${how}#${await t.open()}`);
+		await expect(page.locator('iframe')).not.toHaveClass('waiting');
+		return page.frames().find((f) => f.url().startsWith(t.site.origin))!;
+	};
+	const openLink = async (inside: Frame) => {
+		const asked = inside.evaluate(() =>
+			(window as any).ask('link.open', { url: 'https://example.org/board' })
+		);
+		await page.getByRole('dialog').getByRole('button', { name: 'Open' }).click();
+		expect(await asked).toMatchObject({ value: true });
+	};
+
+	// A window has the page's own button. A link asks for a new window.
+	let inside = await show('window&mode=dark');
+	expect(await inside.evaluate(() => (window as any).init.theme.mode)).toBe('dark');
+	await openLink(inside);
+	await expect.poll(() => left).toEqual(['https://example.org/board']);
+	expect(new URL(page.url()).origin).toBe(WEB_URL);
+	await page.getByRole('button', { name: 'Close' }).click();
+	await expect.poll(() => left.slice(1)).toEqual([`${WEB_URL}/dashboards/closed`]);
+
+	// A sheet has a button of its own, and nowhere to open a window.
+	left.length = 0;
+	inside = await show('sheet&mode=light');
+	expect(await inside.evaluate(() => (window as any).init.theme.mode)).toBe('light');
+	await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Close' })).toBeHidden();
+	await openLink(inside);
+	await expect.poll(() => left).toEqual(['https://example.org/board']);
+	await inside.evaluate(() => (window as any).port.postMessage({ type: 'close' }));
+	await expect.poll(() => left.slice(1)).toEqual([`${WEB_URL}/dashboards/closed`]);
 	t.stop();
 });
 

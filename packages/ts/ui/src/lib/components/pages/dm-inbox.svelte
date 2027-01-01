@@ -11,6 +11,7 @@
 		dismissMention,
 		type MentionEntry
 	} from '@slyng/app-core/stores/mention-inbox.svelte';
+	import ThroughBot from '../fragments/through-bot.svelte';
 	import MentionChip from '@slyng/ui/fragments/mention-chip.svelte';
 
 	/**
@@ -87,6 +88,7 @@
 								<span class="truncate text-sm font-medium text-foreground">
 									{displayName(profile, entry.sender_id)}
 								</span>
+								<ThroughBot bot={entry.via_bot} />
 								{#if entry.channel_name}
 									<span class="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
 										<Hash class="h-3 w-3" />{entry.channel_name}

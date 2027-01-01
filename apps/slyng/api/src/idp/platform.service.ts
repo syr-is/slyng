@@ -8,11 +8,13 @@ import {
 	ED25519_MULTICODEC_PREFIX
 } from '@slyng/idp-crypto';
 import type { AegisBundle } from '@slyng/types';
+import { Subject } from 'rxjs';
 import { RootKeyService, signAs, type RootSigned, type RootSignFn } from './root-key.service';
 import { IdpCryptoService } from './idp-crypto.service';
 import {
 	DelegatedKeyRepository,
 	IdentityRepository,
+	type DelegatedKeyRow,
 	type IdentityRow
 } from './idp.repository';
 
@@ -27,6 +29,8 @@ import {
  */
 @Injectable()
 export class PlatformService {
+	/** A key that stopped standing for someone, on this site or another. */
+	readonly revoked = new Subject<{ did: string; public_key: string }>();
 	private readonly logger = new Logger(PlatformService.name);
 
 	constructor(
@@ -54,7 +58,11 @@ export class PlatformService {
 		if (!identity) throw new Error('User has no identity.');
 
 		const existing = await this.delegatedKeys.findByDidAndPlatformOrigin(did, platformOrigin);
-		if (existing && !existing.revoked_at && !(existing.expires_at && new Date() > new Date(existing.expires_at))) {
+		if (
+			existing &&
+			!existing.revoked_at &&
+			!(existing.expires_at && new Date() > new Date(existing.expires_at))
+		) {
 			// Nothing to sign, but approving again needs the password all the same.
 			await rootSignFn(canonicalize({ type: 'slyng.password-check' }));
 			return {
@@ -65,9 +73,7 @@ export class PlatformService {
 
 		const row = await this.approve(params);
 		const dk = await this.delegatedKeys.create(row);
-		this.logger.log(
-			`Created delegated_key for ${did.slice(0, 20)}… origin=${platformOrigin}`
-		);
+		this.logger.log(`Created delegated_key for ${did.slice(0, 20)}… origin=${platformOrigin}`);
 		return { delegatePublicKey: row.public_key, delegatedKeyId: String(dk.id.id) };
 	}
 
@@ -141,9 +147,8 @@ export class PlatformService {
 		);
 		// One from before the key was replaced convinces nobody any more.
 		const root = await this.rootKey.current(params.did);
-		const stands =
-			existing && verifyByRoot(existing.canonical_delegation, existing, root);
-		if (existing && !stands) await this.delegatedKeys.revoke(existing.id);
+		const stands = existing && verifyByRoot(existing.canonical_delegation, existing, root);
+		if (existing && !stands) await this.revoke(existing);
 		if (existing && stands) {
 			return {
 				delegatePublicKey: existing.public_key,
@@ -179,6 +184,22 @@ export class PlatformService {
 				password,
 				action: (seed) => signAs(identity.did, statement, seed)
 			});
+	}
+
+	/**
+	 * Sign one of our own statements, such as a grant, with the site's key for
+	 * someone. Also with one that isn't used anymore, which may still end what it gave.
+	 */
+	async signStatement<T extends object>(
+		publicKey: string,
+		statement: T
+	): Promise<T & { signature: string }> {
+		const dk = await this.delegatedKeys.findByPublicKey(publicKey);
+		if (!dk?.aegis_delegate) throw new Error('No such key here.');
+		const signature = await this.crypto.withDelegateKey(dk.aegis_delegate, async (seed) =>
+			encodeMultibase(await sign(canonicalize(statement as Record<string, unknown>), seed))
+		);
+		return { ...statement, signature };
 	}
 
 	/** Sign content with a platform delegation key (signing-as-a-service). */
@@ -240,7 +261,12 @@ export class PlatformService {
 		const dk = await this.delegatedKeys.findByDidAndPlatformOrigin(did, platformOrigin);
 		if (!dk) throw new Error('No platform delegation found for this origin.');
 		if (dk.revoked_at) throw new Error('Platform delegation is already revoked.');
-		await this.delegatedKeys.revoke(dk.id);
+		await this.revoke(dk);
+	}
+
+	private async revoke(key: DelegatedKeyRow): Promise<void> {
+		await this.delegatedKeys.revoke(key.id);
+		this.revoked.next({ did: key.did, public_key: key.public_key });
 	}
 
 	/** All platform delegations for a DID (public info, no private keys). */

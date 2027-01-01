@@ -123,6 +123,26 @@ test('slow mode makes members wait and leaves moderators alone', async ({ browse
 	await expect(row(page, 'Second')).toBeVisible();
 });
 
+test('a change of the channel is not undone by an older list', async ({ browser }) => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	const space = await makeServer(maren, [teo]);
+	const page = await teo.open(browser);
+	let asked = 0;
+	// The answer to the second time it asks is from before the change.
+	await page.route(/\/channels\?dashboards=true$/, async (route) => {
+		const response = await route.fetch();
+		if (++asked === 2) {
+			await maren.ok('PATCH', `/channels/${space.channels.lounge}`, { topic: 'Bring snacks' });
+			await expect(page.getByText('Bring snacks')).toBeVisible();
+		}
+		await route.fulfill({ response });
+	});
+	await page.goto(space.url('lounge'));
+	await expect.poll(() => asked).toBeGreaterThan(2);
+	await page.waitForTimeout(1000);
+	await expect(page.getByText('Bring snacks')).toBeVisible();
+});
+
 test('members can report a message, and moderators can deal with it', async ({ browser }) => {
 	const [maren, teo, wick] = await Promise.all([signUp('Maren'), signUp('Teo'), signUp('Wick')]);
 	const space = await makeServer(maren, [teo, wick]);

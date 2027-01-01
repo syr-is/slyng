@@ -7,6 +7,7 @@
 	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { formatBytes, proxied } from '@slyng/app-core/utils/proxy';
 	import BotBadge from '../bot-badge.svelte';
+	import ThroughBot from '../through-bot.svelte';
 	import SafeMedia from '../safe-media.svelte';
 
 	const {
@@ -80,6 +81,7 @@
 				<span class="flex min-w-0 items-center gap-1.5">
 					<span class="truncate text-sm font-medium text-foreground">{name}</span>
 					<BotBadge {profile} />
+					<ThroughBot bot={message.via_bot} />
 					{#if message.pinned}
 						<Pin class="h-3 w-3 shrink-0 text-muted-foreground" aria-label="Pinned" />
 					{/if}

@@ -30,6 +30,8 @@ await client.login(process.env.SLYNG_TOKEN);
 
 Keep the token out of your code. Anyone who has it controls the bot. If it leaks, revoke it under `/developers`, which disconnects the bot at once.
 
+To try changes without touching the live bot, make a sandbox there. It has a token of its own. With `new Client({ url, expect: 'sandbox' })` the program refuses to start with the token of the live bot, and `client.environment` says which one it is.
+
 `require('@slyng/bot')` works too. A complete bot is in [examples/ping](https://github.com/syr-is/slyng/tree/main/packages/ts/bot/examples/ping).
 
 ## Commands
@@ -174,6 +176,23 @@ player.setVolume(0.5);
 player.seek(60_000); // milliseconds
 ```
 
+**Several calls.** A bot can be in many calls at once. `client.calls` lists them, and each has a player of its own. `call.play()`, `pause()`, `seek()` and `stop()` are for that call only. To show the same thing in several calls, attach them to a `Broadcast`. It is read and encoded once, and what you do with it happens in all its calls:
+
+```js
+import { Broadcast } from '@slyng/bot/voice';
+
+const broadcast = new Broadcast();
+broadcast.attach(await lounge.join());
+broadcast.attach(await cinema.join());
+await broadcast.play('https://example.com/film.mp4');
+
+// This one goes its own way.
+const call = await workshop.join();
+await call.play('https://example.com/other.mp4');
+```
+
+Each call is sent separately, so the upload grows with every one. [The documentation](https://docs.slyng.gg/bots/voice-and-video#several-calls) has more.
+
 Playing needs [ffmpeg](https://ffmpeg.org) on the computer the bot runs on: `brew install ffmpeg`, `winget install ffmpeg` or `sudo apt install ffmpeg`.
 
 `play()` takes a web address, including `.m3u8` streams, a file, a Node stream, or your own ffmpeg arguments as `{ input: ['-f', 'lavfi', '-i', 'testsrc2'] }`. It shares the picture like a screen, at 1280 by 720, 30 frames a second and 2.5 Mbit/s unless you pass `width`, `height`, `fps` or `bitrate`. ffmpeg can't lower the bitrate while playing, so pick one your upload can carry. `audioOnly: true` leaves out the picture. Someone who joins sees it within two seconds, but while it is paused they see nothing until it goes on.
@@ -191,7 +210,26 @@ ffmpeg follows redirects and the addresses inside playlists by itself. Without `
 
 **Versions, sound tracks and subtitles.** `play()` also takes `video`, a list of formats (`h264`, `vp9`, `vp8`), sizes and bitrates that viewers' apps pick from, `audio`, a list of sound tracks, and `subtitles`, from inside the file or from `.srt` and `.vtt` files. `probe(source, options)` tells what a source has. Only versions that somebody watches are encoded.
 
+**In Rust.** For bots in many calls, [@slyng/bot-media](https://github.com/syr-is/slyng/tree/main/packages/ts/bot-media) does the same with much less memory. Install it too and give the client `media: 'native'`. Then make broadcasts with `await client.createBroadcast()`.
+
 **Listening.** `call.on('audio')` and `call.on('video')` give you what others send, as Opus packets and VP8 frames. `createAudioDecoder()` turns the packets into samples.
+
+## Act for people
+
+Give the client a `key` from `newBotKey()` or from `/developers`, and it can ask people to let it do things in their name.
+
+```js
+const request = await client.requestGrant({
+	person: user,
+	abilities: [{ id: 'messages.send', why: 'To post your scores', required: true }]
+});
+await user.send({ content: 'Shall I?', components: [new RowBuilder(request.button())] });
+
+const { grant } = await request.answer(); // throws a GrantError if they refuse
+await client.as(grant).channels.send(channel, 'I won 3 to 1');
+```
+
+Everything done with `client.as()` is signed by itself. `grant` can be stored as JSON. It has a private key in it, so keep it as safe as the token. More is under [Act for people](https://docs.slyng.gg/bots/acting-for-people).
 
 ## Events
 

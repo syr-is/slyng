@@ -31,6 +31,7 @@ slyng-types = { path = "../../../../packages/rust/slyng-types" }
 # Mobile (Android / iOS): OAuth callback comes back via deep link.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-deep-link = "2"
+tauri-plugin-dashboard-sheet = { path = "plugins/dashboard-sheet" }
 
 # Desktop only: tauri-plugin-oauth depends on tiny_http which doesn't
 # build for Android / iOS. We bind a loopback HTTP server on a random
@@ -53,3 +54,6 @@ tauri-plugin-updater = "2"
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

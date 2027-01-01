@@ -70,8 +70,6 @@ An account with a [new ID](/specs/post-quantum) has two root keys. The same call
 
 ## Expired or revoked
 
-Site approvals in 1.3 have no end date. They hold until you revoke them. For a revoked approval, the list at your home shows when that happened, so older signatures can be judged by their date.
+Site approvals have no end date. They hold until you revoke them. For a revoked approval, the list at your home shows when that happened, so older signatures can be judged by their date.
 
-::: draft
-Keys further down could have an end date. An **expired** key can't do anything new, and what it signed in its time stays good. A **revoked** key can be marked as ended, which means the same, or as misused since a certain day. Then everything it signed from that day on stops counting. The rules are in [Key status](/specs/key-status).
-:::
+Keys further down, such as those of your devices and bots, can have an end date. An **expired** key can't do anything new, and what it signed in its time stays good. A **revoked** key can be marked as ended, which means the same, or as misused since a certain day. Then everything it signed from that day on stops counting. The rules are in [Key status](/specs/key-status).

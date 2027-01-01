@@ -4,7 +4,9 @@
 	import { PinOff, Pin, Loader2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { WsOp } from '@slyng/types';
+	import { unpinMessage } from '@slyng/app-core/signing/actions';
 	import { api } from '@slyng/app-core/api';
+	import ThroughBot from './through-bot.svelte';
 	import { onWsEvent } from '@slyng/app-core/stores/ws.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
@@ -13,6 +15,7 @@
 		id: string;
 		sender_id: string;
 		sender_instance_url?: string;
+		via_bot?: string;
 		content: string;
 		created_at: string;
 		deleted?: boolean;
@@ -23,6 +26,7 @@
 
 	const {
 		open,
+		serverId,
 		channelId,
 		canModerate,
 		showRemoved = false,
@@ -30,6 +34,7 @@
 		onJump
 	}: {
 		open: boolean;
+		serverId: string;
 		channelId: string;
 		canModerate: boolean;
 		/** Mirrors the channel header's "show removed messages" toggle. */
@@ -65,7 +70,7 @@
 
 	async function handleUnpin(messageId: string) {
 		try {
-			await api.channels.unpin(channelId, messageId);
+			await unpinMessage({ server: serverId, channel: channelId }, messageId);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to unpin');
 		}
@@ -147,6 +152,7 @@
 								<span class="truncate text-sm font-medium text-foreground">
 									{displayName(profile, pin.sender_id)}
 								</span>
+								<ThroughBot bot={pin.via_bot} />
 								<span class="text-[11px] text-muted-foreground">{formatTime(pin.created_at)}</span>
 								{#if pin.deleted}
 									<span

@@ -8,18 +8,18 @@ order: 5
 
 ## Choose a version
 
-Set `SLYNG_VERSION` to a full version, such as `1.4.0`, and you decide when your site changes. `1.4` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
+Set `SLYNG_VERSION` to a full version, such as `1.4.1`, and you decide when your site changes. `1.4` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
 
 ## Upgrade
 
 1. Read the notes of the new version on the [releases page](https://github.com/syr-is/slyng/releases).
 2. Make a backup, as below.
-3. Get the Compose file of the new version. Versions can add services or settings, as 1.2 did with `slyng-worker` and 1.3 did with the route for bots.
+3. Get the Compose file of the new version. Versions can add services or settings, as 1.2 did with `slyng-worker` and 1.3 did with the route for bots. If you set up your proxy by hand, 1.4 needs [two more paths](/hosting#5-set-up-the-proxy) for Sign in with Slyng.
 4. Set `SLYNG_VERSION` and start.
 
 ```bash
-git fetch --depth 1 origin tag v1.4.0
-git checkout v1.4.0
+git fetch --depth 1 origin tag v1.4.1
+git checkout v1.4.1
 docker compose up -d
 docker compose logs -f slyng-api
 ```
@@ -29,6 +29,8 @@ In Dokploy, change `SLYNG_VERSION` and press **Deploy**. The site is away for a 
 ::: warning
 With 1.4, apps and bots from before it can't join calls or write encrypted messages until they update. In a browser, reloading is enough. Permissions such as Speak and Attach Files now count, so look through your roles.
 :::
+
+1.4.1 adds two addresses, `/oauth/` and `/.well-known/openid-configuration`. With Traefik or Dokploy, the Compose file routes them by itself. If you wrote the rules of your proxy yourself, [add them](/hosting#5-set-up-the-proxy).
 
 Accounts only move to [new IDs](/roadmap/post-quantum-migration) when you turn that on. Make another backup right before. Once an account has moved, going back to 1.3 means restoring it.
 

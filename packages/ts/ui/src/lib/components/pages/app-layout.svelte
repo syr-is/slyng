@@ -9,7 +9,11 @@
 	import { adoptId } from '@slyng/app-core/utils/adopt-id';
 	import { connectWs, disconnectWs, onWsEvent } from '@slyng/app-core/stores/ws.svelte';
 	import { getPresenceData } from '@slyng/app-core/stores/presence.svelte';
-	import { startIdleWatcher, stopIdleWatcher, syncStatus } from '@slyng/app-core/stores/idle.svelte';
+	import {
+		startIdleWatcher,
+		stopIdleWatcher,
+		syncStatus
+	} from '@slyng/app-core/stores/idle.svelte';
 	import { api, apiReady } from '@slyng/app-core/api';
 	import { realtimeReady } from '@slyng/app-core/realtime';
 	import { getBootProgress, setBootStage } from '@slyng/app-core/boot-progress';
@@ -29,14 +33,24 @@
 	import '@slyng/app-core/stores/posts.svelte';
 	import { loadTrustedDomains } from '@slyng/app-core/stores/trusted-domains.svelte';
 	import { forgetSearch } from '@slyng/app-core/stores/message-search.svelte';
-	import { loadRelations, clearRelations, getRelations } from '@slyng/app-core/stores/relations.svelte';
+	import {
+		loadRelations,
+		clearRelations,
+		getRelations
+	} from '@slyng/app-core/stores/relations.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { WsOp, type IdentityChanged } from '@slyng/types';
 	import { displayName, getProfile } from '@slyng/app-core/stores/profiles.svelte';
-	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
+	import {
+		loadNotifications,
+		onNotificationClick
+	} from '@slyng/app-core/stores/notifications.svelte';
+	import { onInvited } from '@slyng/app-core/stores/bot-teams';
+	import { onNewBotKey } from '@slyng/app-core/stores/integrations.svelte';
 	import { followTransfers, onTransferSettled } from '@slyng/app-core/stores/transfers.svelte';
 	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
+	import { startSigning } from '@slyng/app-core/signing/device-key';
 	import { getDevices, startDevices } from '@slyng/app-core/encryption/devices.svelte';
 	import NewIdPrompt from '@slyng/ui/fragments/new-id-prompt.svelte';
 	import DeviceApproval from '@slyng/ui/fragments/device-approval.svelte';
@@ -114,6 +128,7 @@
 	async function startOnThisDevice({ did, former_did }: AuthIdentity) {
 		if (former_did) await adoptId(former_did, did);
 		startDevices(did).catch((err) => console.warn('[encryption]', err));
+		startSigning(did).catch((err) => console.warn('[signing]', err));
 		loadNotifications(did).catch((err) => console.warn('[notifications]', err));
 	}
 	onMount(() =>
@@ -195,6 +210,21 @@
 			else if (kind === 'export') toast.success('Your export is ready to download', options);
 			else toast.success('Everything from your file has been added', options);
 		})
+	);
+	onMount(() =>
+		onNewBotKey((name) =>
+			toast.info(`${name} has a new key. If that wasn't you, end it on the page for developers.`, {
+				duration: 20_000
+			})
+		)
+	);
+	onMount(() =>
+		onInvited((to) =>
+			toast.info(`You are invited to ${to}`, {
+				duration: 20_000,
+				action: { label: 'Open', onClick: () => void goto('/developers') }
+			})
+		)
 	);
 	onMount(() => onNotificationClick((path) => void goto(path)));
 	onMount(() => {
@@ -297,7 +327,9 @@
 	     recovery path. The reload button starts a fresh navigation, which
 	     re-imports `+layout.ts`, resets `initPromise`, and retries the
 	     whole chain. -->
-	<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+	<div
+		class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-background p-6 text-center"
+	>
 		<p class="text-sm font-medium text-foreground">Couldn't start slyng</p>
 		<p class="max-w-xs text-xs text-muted-foreground">
 			{err instanceof Error ? err.message : 'Unknown error during startup'}

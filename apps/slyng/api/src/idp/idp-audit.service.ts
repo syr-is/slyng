@@ -51,11 +51,44 @@ export type IdpAuditAction =
 	| 'bot_create'
 	| 'bot_token'
 	| 'bot_dashboard'
+	| 'bot_website'
 	| 'bot_delete'
 	| 'bot_unlist'
 	| 'bot_list_allow'
 	| 'dashboard_share'
 	| 'dashboard_unshare'
+	| 'bot_key'
+	| 'bot_update'
+	| 'bot_move'
+	| 'bot_server_leave'
+	| 'bot_sandbox_create'
+	| 'bot_sandbox_update'
+	| 'bot_sandbox_reset'
+	| 'bot_sandbox_delete'
+	| 'bot_tester_invite'
+	| 'bot_tester_join'
+	| 'bot_tester_remove'
+	| 'bot_test_server_create'
+	| 'bot_test_server_reset'
+	| 'bot_test_server_delete'
+	| 'bot_copy'
+	| 'bot_propose'
+	| 'bot_proposal_approve'
+	| 'bot_proposal_refuse'
+	| 'bot_proposal_withdraw'
+	| 'bot_team_create'
+	| 'bot_team_update'
+	| 'bot_team_delete'
+	| 'bot_team_invite'
+	| 'bot_team_join'
+	| 'bot_team_role'
+	| 'bot_team_leave'
+	| 'bot_team_remove'
+	| 'grant_refuse'
+	| 'grant_create'
+	| 'grant_end'
+	| 'connection_create'
+	| 'connection_remove'
 	| 'second_factor_add'
 	| 'second_factor_remove'
 	| 'backup_codes_create'
@@ -90,6 +123,8 @@ export class IdpAuditService {
 		targetKind: IdpAuditTargetKind;
 		targetId?: string | null;
 		metadata?: Record<string, unknown>;
+		/** For the activity list of a team of bot makers. */
+		teamId?: string;
 	}): Promise<void> {
 		try {
 			await this.repo.create({
@@ -98,6 +133,7 @@ export class IdpAuditService {
 				target_kind: params.targetKind,
 				target_id: params.targetId ?? null,
 				metadata: params.metadata ?? {},
+				...(params.teamId && { team_id: params.teamId }),
 				created_at: new Date()
 			});
 		} catch (err) {

@@ -199,6 +199,8 @@ test('files are encrypted before they leave the browser', async ({ browser }) =>
 });
 
 test('search looks through the whole history on the device', async ({ browser }) => {
+	// Writing all of it takes most of a minute on a slow computer.
+	test.setTimeout(120_000);
 	const { mine, theirs } = await encrypted(browser);
 	await send(mine, 'the very first word is Marmalade');
 	await expect(row(theirs, 'Marmalade')).toBeVisible();

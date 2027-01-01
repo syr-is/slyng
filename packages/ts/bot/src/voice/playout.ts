@@ -16,6 +16,8 @@ const READ_AHEAD_MS = { recorded: 3500, live: 30_000 };
 const BULKY_AHEAD_MS = { recorded: 700, live: 1200 };
 /** If one track is this far ahead, the other has a gap: go on without it. */
 const GAP_MS = 2500;
+/** If there is so much of one track and nothing of the other, that one won't come. */
+const ALONE_MS = 30_000;
 /** Older sound than this is of no use anymore. */
 const LATE_MS = 500;
 /** Being further behind a live stream than before is fine up to here. */
@@ -158,6 +160,13 @@ export class Playout {
 			(t) => this.needs(t) && this.ahead(t) < HEAD_START_MS[this.mode]
 		);
 		return waiting && ahead < GAP_MS + LATE_MS;
+	}
+
+	/** There is a lot of this track by now, and nothing at all of the bulky one. */
+	isAlone(name: string): boolean {
+		const { bulky } = this.options;
+		if (!bulky || name === bulky || this.tracks.get(bulky)!.first) return false;
+		return this.ahead(this.tracks.get(name)!) >= ALONE_MS;
 	}
 
 	/** How much of a track there is to play. */

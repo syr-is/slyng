@@ -37,8 +37,13 @@ import {
 	CreateThreadSchema,
 	AddBotSchema,
 	CreateBotSchema,
+	ConfirmField,
+	ConfirmSchema,
 	CreateBotTokenSchema,
+	ReplaceBotTokenSchema,
+	MoveBotSchema,
 	DeviceApproveSchema,
+	DeviceGrantSchema,
 	DeviceRemoveSchema,
 	DeviceRequestCreateSchema,
 	DeviceStartSchema,
@@ -135,7 +140,10 @@ import {
 	PollVoteSchema,
 	ReportCloseSchema,
 	ReportCreateSchema,
-	TimeoutMemberSchema
+	TimeoutMemberSchema,
+	EndBotKeySchema,
+	PermissionAnswerSchema,
+	RegisterBotKeySchema
 } from '@slyng/types';
 
 export function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
@@ -249,7 +257,10 @@ export class DmRequestAnswerDto extends dto(DmRequestAnswerSchema) {}
 
 export class AddBotDto extends dto(AddBotSchema) {}
 export class CreateBotDto extends dto(CreateBotSchema) {}
-export class CreateBotTokenDto extends dto(CreateBotTokenSchema) {}
+export class CreateBotTokenDto extends dto(CreateBotTokenSchema.extend(ConfirmField)) {}
+export class ReplaceBotTokenDto extends dto(ReplaceBotTokenSchema) {}
+export class MoveBotDto extends dto(MoveBotSchema) {}
+export class ConfirmDto extends dto(ConfirmSchema) {}
 export class UpdateBotDto extends dto(UpdateBotSchema) {}
 export class CreateWebhookDto extends dto(CreateWebhookSchema) {}
 export class UpdateWebhookDto extends dto(UpdateWebhookSchema) {}
@@ -326,12 +337,19 @@ const EditMessageSchema = BotMessagePartsSchema.extend({
 	'Send either an encrypted edit or an open one'
 );
 export class EditMessageDto extends dto(EditMessageSchema) {}
+export class DeviceGrantDto extends dto(DeviceGrantSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
 export class MessageSearchDto extends dto(MessageSearchQuerySchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}
 export class PollVoteDto extends dto(PollVoteSchema) {}
 export class PinMessageDto extends dto(PinMessageInputSchema) {}
+
+// ── Bots that act for people ────────────────────────────────────────
+
+export class PermissionAnswerDto extends dto(PermissionAnswerSchema) {}
+export class RegisterBotKeyDto extends dto(RegisterBotKeySchema) {}
+export class EndBotKeyDto extends dto(EndBotKeySchema) {}
 
 // ── Permission overrides ────────────────────────────────────────────
 

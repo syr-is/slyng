@@ -23,7 +23,7 @@ The [example](https://github.com/syr-is/slyng/tree/main/examples/dashboard) is a
 | Calls           | Everyone in a call with your bot                                                                                                   |
 | Direct messages | Whoever writes with your bot                                                                                                       |
 
-If you run Slyng on your own computer, `http://localhost` with another port works too.
+To try it on your own computer first, use a [sandbox](/bots/sandboxes). Its address can start with `http://localhost`. If you run Slyng itself on your computer, every bot can use that.
 
 People see your domain before they open it. If you move the dashboard to another domain or port, everyone is asked again, and nobody shares their profile with it anymore.
 
@@ -89,6 +89,8 @@ Take the bot's ID from the connected client, or from the statement of a bot you 
 
 - Let only the sites your bot is on frame the page, with `Content-Security-Policy: frame-ancestors https://chat.example`. Send `frame-ancestors 'none'` on every other page.
 - Don't send `X-Frame-Options`.
-- Try it at 320 pixels wide, with a keyboard, and in light and dark. On the desktop and phone apps it opens in the browser.
+- Don't count on cookies or storage from last time. The desktop and phone apps forget them when the dashboard closes. `private_id` is how you recognise someone.
+- Don't put frames of other websites into your page. The desktop app doesn't load them on macOS and Linux.
+- Try it at 320 pixels wide, with a keyboard, and in light and dark. The desktop app opens it in a window of its own, and the phone apps in a sheet.
 
 The [specification](/specs/dashboards) has every message and rule.

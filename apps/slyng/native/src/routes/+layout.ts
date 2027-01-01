@@ -7,15 +7,15 @@ import { setSessionTokenProvider } from '@slyng/app-core/idp-fetch';
 import { setDashboardOpener } from '@slyng/app-core/stores/dashboards.svelte';
 import { setDownloadOpener } from '@slyng/app-core/upload/identity-migration';
 import { getStoredHost, getStoredHostSync } from '$lib/host-store';
+import { dashboardOpener, openInBrowser } from '$lib/dashboards';
 import { createNativeApi } from '$lib/native-api';
 import { createNativeRealtime } from '$lib/native-realtime';
 
 export const ssr = false;
 export const prerender = false;
 
-const openInBrowser = (url: string) => invoke<void>('plugin:opener|open_url', { url });
 setDownloadOpener(openInBrowser);
-setDashboardOpener(openInBrowser);
+setDashboardOpener(dashboardOpener);
 
 let wiredHost: string | null = null;
 

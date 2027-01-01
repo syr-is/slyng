@@ -8,7 +8,7 @@ order: 1
 
 A bot is an account that a program uses. It can write messages, answer commands, show buttons and forms, help with moderation, and join calls to play sound and video. The program runs on a computer you choose, for example your own at home, and connects to the Slyng site.
 
-To make one, start with [your first bot](/bots/quick-start). It takes a few lines of TypeScript or JavaScript.
+To make one, start with [your first bot](/bots/quick-start). It takes a few lines of TypeScript or JavaScript, or of [Python](/bots/python).
 
 ## What a bot can see and do
 
@@ -48,15 +48,16 @@ A bot is run by whoever made it, on their own computer. The site can't check wha
 | Play sound or video in a call              | [Sound and video](/bots/voice-and-video)       |
 | Play a list of television channels         | [IPTV bot](/bots/iptv)                         |
 | Keep it running at home or on a server     | [Running a bot](/bots/hosting)                 |
+| Try changes without touching the live bot  | [Sandboxes](/bots/sandboxes)                   |
+| Make bots together with others             | [Teams](/bots/teams)                           |
 | Know how much and how often                | [Limits and errors](/bots/limits)              |
 | Post messages from a script, without a bot | [Webhooks](/bots/webhooks)                     |
+| Write it in Python                         | [Bots in Python](/bots/python)                 |
 | Look up a class or method                  | [Bot library](/reference/bot-library)          |
-| Write a bot in another language            | [Bot API](/reference/bot-api)                  |
+| Write a bot in yet another language        | [Bot API](/reference/bot-api)                  |
 
 If you host your own Slyng and bots can't connect, see [bots on your site](/hosting/bots).
 
-A bot can also have a [dashboard](/bots/dashboards), which is a web page of its own that opens from Slyng. Every site has a [list of public bots](/bots/sharing#finding-public-bots).
+A bot can also have a [dashboard](/bots/dashboards), which is a web page of its own that opens from Slyng. People can also [sign in](/bots/sign-in) to a website of yours outside Slyng. Every site has a [list of public bots](/bots/sharing#finding-public-bots).
 
-::: draft
-A bot acts as itself. How a person could let one do certain things in their name is described in [bot grants](/specs/bot-grants).
-:::
+A bot acts as itself. It can also ask people to let it [act for them](/bots/acting-for-people).

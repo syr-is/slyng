@@ -1,0 +1,5 @@
+.tauri/
+.build/
+/android/build/
+/ios/Package.resolved
+/permissions/

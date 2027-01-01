@@ -64,6 +64,8 @@ const buttons = [
 let sent: { to: string; op: number; d: any }[];
 let readable: Record<string, string[]>;
 let online: boolean;
+let trying: boolean;
+let counted: [string, number, number][];
 let botPermissions: bigint;
 let needs: string | undefined;
 let stored: Record<string, any>;
@@ -76,6 +78,8 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	sent = [];
 	online = true;
+	trying = false;
+	counted = [];
 	botPermissions = ~0n;
 	needs = undefined;
 	stored = {};
@@ -141,6 +145,12 @@ beforeEach(() => {
 		{
 			isOnline: () => online,
 			emitToUser: (to: string, { op, d }: any) => sent.push({ to, op, d: structuredClone(d) })
+		} as never,
+		{ canUse: async (did: string) => did !== MAREN || !trying } as never,
+		{
+			add: async (bot: string, _day: string, commands: number, errors: number) => {
+				counted.push([bot, commands, errors]);
+			}
 		} as never
 	);
 });
@@ -163,6 +173,35 @@ const say = (content: string, extra: object = {}, ephemeral = false) =>
 	({ type: 'message', body: { content, ...extra }, ephemeral }) as never;
 
 describe('using a command', () => {
+	it('is counted for its makers, with the ones it never answered', async () => {
+		vi.useFakeTimers();
+		const { id } = await service.use(CHANNEL, TEO, roll());
+		await service.respond(id, BOT, say('4'));
+		await service.use(CHANNEL, TEO, roll());
+		vi.advanceTimersByTime(60_000);
+		online = false;
+		await refused(service.use(CHANNEL, TEO, roll()));
+		expect(counted).toEqual([
+			[BOT, 1, 0],
+			[BOT, 1, 0],
+			[BOT, 0, 1],
+			[BOT, 1, 1]
+		]);
+	});
+
+	it('of a sandbox is only for those who make or test it, also by its buttons', async () => {
+		trying = true;
+		stored['message:form'] = {
+			id: 'message:form',
+			channel_id: CHANNEL,
+			sender_id: BOT,
+			content: 'Go?',
+			components: buttons
+		};
+		await expect(service.use(CHANNEL, MAREN, click('message:form'))).rejects.toThrow('sandbox');
+		expect(sent).toHaveLength(0);
+	});
+
 	it('reaches only its bot, and the answer says what it answers', async () => {
 		const { id } = await service.use(CHANNEL, TEO, roll([{ name: 'sides', value: 6 }]));
 		expect(sent).toHaveLength(1);

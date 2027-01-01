@@ -1,12 +1,17 @@
 ---
 title: Key status and verification
 description: How a key is ended, what that means for older signatures, and how anyone can check a signature up to the root key.
-status: draft
+status: available
+since: '1.4'
 order: 2
 spec: '0.1'
 ---
 
 A signature only says that some key signed something. To trust it, you want to know whose key it is, whether it was allowed to do that, and whether it still was at the time. This page has the rules. [Key trees](/specs/key-trees) explains grants.
+
+::: draft
+Slyng follows these rules **on one site**, for keys that the site hosts itself. It looks in its own database and asks nobody else. Asking other hosts for a status, and serving one to them, are drafts.
+:::
 
 ## Ending a key
 
@@ -39,7 +44,11 @@ Ending a key also ends every key below it.
 - A host MUST also refuse one whose `issuer` had been revoked, replaced or had run out by then. A thief with an old key could otherwise wipe out what came before.
 - A verifier can't see whether a `revoked_at` was made up. So it MUST take revocations from the hosts in the branch, and not from whoever shows it a signature.
 
-A person doesn't have to know any of these words. The app asks "Stop this bot" or "This bot did something it shouldn't have", and for the second, since when.
+A person doesn't have to know any of these words. They remove the bot, and its grants are `ended`. A bot's creator who replaces a stolen key can say since when it was misused.
+
+::: draft
+An app could also ask the person "This bot did something it shouldn't have", and since when. Slyng doesn't have that question yet.
+:::
 
 ## Receipts: when it really happened
 
@@ -64,6 +73,7 @@ A receipt is the word of that site. A dishonest site could put wrong times on th
 
 ## Asking a host
 
+::: draft
 `GET {key_tree}/branch/{grant id}` includes a status, signed by the host:
 
 ```json
@@ -97,6 +107,8 @@ That site gets addresses out of grants that strangers wrote, so it MUST:
 - only use the endpoint that the host's own manifest names, on the same origin
 - limit time (5 seconds), size (256 KB) and the number of hosts for one check (6)
 
+:::
+
 ## Checking a signature
 
 You need the action, its grants from the key up to the root, the rotation chain, the revocations and, unless the action is arriving right now, the receipt. Do these in order, and stop at the first that fails:
@@ -123,7 +135,7 @@ flowchart TD
 5. **Allowed.** The first grant covers the ability, the site and the server.
 6. **Not revoked.** No grant in the branch had a valid revocation in effect at that time. For an action that is arriving right now, any valid revocation counts.
 7. **Not expired.** Every grant in the branch had started, give or take 5 minutes, and none had run out at that time.
-8. **Everyone answered.** Go from the key up to the root. If a host didn't answer, name the last one that did, or `null` if there was none.
+8. **Everyone answered.** A site that hosts the whole branch has nobody to ask. Otherwise, go from the key up to the root. If a host didn't answer, name the last one that did, or `null` if there was none.
 
 | Result           | Meaning                                                            | Shown to people as                                     |
 | ---------------- | ------------------------------------------------------------------ | ------------------------------------------------------ |

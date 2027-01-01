@@ -114,6 +114,14 @@ This key is separate from the ones above. If it is lost, installed apps can't be
 
 On the desktop, function keys and combinations of Ctrl or Command with Shift work while another app is in front, during a call only. While registered, no other app gets that key, which is why single letters aren't. On Linux with Wayland every key works only while Slyng is in front.
 
+## Dashboards
+
+A bot's dashboard is somebody else's website, so it never gets into the app's own page. On the desktop it opens in a window of its own (`src-tauri/src/dashboard.rs`), and on a phone in a sheet (`src-tauri/plugins/dashboard-sheet`, in Swift and Kotlin).
+
+- Every command is listed in `src-tauri/permissions/app.toml`, which only the main window is granted. Tauri refuses a command that isn't listed, so a new one has to be added there.
+- Never name another window in `src-tauri/capabilities`, and never add `remote`.
+- `cargo test --lib` in `src-tauri` opens a dashboard window with a pretend system and tries every command from it.
+
 ## Architecture notes
 
 - API base URL is resolved at runtime via `@slyng/app-core/host`. The native app calls `setHost(<user-chosen URL>)` from `+layout.ts` after reading the persisted host out of `@tauri-apps/plugin-store`. If unset, the layout redirects to `/setup`.

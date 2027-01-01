@@ -21,6 +21,7 @@ Move the pointer over a message, or tap it on a phone.
 - **Start a thread** opens a side conversation about it.
 - **Edit** changes a message of your own. Polls can't be edited.
 - **Pin** keeps it in the channel's pinned messages. This needs Manage Messages.
+- **Who signed this** shows [which key signed it](/using/privacy#who-signed-a-message).
 - **Report to moderators** sends it to the people who moderate the server.
 - **Delete** removes your own message, or somebody else's if you have Manage Messages.
 

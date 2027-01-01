@@ -1,6 +1,6 @@
 {
 	"name": "@slyng/bot",
-	"version": "1.4.0",
+	"version": "1.4.1",
 	"description": "Make bots for Slyng: messages, commands, buttons, forms and calls.",
 	"license": "MIT",
 	"homepage": "https://github.com/syr-is/slyng/tree/main/packages/ts/bot#readme",
@@ -49,6 +49,16 @@
 				"default": "./dist/dashboard.cjs"
 			}
 		},
+		"./sign-in": {
+			"import": {
+				"types": "./dist/sign-in.d.ts",
+				"default": "./dist/sign-in.js"
+			},
+			"require": {
+				"types": "./dist/sign-in.d.cts",
+				"default": "./dist/sign-in.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -57,6 +67,8 @@
 	"sideEffects": false,
 	"scripts": {
 		"gen": "node scripts/generate-types.mjs",
+		"core:build": "node ../../rust/slyng-bot-core/codegen/build.mjs",
+		"core:check": "node ../../rust/slyng-bot-core/codegen/build.mjs --check",
 		"build": "tsup",
 		"dev": "tsup --watch",
 		"check": "tsc --noEmit",
@@ -70,10 +82,21 @@
 		"@grpc/proto-loader": "^0.8.1",
 		"@livekit/protocol": "^1.45.3",
 		"opusscript": "^0.1.1",
-		"werift": "^0.29.5"
+		"werift": "0.29.5"
+	},
+	"peerDependencies": {
+		"@slyng/bot-media": "workspace:*"
+	},
+	"peerDependenciesMeta": {
+		"@slyng/bot-media": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
+		"@slyng/bot-media": "workspace:*",
+		"@bytecodealliance/jco-transpile": "0.26.0",
 		"@slyng/call-keys": "workspace:*",
+		"@slyng/key-trees": "workspace:*",
 		"@types/node": "^22.10.7",
 		"prettier": "catalog:",
 		"tsup": "^8.5.1",

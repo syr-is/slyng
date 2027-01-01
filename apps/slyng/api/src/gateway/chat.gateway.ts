@@ -30,11 +30,13 @@ import {
 import { parseFrame, parseListField, type ListField } from './ws-payloads';
 import { VoiceService, type VoiceState } from '../voice/voice.service';
 import { LiveKitService } from '../voice/livekit.service';
+import { TooManyCalls } from '../voice/too-many-calls';
 import { AuthService } from '../auth/auth.service';
 import { UserRepository } from '../auth/user.repository';
 import { MemberAccessService } from '../auth/member-access.service';
 import { ProfileWatcherService } from '../profile-watcher/profile-watcher.service';
 import { serializeForWire } from '../common/serialize';
+import { signedBy } from '../common/acting';
 import { describeError } from '../common/describe-error';
 import { isChannelTopic } from '../common/channel-topics';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
@@ -53,6 +55,8 @@ interface ClientState {
 	sessionId?: string;
 	/** Bots only: which of its tokens this is signed in with. */
 	botTokenId?: string;
+	/** When it signed in. */
+	since?: Date;
 	subscribedChannels: Set<string>;
 	lastHeartbeat: number;
 	/** Set while it is being worked out who this is. */
@@ -100,8 +104,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	private readonly logger = new Logger(ChatGateway.name);
 	private clients = new Map<GatewayClient, ClientState>();
+	private readonly voiceTurns = new WeakMap<GatewayClient, Promise<void>>();
 	private readonly callChecks = new Map<string, NodeJS.Timeout>();
 	private userSockets = new Map<string, Set<GatewayClient>>();
+	/** The connection that each person's call was joined over. */
+	private readonly callers = new Map<string, GatewayClient>();
 	// Per-user real status. Invisible users are stored truthfully here but
 	// broadcast as 'offline' to everyone except themselves.
 	private presences = new Map<string, PresenceRecord>();
@@ -172,7 +179,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	async handleDisconnect(client: GatewayClient) {
 		const state = this.clients.get(client);
+		// First, so that a call it is just joining isn't left behind.
+		this.clients.delete(client);
 		if (state?.userId) {
+			if (this.callers.get(state.userId) === client) this.callers.delete(state.userId);
 			const sockets = this.userSockets.get(state.userId);
 			sockets?.delete(client);
 			if (!sockets || sockets.size === 0) {
@@ -180,29 +190,21 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				this.presences.delete(state.userId);
 				// Broadcast offline to everyone
 				this.broadcastPresenceUpdate(state.userId, { status: 'offline' });
-
-				// Evict from any voice channel they were in — the client can't
-				// send a clean VOICE_STATE_UPDATE on reload/crash, so the server
-				// has to reconcile. Only on the LAST socket of this user so
-				// that a second tab staying open doesn't kick them.
-				if (this.voiceService) {
-					try {
-						const prev = await this.voiceService.leave(state.userId);
-						if (prev) {
-							await this.announceCall(prev, {
-								user_id: state.userId,
-								channel_id: null,
-								action: 'leave'
-							});
-						}
-					} catch (err) {
-						this.logger.warn(`Voice cleanup failed on disconnect: ${(err as Error).message}`);
-					}
+			}
+			// Evict from any voice channel they were in — the client can't
+			// send a clean VOICE_STATE_UPDATE on reload/crash, so the server
+			// has to reconcile. For a person only on the LAST socket, so that
+			// a second tab staying open doesn't kick them. Each call of a bot
+			// belongs to the connection it joined with.
+			if (state.botTokenId || !this.userSockets.has(state.userId)) {
+				try {
+					await this.leaveCalls(state.userId, state.botTokenId ? { by: client } : {});
+				} catch (err) {
+					this.logger.warn(`Voice cleanup failed on disconnect: ${describeError(err)}`);
 				}
 			}
 		}
 		this.profileWatcher?.forgetClient(client);
-		this.clients.delete(client);
 	}
 
 	@SubscribeMessage('message')
@@ -285,7 +287,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 						this.rejectFrame(client, msg.op, frame.reason);
 						break;
 					}
-					this.settle(msg.op, this.handleVoiceStateUpdate(client, frame.value));
+					this.settle(
+						msg.op,
+						this.inTurn(client, () => this.handleVoiceStateUpdate(client, frame.value))
+					);
 					break;
 				}
 				case WsOp.WATCH_PROFILES: {
@@ -423,6 +428,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			state.userId = did;
 			if (session) state.sessionId = data.token;
 			state.botTokenId = bot?.token_id;
+			state.since = new Date();
 			this.logger.log(`handleIdentify OK did=${did.slice(0, 24)}...`);
 
 			// Load the user's last explicit presence preference from the DB so
@@ -477,8 +483,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				const own = this.presences.get(state.userId)!;
 				this.broadcastPresenceUpdate(state.userId, own);
 			}
-		} catch {
-			this.send(client, { op: WsOp.READY, d: { error: 'auth_failed' } });
+		} catch (err) {
+			this.logger.warn(`handleIdentify failed: ${describeError(err)}`);
+			// Nothing is wrong with them. They come back after this, and would
+			// otherwise stay connected without ever hearing of anything.
+			client.close(RECONNECT, 'try again');
 		}
 	}
 
@@ -579,12 +588,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
+	/** Somebody isn't in a server anymore. Without `user_id` the server itself is gone. */
+	readonly leftServer = new Subject<{ server_id: string; user_id?: string }>();
+
 	/**
 	 * Drop every server + channel topic for `userId`'s sockets and evict them
 	 * from any voice channel they're in within this server. Called right after
 	 * a kick / ban so the victim stops receiving events immediately.
 	 */
 	async evictUserFromServer(userId: string, serverId: string, channelIds: string[]): Promise<void> {
+		if (serverId) this.leftServer.next({ server_id: serverId, user_id: userId });
 		const topicSet = new Set<string>([serverId, ...channelIds]);
 		const sockets = this.userSockets.get(userId);
 		if (sockets) {
@@ -621,35 +634,60 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
+	/** Out of these calls, or all they are in, and everyone hears which. */
+	private async leaveCalls(
+		userId: string,
+		which: { channelIds?: string[]; by?: object } = {}
+	): Promise<VoiceState[]> {
+		const left = (await this.voiceService?.leave(userId, which)) ?? [];
+		await this.announceLeft(left);
+		return left;
+	}
+
+	private async announceLeft(left: VoiceState[]): Promise<void> {
+		for (const { user_id, server_id, channel_id } of left) {
+			const d = { user_id, channel_id, action: 'leave' };
+			await this.announceCall({ server_id, channel_id }, d);
+		}
+		// Apps from before bots could be in several calls take them out of all
+		// lists now, and with that from the picture someone is watching.
+		const servers = new Set(left.map((s) => s.server_id));
+		for (const state of left[0] ? (this.voiceService?.getUserStates(left[0].user_id) ?? []) : []) {
+			if (servers.has(state.server_id)) await this.announceCall(state, stateUpdate(state));
+		}
+	}
+
 	/** A moderator muted or deafened someone, or undid it. Everyone is told, them included. */
 	async moderateCall(userId: string, serverId: string): Promise<void> {
-		const current = this.voiceService?.getUserState(userId);
-		if (current?.server_id !== serverId) return;
-		const rights = await this.memberAccess?.callRights(userId, current.channel_id);
-		if (!rights) return;
-		await this.livekit?.setRights(current.channel_id, userId, rights);
-		const updated = this.voiceService?.setModerated(userId, {
-			server_mute: rights.muted,
-			server_deaf: rights.deafened
-		});
-		if (updated) await this.announceCall(updated, stateUpdate(updated));
+		const states = this.voiceService?.getUserStates(userId) ?? [];
+		for (const { server_id, channel_id } of states) {
+			if (server_id !== serverId) continue;
+			const rights = await this.memberAccess?.callRights(userId, channel_id);
+			if (!rights) continue;
+			await this.livekit?.setRights(channel_id, userId, rights);
+			const updated = this.voiceService?.setModerated(userId, channel_id, {
+				server_mute: rights.muted,
+				server_deaf: rights.deafened
+			});
+			if (updated) await this.announceCall(updated, stateUpdate(updated));
+		}
 	}
 
 	/**
-	 * Take someone out of any call they are in on this server. Both halves
-	 * matter: clearing the voice state updates the member lists, and removing
-	 * them from the LiveKit room is what actually stops the audio.
+	 * Take someone out of these calls, whichever they are in, and no others.
+	 * Both halves matter: clearing the voice state updates the member lists, and
+	 * removing them from the LiveKit room is what actually stops the audio.
 	 */
 	async evictFromCall(userId: string, serverId: string, channelIds: string[]): Promise<void> {
-		const current = this.voiceService?.getUserState(userId);
-		if (!current || !channelIds.includes(current.channel_id)) {
-			// Someone can hold a token and join without ever telling us.
-			await this.livekit?.removeFromCalls(userId, channelIds);
-			return;
-		}
-		await this.voiceService?.leave(userId);
-		await this.livekit?.removeParticipant(current.channel_id, userId);
-		await this.announceCall(current, { user_id: userId, channel_id: null, action: 'leave' });
+		const left = (await this.voiceService?.leave(userId, { channelIds })) ?? [];
+		const known = new Set(left.map((s) => s.channel_id));
+		for (const id of known) await this.livekit?.removeParticipant(id, userId);
+		await this.announceLeft(left);
+		// Someone can hold a token and join without ever telling us.
+		await this.livekit?.removeFromCalls(
+			userId,
+			channelIds.filter((id) => !known.has(id))
+		);
 	}
 
 	/**
@@ -747,18 +785,37 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * `VoiceService.join` throws `NotFoundException` before it mutates any
 	 * state. Broken input fails loudly and changes nothing, rather than
 	 * quietly doing the one thing the user didn't ask for.
+	 *
+	 * A bot can be in several calls, and says so with `in_call`. Whether it is a
+	 * bot comes from the token of this connection, never from the frame.
 	 */
+	/** Joining waits for the database, and a goodbye right after it has to wait for that. */
+	private inTurn(client: GatewayClient, run: () => Promise<void>): Promise<void> {
+		const turn = (this.voiceTurns.get(client) ?? Promise.resolve()).then(run);
+		this.voiceTurns.set(
+			client,
+			turn.catch(() => {})
+		);
+		return turn;
+	}
+
 	private async handleVoiceStateUpdate(client: GatewayClient, data: WsVoiceStateUpdatePayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId || !this.voiceService) return;
 
-		if (data.channel_id === null) {
-			// Disconnect from voice
-			const prev = await this.voiceService.leave(state.userId);
-			if (prev) {
-				// Broadcast to server topic so all server members see it (not just voice participants)
-				await this.announceCall(prev, { user_id: state.userId, channel_id: null, action: 'leave' });
-			}
+		const isBot = !!state.botTokenId;
+		const caller = this.callers.get(state.userId);
+		const isInOtherWindow = !isBot && !!caller && caller !== client && this.clients.has(caller);
+		// A window that lost its call to another one says goodbye as well, and
+		// that the camera is off. Neither is about the call they are in now.
+		const isJoin = data.self_mute !== undefined || data.self_deaf !== undefined;
+		if (isInOtherWindow && (data.channel_id === null || !isJoin)) return;
+		if (data.channel_id === null || (isBot && data.in_call === false)) {
+			// Broadcast to server topic so all server members see it (not just voice participants)
+			await this.leaveCalls(state.userId, {
+				channelIds: data.channel_id === null ? undefined : [data.channel_id],
+				by: isBot ? client : undefined
+			});
 			return;
 		}
 
@@ -767,12 +824,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		// must always go through the full join path to handle tab-reload races
 		// where the old socket hasn't disconnected yet.
 		const isVideoStateUpdate = data.has_camera !== undefined || data.has_screen !== undefined;
-		const existingState = this.voiceService.getUserState(state.userId);
-		if (existingState && existingState.channel_id === data.channel_id && isVideoStateUpdate) {
+		const existingState = this.voiceService.getState(state.userId, data.channel_id);
+		if (existingState && isVideoStateUpdate) {
+			// The newest connection that speaks for a bot's call keeps it.
+			if (isBot) this.voiceService.handOver(existingState, client);
 			// State update (mute/deaf/camera/screen toggle)
 			if (data.self_mute !== undefined || data.self_deaf !== undefined) {
 				await this.voiceService.updateState(
 					state.userId,
+					data.channel_id,
 					data.self_mute ?? existingState.self_mute,
 					data.self_deaf ?? existingState.self_deaf
 				);
@@ -780,12 +840,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			if (data.has_camera !== undefined || data.has_screen !== undefined) {
 				this.voiceService.updateVideoState(
 					state.userId,
+					data.channel_id,
 					data.has_camera ?? existingState.has_camera,
 					data.has_screen ?? existingState.has_screen
 				);
 			}
-			const updated = this.voiceService.getUserState(state.userId)!;
-			await this.announceCall(updated, stateUpdate(updated), state.userId);
+			// Unless they left while that was saved.
+			const updated = this.voiceService.getState(state.userId, data.channel_id);
+			if (updated) await this.announceCall(updated, stateUpdate(updated), state.userId);
 			return;
 		}
 
@@ -797,11 +859,42 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			return;
 		}
 
+		// Gone in the meantime, and nothing would end the call later.
+		if (!this.clients.has(client)) return;
+
 		// Join voice channel
-		const voiceState = await this.voiceService.join(state.userId, data.channel_id, '', {
-			server_mute: rights.muted,
-			server_deaf: rights.deafened
-		});
+		const joined = await this.voiceService
+			.join(
+				state.userId,
+				data.channel_id,
+				'',
+				{
+					self_mute: data.self_mute ?? false,
+					self_deaf: data.self_deaf ?? false,
+					has_camera: data.has_camera ?? false,
+					has_screen: data.has_screen ?? false,
+					server_mute: rights.muted,
+					server_deaf: rights.deafened
+				},
+				isBot ? { by: client, beside: data.in_call === true } : undefined
+			)
+			.catch(async (err) => {
+				if (!(err instanceof TooManyCalls)) throw err;
+				// The way in was refused already, so this one didn't ask for it.
+				this.logger.warn(`Voice join denied did=${state.userId?.slice(0, 24)}: ${err.message}`);
+				await this.livekit?.removeFromCalls(state.userId!, [data.channel_id!]);
+				return null;
+			});
+		if (!joined) return;
+		const { state: voiceState, left } = joined;
+		if (!isBot) this.callers.set(state.userId, client);
+		await this.announceLeft(left);
+		// The other window doesn't know, and would go on listening there.
+		if (isInOtherWindow && left.length) {
+			const ids = left.map((s) => s.channel_id);
+			await this.livekit?.removeFromCalls(state.userId, ids);
+		}
+		const isOnly = this.voiceService.getUserStates(state.userId).length === 1;
 		// Their call token may be from before the last change.
 		void this.livekit?.setRights(data.channel_id, state.userId, rights);
 
@@ -820,7 +913,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				server_deaf: voiceState.server_deaf,
 				has_camera: voiceState.has_camera,
 				has_screen: voiceState.has_screen,
-				action: 'join',
+				// Apps from before 1.4 take a join to mean leaving every other call,
+				// so a bot's further ones come as an update, which they add.
+				action: isOnly ? 'join' : 'state_update',
+				joined: true,
 				/** First one in: this is where a direct call rings. */
 				started: this.voiceService.getChannelUsers(data.channel_id).length === 1
 			},
@@ -870,6 +966,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		return [...(this.userSockets.get(userId) ?? [])].some((client) =>
 			'deliver' in client ? client.open && !client.waiting : client.readyState === WebSocket.OPEN
 		);
+	}
+
+	/** How many programs are signed in as a bot, and since when one always was. */
+	connectionsOf(did: string): { count: number; since: Date | null } {
+		const states = [...(this.userSockets.get(did) ?? [])].flatMap(
+			(client) => this.clients.get(client)?.since ?? []
+		);
+		states.sort((a, b) => a.getTime() - b.getTime());
+		return { count: states.length, since: states[0] ?? null };
 	}
 
 	/**
@@ -945,9 +1050,27 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		await this.leaveAllCalls(did);
 	}
 
+	/**
+	 * The time of a replaced token is over. What goes on with the new one stays as it is,
+	 * its calls too.
+	 */
+	async letBotTokenEnd(did: string, tokenId: string, reason: string): Promise<void> {
+		const own = [...this.clients].filter(([, state]) => state.botTokenId === tokenId);
+		const others = [...this.clients.values()].some(
+			(state) => state.userId === did && state.botTokenId !== tokenId
+		);
+		if (!others) return this.endBotToken(did, tokenId, reason);
+		for (const [client] of own) {
+			const left = await this.leaveCalls(did, { by: client });
+			for (const { channel_id } of left) await this.livekit?.removeParticipant(channel_id, did);
+			this.send(client, { op: WsOp.SESSION_ENDED, d: { reason } });
+			client.close(4001, 'session ended');
+		}
+	}
+
 	async leaveAllCalls(did: string): Promise<void> {
-		const known = this.voiceService?.getUserState(did);
-		if (known) await this.evictFromCall(did, known.server_id, [known.channel_id]);
+		const left = await this.leaveCalls(did);
+		for (const { channel_id } of left) await this.livekit?.removeParticipant(channel_id, did);
 		await this.livekit?.removeFromCalls(did);
 	}
 
@@ -968,8 +1091,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			map.delete(from);
 		}
 		// Before the others hear of the new ID: they know the call by the older one.
-		const call = await this.voiceService?.leave(from);
-		if (call) await this.announceCall(call, { user_id: from, channel_id: null, action: 'leave' });
+		await this.leaveCalls(from);
 
 		const d: IdentityChanged = { from, to };
 		for (const [client, state] of this.clients) {
@@ -1056,7 +1178,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	private send(client: GatewayClient, data: { op: number; d: unknown }) {
+	private send(client: GatewayClient, event: { op: number; d: unknown }) {
+		const via_bot = signedBy().via_bot;
+		// Next to the event, as what is in it may be about somebody else's message. Who
+		// removed a message is for moderators alone, and they get an update instead.
+		const data = via_bot && event.op !== WsOp.MESSAGE_DELETE ? { ...event, via_bot } : event;
 		if ('deliver' in client) {
 			if (client.open) client.deliver(serializeForWire(data) as { op: number; d: unknown });
 			return;

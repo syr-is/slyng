@@ -26,6 +26,9 @@ import { CategoryModule } from './category/category.module';
 import { EncryptionModule } from './encryption/encryption.module';
 import { GroupModule } from './group/group.module';
 import { NotificationModule } from './notification/notification.module';
+import { BotAccessModule } from './bot-access/bot-access.module';
+import { BotSandboxModule } from './bot-sandbox/bot-sandbox.module';
+import { BotTeamModule } from './bot-team/bot-team.module';
 import { BotApiModule } from './bot-api/bot-api.module';
 import { InteractionModule } from './interaction/interaction.module';
 import { IntegrationModule } from './integration/integration.module';
@@ -34,6 +37,9 @@ import { IdpModule } from './idp/idp.module';
 import { ServerMediaModule } from './server-media/server-media.module';
 import { ClipsModule } from './clips/clips.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { BotGrantsModule } from './bot-grants/bot-grants.module';
+import { GrantsModule } from './grants/grants.module';
+import { SignInModule } from './sign-in/sign-in.module';
 import { ReportModule } from './report/report.module';
 import { join } from 'node:path';
 
@@ -66,6 +72,9 @@ import { join } from 'node:path';
 		OverrideModule,
 		CategoryModule,
 		IdpModule,
+		BotAccessModule,
+		BotTeamModule,
+		BotSandboxModule,
 		AccountDeletionModule,
 		IntegrationModule,
 		ServerMediaModule,
@@ -76,6 +85,9 @@ import { join } from 'node:path';
 		EncryptionModule,
 		InteractionModule,
 		DashboardModule,
+		GrantsModule,
+		SignInModule,
+		BotGrantsModule,
 		BotApiModule
 	],
 	providers: [

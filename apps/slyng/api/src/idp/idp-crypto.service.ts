@@ -21,6 +21,9 @@ const ARGON2_OPTIONS = {
 	parallelism: 4
 };
 
+const KEY_OPEN_MS = 10 * 60_000;
+const MAX_OPEN_KEYS = 1000;
+
 /**
  * Crypto entry point for the local IdP. Initializes the WASM module at
  * bootstrap and owns the config-bound operations: password hashing, seed
@@ -151,16 +154,48 @@ export class IdpCryptoService implements OnModuleInit {
 		return createAegisBundle(privateKey, this.getDelegateSecret());
 	}
 
-	/** Run an action with the decrypted delegate key, then zero it. */
+	/**
+	 * Run an action with a copy of the decrypted delegate key, then zero it.
+	 * Opening one takes over a tenth of a second by design and holds everything
+	 * else up, which is too long for each message. So it stays open for a while:
+	 * this process has the secret for all of them anyway. Callers look up first
+	 * whether the key may still be used.
+	 */
 	async withDelegateKey<T>(
 		bundle: AegisBundle,
 		action: (seed: Uint8Array) => Promise<T>
 	): Promise<T> {
-		const seed = await decryptAegisBundle(bundle, this.getDelegateSecret());
+		const seed = Uint8Array.from(await this.openDelegateKey(bundle));
 		try {
 			return await action(seed);
 		} finally {
 			seed.fill(0);
 		}
+	}
+
+	private readonly open = new Map<string, Promise<Uint8Array>>();
+
+	private openDelegateKey(bundle: AegisBundle): Promise<Uint8Array> {
+		// All of it, so that a changed one is never taken for the one that was opened.
+		const id = JSON.stringify([bundle.pub, bundle.salt, bundle.nonce, bundle.ct, bundle.tag]);
+		const known = this.open.get(id);
+		if (known) return known;
+		const opened = decryptAegisBundle(bundle, this.getDelegateSecret());
+		const [oldest] = this.open.keys();
+		if (this.open.size >= MAX_OPEN_KEYS) this.close(oldest);
+		this.open.set(id, opened);
+		const close = () => this.open.get(id) === opened && this.close(id);
+		setTimeout(close, KEY_OPEN_MS).unref();
+		opened.catch(close);
+		return opened;
+	}
+
+	private close(id: string): void {
+		const opened = this.open.get(id);
+		this.open.delete(id);
+		opened?.then(
+			(seed) => seed.fill(0),
+			() => {}
+		);
 	}
 }

@@ -1,7 +1,9 @@
+export type { Acting, ChannelRef, MessageRef, TextOptions } from './acting';
 export * from './builders';
 export {
 	Client,
 	type ClientEvents,
+	type BotEnvironment,
 	type ClientOptions,
 	type DeletedMessage,
 	type OwnVoiceState,
@@ -12,8 +14,20 @@ export {
 } from './client';
 export { Collection } from './collection';
 export { Collector, type AwaitOptions, type CollectorOptions, type EndReason } from './collector';
-export { SlyngError, type SlyngErrorCode } from './errors';
+export { GrantError, SlyngError, type SlyngErrorCode } from './errors';
 export type { FileData, FileInput } from './files';
+export {
+	newBotKey,
+	GrantRequest,
+	type Ability,
+	type AbilityRequest,
+	type BotGrant,
+	type GrantAnswer,
+	type GrantIdentity,
+	type GrantNews,
+	type GrantRequestOptions,
+	type KnownPerson
+} from './grants';
 export type { Attachment, EditOptions, MessageOptions, Ref } from './message-options';
 export {
 	PermissionFlags,

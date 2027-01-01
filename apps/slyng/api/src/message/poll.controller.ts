@@ -1,15 +1,20 @@
 import { Body, Controller, Get, HttpException, Param, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Signable } from '../auth/acting-gate';
 import type { AuthedRequest } from '../auth/authed-request';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
 import { PollCreateDto, PollVoteDto } from '../dto';
+import { SigningService } from '../grants/signing.service';
 import { PollService } from './poll.service';
 
 @ApiTags('polls')
 @Controller('channels/:channelId/polls')
 export class PollController {
-	constructor(private readonly polls: PollService) {}
+	constructor(
+		private readonly polls: PollService,
+		private readonly signing: SigningService
+	) {}
 
 	@Post()
 	@RequirePermission('CREATE_POLLS')
@@ -19,10 +24,11 @@ export class PollController {
 		@Body() body: PollCreateDto,
 		@Req() req: AuthedRequest
 	) {
-		return this.polls.create(channelId, this.user(req), body);
+		return this.polls.create(channelId, this.user(req), body, this.signing.for(req));
 	}
 
 	@Put(':messageId/vote')
+	@Signable('VotePoll')
 	@RequirePermission('ADD_REACTIONS')
 	@ApiOperation({ summary: 'Set your vote, or take it back with an empty list' })
 	vote(

@@ -29,8 +29,14 @@ const swap = (column: string) => `IF ${column} = $from { $to } ELSE { ${column} 
  * finds nothing then, so the same list also catches what was written late.
  */
 const REWRITE: string[] = [
-	...Object.entries(SHORT_LIVED).map(([table, column]) => `DELETE ${table} WHERE ${column} = $from`),
+	...Object.entries(SHORT_LIVED).map(
+		([table, column]) => `DELETE ${table} WHERE ${column} = $from`
+	),
 	`DELETE kv WHERE value.did = $from OR string::ends_with(<string>record::id(id), ':' + $from)`,
+	// A grant names both IDs, so none of them fits anymore. Bots ask again.
+	`UPDATE key_grant SET ended_at = time::now(), end_reason = 'moved'
+	 WHERE (did = $from OR bot_did = $from) AND ended_at IS NONE RETURN NONE`,
+	`DELETE connection WHERE needs_grant = true AND (did = $from OR bot_did = $from)`,
 	// Dashboards that are open.
 	`UPDATE kv SET value.bot_did = $to WHERE value.bot_did = $from RETURN NONE`,
 	...OWNED.flatMap((table) => [
@@ -44,6 +50,8 @@ const REWRITE: string[] = [
 			`UPDATE ${table} SET ${columns.map((c) => `${c} = ${swap(c)}`).join(', ')}
 			 WHERE ${columns.map((c) => `${c} = $from`).join(' OR ')} RETURN NONE`
 	),
+	`UPDATE bot SET website_secrets[WHERE made_by = $from].made_by = $to
+	 WHERE website_secrets.made_by CONTAINS $from RETURN NONE`,
 	`UPDATE message SET mentions = array::union(array::complement(mentions, [$from]), [$to])
 	 WHERE mentions CONTAINS $from RETURN NONE`,
 	`UPDATE comment SET ancestor_chain = string::split(string::replace(array::join(ancestor_chain, ' '), $from, $to), ' ')
@@ -151,9 +159,11 @@ export class IdentityUpgradeRepository {
 
 	/** Bots whose ID is still an older one. */
 	async findBots(): Promise<IdentityRow[]> {
-		const [rows] = await this.db.getDb().query<[IdentityRow[]]>(
-			`SELECT * FROM identity WHERE genesis IS NONE AND did IN (SELECT VALUE did FROM bot)`
-		);
+		const [rows] = await this.db
+			.getDb()
+			.query<
+				[IdentityRow[]]
+			>(`SELECT * FROM identity WHERE genesis IS NONE AND did IN (SELECT VALUE did FROM bot)`);
 		return rows;
 	}
 
