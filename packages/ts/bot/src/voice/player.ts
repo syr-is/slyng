@@ -84,8 +84,16 @@ export interface PlayOptions extends SourceOptions {
 	audioOnly?: boolean;
 	/** Where to start, in milliseconds. Not for live streams. */
 	start?: number;
-	/** Whether to stay with the present after a stall. Found out by itself. */
+	/**
+	 * Whether this happens now: it stays with the present after a stall, and
+	 * viewers can go back in it by themselves. Found out by itself.
+	 */
 	live?: boolean;
+	/**
+	 * How many minutes each viewer may go back in a live stream, for themselves.
+	 * 0 is not at all. Without this, it is up to them. Nothing for anything else.
+	 */
+	rewind?: number;
 }
 
 export type PlayerState = 'idle' | 'buffering' | 'playing' | 'paused';
@@ -377,6 +385,9 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			this.drop(this.session, new PlayerError('stopped', 'Something else came on'), true);
 		}
 		const { video, audio = [{}], subtitles = [], width = 1280, height = 720 } = options;
+		if (options.rewind !== undefined && !(options.rewind >= 0)) {
+			throw new RangeError('The minutes to go back can only be 0 or more');
+		}
 		const single = { codec: 'vp8' as const, width, height, fps: options.fps };
 		const versions = options.audioOnly
 			? []
@@ -692,7 +703,8 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			audio: await Promise.all(audio),
 			subtitles: subtitles.map(({ options }, i) => {
 				return { id: `s${i + 1}`, ...about(options), kind: options.kind ?? 'subtitles' };
-			})
+			}),
+			...(session.live && { live: true, rewind: session.options.rewind })
 		};
 		if (!this.isFed(session, feed)) return;
 		sender.start(offer);

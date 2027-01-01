@@ -73,7 +73,7 @@ class CallKeyProvider extends BaseKeyProvider {
 }
 
 function startWorker(): Worker {
-	const worker = new Worker(new URL('livekit-client/e2ee-worker', import.meta.url), {
+	const worker = new Worker(new URL('./call-worker.js', import.meta.url), {
 		type: 'module'
 	});
 	// LiveKit switches encryption off for a person when the server says their
@@ -96,6 +96,8 @@ export class CallEncryption {
 	readonly worker = startWorker();
 	/** For what isn't sound or video. */
 	readonly box: StreamBox;
+	/** Hands out copies of what was decrypted. See `call-worker`. */
+	readonly tap: MessagePort;
 
 	private readonly keys: CallKeyExchange;
 	private room: Room | null = null;
@@ -106,6 +108,9 @@ export class CallEncryption {
 		private readonly pair: CallKeyPair
 	) {
 		this.box = new StreamBox(call, did);
+		const { port1, port2 } = new MessageChannel();
+		this.tap = port1;
+		this.worker.postMessage({ kind: 'tap' }, [port2]);
 		this.keys = new CallKeyExchange(call, did, pair, {
 			send: async (to, topic, data) =>
 				this.room?.localParticipant.publishData(data, {
@@ -159,6 +164,11 @@ export class CallEncryption {
 			.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
 				if (participant) this.keys.receive(participant.identity, topic, payload);
 			});
+	}
+
+	/** Asks the browser to send the whole picture of this track, where it encrypts in the worker. */
+	sendWholePicture(track: string): void {
+		this.worker.postMessage({ kind: 'keyframe', data: { track } });
 	}
 
 	stop(): void {

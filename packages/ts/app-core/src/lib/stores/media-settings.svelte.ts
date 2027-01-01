@@ -11,6 +11,7 @@ const KEY_SPEAKER = 'slyng:speaker_device_id';
 const KEY_ECHO = 'slyng:echo_cancellation';
 const KEY_NOISE = 'slyng:noise_suppression';
 const KEY_AGC = 'slyng:auto_gain_control';
+const KEY_REWIND = 'slyng:rewind_minutes';
 const KEY_PTT = 'slyng:push_to_talk';
 const KEY_PTT_KEY = 'slyng:push_to_talk_key';
 const KEY_PTT_DELAY = 'slyng:push_to_talk_release_ms';
@@ -46,6 +47,11 @@ let echoCancellation = $state<boolean>(readBool(KEY_ECHO, true));
 let noiseSuppression = $state<boolean>(readBool(KEY_NOISE, true));
 let autoGainControl = $state<boolean>(readBool(KEY_AGC, true));
 
+/** What can be chosen. 0 is off. */
+export const REWIND_MINUTES = [0, 2, 5, 10];
+const savedRewind = Number(readString(KEY_REWIND) ?? 5);
+let rewindMinutes = $state<number>(REWIND_MINUTES.includes(savedRewind) ? savedRewind : 5);
+
 let pushToTalk = $state<boolean>(readBool(KEY_PTT, false));
 /** See `voice/talk-key`. It names a place on the keyboard, not a letter. */
 let pushToTalkKey = $state<string>(readString(KEY_PTT_KEY) ?? 'Backquote');
@@ -53,6 +59,8 @@ let pushToTalkReleaseMs = $state<number>(Number(readString(KEY_PTT_DELAY) ?? 200
 
 export function getMediaSettings() {
 	return {
+		/** How much of a live stream is kept to go back to. */
+		get rewindMinutes() { return rewindMinutes; },
 		get pushToTalk() { return pushToTalk; },
 		get pushToTalkKey() { return pushToTalkKey; },
 		get pushToTalkReleaseMs() { return pushToTalkReleaseMs; },
@@ -93,6 +101,11 @@ export function setNoiseSuppression(v: boolean) {
 export function setAutoGainControl(v: boolean) {
 	autoGainControl = v;
 	writeBool(KEY_AGC, v);
+}
+
+export function setRewindMinutes(minutes: number) {
+	rewindMinutes = minutes;
+	writeString(KEY_REWIND, String(minutes));
 }
 
 export function setPushToTalk(v: boolean) {

@@ -22,12 +22,13 @@
 	let open = $state(false);
 	let height = $state(1080);
 	let fps = $state(30);
+	let rewindable = $state(false);
 	let files = $state<HTMLInputElement>();
 
 	async function shareScreen() {
 		open = false;
 		try {
-			await startScreenShare({ height, fps });
+			await startScreenShare({ height, fps }, rewindable);
 		} catch (err) {
 			if (err instanceof ScreenSharePermissionError && err.reason === 'denied') {
 				toast.info('Screen share cancelled');
@@ -83,6 +84,14 @@
 				</select>
 			</label>
 			{#if isScreenShareSupported()}
+				<label class="flex min-h-9 items-center justify-between gap-3 text-sm">
+					<span class="text-muted-foreground">Let viewers rewind your screen</span>
+					<input
+						type="checkbox"
+						bind:checked={rewindable}
+						class="h-4 w-4 shrink-0 cursor-pointer accent-primary"
+					/>
+				</label>
 				<Button onclick={shareScreen}><Monitor /> Share your screen</Button>
 			{/if}
 			{#if canShareFiles()}

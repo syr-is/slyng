@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { readStreamWant, STREAM_TOPICS, STREAM_TRACK, type StreamManifest } from '@slyng/call-keys';
 import type { Call } from './call';
 
-type Offer = Pick<StreamManifest, 'video' | 'audio' | 'subtitles'>;
+type Offer = Pick<StreamManifest, 'video' | 'audio' | 'subtitles' | 'live' | 'rewind'>;
 
 export class StreamSender {
 	readonly id = randomBytes(12).toString('hex');

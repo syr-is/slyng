@@ -285,7 +285,7 @@ These come from `@slyng/bot/voice`. [Sound and video](/bots/voice-and-video) sho
 | `detach(call)`                      | Takes it out of this call. Resolves once it is gone |
 | `calls`                             | The calls that get it                               |
 
-The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `start`, `live`, `userAgent`, `ffmpeg` (the path of the program), `allowFiles` and `allowLocal`.
+The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `start`, `live`, `rewind` (the most minutes that viewers may go back in a live stream, `0` for not at all), `userAgent`, `ffmpeg` (the path of the program), `allowFiles` and `allowLocal`.
 
 | Function                                | What it does                                                                                                        |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
