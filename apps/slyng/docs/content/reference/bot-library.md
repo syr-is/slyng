@@ -30,22 +30,24 @@ await client.login(process.env.SLYNG_TOKEN!);
 | `key`           | The bot's own key, from `newBotKey()` or `/developers`. Needed to [act for people](/bots/acting-for-people) |
 | `allowInsecure` | Allows `http://` to another computer. Anyone on the way can then read the token                             |
 
-| Method or property                            | What it does                                          |
-| --------------------------------------------- | ----------------------------------------------------- |
-| `login(token)`                                | Connects, and stays connected                         |
-| `destroy()`                                   | Disconnects and leaves the call                       |
-| `isReady()`                                   | Whether it is connected                               |
-| `user`                                        | The bot itself, or `null` until it is ready           |
-| `servers.cache`                               | The servers the bot is in                             |
-| `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages         |
-| `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID                  |
-| `users.send(user, message)`                   | Writes a direct message                               |
-| `commands.set(list)`, `commands.fetch()`      | Commands that work everywhere                         |
-| `presences`, `voiceStates`                    | Who is online, and who is in a call, by DID           |
-| `setPresence(presence)`                       | Changes the bot's status                              |
-| `requestGrant(options)`                       | Asks someone to let the bot know them or act for them |
-| `as(grant)`                                   | Does things for someone who allowed it                |
-| `voiceState`, `setVoiceState(state)`          | The call the bot is in. `join()` sets it by itself    |
+| Method or property                            | What it does                                                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `login(token)`                                | Connects, and stays connected                                                                      |
+| `destroy()`                                   | Disconnects and leaves all calls                                                                   |
+| `isReady()`                                   | Whether it is connected                                                                            |
+| `user`                                        | The bot itself, or `null` until it is ready                                                        |
+| `servers.cache`                               | The servers the bot is in                                                                          |
+| `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages                                                      |
+| `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID                                                               |
+| `users.send(user, message)`                   | Writes a direct message                                                                            |
+| `commands.set(list)`, `commands.fetch()`      | Commands that work everywhere                                                                      |
+| `presences`, `voiceStates`                    | Who is online, and who is in a call, by DID                                                        |
+| `voiceStatesOf(user)`                         | Every call someone is in. Only bots have several                                                   |
+| `calls`                                       | The calls the bot is in, by the ID of the channel                                                  |
+| `setPresence(presence)`                       | Changes the bot's status                                                                           |
+| `requestGrant(options)`                       | Asks someone to let the bot know them or act for them                                              |
+| `as(grant)`                                   | Does things for someone who allowed it                                                             |
+| `voiceState`, `setVoiceState(state)`          | What others see of the bot in the call it joined last, and of any call. `join()` sets it by itself |
 
 ## Events
 
@@ -119,7 +121,7 @@ Wherever you send a message, you can give a text or an object with `content`, `e
 | `edit({ name, topic, category, slowModeSeconds })`, `setName()`, `setTopic()`, `delete()`                            | Change it                                               |
 | `fetchThreads()`, `fetchMyPermissions()`                                                                             | Its threads, and what the bot may do                    |
 
-A thread also has `parent`, `parentId`, `rootMessageId`, `createdBy`, `messageCount`, `activeUntil`, `archived` and `setArchived(archived)`. A voice channel has `voiceStates` and `join()`.
+A thread also has `parent`, `parentId`, `rootMessageId`, `createdBy`, `messageCount`, `activeUntil`, `archived` and `setArchived(archived)`. A voice channel has `voiceStates`, `join()` and `call`, which is the bot's call there or `null`.
 
 ## Server
 
@@ -257,18 +259,31 @@ These come from `@slyng/bot/voice`. [Sound and video](/bots/voice-and-video) sho
 
 | `Call`, from `voiceChannel.join()`                           | What it does                                                                                                     |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `leave(reason)`                                              | Leaves                                                                                                           |
+| `leave(reason)`                                              | Leaves this call, and no other                                                                                   |
+| `play(source, options)`                                      | Plays something in this call only. The same as `player.play()`                                                   |
+| `pause()`, `resume()`, `seek(ms)`, `stop()`                  | Controls what is on in this call only, [also in a broadcast](/bots/voice-and-video#the-same-in-several-calls)    |
+| `playerState`, `position`, `isLive`, `canSeek`, `canPause`   | The same for reading                                                                                             |
+| `player`, `broadcast`                                        | The player of this call, and the broadcast it shows or `null`                                                    |
+| `channelId`, `isClosed`                                      | Where it is, and whether it is over                                                                              |
 | `members`, `code`, `did`, `isConnected`, `undecryptable`     | Who is there, the comparison code, the bot's DID, whether it is connected, and how many frames it had no key for |
 | `publishAudio()`                                             | Sends Opus packets. The `Player` does this for you                                                               |
 | `publishVideo({ width, height, bitrate, onKeyframeNeeded })` | Sends VP8 frames                                                                                                 |
 | Events                                                       | `members`, `code`, `audio`, `video`, `reconnecting`, `reconnected`, `closed`                                     |
 
-| `Player`, from `new Player(call)`                               | What it does                                                                     |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `play(source, options)`                                         | Plays a web address, a file, a Node stream, or `{ input }` with ffmpeg arguments |
-| `pause()`, `resume()`, `stop()`, `seek(ms)`, `setVolume(level)` | Control it                                                                       |
-| `state`, `position`, `duration`, `isLive`, `volume`             | Where it is                                                                      |
-| Events                                                          | `playing`, `paused`, `buffering`, `ended`, `error`                               |
+| `Player`, from `new Player(call)`                               | What it does                                                                                                    |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `play(source, options)`                                         | Plays a web address, a file, a Node stream, or `{ input }` with ffmpeg arguments                                |
+| `pause()`, `resume()`, `stop()`, `seek(ms)`, `setVolume(level)` | Control it                                                                                                      |
+| `state`, `position`, `duration`, `isLive`, `volume`, `source`   | Where it is                                                                                                     |
+| `canSeek`, `canPause`, `isWatched(call)`                        | What works with this source, and whether anyone watches                                                         |
+| Events                                                          | `playing`, `paused`, `buffering`, `seeked`, `sourceChange`, `ended`, `error`, `attached`, `detached`, `viewers` |
+
+| `Broadcast`, from `new Broadcast()` | What it does                                        |
+| ----------------------------------- | --------------------------------------------------- |
+| Everything a `Player` has           | For all its calls                                   |
+| `attach(call)`                      | Shows it in this call too, from where it is now     |
+| `detach(call)`                      | Takes it out of this call. Resolves once it is gone |
+| `calls`                             | The calls that get it                               |
 
 The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `start`, `live`, `userAgent`, `ffmpeg` (the path of the program), `allowFiles` and `allowLocal`.
 

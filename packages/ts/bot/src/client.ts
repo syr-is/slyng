@@ -20,6 +20,7 @@ import { interactionFrom, type AnyInteraction } from './structures/interaction';
 import { Message, type PollResults } from './structures/message';
 import { Commands, Member, Role, Server, type Category } from './structures/server';
 import { User, type Presence } from './structures/user';
+import type { VoiceConnection } from './voice-types';
 import { VoiceState } from './structures/voice-state';
 import type * as wire from './wire';
 
@@ -203,12 +204,15 @@ export class Client extends EventEmitter<ClientEvents> {
 	/** Commands that work in every server and in direct messages. */
 	readonly commands: Commands = new Commands(this);
 	readonly presences = new Collection<string, Presence>();
-	/** Who is in a call, by DID. */
+	/**
+	 * Who is in a call, by DID. Bots can be in several, and here it is the one
+	 * they joined last. `voiceStatesOf()` has all of them.
+	 */
 	readonly voiceStates = new Collection<string, VoiceState>();
+	/** The calls this bot is in, by the ID of their channel. */
+	readonly calls = new Collection<string, VoiceConnection>();
 	/** The bot. Null until it is ready. */
 	user: User | null = null;
-	/** The call the bot said it is in. */
-	voiceState: OwnVoiceState | null = null;
 
 	readonly #options: ClientOptions;
 	#presence?: PresenceOptions;
@@ -223,6 +227,12 @@ export class Client extends EventEmitter<ClientEvents> {
 	readonly #answered = new EventEmitter<Record<string, [wire.GrantUpdate]>>();
 	readonly #queues = new Map<string, Promise<unknown>>();
 	readonly #lookedUp = new Map<string, number>();
+	/** @internal Joins on their way, by channel. */
+	readonly _joining = new Map<string, Promise<void>>();
+	/** DID → channel → where they are. */
+	readonly #inCalls = new Map<string, Map<string, VoiceState>>();
+	/** What the bot said about itself, for each of its calls. */
+	readonly #ownVoice = new Map<string, OwnVoiceState>();
 	readonly #onDestroy = new Set<() => void>();
 
 	constructor(options: ClientOptions) {
@@ -292,7 +302,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#rpc = null;
 		this.#own = this.#ownId = null;
 		this.#ready = false;
-		this.voiceState = null;
+		this.#ownVoice.clear();
 		this.#session.abort();
 		for (const run of [...this.#onDestroy]) run();
 	}
@@ -395,10 +405,58 @@ export class Client extends EventEmitter<ClientEvents> {
 		this._send({ presence: { status, ...custom } });
 	}
 
-	/** Tells everyone about the bot in a call. `channel.join()` does it by itself. */
+	/** What the bot said about the call it joined last, of those it is in. */
+	get voiceState(): OwnVoiceState | null {
+		return [...this.#ownVoice.values()].at(-1) ?? null;
+	}
+
+	/**
+	 * Tells everyone about the bot in a call, and changes nothing about its
+	 * others. `channel.join()` does it by itself. With null it is in none.
+	 */
 	setVoiceState(state: OwnVoiceState | null): void {
-		this.voiceState = state;
-		this._send({ voice: state ?? {} });
+		if (!state) this.#ownVoice.clear();
+		else this.#ownVoice.set(state.channelId, state);
+		this._send({ voice: state ? { ...state, inCall: true } : {} });
+	}
+
+	/** @internal */
+	_leftCall(channelId: string): void {
+		if (!this.#ownVoice.delete(channelId)) return;
+		// For the last one, in the words that sites from before 1.4 know too.
+		this._send({ voice: this.#ownVoice.size ? { channelId, inCall: false } : {} });
+	}
+
+	/** Every call someone is in. More than one only for bots. */
+	voiceStatesOf(user: Ref): VoiceState[] {
+		return [...(this.#inCalls.get(idOf(user))?.values() ?? [])];
+	}
+
+	/** @internal By DID, for a channel or server. */
+	_voiceStatesIn(matches: (state: VoiceState) => boolean): Collection<string, VoiceState> {
+		const found = new Collection<string, VoiceState>();
+		for (const calls of this.#inCalls.values()) {
+			for (const state of calls.values()) if (matches(state)) found.set(state.userId, state);
+		}
+		return found;
+	}
+
+	#joinedCall(state: VoiceState): void {
+		const calls = this.#inCalls.get(state.userId) ?? new Map<string, VoiceState>();
+		this.#inCalls.set(state.userId, calls.set(state.channelId!, state));
+		this.voiceStates.set(state.userId, state);
+	}
+
+	/** Out of this call, or all of them. */
+	#leftCalls(userId: string, matches: (state: VoiceState) => boolean = () => true): void {
+		const calls = this.#inCalls.get(userId);
+		for (const [id, state] of calls ?? []) if (matches(state)) calls!.delete(id);
+		const last = [...(calls?.values() ?? [])].at(-1);
+		if (last) this.voiceStates.set(userId, last);
+		else {
+			this.#inCalls.delete(userId);
+			this.voiceStates.delete(userId);
+		}
 	}
 
 	/** @internal */
@@ -490,12 +548,11 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.presences.clear();
 		for (const presence of presences) this.presences.set(presence.userId, presence);
 		this.voiceStates.clear();
-		for (const state of voiceStates) {
-			this.voiceStates.set(state.userId, new VoiceState(this, state));
-		}
+		this.#inCalls.clear();
+		for (const state of voiceStates) this.#joinedCall(new VoiceState(this, state));
 
 		if (this.#presence) this.setPresence(this.#presence);
-		if (this.voiceState) this.setVoiceState(this.voiceState);
+		for (const state of [...this.#ownVoice.values()]) this.setVoiceState(state);
 	}
 
 	/**
@@ -656,7 +713,9 @@ export class Client extends EventEmitter<ClientEvents> {
 				const channels = server.channels.cache;
 				this.servers.cache.delete(server.id);
 				for (const id of channels.keys()) this.channels.cache.delete(id);
-				for (const id of server.voiceStates.keys()) this.voiceStates.delete(id);
+				for (const id of server.voiceStates.keys()) {
+					this.#leftCalls(id, (state) => state.serverId === server.id);
+				}
 				this.emit('serverDelete', server);
 				return;
 			}
@@ -680,7 +739,8 @@ export class Client extends EventEmitter<ClientEvents> {
 			}
 			case 'userIdChange': {
 				const { from, to } = frame.userIdChange!;
-				for (const map of [this.users.cache, this.presences, this.voiceStates]) map.delete(from);
+				for (const map of [this.users.cache, this.presences]) map.delete(from);
+				this.#leftCalls(from);
 				const again: Promise<unknown>[] = [];
 				for (const { members } of this.servers.cache.values()) {
 					if (members.cache.delete(from)) again.push(members.fetch(to));
@@ -695,10 +755,14 @@ export class Client extends EventEmitter<ClientEvents> {
 				const { action, state } = frame.voiceStateUpdate!;
 				if (!state) return;
 				const left = action === 'leave' || !state.channelId;
-				const before = this.voiceStates.get(state.userId) ?? null;
+				const { userId, channelId } = state;
+				// Sites from before 1.4 don't say which one someone left.
+				const before =
+					(channelId ? this.#inCalls.get(userId)?.get(channelId) : this.voiceStates.get(userId)) ??
+					null;
 				const after = new VoiceState(this, left ? { ...state, channelId: undefined } : state);
-				if (left) this.voiceStates.delete(state.userId);
-				else this.voiceStates.set(state.userId, after);
+				if (left) this.#leftCalls(userId, (s) => !channelId || s.channelId === channelId);
+				else this.#joinedCall(after);
 				this.emit('voiceStateUpdate', before, after);
 				return;
 			}

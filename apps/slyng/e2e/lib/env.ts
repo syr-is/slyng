@@ -22,6 +22,8 @@ export const apiEnv: Record<string, string> = {
 	SLYNG_API_PORT: String(API_PORT),
 	WORKER_GRPC_PORT: String(WORKER_PORT),
 	BOT_GRPC_PORT: String(BOT_PORT),
+	// Few enough to get there in a test.
+	BOT_MAX_CALLS: '4',
 	API_GRPC_URL: `http://localhost:${WORKER_PORT}`,
 	SLYNG_RATE_LIMIT: 'off',
 	SLYNG_REGISTRATION_MODE: 'open',
