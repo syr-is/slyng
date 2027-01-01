@@ -274,7 +274,7 @@ The person can take this back in their settings, and next to the domain while it
 `friends.request` works the same way, with a question of its own. The question MUST say that agreeing also shares the profile, since a list of friends says a lot about whose it is, and that some friends may be missing.
 
 - If they agree, the answer is a new statement with `profile` and `friends`. If they had agreed before, they aren't asked again, and the list is a new one.
-- After a no, the error is `refused`, and for the next hour `too_soon`. A no to one question isn't a no to the other.
+- After a no, the error is `refused`, and for the next hour `too_soon`. A no to the friends isn't a no to the profile. A no to the profile counts for both, because asking for friends includes it.
 - In direct messages, the error is `not_in_server`, and the person isn't asked.
 - They can take back only this, in the same two places, and go on sharing their profile. When they stop sharing the profile, this ends too, and agreeing to share the profile again doesn't bring it back.
 

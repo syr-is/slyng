@@ -337,7 +337,11 @@
 			if (signed.profile) friendsRefused();
 			else profileRefused();
 		}
-		if (Date.now() < askFriendsAgainAt) throw 'too_soon';
+		// This question includes the profile, so a no to that one counts here as well.
+		const again = session.shares_profile
+			? askFriendsAgainAt
+			: Math.max(askFriendsAgainAt, askAgainAt);
+		if (Date.now() < again) throw 'too_soon';
 		const who = session.shares_profile
 			? 'It already knows who you are. It would also get'
 			: 'It would get your ID, username, name and picture, and';

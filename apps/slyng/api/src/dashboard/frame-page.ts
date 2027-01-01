@@ -53,7 +53,8 @@ export const FRAME_PAGE = `<!doctype html>
 				<button id="yes" type="button"></button>
 			</div>
 		</dialog>
-		<script src="/dashboard-frame.js"></script>
+		<!-- Browsers may keep the script for hours. Change the number along with it. -->
+		<script src="/dashboard-frame.js?v=2"></script>
 	</body>
 </html>
 `;

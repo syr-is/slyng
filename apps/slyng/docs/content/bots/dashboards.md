@@ -54,7 +54,7 @@ await sendToYourServer(app.init.statement);
 | `app.request('statement.new', { nonce })`   | A new statement, for a new session                                                |
 | `app.close()`                               | Closes the dashboard                                                              |
 
-A request that fails has one of the [error codes](/specs/dashboards#errors) as its message, such as `refused`. After a no, you can't ask the same again for an hour. Each of the two questions has its own hour.
+A request that fails has one of the [error codes](/specs/dashboards#errors) as its message, such as `refused`. After a no, you can't ask the same again for an hour. Each of the two questions has its own hour, but after a no to the profile you can't ask for friends either, because that question includes it.
 
 ## Who opened it
 
