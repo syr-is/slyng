@@ -84,7 +84,16 @@
 		"opusscript": "^0.1.1",
 		"werift": "^0.29.5"
 	},
+	"peerDependencies": {
+		"@slyng/bot-media": "workspace:*"
+	},
+	"peerDependenciesMeta": {
+		"@slyng/bot-media": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
+		"@slyng/bot-media": "workspace:*",
 		"@bytecodealliance/jco-transpile": "0.26.0",
 		"@slyng/call-keys": "workspace:*",
 		"@slyng/key-trees": "workspace:*",

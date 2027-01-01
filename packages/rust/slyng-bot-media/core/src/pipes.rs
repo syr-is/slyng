@@ -49,9 +49,9 @@ mod system {
                         return Err(io::Error::last_os_error());
                     }
                 }
-                for i in 0..theirs.len() {
+                for (i, moved) in moved[..theirs.len()].iter().enumerate() {
                     // SAFETY: both are open, or about to be replaced.
-                    if unsafe { libc::dup2(moved[i], FIRST + i as i32) } < 0 {
+                    if unsafe { libc::dup2(*moved, FIRST + i as i32) } < 0 {
                         return Err(io::Error::last_os_error());
                     }
                 }

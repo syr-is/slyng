@@ -5,5 +5,7 @@
 
 import type { Call } from './voice/call';
 
+export type { Broadcast } from './voice/player';
+
 /** What `channel.join()` gives you. */
 export type VoiceConnection = Call;

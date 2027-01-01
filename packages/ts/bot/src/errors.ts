@@ -27,6 +27,7 @@ export type SlyngErrorCode =
 	| 'not_answered'
 	| 'upload_failed'
 	| 'voice_unavailable'
+	| 'native_unavailable'
 	| 'no_key'
 	| 'bad_key';
 

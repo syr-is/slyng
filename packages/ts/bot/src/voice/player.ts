@@ -265,6 +265,10 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 
 	protected show(call: Call, withCurrent = true): void {
 		if (this.attached.has(call)) return;
+		if (call._isNative) {
+			const message = 'This call is done by @slyng/bot-media, and this is not. Use';
+			throw new PlayerError('other_media', `${message} call.player or client.createBroadcast()`);
+		}
 		if (call.isClosed) throw new PlayerError('left', 'The bot is not in the call anymore');
 		// Whoever hears that theirs is over can't take the call back before this is in it.
 		if (taken.has(call)) throw new PlayerError('stopped', 'Something else came on');
@@ -627,6 +631,8 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 
 	/** Offers what the source has in the calls, once we know that it does. */
 	private async share(session: Session, decoded: Decoded, playout: Playout): Promise<void> {
+		// After a seek there may be no picture left to come, but there is still sound.
+		if (session.playout === playout) this.begin(session);
 		const size = await decoded.size;
 		if (session.decoded !== decoded || (session.picture && !size)) return;
 		session.size = size ?? undefined;

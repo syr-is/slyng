@@ -98,12 +98,12 @@ fn listener() -> (Events, OnPlayerEvent) {
 
 fn player(call: &FakeCall) -> (Playback, Events) {
     let (events, on_event) = listener();
-    (Playback::player(call.call.clone(), on_event), events)
+    (Playback::player(1, call.call.clone(), on_event), events)
 }
 
 fn broadcast() -> (Playback, Events) {
     let (events, on_event) = listener();
-    (Playback::broadcast(on_event), events)
+    (Playback::broadcast(2, on_event), events)
 }
 
 async fn wait(ms: u64) {
@@ -798,4 +798,21 @@ async fn says_what_a_live_source_can_not_do() {
     assert_eq!(code(a.call.seek(0.0)), "not_seekable");
     assert_eq!(a.call.player_state(), PlayerState::Playing);
     own.stop().await;
+}
+
+#[tokio::test]
+async fn goes_on_with_the_sound_where_no_picture_is_left() {
+    let _turn = BUSY.acquire().await;
+    let made = Command::new("ffmpeg")
+        .args("-loglevel error -y -i film.mp4 -c:v libx264 -preset ultrafast -g 900 -c:a copy -t 10 one.ts".split(' '))
+        .current_dir(dir())
+        .status();
+    assert!(made.unwrap().success());
+    let call = FakeCall::new();
+    let (player, _) = player(&call);
+    player.play(file("one.ts"), small(), 1).await.unwrap();
+    player.seek(5000.0).unwrap();
+    until("playing", || player.state() == PlayerState::Playing).await;
+    assert!(player.position() >= 5000.0);
+    player.stop().await;
 }

@@ -13,6 +13,7 @@ import {
 	type GrantRequestOptions
 } from './grants';
 import { idOf, type MessageOptions, type Ref } from './message-options';
+import { loadNative } from './native-module';
 import { Rpc, type Request } from './rpc';
 import { signCall, type Identity, type Place } from './signing';
 import { sleep } from './sleep';
@@ -21,7 +22,7 @@ import { interactionFrom, type AnyInteraction } from './structures/interaction';
 import { Message, type PollResults } from './structures/message';
 import { Commands, Member, Role, Server, type Category } from './structures/server';
 import { User, type Presence } from './structures/user';
-import type { VoiceConnection } from './voice-types';
+import type { Broadcast, VoiceConnection } from './voice-types';
 import { VoiceState } from './structures/voice-state';
 import { ANSWERS_KEPT, AUTHOR_WAIT_MS, JUST_JOINED_MS, LOOK_AGAIN_MS } from './tables';
 import type * as wire from './wire';
@@ -45,6 +46,11 @@ export interface ClientOptions {
 	 * `wrong_environment`, before the bot has seen anything.
 	 */
 	expect?: BotEnvironment['kind'];
+	/**
+	 * `native` has `@slyng/bot-media` do the calls, which has to be installed too.
+	 * `new Client()` throws `native_unavailable` if it can't be loaded.
+	 */
+	media?: 'typescript' | 'native';
 	/** Allow plain http:// to another computer. Anyone in between can then read the token. */
 	allowInsecure?: boolean;
 }
@@ -249,6 +255,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		super({ captureRejections: true });
 		// Each collector listens too, so there is no telling how many are too many.
 		this.setMaxListeners(0);
+		if (options.media === 'native') loadNative();
 		this.#options = options;
 		this.#presence = options.presence;
 	}
@@ -515,6 +522,17 @@ export class Client extends EventEmitter<ClientEvents> {
 			this.#inCalls.delete(userId);
 			this.voiceStates.delete(userId);
 		}
+	}
+
+	/** Something for any number of this client's calls to show, all at the same point. */
+	async createBroadcast(): Promise<Broadcast> {
+		if (this._isNative) return new (await import('./voice/native')).BroadcastInRust();
+		return new (await import('./voice')).Broadcast();
+	}
+
+	/** @internal */
+	get _isNative(): boolean {
+		return this.#options.media === 'native';
 	}
 
 	/** @internal */

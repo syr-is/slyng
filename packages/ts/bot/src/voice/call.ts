@@ -28,7 +28,14 @@ import {
 	type OutgoingTrack,
 	type RemoteTrack
 } from './livekit';
-import { Broadcast, Player, sourceOf, type PlayerState, type PlayOptions } from './player';
+import {
+	Broadcast,
+	Player,
+	sourceOf,
+	type Playback,
+	type PlayerState,
+	type PlayOptions
+} from './player';
 import { PlayerError } from './player-error';
 import type { PlaySource } from './input';
 import { Vp8Assembler } from './vp8';
@@ -152,8 +159,7 @@ const MAX_TELLING = 500;
 /** After this long without getting back in, give up. */
 const GIVE_UP_MS = 5 * 60_000;
 export class Call extends EventEmitter<CallEvents> {
-	/** Frames that arrived but that we had no key for. */
-	undecryptable = 0;
+	private missedFrames = 0;
 	private currentMembers: CallMember[] = [];
 	private currentCode: string[] = [];
 	private readonly video = new Map<
@@ -177,9 +183,12 @@ export class Call extends EventEmitter<CallEvents> {
 	private state: 'connected' | 'reconnecting' | 'closed' = 'reconnecting';
 	private ownDid = '';
 
-	private constructor(
+	/** @internal Whether `@slyng/bot-media` does the work. Only its broadcasts fit in then. */
+	readonly _isNative: boolean = false;
+
+	protected constructor(
 		readonly channelId: string,
-		private readonly pair: CallKeyPair,
+		private readonly pair: CallKeyPair | null,
 		private readonly getAccess: JoinOptions['getAccess']
 	) {
 		super();
@@ -193,7 +202,8 @@ export class Call extends EventEmitter<CallEvents> {
 
 	/** With the same key pair each time, so the code to compare stays the same. */
 	private async connect(): Promise<void> {
-		const { publicKey, pqKeyHash } = this.pair;
+		const pair = this.pair!;
+		const { publicKey, pqKeyHash } = pair;
 		const { url, token } = await this.getAccess(publicKey, pqKeyHash);
 		this.ownDid = claimsOf(token).sub;
 		const renew = async () => (await this.getAccess(publicKey, pqKeyHash)).token;
@@ -204,7 +214,7 @@ export class Call extends EventEmitter<CallEvents> {
 		}
 		this.livekit = livekit;
 		const box = (this.box = new StreamBox(this.channelId, this.did));
-		const keys = (this.keys = new CallKeyExchange(this.channelId, this.did, this.pair, {
+		const keys = (this.keys = new CallKeyExchange(this.channelId, this.did, pair, {
 			send: (to, topic, data) => livekit.sendData(to, topic, data),
 			setKey: (of, key, own) => {
 				box.setKey(of, key);
@@ -317,6 +327,11 @@ export class Call extends EventEmitter<CallEvents> {
 		return this.currentCode;
 	}
 
+	/** Frames that arrived but that we had no key for. */
+	get undecryptable(): number {
+		return this.missedFrames;
+	}
+
 	/** `reason` is only for your own `closed` listeners. */
 	leave(reason = 'left'): void {
 		this.livekit.close(reason);
@@ -344,11 +359,12 @@ export class Call extends EventEmitter<CallEvents> {
 
 	/** The broadcast this call shows, if it shows one. */
 	get broadcast(): Broadcast | null {
-		const source = sourceOf(this);
+		const source = this._source;
 		return source instanceof Broadcast ? source : null;
 	}
 
-	private get source() {
+	/** @internal */
+	get _source(): Playback {
 		return sourceOf(this) ?? this.player;
 	}
 
@@ -359,36 +375,36 @@ export class Call extends EventEmitter<CallEvents> {
 
 	/** What is on here: `paused` also if only this call is. */
 	get playerState(): PlayerState {
-		const { source } = this;
+		const { _source: source } = this;
 		return source.state !== 'idle' && source._isPausedIn(this) ? 'paused' : source.state;
 	}
 	/** In milliseconds. */
 	get position(): number {
-		return this.source.position;
+		return this._source.position;
 	}
 	get isLive(): boolean {
-		return this.source.isLive;
+		return this._source.isLive;
 	}
 	get canPause(): boolean {
-		return !!this.broadcast || this.source.canPause;
+		return !!this.broadcast || this._source.canPause;
 	}
 	/** Not in a broadcast: everyone it goes to is at the same point. */
 	get canSeek(): boolean {
-		return !this.broadcast && this.source.canSeek;
+		return !this.broadcast && this._source.canSeek;
 	}
 
 	/** A broadcast goes on without this call. */
 	pause(): void {
 		const { broadcast } = this;
 		if (broadcast) broadcast._pauseIn(this, true);
-		else this.source.pause();
+		else this._source.pause();
 	}
 
 	/** Back to where the broadcast is by now. Anything else goes on as `player.resume()` says. */
 	resume(): void {
 		const { broadcast } = this;
 		if (broadcast) broadcast._pauseIn(this, false);
-		else this.source.resume();
+		else this._source.resume();
 	}
 
 	/** To a position in milliseconds. Throws `shared` while this call shows a broadcast. */
@@ -399,14 +415,14 @@ export class Call extends EventEmitter<CallEvents> {
 				"One call of a broadcast can't be somewhere else. Seek the broadcast, for all its calls, or give this one its own player with call.play(source, { start })"
 			);
 		}
-		this.source.seek(position);
+		this._source.seek(position);
 	}
 
 	/** Nothing is on here anymore. A broadcast goes on elsewhere, and the bot stays in the call. */
 	async stop(): Promise<void> {
 		const { broadcast } = this;
 		if (broadcast) await broadcast.detach(this);
-		else await this.source.stop();
+		else await this._source.stop();
 	}
 
 	/** @internal Something about a stream of ours, to one viewer or all of them. In order. */
@@ -531,7 +547,7 @@ export class Call extends EventEmitter<CallEvents> {
 	}
 
 	private missed(did: string): void {
-		this.undecryptable++;
+		this.missedFrames++;
 		this.keys.missed(did);
 	}
 

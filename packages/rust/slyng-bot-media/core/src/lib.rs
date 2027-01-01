@@ -6,6 +6,7 @@ mod exchange;
 mod ffmpeg;
 mod frame;
 mod gate;
+pub mod host;
 mod keys;
 mod livekit;
 mod opus;
@@ -35,7 +36,7 @@ pub use player::{
     OnPlayerEvent, PictureOptions, PlayOptions, Playback, PlayerEvent, PlayerState, SoundOptions,
     SubtitleOptions,
 };
-pub use source::{PlaySource, SourceOptions};
+pub use source::{Bytes, PlaySource, SourceOptions};
 pub use stats::Stats;
 
 /// Calls share these threads, however many there are.

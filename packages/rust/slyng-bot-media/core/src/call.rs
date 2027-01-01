@@ -88,6 +88,8 @@ pub type AskAccess = Arc<
 >;
 
 pub struct JoinOptions {
+    /// What you know it by. Whatever you like.
+    pub key: u64,
     pub channel_id: String,
     pub access: AskAccess,
     pub on_event: OnEvent,
@@ -112,6 +114,7 @@ struct Known {
 }
 
 struct Shared {
+    key: u64,
     channel_id: String,
     commands: mpsc::UnboundedSender<Command>,
     frames: mpsc::Sender<(u64, Arc<Frame>)>,
@@ -220,6 +223,7 @@ impl Call {
         let (commands, receiver) = mpsc::unbounded_channel();
         let (frames, outgoing) = mpsc::channel(MAX_LEAVING);
         let shared = Arc::new(Shared {
+            key: options.key,
             channel_id: options.channel_id,
             commands,
             frames,
@@ -248,6 +252,7 @@ impl Call {
             listen: options.listen,
             travel: options.travel,
             visit: None,
+            is_over: false,
             connecting: None,
             retry: None,
             commands: receiver,
@@ -265,6 +270,9 @@ impl Call {
         Ok(Self(shared))
     }
 
+    pub fn key(&self) -> u64 {
+        self.0.key
+    }
     pub fn channel_id(&self) -> &str {
         &self.0.channel_id
     }
@@ -303,12 +311,14 @@ impl Call {
 
     /// `reason` is only for your own listeners.
     pub fn leave(&self, reason: &str) {
+        self.0.end(reason);
         let _ = self.0.commands.send(Command::Leave(reason.into(), None));
     }
 
     /// The same, and waits until the server has read it. It knows us by our name,
     /// so it could take a goodbye after joining again for one from the new visit.
     pub async fn leave_and_wait(&self, reason: &str) {
+        self.0.end(reason);
         let (done, wait) = oneshot::channel();
         let command = Command::Leave(reason.into(), Some(done));
         if self.0.commands.send(command).is_ok() {
@@ -375,7 +385,24 @@ impl Call {
 
 impl Shared {
     fn emit(&self, event: CallEvent) {
-        (self.on_event)(event);
+        if self.known.lock().unwrap().state != State::Closed {
+            (self.on_event)(event);
+        }
+    }
+
+    /// For everyone who asks. Saying goodbye to the server may come after that.
+    fn end(&self, reason: &str) {
+        {
+            let mut known = self.known.lock().unwrap();
+            if known.state == State::Closed {
+                return;
+            }
+            known.state = State::Closed;
+            known.members.clear();
+            known.code.clear();
+        }
+        self.note(&Note::Closed);
+        (self.on_event)(CallEvent::Closed(reason.into()));
     }
 
     /// Without holding on to the list, as they may change it.
@@ -426,6 +453,7 @@ struct Task {
     listen: Listen,
     travel: Travel,
     visit: Option<Visit>,
+    is_over: bool,
     connecting: Option<Connecting>,
     /// Set while getting back in.
     retry: Option<Retry>,
@@ -441,6 +469,7 @@ struct Task {
     sealed: Vec<u8>,
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Next {
     Woken(Woken),
     Keys,
@@ -461,7 +490,7 @@ impl Task {
     async fn run(mut self) {
         loop {
             self.settle();
-            if self.shared.known.lock().unwrap().state == State::Closed {
+            if self.is_over {
                 return;
             }
             let next = self.next().await;
@@ -605,7 +634,11 @@ impl Task {
                 self.openers.entry(did).or_default().set_key(&key);
             }
             Act::Members(members) => {
-                self.known(|known| known.members.clone_from(&members));
+                self.known(|known| {
+                    if known.state != State::Closed {
+                        known.members.clone_from(&members);
+                    }
+                });
                 self.shared.emit(CallEvent::Members(members));
             }
             Act::Code(code) => {
@@ -694,7 +727,11 @@ impl Task {
                 attempt: 0,
                 at: Some(Instant::now()),
             });
-            self.known(|known| known.state = State::Reconnecting);
+            self.known(|known| {
+                if known.state == State::Connected {
+                    known.state = State::Reconnecting;
+                }
+            });
             self.shared.note(&Note::Reconnecting);
             return self.shared.emit(CallEvent::Reconnecting(reason.into()));
         };
@@ -732,13 +769,8 @@ impl Task {
 
     fn end(&mut self, reason: &str) {
         self.visit = None;
-        self.known(|known| {
-            known.state = State::Closed;
-            known.members.clear();
-            known.code.clear();
-        });
-        self.shared.note(&Note::Closed);
-        self.shared.emit(CallEvent::Closed(reason.into()));
+        self.is_over = true;
+        self.shared.end(reason);
     }
 
     // ── What we send ─────────────────────────────────────────────────────────
@@ -921,6 +953,7 @@ pub(crate) mod fake {
             let (commands, mut receiver) = mpsc::unbounded_channel();
             let (frames, mut outgoing) = mpsc::channel(MAX_LEAVING);
             let call = Call(Arc::new(Shared {
+                key: 0,
                 channel_id: "channel".into(),
                 commands,
                 frames,

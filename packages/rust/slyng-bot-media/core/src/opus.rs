@@ -1,6 +1,7 @@
 //! Opus for 48 kHz stereo, with a copy of the library that was translated to
 //! Rust, so it builds for every system without a C compiler for it.
 
+#[allow(clippy::unsafe_removed_from_name)]
 use unsafe_libopus as lib;
 
 pub const PACKET_MS: usize = 20;

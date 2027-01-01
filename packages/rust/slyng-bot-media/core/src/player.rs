@@ -271,6 +271,7 @@ pub(crate) struct Slot {
 pub struct Playback(Arc<Shared>);
 
 struct Shared {
+    key: u64,
     /// For one call, what happens there happens to all of it.
     only: Option<Call>,
     on_event: OnPlayerEvent,
@@ -547,18 +548,18 @@ type Size = watch::Receiver<Option<Option<RawSize>>>;
 impl Playback {
     /// Plays into one call, with a position of its own. A film waits while the
     /// call is away.
-    pub fn player(call: Call, on_event: OnPlayerEvent) -> Self {
-        Self::new(Some(call), on_event)
+    pub fn player(key: u64, call: Call, on_event: OnPlayerEvent) -> Self {
+        Self::new(key, Some(call), on_event)
     }
 
     /// Something that any number of calls can show, all at the same point. It
     /// belongs to none of them, and goes on when there are none: then the
     /// source is only read and nothing encoded.
-    pub fn broadcast(on_event: OnPlayerEvent) -> Self {
-        Self::new(None, on_event)
+    pub fn broadcast(key: u64, on_event: OnPlayerEvent) -> Self {
+        Self::new(key, None, on_event)
     }
 
-    fn new(only: Option<Call>, on_event: OnPlayerEvent) -> Self {
+    fn new(key: u64, only: Option<Call>, on_event: OnPlayerEvent) -> Self {
         let inner = Inner {
             session: None,
             state: PlayerState::Idle,
@@ -567,6 +568,7 @@ impl Playback {
             last_id: 0,
         };
         Self(Arc::new(Shared {
+            key,
             only,
             on_event,
             inner: Mutex::new(inner),
@@ -583,6 +585,11 @@ impl Playback {
 
     fn is(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// What you said to know it by.
+    pub fn key(&self) -> u64 {
+        self.0.key
     }
 
     pub fn is_broadcast(&self) -> bool {
@@ -637,6 +644,10 @@ impl Playback {
         }
         self.lock().loudness = volume;
         Ok(())
+    }
+    /// Something is on, or about to be.
+    pub fn is_on(&self) -> bool {
+        self.lock().session.is_some()
     }
     /// The calls that get this.
     pub fn calls(&self) -> Vec<Call> {
@@ -1246,6 +1257,13 @@ impl Playback {
 
     /// Offers what the source has in the calls, once we know that it does.
     async fn share(self, id: u64, mut size: Size) {
+        {
+            let mut inner = self.lock();
+            // After a seek there may be no picture left to come, but there is still sound.
+            if inner.decoding(id).is_some() {
+                self.begin(&mut inner);
+            }
+        }
         let Ok(size) = size
             .wait_for(Option::is_some)
             .await

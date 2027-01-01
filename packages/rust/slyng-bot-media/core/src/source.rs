@@ -378,9 +378,9 @@ mod tests {
             "::",
             "2001:0:1::",
         ];
-        assert!(!local.iter().chain(&wrapped).any(|ip| is_public(ip)));
+        assert!(!local.iter().chain(&wrapped).any(is_public));
         assert!(["8.8.8.8", "172.32.0.1", "2606:4700::1111"]
             .iter()
-            .all(|ip| is_public(ip)));
+            .all(is_public));
     }
 }

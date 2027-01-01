@@ -333,7 +333,11 @@ export class VoiceChannel extends TextChannel {
 	async #join(): Promise<VoiceConnection> {
 		const { client, id: channelId } = this;
 		// Only now, so a bot that never joins a call doesn't load any of it.
-		const { Call } = await import('../voice').catch((error: Error) => {
+		const load = async () =>
+			client._isNative
+				? (await import('../voice/native')).CallInRust
+				: (await import('../voice')).Call;
+		const Call = await load().catch((error: Error) => {
 			throw new SlyngError('voice_unavailable', `Calls can't be loaded here: ${error.message}`);
 		});
 		let over = false;

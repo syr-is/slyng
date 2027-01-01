@@ -49,6 +49,7 @@ impl Bot {
         let events = Arc::new(Mutex::new(Vec::new()));
         let (name, to, heard) = (did.to_string(), room.to_string(), events.clone());
         let options = JoinOptions {
+            key: 0,
             channel_id: room.into(),
             access: Arc::new(move |public_key, pq_key_hash| {
                 let keys = json!({ "public_key": public_key, "pq_key_hash": pq_key_hash });
@@ -299,6 +300,7 @@ fn joining_again_takes_the_place_of_the_first() {
         );
         assert!(second.call.is_connected());
         let refused = Call::join(JoinOptions {
+            key: 0,
             channel_id: "twice".into(),
             access: Arc::new(|_, _| {
                 Box::pin(async {

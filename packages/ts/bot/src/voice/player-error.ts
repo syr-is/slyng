@@ -17,6 +17,8 @@ export type PlayerErrorCode =
 	| 'not_pausable'
 	/** The call shows a broadcast, which others may be watching too. */
 	| 'shared'
+	/** One of them is done by `@slyng/bot-media` and the other isn't. */
+	| 'other_media'
 	/** `play` or `stop` was called before this could start. */
 	| 'stopped'
 	/** The bot isn't in the call anymore. */

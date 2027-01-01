@@ -99,10 +99,11 @@ impl Server {
         };
         let found: Vec<_> = found.collect();
         let first = |is_it: fn(&SocketAddr) -> bool| found.iter().copied().find(is_it);
-        for server in [first(SocketAddr::is_ipv4), first(SocketAddr::is_ipv6)] {
-            if let Some(server) = server {
-                tokio::spawn(self.clone().run_at(server, arrive.clone()));
-            }
+        for server in [first(SocketAddr::is_ipv4), first(SocketAddr::is_ipv6)]
+            .into_iter()
+            .flatten()
+        {
+            tokio::spawn(self.clone().run_at(server, arrive.clone()));
         }
     }
 
