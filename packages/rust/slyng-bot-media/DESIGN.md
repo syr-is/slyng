@@ -9,7 +9,7 @@ This is a proposal with a trial behind it. Nothing here is released, and `@slyng
 - It works. Encrypted VP8, VP9, H.264 and Opus, encoded once by ffmpeg, arrived in Chromium through the same LiveKit client and encryption worker that our apps use. 25 calls with 25 different keys ran from one program.
 - It saves a lot of memory. With 25 calls, Node takes 138 MB instead of 677 MB.
 - It saves some processor time, but not a lot: about a quarter with 25 calls. Encoding the picture costs more than sending it to 25 calls, and stays in ffmpeg either way.
-- It is small: about 6 MB for each system.
+- It is small: 6 to 8 MB for each system.
 
 **It can't replace the TypeScript code yet.** The trial has no key exchange, doesn't come back after a broken connection, and can't use a TURN server. In the one test with lost packets, the picture froze three times. The [build plan](#build-plan) starts with these.
 
@@ -31,7 +31,7 @@ If Node were the only goal, the gain in speed alone would hardly pay for a rewri
 | Download to build it               | 113 to 272 MB of libwebrtc for each system                         | Only crates                                     |
 | Licence                            | Apache-2.0, libwebrtc is BSD                                       | MIT or Apache-2.0                               |
 
-`livekit` was checked in its source and never run. Two of its gaps could be closed with a fork: libwebrtc itself can use 256 bits, and only the crate doesn't pass that on. We would then maintain a fork of a C++ binding, and still encode the sound 25 times for 25 calls. An [open issue](https://github.com/livekit/rust-sdks/issues/1764) also describes about 135 MB taken by an encoder nobody uses, when a track is paused before its first frame.
+`livekit` was checked in its source and never run. A fork could close the gap in the encryption, as libwebrtc itself can use 256 bits and only the crate doesn't pass that on. We would then maintain a fork of a C++ binding, and still encode the sound 25 times for 25 calls. An [open issue](https://github.com/livekit/rust-sdks/issues/1764) also describes about 135 MB taken by an encoder nobody uses, when a track is paused before its first frame.
 
 webrtc-rs wasn't tried, as str0m does the job.
 
@@ -173,7 +173,17 @@ Opening addresses and files, decoding, scaling, mixing, encoding, reading subtit
 
 Node's module uses Node-API 8. Python's works with every version from 3.10 on. Sizes are in MB, stripped and not compressed.
 
-@SIZES@
+| System                           | Node | Python | Checked                                         |
+| -------------------------------- | ---- | ------ | ----------------------------------------------- |
+| macOS, Apple silicon             | 6.3  | 6.1    | In calls                                        |
+| macOS, Intel                     | 7.7  | 7.6    | Built                                           |
+| Linux x64, glibc 2.28 or newer   | 8.1  | 7.9    | Built. Node loaded it, on an emulated processor |
+| Linux arm64, glibc 2.28 or newer | 6.4  | 6.2    | Built and loaded in both                        |
+| Linux x64, musl                  | 8.1  | 7.9    | Built. Node loaded it, on an emulated processor |
+| Linux arm64, musl                | 6.4  | 6.2    | Built and loaded in both                        |
+| Windows x64                      | -    | 6.4    | Python's was built, never loaded. Node's failed |
+
+All were built on one Mac, and nothing needed OpenSSL. Node's module for Windows failed because napi-rs wants a `libnode.dll` when it is built with the MinGW tools. According to its source, it doesn't with Microsoft's compiler, which a Windows computer on GitHub has. Until that has run, Windows is open.
 
 For releases, GitHub Actions has a computer of its own for nearly all of these: `macos` for both Macs, `ubuntu` and `ubuntu-arm` for Linux, and `windows`. The job would be a matrix over the seven targets, with `cargo-zigbuild` for Linux to support older systems and musl. The Windows build there should use Microsoft's compiler. That job isn't written, and no build has run on GitHub.
 
