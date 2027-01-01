@@ -20,6 +20,9 @@ pub struct Server {
 	pub invite_background_url: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub description: Option<String>,
+	/// Whether bots that are installed here may act for members. They may unless this is false.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub bots_for_members: Option<bool>,
 	pub owner_id: String,
 	#[serde(default)]
 	pub member_count: u32,
@@ -203,6 +206,8 @@ pub struct UpdateServerInput {
 	pub banner_url: Option<String>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub invite_background_url: Option<String>,
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub bots_for_members: Option<bool>,
 }
 
 /// Body for `POST /api/servers/:id/transfer-ownership`.

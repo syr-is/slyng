@@ -35,6 +35,7 @@
 		"@scalar/nestjs-api-reference": "^1.0.24",
 		"@simplewebauthn/server": "^14.2.1",
 		"@slyng/idp-crypto": "workspace:*",
+		"@slyng/key-trees": "workspace:*",
 		"@slyng/types": "workspace:*",
 		"cookie-parser": "^1.4.7",
 		"jsonwebtoken": "^9.0.3",

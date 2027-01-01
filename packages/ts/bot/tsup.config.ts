@@ -11,9 +11,9 @@ export default defineConfig({
 	target: 'node20',
 	// So that a bot which never joins a call never loads what calls need.
 	splitting: true,
-	// @slyng/call-keys isn't published, so it goes into the bundle.
-	noExternal: ['@slyng/call-keys'],
-	dts: { resolve: ['@slyng/call-keys'] },
+	// These aren't published, so they go into the bundle.
+	noExternal: ['@slyng/call-keys', '@slyng/key-trees'],
+	dts: { resolve: ['@slyng/call-keys', '@slyng/key-trees'] },
 	clean: true,
 	sourcemap: false
 });

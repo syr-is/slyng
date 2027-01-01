@@ -24,6 +24,7 @@ COPY packages/ts/types/package.json ./packages/ts/types/
 COPY packages/ts/ui/package.json ./packages/ts/ui/
 COPY packages/ts/app-core/package.json ./packages/ts/app-core/
 COPY packages/ts/call-keys/package.json ./packages/ts/call-keys/
+COPY packages/ts/key-trees/package.json ./packages/ts/key-trees/
 COPY packages/ts/client/package.json ./packages/ts/client/
 COPY packages/ts/idp-crypto/package.json ./packages/ts/idp-crypto/
 
@@ -48,12 +49,14 @@ RUN echo "http://dl-cdn.alpinelinux.org/alpine/edge/community" >> /etc/apk/repos
 # slyng-idp-crypto without the sibling crates present.
 COPY apps/slyng/api ./apps/slyng/api
 COPY packages/ts/types ./packages/ts/types
+COPY packages/ts/key-trees ./packages/ts/key-trees
 COPY packages/ts/idp-crypto ./packages/ts/idp-crypto
 COPY packages/rust ./packages/rust
 COPY scripts/install-wasm-bindgen.sh ./scripts/
 RUN ./scripts/install-wasm-bindgen.sh
 
 # Build types + idp-crypto (wasm-pack + tsup), then API
+RUN pnpm --filter @slyng/key-trees build
 RUN pnpm --filter @slyng/types build
 RUN pnpm --filter @slyng/idp-crypto build
 RUN pnpm --filter @slyng/api build

@@ -21,6 +21,7 @@ Federated real-time chat on the **syr platform**. Users authenticate via their s
 | `packages/ts/ui` | shadcn-svelte / bits-ui components as `@slyng/ui`. Primitives in `components/ui/`; cross-app composed components in `components/fragments/` (e.g. `swipe-layout`). |
 | `packages/ts/app-core` | Runtime-configurable API host helpers (`@slyng/app-core/host`). Future home for shared API client / WS / stores extracted from the web app. |
 | `packages/ts/call-keys` | The keys behind encrypted calls: sealing, codes, and getting everyone's key to everyone else. Shared by the apps and bots. MIT, so it can't import other `@slyng` packages. |
+| `packages/ts/key-trees` | Signed grants and actions: statements, abilities with their texts, signing, and the one verifier (`/verify`). Shared by the API, the apps and bots. MIT, so it can't import other `@slyng` packages. Built before `types`. |
 | `packages/ts/bot` | `@slyng/bot`, for people who write bots. MIT. `src/voice/` joins encrypted calls from Node. |
 | `examples` | Bots to start from. Stand-alone projects, not part of the workspace. MIT. |
 
@@ -150,7 +151,7 @@ No `prompt()`, no `confirm()`, no `alert()`. No `// TODO: implement later`. No h
 
 ### 14. Types build order
 
-`types` → `api` / `app`. Any schema change requires `pnpm --filter @slyng/types build` before the consumer build succeeds. Remember: `@slyng/types` is dual-published (CJS + ESM) so NestJS CJS and SvelteKit ESM share the same `RecordId` class identity — `instanceof` checks work across the boundary. Don't break this.
+`key-trees` → `types` → `api` / `app`. Any schema change requires `pnpm --filter @slyng/types build` before the consumer build succeeds. Remember: `@slyng/types` is dual-published (CJS + ESM) so NestJS CJS and SvelteKit ESM share the same `RecordId` class identity — `instanceof` checks work across the boundary. Don't break this.
 
 ### 15. No secrets in commits
 

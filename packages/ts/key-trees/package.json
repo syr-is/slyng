@@ -1,0 +1,60 @@
+{
+	"name": "@slyng/key-trees",
+	"version": "0.0.1",
+	"private": true,
+	"license": "MIT",
+	"description": "Signed grants and actions: what they look like, how they are made and how they are checked. For the site, the apps and bots.",
+	"type": "module",
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./verify": {
+			"import": {
+				"types": "./dist/verify.d.ts",
+				"default": "./dist/verify.js"
+			},
+			"require": {
+				"types": "./dist/verify.d.cts",
+				"default": "./dist/verify.cjs"
+			}
+		}
+	},
+	"typesVersions": {
+		"*": {
+			"verify": [
+				"./dist/verify.d.ts"
+			]
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"sideEffects": false,
+	"scripts": {
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"check": "tsc --noEmit",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@noble/curves": "^2.5.2",
+		"@noble/hashes": "^2.5.1",
+		"tsup": "^8.5.1",
+		"typescript": "^5.9.2",
+		"vitest": "^4.0.18"
+	}
+}

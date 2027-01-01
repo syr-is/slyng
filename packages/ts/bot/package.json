@@ -74,6 +74,7 @@
 	},
 	"devDependencies": {
 		"@slyng/call-keys": "workspace:*",
+		"@slyng/key-trees": "workspace:*",
 		"@types/node": "^22.10.7",
 		"prettier": "catalog:",
 		"tsup": "^8.5.1",

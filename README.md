@@ -191,4 +191,4 @@ Slyng is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`
 
 The crates that come from syr stay under MIT, as marked in their `Cargo.toml`: `syr-crypto-core`, `syr-crypto-aegis`, `syr-crypto-sigil`, `syr-did` and `slyng-idp-crypto` in `packages/rust`.
 
-`packages/proto`, `packages/ts/bot`, `packages/ts/call-keys` and `examples` are under MIT too, so a bot can have any licence you like.
+`packages/proto`, `packages/ts/bot`, `packages/ts/call-keys`, `packages/ts/key-trees` and `examples` are under MIT too, so a bot can have any licence you like.

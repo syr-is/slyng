@@ -560,6 +560,8 @@ export const MessageSchema = z.object({
   signer_did: z.string().optional(),
   signer_delegate_key: z.string().optional(),
   sender_instance_url: z.string().optional(),
+  via_bot: z.string().optional(),
+  action_id: z.string().optional(),
   deleted: z.boolean(),
   deleted_at: z.string().optional(),
   deleted_by: z.string().optional(),
@@ -973,6 +975,7 @@ export const ServerSchema = z.object({
   banner_url: z.string().optional(),
   invite_background_url: z.string().optional(),
   description: z.string().optional(),
+  bots_for_members: z.boolean().optional(),
   owner_id: z.string(),
   member_count: z.number(),
   created_at: z.string(),
@@ -1075,6 +1078,7 @@ export const TransferOwnershipResponseSchema = z.object({
   banner_url: z.string().optional(),
   invite_background_url: z.string().optional(),
   description: z.string().optional(),
+  bots_for_members: z.boolean().optional(),
   owner_id: z.string(),
   member_count: z.number(),
   created_at: z.string(),
@@ -1174,7 +1178,8 @@ export const UpdateServerInputSchema = z.object({
   description: z.string().optional(),
   icon_url: z.string().optional(),
   banner_url: z.string().optional(),
-  invite_background_url: z.string().optional()
+  invite_background_url: z.string().optional(),
+  bots_for_members: z.boolean().optional()
 });
 export type UpdateServerInput = z.infer<typeof UpdateServerInputSchema>;
 
