@@ -54,7 +54,10 @@ async def test_dashboard(monkeypatch: pytest.MonkeyPatch) -> None:
             statement, **{**expected, "site": "https://CHAT.example/"}
         )
         assert launch["profile"]["display_name"] == 'Zoë "Z" 👋'
-        await verify_dashboard_launch(statement, **expected)
+        assert "friends" not in launch
+        social = json.loads(CASES["dashboard: signed with friends"]["args"][0])
+        launch = await verify_dashboard_launch(social, **expected)
+        assert launch["friends"] == ["did:syr:z6MkBo", "did:syr:z6MkAda"]
         assert len(asked) == 1
         for change, code in (
             ({"private_id": "pid_2"}, "bad_signature"),

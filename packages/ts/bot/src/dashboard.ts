@@ -18,6 +18,11 @@ export interface DashboardLaunch {
 	expires_at: string;
 	/** Only if the person agreed to share it. */
 	profile?: { did: string; username?: string; display_name?: string; avatar?: string };
+	/**
+	 * The IDs of their friends, only if they agreed to share those too. These are only friends in
+	 * the same server who share their own profile with this bot, 200 at most. It can be empty.
+	 */
+	friends?: string[];
 	signature: string;
 }
 

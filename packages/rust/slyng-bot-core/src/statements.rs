@@ -66,6 +66,9 @@ fn launch(text: &str) -> Result<Value, Problem> {
             && REQUIRED.iter().all(|name| statement[*name].is_string())
             && fields.iter().all(|(name, value)| match name.as_str() {
                 "profile" => value["did"].is_string(),
+                "friends" => value
+                    .as_array()
+                    .is_some_and(|friends| friends.iter().all(Value::is_string)),
                 name if OPTIONAL.contains(&name) => value.is_string(),
                 name => REQUIRED.contains(&name),
             });

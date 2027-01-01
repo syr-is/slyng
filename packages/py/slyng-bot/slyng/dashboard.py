@@ -54,6 +54,12 @@ class DashboardLaunch(TypedDict):
     expires_at: str
     profile: NotRequired[Profile]
     """Only if the person agreed to share it."""
+    friends: NotRequired[list[str]]
+    """The IDs of their friends, only if they agreed to share those too.
+
+    These are only friends in the same server who share their own profile with this bot, 200 at
+    most. It can be empty.
+    """
     signature: str
 
 
