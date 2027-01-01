@@ -1,0 +1,1292 @@
+[
+  {
+    "name": "a message, with the name of who wrote it",
+    "frame": {
+      "messageCreate": {
+        "id": "message:1",
+        "channelId": "channel:general",
+        "senderId": "did:syr:ann",
+        "type": "text",
+        "content": "Hello @Bot",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "replyTo": ["message:0"],
+        "mentions": ["did:syr:bot"],
+        "viaBot": "did:syr:other",
+        "actionId": "sha256-a",
+        "attachments": [
+          {
+            "url": "https://x/a.png",
+            "filename": "a.png",
+            "mimeType": "image/png",
+            "size": 5000000000,
+            "width": 3
+          }
+        ],
+        "embeds": [
+          {
+            "title": "T",
+            "color": "#00ff00",
+            "fields": [
+              {
+                "name": "n",
+                "value": "v",
+                "inline": true
+              }
+            ]
+          }
+        ],
+        "components": [
+          {
+            "components": [
+              {
+                "type": "button",
+                "customId": "go",
+                "label": "Go",
+                "disabled": true
+              }
+            ]
+          }
+        ],
+        "reactions": [
+          {
+            "value": "👍",
+            "count": 2,
+            "me": false
+          }
+        ],
+        "poll": {
+          "question": "Q?",
+          "options": [
+            {
+              "id": "1",
+              "text": "Yes"
+            }
+          ],
+          "multiple": true,
+          "anonymous": false,
+          "endsAt": "2027-01-02T03:04:05.678Z"
+        },
+        "pollResults": {
+          "counts": [
+            {
+              "option": "1",
+              "count": 4
+            }
+          ],
+          "voters": 4
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "messageCreate",
+        "args": [
+          {
+            "id": "message:1",
+            "channelId": "channel:general",
+            "authorId": "did:syr:ann",
+            "author.name": "ann",
+            "author.bot": false,
+            "author.partial": false,
+            "content": "Hello @Bot",
+            "type": "text",
+            "channel.name": "general",
+            "server.name": "Home",
+            "replyTo": ["message:0"],
+            "mentions": ["did:syr:bot"],
+            "viaBot": "did:syr:other",
+            "actionId": "sha256-a",
+            "createdAt": "2027-01-02T03:04:05.678Z",
+            "editedAt": null,
+            "attachments.0.mimeType": "image/png",
+            "attachments.0.size": 5000000000,
+            "attachments.0.width": 3,
+            "attachments.0.height": null,
+            "embeds.0.title": "T",
+            "embeds.0.url": null,
+            "embeds.0.fields.0.inline": true,
+            "components.0.components.0.customId": "go",
+            "components.0.components.0.disabled": true,
+            "components.0.components.0.url": null,
+            "reactions.0.value": "👍",
+            "reactions.0.count": 2,
+            "poll.question": "Q?",
+            "poll.options.0.text": "Yes",
+            "poll.multiple": true,
+            "pollResults.voters": 4,
+            "pollResults.counts.0.count": 4,
+            "interaction": null,
+            "threadId": null,
+            "pinned": false,
+            "deleted": false,
+            "ephemeral": false,
+            "missing": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the same message again changes",
+    "frame": {
+      "messageUpdate": {
+        "id": "message:1",
+        "channelId": "channel:general",
+        "senderId": "did:syr:ann",
+        "type": "text",
+        "content": "Bye",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "editedAt": "2027-01-02T03:04:05.678Z",
+        "reactions": [
+          {
+            "value": "👍",
+            "count": 2,
+            "me": false
+          }
+        ]
+      }
+    },
+    "expect": [
+      {
+        "event": "messageUpdate",
+        "args": [
+          {
+            "content": "Hello @Bot",
+            "editedAt": null
+          },
+          {
+            "content": "Bye",
+            "editedAt": "2027-01-02T03:04:05.678Z",
+            "embeds": [],
+            "viaBot": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message that the bot never saw changes",
+    "frame": {
+      "messageUpdate": {
+        "id": "message:9",
+        "channelId": "channel:general",
+        "senderId": "did:syr:ann",
+        "type": "text",
+        "content": "hi",
+        "createdAt": "2027-01-02T03:04:05.678Z"
+      }
+    },
+    "expect": [
+      {
+        "event": "messageUpdate",
+        "args": [
+          null,
+          {
+            "id": "message:9"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a reaction counts",
+    "frame": {
+      "reactionAdd": {
+        "channelId": "channel:general",
+        "messageId": "message:1",
+        "userId": "did:syr:bot",
+        "value": "👍",
+        "kind": "unicode"
+      },
+      "viaBot": "did:syr:other"
+    },
+    "expect": [
+      {
+        "event": "messageReactionAdd",
+        "args": [
+          {
+            "value": "👍",
+            "kind": "unicode",
+            "imageUrl": null,
+            "messageId": "message:1",
+            "viaBot": "did:syr:other",
+            "message.reactions.0.count": 3,
+            "message.reactions.0.me": true,
+            "channel.name": "general"
+          },
+          {
+            "id": "did:syr:bot"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a new reaction",
+    "frame": {
+      "reactionAdd": {
+        "channelId": "channel:general",
+        "messageId": "message:1",
+        "userId": "did:syr:ann",
+        "value": "cat",
+        "kind": "custom_emoji",
+        "imageUrl": "https://x/c.png"
+      }
+    },
+    "expect": [
+      {
+        "event": "messageReactionAdd",
+        "args": [
+          {
+            "value": "cat",
+            "imageUrl": "https://x/c.png",
+            "viaBot": null,
+            "message.reactions.1.count": 1,
+            "message.reactions.1.me": false
+          },
+          {
+            "id": "did:syr:ann",
+            "name": "ann"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a reaction that was the last one goes",
+    "frame": {
+      "reactionRemove": {
+        "channelId": "channel:general",
+        "messageId": "message:1",
+        "userId": "did:syr:ann",
+        "value": "cat",
+        "kind": "unicode"
+      }
+    },
+    "expect": [
+      {
+        "event": "messageReactionRemove",
+        "args": [
+          {
+            "value": "cat",
+            "message.reactions.1": null
+          },
+          {
+            "id": "did:syr:ann"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a reaction to an unknown message",
+    "frame": {
+      "reactionAdd": {
+        "channelId": "channel:general",
+        "messageId": "message:404",
+        "userId": "did:syr:ann",
+        "value": "👍",
+        "kind": "unicode"
+      }
+    },
+    "expect": [
+      {
+        "event": "messageReactionAdd",
+        "args": [
+          {
+            "messageId": "message:404",
+            "message": null
+          },
+          {
+            "id": "did:syr:ann"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "pinned",
+    "frame": {
+      "pinAdd": {
+        "channelId": "channel:general",
+        "messageId": "message:1",
+        "pinnedBy": "did:syr:ann"
+      }
+    },
+    "expect": [
+      {
+        "event": "messagePin",
+        "args": [
+          {
+            "messageId": "message:1",
+            "message.pinned": true,
+            "pinnedBy": "did:syr:ann",
+            "viaBot": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "unpinned",
+    "frame": {
+      "pinRemove": {
+        "channelId": "channel:general",
+        "messageId": "message:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "messageUnpin",
+        "args": [
+          {
+            "message.pinned": false,
+            "pinnedBy": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a poll ends",
+    "frame": {
+      "pollUpdate": {
+        "channelId": "channel:general",
+        "messageId": "message:404",
+        "pollResults": {
+          "counts": [
+            {
+              "option": "1",
+              "count": 9
+            }
+          ],
+          "voters": 9
+        },
+        "endsAt": "2027-01-02T03:04:05.678Z"
+      }
+    },
+    "expect": [
+      {
+        "event": "pollUpdate",
+        "args": [
+          {
+            "message": null,
+            "results.voters": 9,
+            "endsAt": "2027-01-02T03:04:05.678Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "deleted, with what it was",
+    "frame": {
+      "messageDelete": {
+        "channelId": "channel:general",
+        "messageId": "message:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "messageDelete",
+        "args": [
+          {
+            "id": "message:1",
+            "message.content": "Bye",
+            "message.deleted": true,
+            "channel.id": "channel:general"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "typing",
+    "frame": {
+      "typingStart": {
+        "channelId": "channel:general",
+        "userId": "did:syr:ann"
+      }
+    },
+    "expect": [
+      {
+        "event": "typingStart",
+        "args": [
+          {
+            "channel.id": "channel:general",
+            "user.name": "ann"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a thread",
+    "frame": {
+      "threadUpdate": {
+        "thread": {
+          "id": "channel:thread",
+          "parentId": "channel:general",
+          "name": "Talk",
+          "createdBy": "did:syr:ann",
+          "messageCount": 3,
+          "activeUntil": "2099-01-01T00:00:00.000Z",
+          "rootMessageId": "message:9"
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "threadUpdate",
+        "args": [
+          null,
+          {
+            "id": "channel:thread",
+            "name": "Talk",
+            "type": "thread",
+            "parentId": "channel:general",
+            "parent.name": "general",
+            "serverId": "server:1",
+            "messageCount": 3,
+            "createdBy": "did:syr:ann",
+            "rootMessageId": "message:9",
+            "activeUntil": "2099-01-01T00:00:00.000Z",
+            "archived": false,
+            "lastMessageAt": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a thread that was archived",
+    "frame": {
+      "threadUpdate": {
+        "thread": {
+          "id": "channel:thread",
+          "parentId": "channel:general",
+          "name": "Talk",
+          "createdBy": "did:syr:ann",
+          "messageCount": 3,
+          "activeUntil": "2020-01-01T00:00:00.000Z",
+          "rootMessageId": "message:9"
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "threadUpdate",
+        "args": [
+          {
+            "archived": false
+          },
+          {
+            "archived": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a new channel",
+    "frame": {
+      "channelCreate": {
+        "id": "channel:new",
+        "type": "text",
+        "name": "new",
+        "serverId": "server:1",
+        "position": 4,
+        "createdAt": "2027-01-02T03:04:05.678Z"
+      }
+    },
+    "expect": [
+      {
+        "event": "channelCreate",
+        "args": [
+          {
+            "id": "channel:new",
+            "name": "new",
+            "topic": null,
+            "position": 4,
+            "slowModeSeconds": 0,
+            "categoryId": null,
+            "createdAt": "2027-01-02T03:04:05.678Z",
+            "server.id": "server:1",
+            "partial": false,
+            "recipientId": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a channel changes",
+    "frame": {
+      "channelUpdate": {
+        "id": "channel:new",
+        "type": "text",
+        "name": "new",
+        "serverId": "server:1",
+        "position": 4,
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "topic": "Things",
+        "slowModeSeconds": 5,
+        "categoryId": "category:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "channelUpdate",
+        "args": [
+          {
+            "topic": null
+          },
+          {
+            "topic": "Things",
+            "slowModeSeconds": 5,
+            "categoryId": "category:1"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a channel goes",
+    "frame": {
+      "channelDelete": {
+        "id": "channel:new",
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "channelDelete",
+        "args": [
+          {
+            "id": "channel:new",
+            "name": "new"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a new category",
+    "frame": {
+      "categoryCreate": {
+        "id": "category:1",
+        "serverId": "server:1",
+        "name": "Games",
+        "position": 1
+      }
+    },
+    "expect": [
+      {
+        "event": "categoryCreate",
+        "args": [
+          {
+            "id": "category:1",
+            "name": "Games",
+            "position": 1,
+            "serverId": "server:1"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a category changes",
+    "frame": {
+      "categoryUpdate": {
+        "id": "category:1",
+        "serverId": "server:1",
+        "name": "Play",
+        "position": 1
+      }
+    },
+    "expect": [
+      {
+        "event": "categoryUpdate",
+        "args": [
+          {
+            "name": "Games"
+          },
+          {
+            "name": "Play"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a category goes",
+    "frame": {
+      "categoryDelete": {
+        "id": "category:1",
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "categoryDelete",
+        "args": [
+          {
+            "id": "category:1",
+            "server.name": "Home"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a new role",
+    "frame": {
+      "roleCreate": {
+        "id": "role:1",
+        "serverId": "server:1",
+        "name": "Mod",
+        "position": 2,
+        "permissionsAllow": "16777220",
+        "permissionsDeny": "",
+        "isDefault": false
+      }
+    },
+    "expect": [
+      {
+        "event": "roleCreate",
+        "args": [
+          {
+            "id": "role:1",
+            "name": "Mod",
+            "color": null,
+            "position": 2,
+            "isDefault": false,
+            "partial": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a role changes",
+    "frame": {
+      "roleUpdate": {
+        "id": "role:1",
+        "serverId": "server:1",
+        "name": "Mod",
+        "position": 2,
+        "permissionsAllow": "16777220",
+        "permissionsDeny": "",
+        "isDefault": false,
+        "color": "#ff0000"
+      }
+    },
+    "expect": [
+      {
+        "event": "roleUpdate",
+        "args": [
+          {
+            "color": null
+          },
+          {
+            "color": "#ff0000"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a role goes",
+    "frame": {
+      "roleDelete": {
+        "id": "role:1",
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "roleDelete",
+        "args": [
+          {
+            "id": "role:1",
+            "name": "Mod"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "someone the bot hadn't seen changes",
+    "frame": {
+      "memberUpdate": {
+        "serverId": "server:1",
+        "userId": "did:syr:bo",
+        "roleIds": ["role:1"],
+        "joinedAt": "2020-01-01T00:00:00.000Z",
+        "voiceMuted": true,
+        "voiceDeafened": false
+      }
+    },
+    "expect": [
+      {
+        "event": "memberUpdate",
+        "args": [
+          null,
+          {
+            "id": "did:syr:bo",
+            "nickname": null,
+            "roleIds": ["role:1"],
+            "joinedAt": "2020-01-01T00:00:00.000Z",
+            "voiceMuted": true,
+            "voiceDeafened": false,
+            "timeoutUntil": null,
+            "displayName": "did:syr:bo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "someone gets a nickname",
+    "frame": {
+      "memberUpdate": {
+        "serverId": "server:1",
+        "userId": "did:syr:bo",
+        "roleIds": ["role:1"],
+        "joinedAt": "2020-01-01T00:00:00.000Z",
+        "voiceMuted": true,
+        "voiceDeafened": false,
+        "nickname": "Bo",
+        "timeoutUntil": "2027-01-02T03:04:05.678Z"
+      }
+    },
+    "expect": [
+      {
+        "event": "memberUpdate",
+        "args": [
+          {
+            "nickname": null
+          },
+          {
+            "nickname": "Bo",
+            "displayName": "Bo",
+            "timeoutUntil": "2027-01-02T03:04:05.678Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "someone joins",
+    "frame": {
+      "memberUpdate": {
+        "serverId": "server:1",
+        "userId": "did:syr:cy",
+        "roleIds": ["role:1"],
+        "joinedAt": "now",
+        "voiceMuted": true,
+        "voiceDeafened": false
+      }
+    },
+    "expect": [
+      {
+        "event": "memberJoin",
+        "args": [
+          {
+            "id": "did:syr:cy"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "someone leaves",
+    "frame": {
+      "memberRemove": {
+        "serverId": "server:1",
+        "userId": "did:syr:bo"
+      }
+    },
+    "expect": [
+      {
+        "event": "memberLeave",
+        "args": [
+          {
+            "id": "did:syr:bo",
+            "nickname": "Bo",
+            "server.name": "Home"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "presence",
+    "frame": {
+      "presenceUpdate": {
+        "userId": "did:syr:ann",
+        "status": "idle",
+        "customStatus": "Lunch"
+      }
+    },
+    "expect": [
+      {
+        "event": "presenceUpdate",
+        "args": [
+          null,
+          {
+            "userId": "did:syr:ann",
+            "status": "idle",
+            "customStatus": "Lunch",
+            "customEmoji": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "presence again",
+    "frame": {
+      "presenceUpdate": {
+        "userId": "did:syr:ann",
+        "status": "online"
+      }
+    },
+    "expect": [
+      {
+        "event": "presenceUpdate",
+        "args": [
+          {
+            "status": "idle"
+          },
+          {
+            "status": "online",
+            "customStatus": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "someone joins a call",
+    "frame": {
+      "voiceStateUpdate": {
+        "action": "join",
+        "state": {
+          "userId": "did:syr:ann",
+          "channelId": "channel:talk",
+          "serverId": "server:1",
+          "selfMute": true,
+          "selfDeaf": false,
+          "hasCamera": false,
+          "hasScreen": true,
+          "serverMute": false,
+          "serverDeaf": false
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "voiceStateUpdate",
+        "args": [
+          null,
+          {
+            "userId": "did:syr:ann",
+            "channelId": "channel:talk",
+            "channel.name": "talk",
+            "selfMute": true,
+            "hasScreen": true,
+            "serverDeaf": false,
+            "user.name": "ann"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "someone leaves a call",
+    "frame": {
+      "voiceStateUpdate": {
+        "action": "leave",
+        "state": {
+          "userId": "did:syr:ann",
+          "channelId": "channel:talk",
+          "serverId": "server:1",
+          "selfMute": true,
+          "selfDeaf": false,
+          "hasCamera": false,
+          "hasScreen": true,
+          "serverMute": false,
+          "serverDeaf": false
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "voiceStateUpdate",
+        "args": [
+          {
+            "channelId": "channel:talk"
+          },
+          {
+            "channelId": null,
+            "channel": null,
+            "serverId": "server:1"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a server changes",
+    "frame": {
+      "serverUpdate": {
+        "id": "server:1",
+        "name": "Den",
+        "ownerId": "did:syr:ann",
+        "memberCount": 3,
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "description": "Ours"
+      }
+    },
+    "expect": [
+      {
+        "event": "serverUpdate",
+        "args": [
+          {
+            "name": "Home",
+            "description": null
+          },
+          {
+            "name": "Den",
+            "description": "Ours",
+            "memberCount": 3,
+            "ownerId": "did:syr:ann",
+            "iconUrl": null,
+            "bannerUrl": null,
+            "createdAt": "2027-01-02T03:04:05.678Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "invites change",
+    "frame": {
+      "invitesUpdate": {
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "invitesUpdate",
+        "args": [
+          {
+            "name": "Den"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "emojis change",
+    "frame": {
+      "emojisUpdate": {
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "emojisUpdate",
+        "args": [
+          {
+            "name": "Den"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "overrides change",
+    "frame": {
+      "overridesUpdate": {
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "overridesUpdate",
+        "args": [
+          {
+            "name": "Den"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a command",
+    "frame": {
+      "interactionCreate": {
+        "id": "interaction:1",
+        "type": "command",
+        "channelId": "channel:general",
+        "serverId": "server:1",
+        "userId": "did:syr:ann",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "permissions": "1073741824",
+        "commandId": "command:1",
+        "commandName": "roll",
+        "subcommand": "dice",
+        "options": [
+          {
+            "name": "sides",
+            "value": {
+              "number": 6
+            }
+          },
+          {
+            "name": "why",
+            "value": {
+              "text": "luck"
+            }
+          },
+          {
+            "name": "loud",
+            "value": {
+              "boolean": false
+            }
+          },
+          {
+            "name": "empty",
+            "value": {
+              "text": ""
+            }
+          }
+        ]
+      }
+    },
+    "expect": [
+      {
+        "event": "interactionCreate",
+        "args": [
+          {
+            "id": "interaction:1",
+            "type": "command",
+            "commandName": "roll",
+            "commandId": "command:1",
+            "user.name": "ann",
+            "channel.name": "general",
+            "server.name": "Den",
+            "createdAt": "2027-01-02T03:04:05.678Z",
+            "options.sides": 6,
+            "options.why": "luck",
+            "options.loud": false,
+            "options.empty": "",
+            "options.missing": null,
+            "options.subcommand": "dice"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a button",
+    "frame": {
+      "interactionCreate": {
+        "id": "interaction:2",
+        "type": "component",
+        "channelId": "channel:general",
+        "userId": "did:syr:ann",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "customId": "go",
+        "values": [],
+        "message": {
+          "id": "message:5",
+          "channelId": "channel:general",
+          "senderId": "did:syr:ann",
+          "type": "text",
+          "content": "hi",
+          "createdAt": "2027-01-02T03:04:05.678Z",
+          "components": [
+            {
+              "components": [
+                {
+                  "type": "button",
+                  "customId": "go",
+                  "label": "Go"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "interactionCreate",
+        "args": [
+          {
+            "type": "component",
+            "customId": "go",
+            "componentType": "button",
+            "values": [],
+            "message.id": "message:5",
+            "serverId": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a menu",
+    "frame": {
+      "interactionCreate": {
+        "id": "interaction:3",
+        "type": "component",
+        "channelId": "channel:general",
+        "userId": "did:syr:ann",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "customId": "pick",
+        "values": ["a", "b"]
+      }
+    },
+    "expect": [
+      {
+        "event": "interactionCreate",
+        "args": [
+          {
+            "componentType": "select",
+            "values": ["a", "b"],
+            "message": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a form",
+    "frame": {
+      "interactionCreate": {
+        "id": "interaction:4",
+        "type": "form",
+        "channelId": "channel:general",
+        "userId": "did:syr:ann",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "customId": "f",
+        "fields": {
+          "name": "Bo"
+        }
+      }
+    },
+    "expect": [
+      {
+        "event": "interactionCreate",
+        "args": [
+          {
+            "type": "form",
+            "customId": "f",
+            "fields.name": "Bo",
+            "fields.other": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "typing an option",
+    "frame": {
+      "interactionCreate": {
+        "id": "interaction:5",
+        "type": "autocomplete",
+        "channelId": "channel:general",
+        "userId": "did:syr:ann",
+        "createdAt": "2027-01-02T03:04:05.678Z",
+        "commandName": "roll",
+        "focused": "sides",
+        "options": [
+          {
+            "name": "sides",
+            "value": {
+              "text": "1"
+            }
+          }
+        ]
+      }
+    },
+    "expect": [
+      {
+        "event": "interactionCreate",
+        "args": [
+          {
+            "type": "autocomplete",
+            "commandName": "roll",
+            "focused.name": "sides",
+            "focused.value": "1"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a grant ends soon",
+    "frame": {
+      "grantUpdate": {
+        "state": "ending",
+        "grantId": "sha256-x",
+        "expiresAt": "2027-01-02T03:04:05.678Z"
+      }
+    },
+    "expect": [
+      {
+        "event": "grantEnding",
+        "args": [
+          {
+            "grantId": "sha256-x",
+            "expiresAt": "2027-01-02T03:04:05.678Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a grant is over",
+    "frame": {
+      "grantUpdate": {
+        "state": "ended",
+        "grantId": "sha256-x",
+        "code": "grant_revoked"
+      }
+    },
+    "expect": [
+      {
+        "event": "grantEnded",
+        "args": [
+          {
+            "grantId": "sha256-x",
+            "code": "grant_revoked"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the bot is taken out",
+    "frame": {
+      "serverDelete": {
+        "serverId": "server:1"
+      }
+    },
+    "expect": [
+      {
+        "event": "serverDelete",
+        "args": [
+          {
+            "id": "server:1",
+            "name": "Den"
+          }
+        ]
+      }
+    ]
+  }
+]

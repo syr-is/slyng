@@ -58,6 +58,7 @@ export class VoiceController {
 			throw new HttpException('Update Slyng to join calls. In a browser, reload the page.', 400);
 		}
 
+		if (req.user?.bot) await this.voiceService.admitBot(userId, body.channel_id);
 		const roomName = this.livekit.roomNameForChannel(body.channel_id);
 		const metadata = JSON.stringify({
 			did: userId,

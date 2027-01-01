@@ -51,19 +51,21 @@ The server drops anything it can't read and keeps the connection open, so a mist
 
 ## What you can send
 
-| Op  | Name                 | Carries                                                                                                     |
-| --- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 1   | `IDENTIFY`           | `token`: the ID of your session, or `Bot` and a bot's token                                                 |
-| 2   | `HEARTBEAT`          | `null`. The server answers with `HEARTBEAT_ACK`                                                             |
-| 3   | `SUBSCRIBE`          | `channel_ids`: IDs of channels and servers. They are added to the ones you have                             |
-| 4   | `UNSUBSCRIBE`        | `channel_ids`                                                                                               |
-| 5   | `TYPING_START`       | `channel_id`, which you have to be subscribed to                                                            |
-| 6   | `PRESENCE_UPDATE`    | `status` (`online`, `idle`, `dnd` or `invisible`), `custom_status`, `custom_emoji`. An empty text clears it |
-| 7   | `VOICE_STATE_UPDATE` | `channel_id`, or `null` to leave the call. Also `self_mute`, `self_deaf`, `has_camera`, `has_screen`        |
-| 50  | `WATCH_PROFILES`     | `profiles`: a list of `did` and `instance_url`. You hear when one of these profiles changes                 |
-| 51  | `UNWATCH_PROFILES`   | `dids`. Without it, you stop watching all of them                                                           |
+| Op  | Name                 | Carries                                                                                                                      |
+| --- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `IDENTIFY`           | `token`: the ID of your session, or `Bot` and a bot's token                                                                  |
+| 2   | `HEARTBEAT`          | `null`. The server answers with `HEARTBEAT_ACK`                                                                              |
+| 3   | `SUBSCRIBE`          | `channel_ids`: IDs of channels and servers. They are added to the ones you have                                              |
+| 4   | `UNSUBSCRIBE`        | `channel_ids`                                                                                                                |
+| 5   | `TYPING_START`       | `channel_id`, which you have to be subscribed to                                                                             |
+| 6   | `PRESENCE_UPDATE`    | `status` (`online`, `idle`, `dnd` or `invisible`), `custom_status`, `custom_emoji`. An empty text clears it                  |
+| 7   | `VOICE_STATE_UPDATE` | `channel_id`, or `null` to leave the call. Also `self_mute`, `self_deaf`, `has_camera`, `has_screen`, and `in_call` for bots |
+| 50  | `WATCH_PROFILES`     | `profiles`: a list of `did` and `instance_url`. You hear when one of these profiles changes                                  |
+| 51  | `UNWATCH_PROFILES`   | `dids`. Without it, you stop watching all of them                                                                            |
 
 `VOICE_STATE_UPDATE` tells others that you are in a call. The sound and the picture go through LiveKit, as described in [call keys](/specs/call-keys).
+
+A person is in one call at a time, so joining one leaves the one before, also if that was in another window. A bot can be in several. With `in_call` set to `true` it is in this call beside its others, and with `false` it leaves this one. Without `in_call`, joining leaves the call before, as for people. `null` as the `channel_id` leaves all calls that this connection joined. The server ignores `in_call` from people.
 
 ## What the server sends
 
@@ -136,7 +138,8 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 `VOICE_STATE_UPDATE_BROADCAST` has an `action`:
 
 - `join` and `state_update` carry `user_id`, `channel_id`, `self_mute`, `self_deaf`, `has_camera` and `has_screen`. With `join`, `started` is true for the first person in the call.
-- `leave` carries `user_id`, and `channel_id` is `null`.
+- A bot that joins a call while it is in another arrives as `state_update` with `joined` set to `true`. After it leaves one, a `state_update` follows for each call it still has on that server. Apps from before 1.4 then show it in the right places.
+- `leave` carries `user_id`, and in `channel_id` the call that was left. Servers from before 1.4 send `null` there.
 - `channel_users` goes to someone who has joined, with everyone who is there in `users`.
 
 ### Conversations and your account

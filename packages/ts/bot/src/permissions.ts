@@ -1,36 +1,6 @@
-/** The same bits as in Slyng itself. A test keeps the two in step. */
-export const PermissionFlags = {
-	SEND_MESSAGES: 1n << 0n,
-	READ_MESSAGES: 1n << 1n,
-	MANAGE_MESSAGES: 1n << 2n,
-	EMBED_LINKS: 1n << 3n,
-	ATTACH_FILES: 1n << 4n,
-	ADD_REACTIONS: 1n << 5n,
-	MENTION_EVERYONE: 1n << 6n,
-	MANAGE_EMOJIS: 1n << 7n,
-	CREATE_POLLS: 1n << 8n,
+import { PermissionFlags } from './tables';
 
-	CONNECT: 1n << 10n,
-	SPEAK: 1n << 11n,
-	MUTE_MEMBERS: 1n << 12n,
-	DEAFEN_MEMBERS: 1n << 13n,
-	TIMEOUT_MEMBERS: 1n << 14n,
-
-	MANAGE_CHANNELS: 1n << 20n,
-	MANAGE_ROLES: 1n << 21n,
-	MANAGE_SERVER: 1n << 22n,
-	CREATE_INVITES: 1n << 23n,
-	KICK_MEMBERS: 1n << 24n,
-	BAN_MEMBERS: 1n << 25n,
-	MANAGE_INVITES: 1n << 26n,
-	VIEW_REMOVED_MESSAGES: 1n << 27n,
-	VIEW_AUDIT_LOG: 1n << 28n,
-	VIEW_TRASH: 1n << 29n,
-
-	ADMINISTRATOR: 1n << 30n,
-
-	HARD_DELETE: 1n << 31n
-} as const;
+export { PermissionFlags };
 
 export type PermissionName = keyof typeof PermissionFlags;
 /** A name, a bitmask (also as a decimal string), or several of them. */

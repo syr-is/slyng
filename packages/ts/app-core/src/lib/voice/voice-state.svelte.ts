@@ -93,7 +93,7 @@ export function addLocalUserToChannel(channelId: string, userId: string) {
 
 /** Remove local user from all channel user lists on leave. */
 export function removeLocalUser(userId: string) {
-	removeUserFromAllChannels(userId);
+	removeUser(userId);
 }
 
 export function setCallRights(next: CallRights = ALL_RIGHTS) {
@@ -114,8 +114,10 @@ function upsertUserInChannel(channelId: string, user: ChannelUser) {
 	channelUserMap.set(channelId, [...filtered, user]);
 }
 
-function removeUserFromAllChannels(userId: string) {
+/** From this call, or from every one. */
+function removeUser(userId: string, channelId?: string | null) {
 	for (const [chId, users] of channelUserMap) {
+		if (channelId && chId !== channelId) continue;
 		const filtered = users.filter((u) => u.user_id !== userId);
 		if (filtered.length !== users.length) {
 			channelUserMap.set(chId, filtered);
@@ -146,7 +148,8 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 	}
 
 	if (d.action === 'join' && d.user_id && d.channel_id) {
-		removeUserFromAllChannels(d.user_id);
+		// A bot's further calls come as a `state_update`, so this is for people.
+		removeUser(d.user_id);
 		upsertUserInChannel(d.channel_id, {
 			user_id: d.user_id,
 			self_mute: d.self_mute ?? false,
@@ -173,7 +176,8 @@ onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data: unknown) => {
 	}
 
 	if (d.action === 'leave' && d.user_id) {
-		removeUserFromAllChannels(d.user_id);
+		// Bots can be in others still. Servers from before 1.4 don't say which.
+		removeUser(d.user_id, d.channel_id);
 		return;
 	}
 });

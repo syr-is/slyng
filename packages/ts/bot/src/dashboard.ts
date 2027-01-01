@@ -1,4 +1,4 @@
-import { createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { core, refused, type Problem } from './core';
 
 /** Who opened a dashboard, as far as the site may say. */
 export interface DashboardLaunch {
@@ -52,27 +52,6 @@ export class LaunchError extends Error {
 	}
 }
 
-const TYPE = 'slyng.dashboard-launch/0.1';
-const REQUIRED = [
-	'type',
-	'site',
-	'site_key',
-	'audience',
-	'bot',
-	'private_id',
-	'surface',
-	'nonce',
-	'issued_at',
-	'expires_at',
-	'signature'
-];
-const OPTIONAL = ['server_id', 'channel_id'];
-const LONGEST_MS = 5 * 60_000;
-/** How far the clocks of the two servers may be apart. */
-const CLOCK_MS = 30_000;
-const KEEP_KEYS_MS = 5 * 60_000;
-const ASK_AGAIN_MS = 30_000;
-
 /**
  * Checks what your page got from the app, and gives it back if all of it is
  * right. Throws a `LaunchError` otherwise. Do this on your server, never in the page.
@@ -81,85 +60,35 @@ export async function verifyDashboardLaunch(
 	statement: unknown,
 	expected: ExpectedLaunch
 ): Promise<DashboardLaunch> {
-	const launch = shape(statement);
-	const site = new URL(expected.site).origin;
-	const check = (ok: boolean, code: LaunchProblem, message: string) => {
-		if (!ok) throw new LaunchError(code, message);
-	};
-	check(launch.site === site, 'wrong_site', 'The statement is from another site');
-	check(
-		launch.audience === new URL(expected.audience).origin,
-		'wrong_audience',
-		'The statement is for another dashboard'
+	const text = JSON.stringify(statement) ?? '';
+	const { site, audience, bot, nonce } = expected;
+	const origins = { site: new URL(site).origin, audience: new URL(audience).origin };
+	const key = trying(() =>
+		core().statements.readLaunch(text, { ...origins, bot, nonce }, Date.now())
 	);
-	check(launch.bot === expected.bot, 'wrong_bot', 'The statement is for another bot');
-	check(launch.nonce === expected.nonce, 'wrong_nonce', 'The nonce is not the one you made');
-
-	const [from, until, now] = [
-		Date.parse(launch.issued_at),
-		Date.parse(launch.expires_at),
-		Date.now()
-	];
-	check(
-		until > from && until - from <= LONGEST_MS && now >= from - CLOCK_MS && now < until,
-		'expired',
-		'The statement is too old, or not valid yet'
-	);
-
-	const key = await siteKey(site, launch.site_key);
-	const { signature, ...signed } = launch;
-	check(
-		verify(null, Buffer.from(canonical(signed)), key, base58(signature)),
-		'bad_signature',
-		'The signature is wrong'
-	);
-	return launch;
+	const keys = await siteKeys(origins.site, key);
+	trying(() => core().statements.verifyLaunch(text, keys.has(key)));
+	return JSON.parse(text) as DashboardLaunch;
 }
 
-function shape(statement: unknown): DashboardLaunch {
-	const invalid = () => new LaunchError('invalid', "That isn't a dashboard statement");
-	if (!statement || typeof statement !== 'object') throw invalid();
-	const fields = statement as Record<string, unknown>;
-	if (fields.type !== TYPE || REQUIRED.some((name) => typeof fields[name] !== 'string')) {
-		throw invalid();
+function trying<T>(run: () => T): T {
+	try {
+		return run();
+	} catch (error) {
+		const { code, message } = refused<Problem>(error);
+		throw new LaunchError(code as LaunchProblem, message);
 	}
-	if (OPTIONAL.some((name) => name in fields && typeof fields[name] !== 'string')) throw invalid();
-	const known = ['profile', ...REQUIRED, ...OPTIONAL];
-	if (Object.keys(fields).some((name) => !known.includes(name))) {
-		throw invalid();
-	}
-	if ('profile' in fields) {
-		const profile = fields.profile as Record<string, unknown> | null;
-		if (!profile || typeof profile !== 'object' || typeof profile.did !== 'string') throw invalid();
-	}
-	return statement as DashboardLaunch;
-}
-
-/** RFC 8785, for statements, which only contain text and objects of text. */
-function canonical(value: unknown): string {
-	if (!value || typeof value !== 'object') return JSON.stringify(value);
-	const members = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1));
-	return `{${members.map(([name, v]) => `${JSON.stringify(name)}:${canonical(v)}`).join(',')}}`;
 }
 
 const known = new Map<string, { at: number; keys: Set<string> }>();
 
-async function siteKey(site: string, wanted: string): Promise<KeyObject> {
+async function siteKeys(site: string, wanted: string): Promise<Set<string>> {
 	const kept = known.get(site);
-	const age = kept ? Date.now() - kept.at : Infinity;
-	let keys = kept?.keys;
-	// Asked again early for a new key, but not each time someone makes one up.
-	if (!keys || age > KEEP_KEYS_MS || (!keys.has(wanted) && age > ASK_AGAIN_MS)) {
-		keys = await fetchKeys(site);
-		known.set(site, { at: Date.now(), keys });
-	}
-	if (!keys.has(wanted)) throw new LaunchError('unknown_key', "The key isn't one of the site's");
-	const raw = base58(wanted);
-	if (raw.length !== 34 || raw[0] !== 0xed || raw[1] !== 0x01) {
-		throw new LaunchError('unknown_key', "The site's key isn't an Ed25519 key");
-	}
-	const x = raw.subarray(2).toString('base64url');
-	return createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x }, format: 'jwk' });
+	const age = kept && Date.now() - kept.at;
+	if (kept && !core().statements.keysAreStale(age, kept.keys.has(wanted))) return kept.keys;
+	const keys = await fetchKeys(site);
+	known.set(site, { at: Date.now(), keys });
+	return keys;
 }
 
 async function fetchKeys(site: string): Promise<Set<string>> {
@@ -168,27 +97,5 @@ async function fetchKeys(site: string): Promise<Set<string>> {
 		signal: AbortSignal.timeout(10_000)
 	});
 	if (!res.ok) throw new Error(`${site} didn't give its key: ${res.status}`);
-	const document = (await res.json()) as {
-		verificationMethod?: { id?: string; publicKeyMultibase?: string }[];
-		authentication?: unknown[];
-	};
-	return new Set(
-		(document.verificationMethod ?? [])
-			.filter((method) => document.authentication?.includes(method.id))
-			.flatMap((method) => method.publicKeyMultibase ?? [])
-	);
-}
-
-const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-
-/** Multibase base58btc, which starts with `z`. Empty for anything else. */
-function base58(text: string): Buffer {
-	if (!/^z[1-9A-HJ-NP-Za-km-z]{1,200}$/.test(text)) return Buffer.alloc(0);
-	const digits = text.slice(1);
-	let number = 0n;
-	for (const digit of digits) number = number * 58n + BigInt(ALPHABET.indexOf(digit));
-	const hex = number.toString(16);
-	const zeros = /^1*/.exec(digits)![0].length;
-	const body = number ? Buffer.from(hex.padStart(hex.length + (hex.length % 2), '0'), 'hex') : [];
-	return Buffer.concat([Buffer.alloc(zeros), Buffer.from(body)]);
+	return new Set(core().statements.launchKeys(await res.text()));
 }

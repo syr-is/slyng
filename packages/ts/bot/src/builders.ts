@@ -1,3 +1,4 @@
+import { core } from './core';
 import { Permissions, type PermissionInput } from './permissions';
 import type { Request } from './rpc';
 import type * as wire from './wire';
@@ -7,9 +8,12 @@ export type Build<B> = B | ((builder: B) => B);
 const build = <B>(make: () => B, input: Build<B>): B =>
 	typeof input === 'function' ? (input as (builder: B) => B)(make()) : input;
 
-const need = (ok: unknown, message: string) => {
-	if (!ok) throw new TypeError(message);
-};
+/** Throws if something is missing that the server would refuse it for. */
+function check<T>(kind: string, data: T): T {
+	const wrong = core().calls.checkBuilt(kind, JSON.stringify(data));
+	if (wrong) throw new TypeError(wrong);
+	return data;
+}
 
 /** Anything with a `toJSON` that gives `T`, or `T` itself. */
 export type Buildable<T> = T | { toJSON(): T };
@@ -77,12 +81,7 @@ abstract class Described {
 	}
 	protected describe(kind: string): { name: string; description: string } {
 		const { name, description } = this;
-		need(
-			/^[a-z0-9_-]{1,32}$/.test(name),
-			`${kind} name "${name}" may only have lowercase letters, numbers, - and _, up to 32`
-		);
-		need(description.trim(), `${kind} "${name}" needs a description`);
-		return { name, description };
+		return check(kind, { name, description });
 	}
 }
 
@@ -360,13 +359,7 @@ export class ButtonBuilder {
 		return this.#set({ disabled });
 	}
 	toJSON(): ButtonData {
-		const { label, emoji, style, url, customId } = this.#data;
-		need(label || emoji, 'A button needs a label or an emoji');
-		need(
-			style === 'link' ? url && !customId : customId && !url,
-			'A link button needs a url, any other a customId'
-		);
-		return { ...this.#data };
+		return check('Button', { ...this.#data });
 	}
 }
 
@@ -400,9 +393,7 @@ export class SelectBuilder {
 		return this.#set({ disabled });
 	}
 	toJSON(): SelectData {
-		need(this.#data.customId, 'A menu needs a customId');
-		need(this.#data.options.length, 'A menu needs at least one option');
-		return { ...this.#data, options: [...this.#data.options] };
+		return check('Menu', { ...this.#data, options: [...this.#data.options] });
 	}
 }
 
@@ -471,10 +462,7 @@ export class FormBuilder {
 		return this;
 	}
 	toJSON(): FormData {
-		need(this.#data.customId, 'A form needs a customId');
-		need(this.#data.title.trim(), 'A form needs a title');
-		need(this.#data.fields.length, 'A form needs at least one field');
-		return { ...this.#data, fields: [...this.#data.fields] };
+		return check('Form', { ...this.#data, fields: [...this.#data.fields] });
 	}
 }
 

@@ -148,13 +148,16 @@ message SetPresence {
   optional string custom_emoji = 3;
 }
 message StartTyping { string channel_id = 1; }
-// Without a channel the bot leaves the call.
+// Without a channel the bot leaves every call of this connection.
 message SetVoiceState {
   optional string channel_id = 1;
   optional bool self_mute = 2;
   optional bool self_deaf = 3;
   optional bool has_camera = 4;
   optional bool has_screen = 5;
+  // True: in this call, beside any others. False: left this one. Without it,
+  // joining a call leaves the earlier one of this connection, as before 1.4.
+  optional bool in_call = 6;
 }
 
 message ServerFrame {
@@ -257,7 +260,8 @@ message DeletedEvent {
   string id = 1;
   string server_id = 2;
 }
-// `action` is join, leave or state_update.
+// `action` is join, leave or state_update. A bot can be in several calls, so
+// `channel_id` names the one it is about, also for leave.
 message VoiceStateEvent {
   string action = 1;
   VoiceState state = 2;

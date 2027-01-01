@@ -1,0 +1,31 @@
+[package]
+name = "slyng-bot-core"
+version = "1.4.1"
+edition = "2021"
+description = "What the Slyng bot libraries for TypeScript and Python share: signing, the live connection's rules, retries, errors and checks. No sockets, clock or randomness of its own."
+license = "MIT"
+repository = "https://github.com/syr-is/slyng"
+homepage = "https://github.com/syr-is/slyng/tree/main/packages/rust/slyng-bot-core"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+bs58 = { version = "0.5", default-features = false, features = ["alloc"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["alloc", "fast", "zeroize"] }
+sha2 = "0.10"
+base64 = "0.22"
+ryu-js = "1"
+serde_json = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = { version = "0.64", default-features = false, features = ["macros", "realloc"] }
+
+[dev-dependencies]
+# Not for the core itself: through chrono it asks the host for functions of wasm-bindgen, which a
+# component can't have. The tests hold the two against each other.
+syr-crypto-core = { path = "../syr-crypto-core" }
+
+[build-dependencies]
+sha2 = "0.10"

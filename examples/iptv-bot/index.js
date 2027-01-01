@@ -6,7 +6,7 @@ import {
   RowBuilder,
   SelectBuilder,
 } from "@slyng/bot";
-import { Player } from "@slyng/bot/voice";
+import { Broadcast } from "@slyng/bot/voice";
 import { loadChannels, pick, search, suggest } from "./channels.js";
 
 const { SLYNG_TOKEN, SLYNG_URL, PLAYLIST } = process.env;
@@ -30,23 +30,29 @@ console.log(`${channels.length} channels in the list`);
 
 const client = new Client({ url: SLYNG_URL });
 
-/** The call we are in, with its player. A bot can only be in one at a time. */
-let room = null;
-/** Set while joining, so that two people at once don't make us join twice. */
-let joining = null;
+/** The calls we are in, by the ID of their voice channel. */
+const rooms = new Map();
+/** The same while joining, so that two people at once don't make us join twice. */
+const joining = new Map();
+/**
+ * What is on, by address. Voice channels that want the same thing share it, so
+ * it is opened and encoded once.
+ */
+const programmes = new Map();
 
 // ── What people see ──────────────────────────────────────────────────────
 
 const cut = (text, length) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
 
-function panel() {
-  const { player, title, logo } = room;
-  const paused = player.state === "paused";
+function panel(room) {
+  const { title, logo } = room;
+  const { tv } = room.programme;
+  const paused = room.call.playerState === "paused";
   const embed = new EmbedBuilder()
     .setTitle(cut(title, 200))
     .setDescription(
-      `${paused ? "Paused" : "Playing"} in ${room.voice.name}, volume ${Math.round(player.volume * 100)}%`,
+      `${paused ? "Paused" : "Playing"} in ${room.voice.name}, volume ${Math.round(tv.volume * 100)}%`,
     );
   if (/^https?:\/\//.test(logo) && URL.canParse(logo)) embed.setThumbnail(logo);
   const button = (id, label, style = "secondary") =>
@@ -110,6 +116,7 @@ const PROBLEMS = {
   source_failed: "That channel doesn't work right now.",
   stopped: "Something else was put on.",
   left: "I'm not in the call anymore.",
+  too_many_calls: "I'm in too many calls already.",
 };
 
 /** For things to tell the person, as opposed to things that went wrong here. */
@@ -133,81 +140,126 @@ function voiceOf(interaction) {
   return state.channel;
 }
 
-/** Only those who hear it may change it. */
-function requireControl(interaction) {
-  if (!room) throw new Sorry("Nothing is on.");
-  if (client.voiceStates.get(interaction.userId)?.channelId !== room.voice.id) {
-    throw new Sorry("Only people in the call can do that.");
-  }
+/** The call this person is in with us. Only those who hear it may change it. */
+function roomOf(interaction) {
+  const here = [...rooms.values()].filter(
+    (room) => room.voice.serverId === interaction.serverId && room.programme,
+  );
+  if (!here.length) throw new Sorry("Nothing is on.");
+  const { channelId } = client.voiceStates.get(interaction.userId) ?? {};
+  const room = here.find(({ voice }) => voice.id === channelId);
+  if (!room) throw new Sorry("Only people in the call can do that.");
+  return room;
+}
+
+/** Shows the screen symbol next to our name while there is a picture. */
+function share(room, hasScreen) {
+  if (rooms.get(room.voice.id) === room)
+    client.setVoiceState({ channelId: room.voice.id, hasScreen });
 }
 
 async function enter(voice) {
   const call = await voice.join();
-  const player = new Player(call);
-  const here = { voice, call, player, title: "", logo: "" };
-  room = here;
-  // Shows the screen symbol next to our name while there is a picture.
-  const share = (hasScreen) => {
-    if (room === here) client.setVoiceState({ channelId: voice.id, hasScreen });
-  };
-  player.on("playing", () => share(true));
-  player.on("ended", () => leave());
-  player.on("error", async (error) => {
-    const text = `${here.title}: ${explain(error)}`;
-    share(false);
-    await voice.send(cut(text, 500)).catch(console.error);
-  });
+  const room = { voice, call, programme: null, title: "", logo: "" };
+  rooms.set(voice.id, room);
   call.once("closed", () => {
-    clearTimeout(here.alone);
-    if (room === here) room = null;
+    clearTimeout(room.alone);
+    if (rooms.get(voice.id) === room) rooms.delete(voice.id);
   });
-  leaveIfAlone();
+  leaveIfAlone(room);
+  return room;
 }
 
-function leave() {
-  room?.call.leave();
+/** Joins, unless we are there or on the way. */
+function roomIn(voice) {
+  const { id } = voice;
+  if (rooms.has(id)) return rooms.get(id);
+  if (!joining.has(id))
+    joining.set(
+      id,
+      enter(voice).finally(() => joining.delete(id)),
+    );
+  return joining.get(id);
 }
 
-function leaveIfAlone() {
-  if (!room) return;
-  const here = room;
-  const people = here.voice.voiceStates.filter(
+function leaveIfAlone(room) {
+  const people = room.voice.voiceStates.filter(
     (s) => s.userId !== client.user.id && !s.user.bot,
   );
   if (people.size) {
-    clearTimeout(here.alone);
-    here.alone = undefined;
+    clearTimeout(room.alone);
+    room.alone = undefined;
   } else {
-    here.alone ??= setTimeout(() => room === here && leave(), ALONE_MS);
+    room.alone ??= setTimeout(() => room.call.leave(), ALONE_MS);
   }
+}
+
+/** What is on at this address, or puts it on. */
+function tune(url, trusted) {
+  const key = `${trusted}:${url}`;
+  const known = programmes.get(key);
+  // One that somebody paused is theirs alone.
+  if (known && known.tv.state !== "paused") return known;
+
+  const tv = new Broadcast();
+  const programme = { tv, ready: null };
+  programmes.set(key, programme);
+  const forget = () => {
+    if (programmes.get(key) === programme) programmes.delete(key);
+  };
+  const watching = () =>
+    [...rooms.values()].filter((room) => room.programme === programme);
+  tv.on("playing", () => watching().forEach((room) => share(room, true)));
+  tv.on("ended", () => {
+    forget();
+    for (const room of watching()) room.call.leave();
+  });
+  tv.on("error", (error) => {
+    forget();
+    const problem = explain(error);
+    for (const room of watching()) {
+      share(room, false);
+      room.voice
+        .send(cut(`${room.title}: ${problem}`, 500))
+        .catch(console.error);
+    }
+  });
+  // The library leaves it running without viewers. This bot has no use for that.
+  tv.on("detached", () => {
+    if (tv.calls.length) return;
+    forget();
+    tv.stop().catch(console.error);
+  });
+  programme.start = () =>
+    (programme.ready ??= tv
+      .play(url, { allowLocal: trusted && ALLOW_LOCAL, bitrate: BITRATE })
+      .catch((error) => {
+        forget();
+        throw error;
+      }));
+  return programme;
 }
 
 /** Answers with the controls once it plays. The interaction is deferred already. */
 async function play(interaction, { name, url, logo = "" }, trusted) {
-  const voice = voiceOf(interaction);
-  // More than one may be waiting, and the first of them joins.
-  while (joining) await joining.catch(() => {});
-  if (room) {
-    if (room.voice.id !== voice.id)
-      throw new Sorry("I'm already playing in another channel.");
-  } else {
-    joining = enter(voice).finally(() => (joining = null));
-    await joining;
-  }
-  const here = room;
-  if (!here) throw new Sorry("I couldn't stay in the call.");
-  Object.assign(here, { title: name, logo });
+  const room = await roomIn(voiceOf(interaction));
+  const programme = tune(url, trusted);
+  Object.assign(room, { title: name, logo, programme });
+  const isOn = () =>
+    rooms.get(room.voice.id) === room && room.programme === programme;
   try {
-    await here.player.play(url, {
-      allowLocal: trusted && ALLOW_LOCAL,
-      bitrate: BITRATE,
-    });
+    programme.tv.attach(room.call);
+    // Also if it was paused here.
+    room.call.resume();
+    await programme.start();
   } catch (error) {
     // Don't sit there in silence, unless someone else put something on.
-    if (error.code !== "stopped") here.call.leave();
+    if (isOn()) room.call.leave();
     throw error;
   }
-  if (room === here) await interaction.editReply(panel());
+  if (!isOn()) return interaction.editReply(PROBLEMS.stopped);
+  share(room, true);
+  await interaction.editReply(panel(room));
 }
 
 // ── Commands and buttons ─────────────────────────────────────────────────
@@ -267,36 +319,42 @@ const COMMANDS = {
     await play(interaction, channel, !address);
   },
   async stop(interaction) {
-    requireControl(interaction);
-    leave();
+    roomOf(interaction).call.leave();
     await interaction.reply("Stopped.");
   },
   async pause(interaction) {
-    requireControl(interaction);
-    togglePause();
-    await interaction.reply(panel());
+    const room = roomOf(interaction);
+    togglePause(room);
+    await interaction.reply(panel(room));
   },
   async volume(interaction) {
-    requireControl(interaction);
-    room.player.setVolume(
-      interaction.options.getInteger("percent", true) / 100,
-    );
-    await interaction.reply(panel());
+    const room = roomOf(interaction);
+    setVolume(room, interaction.options.getInteger("percent", true) / 100);
+    await interaction.reply(panel(room));
   },
 };
 
-function togglePause() {
-  const { player } = room;
-  if (player.state === "idle") throw new Sorry("Nothing is on.");
-  if (player.state === "paused") player.resume();
-  else player.pause();
+/** Others who watch the same thing don't notice. */
+function togglePause({ call, programme: { tv } }) {
+  if (tv.state === "idle") throw new Sorry("Nothing is on.");
+  if (call.playerState === "paused") {
+    tv.resume();
+    call.resume();
+  } else if (tv.calls.length === 1) {
+    // A recording then goes on where it was.
+    tv.pause();
+  } else {
+    call.pause();
+  }
 }
 
-function changeVolume(by) {
-  const { player } = room;
-  player.setVolume(
-    Math.min(2, Math.max(0, Math.round((player.volume + by) * 10) / 10)),
-  );
+/** The sound is encoded once, so its volume is the same everywhere. */
+function setVolume({ programme: { tv } }, level) {
+  if (tv.calls.length > 1)
+    throw new Sorry(
+      "Another voice channel watches this too, so I can't change the volume.",
+    );
+  tv.setVolume(Math.min(2, Math.max(0, Math.round(level * 100) / 100)));
 }
 
 async function pressed(interaction) {
@@ -311,23 +369,24 @@ async function pressed(interaction) {
     await interaction.deferReply();
     return play(interaction, channel, true);
   }
-  requireControl(interaction);
+  const room = roomOf(interaction);
   if (id === "stop") {
-    const { title } = room;
-    leave();
+    room.call.leave();
     return interaction.update({
-      content: `Stopped ${cut(title, 200)}.`,
+      content: `Stopped ${cut(room.title, 200)}.`,
       embeds: [],
       components: [],
     });
   }
   if (id === "pause" || id === "resume") {
     // Someone else may have been quicker.
-    if ((id === "resume") === (room.player.state === "paused")) togglePause();
+    if ((id === "resume") === (room.call.playerState === "paused"))
+      togglePause(room);
   }
-  if (id === "quieter") changeVolume(-0.1);
-  if (id === "louder") changeVolume(0.1);
-  return interaction.update(panel());
+  const { volume } = room.programme.tv;
+  if (id === "quieter") setVolume(room, volume - 0.1);
+  if (id === "louder") setVolume(room, volume + 0.1);
+  return interaction.update(panel(room));
 }
 
 client.on("interactionCreate", async (interaction) => {
@@ -351,7 +410,7 @@ client.on("interactionCreate", async (interaction) => {
   }
 });
 
-client.on("voiceStateUpdate", leaveIfAlone);
+client.on("voiceStateUpdate", () => rooms.forEach(leaveIfAlone));
 client.on("error", console.error);
 client.on("ready", async () => {
   await client.commands.set(commands).catch(console.error);
@@ -360,7 +419,7 @@ client.on("ready", async () => {
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => {
-    leave();
+    for (const { call } of rooms.values()) call.leave();
     client.destroy();
     // Enough for the goodbyes to get out.
     setTimeout(() => process.exit(0), 500);

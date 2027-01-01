@@ -16,7 +16,7 @@ It comes without any channels, and we can't help you find some. Use streams you 
 
 The message with the channel's name has buttons for the same things. Only people in the voice channel can use them. The bot leaves half a minute after the last person did.
 
-A bot can be in one call at a time, so on several servers they take turns.
+The bot can play in many voice channels at once, also on different servers. Channels that pick the same thing share one broadcast, so it is opened and encoded once, and a channel that joins later sees it from where it is. Pausing and stopping are for your own voice channel. The volume can only change while nobody else watches the same thing, because the sound is encoded once for all.
 
 ## Run it on your own computer
 
@@ -35,7 +35,7 @@ Then:
 
 The bot connects out to the server, so you don't have to open any ports.
 
-A picture of 720p takes about 2.6 Mbit/s of your upload, however many people watch: the server passes it on. If it stutters, set a lower `BITRATE`. Making the picture takes about a quarter of one core on a recent laptop.
+A picture of 720p takes about 2.6 Mbit/s of your upload for each voice channel, however many people watch there: the server passes it on. If it stutters, set a lower `BITRATE`. Making the picture takes about a quarter of one core on a recent laptop, once for everything that is on, however many channels share it.
 
 ## What it may open
 

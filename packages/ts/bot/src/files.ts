@@ -8,6 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { SlyngError } from './errors';
 import type { Rpc } from './rpc';
 import { sleep } from './sleep';
+import { FILE_TYPES, FINISH_UPLOAD_MS, UPLOAD_STALLED_MS } from './tables';
 import type { Attachment } from './wire';
 
 export interface FileData {
@@ -25,37 +26,6 @@ export interface FileData {
 }
 /** A path, bytes, a stream, or one of those with details. Never pass on a path someone sent you. */
 export type FileInput = string | Uint8Array | Readable | FileData;
-
-/** Storage can take a moment to show a file that was just sent. */
-const FINISH_WITHIN_MS = 5 * 60_000;
-/** Without a byte moving for this long, an upload is given up. */
-const STALLED_MS = 60_000;
-
-const TYPES: Record<string, string> = {
-	png: 'image/png',
-	jpg: 'image/jpeg',
-	jpeg: 'image/jpeg',
-	gif: 'image/gif',
-	webp: 'image/webp',
-	avif: 'image/avif',
-	svg: 'image/svg+xml',
-	mp4: 'video/mp4',
-	webm: 'video/webm',
-	mov: 'video/quicktime',
-	mp3: 'audio/mpeg',
-	ogg: 'audio/ogg',
-	opus: 'audio/ogg',
-	wav: 'audio/wav',
-	flac: 'audio/flac',
-	m4a: 'audio/mp4',
-	pdf: 'application/pdf',
-	zip: 'application/zip',
-	json: 'application/json',
-	txt: 'text/plain',
-	log: 'text/plain',
-	md: 'text/markdown',
-	csv: 'text/csv'
-};
 
 const isFileData = (file: FileInput): file is FileData =>
 	typeof file === 'object' && !(file instanceof Uint8Array) && !(file instanceof Readable);
@@ -77,7 +47,7 @@ function put(url: string, type: string, size: number, body: Readable): Promise<v
 			reject(new SlyngError('upload_failed', `The file could not be uploaded: ${why}`));
 			request.destroy();
 		};
-		request.setTimeout(STALLED_MS, () => fail('storage stopped answering'));
+		request.setTimeout(UPLOAD_STALLED_MS, () => fail('storage stopped answering'));
 		request.on('error', (error) => fail(error.message));
 		request.on('close', () => fail('storage hung up'));
 		request.on('response', (response) => {
@@ -95,7 +65,7 @@ export async function upload(rpc: Rpc, input: FileInput, channelId?: string): Pr
 	const { data, width, height } = file;
 	const filename = file.name ?? (typeof data === 'string' ? basename(data) : 'file');
 	const mimeType =
-		file.type ?? TYPES[extname(filename).slice(1).toLowerCase()] ?? 'application/octet-stream';
+		file.type ?? FILE_TYPES[extname(filename).slice(1).toLowerCase()] ?? 'application/octet-stream';
 
 	let size: number;
 	let body: () => Readable;
@@ -121,7 +91,7 @@ export async function upload(rpc: Rpc, input: FileInput, channelId?: string): Pr
 	});
 	await put(signedUrl, mimeType, size, body());
 
-	const until = Date.now() + FINISH_WITHIN_MS;
+	const until = Date.now() + FINISH_UPLOAD_MS;
 	for (let wait = 1_000; ; wait = Math.min(wait * 1.5, 10_000)) {
 		try {
 			return await rpc.call('FinishUpload', { uploadId, width, height });

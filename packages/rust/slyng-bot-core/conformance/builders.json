@@ -1,0 +1,305 @@
+[
+  {
+    "name": "a command",
+    "what": "Command",
+    "data": {
+      "name": "roll",
+      "description": "Rolls",
+      "requiredPermissions": ["KICK_MEMBERS", "MANAGE_MESSAGES"],
+      "botPermissions": "SEND_MESSAGES",
+      "options": [
+        {
+          "type": "integer",
+          "name": "sides",
+          "description": "How many",
+          "required": true,
+          "min": 2,
+          "max": 100,
+          "choices": [
+            {
+              "name": "Six",
+              "value": 6
+            }
+          ]
+        },
+        {
+          "type": "string",
+          "name": "why",
+          "description": "Why",
+          "autocomplete": true,
+          "choices": [
+            {
+              "name": "Luck",
+              "value": "luck"
+            }
+          ]
+        },
+        {
+          "type": "subcommand",
+          "name": "again",
+          "description": "Once more",
+          "options": [
+            {
+              "type": "user",
+              "name": "who",
+              "description": "Who"
+            }
+          ]
+        }
+      ]
+    },
+    "wire": {
+      "name": "roll",
+      "description": "Rolls",
+      "requiredPermissions": "16777220",
+      "botPermissions": "1",
+      "directMessages": true,
+      "options": [
+        {
+          "type": "integer",
+          "name": "sides",
+          "description": "How many",
+          "required": true,
+          "min": 2,
+          "max": 100,
+          "choices": [
+            {
+              "name": "Six",
+              "value": {
+                "number": 6
+              }
+            }
+          ]
+        },
+        {
+          "type": "string",
+          "name": "why",
+          "description": "Why",
+          "autocomplete": true,
+          "choices": [
+            {
+              "name": "Luck",
+              "value": {
+                "text": "luck"
+              }
+            }
+          ]
+        },
+        {
+          "type": "subcommand",
+          "name": "again",
+          "description": "Once more",
+          "options": [
+            {
+              "type": "user",
+              "name": "who",
+              "description": "Who"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a command without direct messages",
+    "what": "Command",
+    "data": {
+      "name": "a",
+      "description": "b",
+      "directMessages": false
+    },
+    "wire": {
+      "name": "a",
+      "description": "b",
+      "directMessages": false
+    }
+  },
+  {
+    "name": "an embed",
+    "what": "Embed",
+    "data": {
+      "title": "T",
+      "color": 65408,
+      "timestamp": "2027-01-02T03:04:05.678Z",
+      "fields": [
+        {
+          "name": "a",
+          "value": "b",
+          "inline": true
+        },
+        {
+          "name": "c",
+          "value": "d"
+        }
+      ],
+      "authorName": "Ann",
+      "thumbnailUrl": "https://x/t.png"
+    },
+    "wire": {
+      "title": "T",
+      "color": "#00ff80",
+      "timestamp": "2027-01-02T03:04:05.678Z",
+      "fields": [
+        {
+          "name": "a",
+          "value": "b",
+          "inline": true
+        },
+        {
+          "name": "c",
+          "value": "d"
+        }
+      ],
+      "authorName": "Ann",
+      "thumbnailUrl": "https://x/t.png"
+    }
+  },
+  {
+    "name": "an embed with a color in words",
+    "what": "Embed",
+    "data": {
+      "color": "#123456"
+    },
+    "wire": {
+      "color": "#123456"
+    }
+  },
+  {
+    "name": "an embed with a dark color",
+    "what": "Embed",
+    "data": {
+      "color": 255
+    },
+    "wire": {
+      "color": "#0000ff"
+    }
+  },
+  {
+    "name": "buttons",
+    "what": "Row",
+    "data": {
+      "components": [
+        {
+          "type": "button",
+          "customId": "a",
+          "label": "A",
+          "style": "danger"
+        },
+        {
+          "type": "button",
+          "url": "https://x",
+          "label": "X",
+          "style": "link",
+          "emoji": "👍"
+        }
+      ]
+    },
+    "wire": {
+      "components": [
+        {
+          "type": "button",
+          "customId": "a",
+          "label": "A",
+          "style": "danger"
+        },
+        {
+          "type": "button",
+          "url": "https://x",
+          "label": "X",
+          "style": "link",
+          "emoji": "👍"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a menu",
+    "what": "Row",
+    "data": {
+      "components": [
+        {
+          "type": "select",
+          "customId": "m",
+          "placeholder": "Pick",
+          "minValues": 0,
+          "maxValues": 2,
+          "disabled": true,
+          "options": [
+            {
+              "label": "A",
+              "value": "a",
+              "description": "d",
+              "selected": true
+            }
+          ]
+        }
+      ]
+    },
+    "wire": {
+      "components": [
+        {
+          "type": "select",
+          "customId": "m",
+          "placeholder": "Pick",
+          "minValues": 0,
+          "maxValues": 2,
+          "disabled": true,
+          "options": [
+            {
+              "label": "A",
+              "value": "a",
+              "description": "d",
+              "selected": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a form",
+    "what": "Form",
+    "data": {
+      "customId": "f",
+      "title": "Tell",
+      "fields": [
+        {
+          "customId": "a",
+          "label": "A"
+        },
+        {
+          "customId": "b",
+          "label": "B",
+          "style": "paragraph",
+          "required": false,
+          "minLength": 0,
+          "maxLength": 9,
+          "value": "v",
+          "placeholder": "p"
+        }
+      ]
+    },
+    "wire": {
+      "customId": "f",
+      "title": "Tell",
+      "fields": [
+        {
+          "customId": "a",
+          "label": "A",
+          "style": "short",
+          "required": true
+        },
+        {
+          "customId": "b",
+          "label": "B",
+          "style": "paragraph",
+          "required": false,
+          "minLength": 0,
+          "maxLength": 9,
+          "value": "v",
+          "placeholder": "p"
+        }
+      ]
+    }
+  }
+]

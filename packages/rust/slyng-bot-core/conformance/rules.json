@@ -1,0 +1,1262 @@
+[
+  {
+    "name": "status 0 is server_error",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 0,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "server_error",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 1 is destroyed",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 1,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "destroyed",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 2 is server_error",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 2,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "server_error",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 3 is invalid",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 3,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "invalid",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 5 is not_found",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 5,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "not_found",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 6 is conflict",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 6,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "conflict",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 7 is forbidden",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 7,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "forbidden",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 8 is rate_limited",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 8,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "rate_limited",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 9 is invalid",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 9,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "invalid",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 10 is conflict",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 10,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "conflict",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 11 is invalid",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 11,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "invalid",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 13 is server_error",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 13,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "server_error",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 14 is unavailable",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 14,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "unavailable",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "status 15 is server_error",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 15,
+        "details": "Said so"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "server_error",
+      "message": "Said so"
+    }
+  },
+  {
+    "name": "has its own words for a bad token",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 16,
+        "details": "x"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "bad_token",
+      "message": "The token was not accepted. It may be wrong or revoked"
+    }
+  },
+  {
+    "name": "has its own words for a server without bots",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 12,
+        "details": "x"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "no_bot_api",
+      "message": "This server has no bot API, or not this part of it. Check the url and the server's version"
+    }
+  },
+  {
+    "name": "has its own words for a late answer",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 4,
+        "details": "x"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "timeout",
+      "message": "The server took too long to answer"
+    }
+  },
+  {
+    "name": "says something if the server doesn't",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 13,
+        "details": ""
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "server_error",
+      "message": "The server had a problem"
+    }
+  },
+  {
+    "name": "never shows the token",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 3,
+        "details": "Bad header 'Bot slyng_bot_secret' and slyng_bot_secret"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "invalid",
+      "message": "Bad header 'Bot [token]' and [token]"
+    }
+  },
+  {
+    "name": "makes grpc-js readable",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 14,
+        "details": "No connection established. Last error: Error: connect ECONNREFUSED 127.0.0.1:1. Resolution note: "
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "unavailable",
+      "message": "The server can't be reached: connect ECONNREFUSED 127.0.0.1:1"
+    }
+  },
+  {
+    "name": "makes grpc-js readable without a reason",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 14,
+        "details": "No connection established"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "unavailable",
+      "message": "The server can't be reached"
+    }
+  },
+  {
+    "name": "makes gRPC for Python readable",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 14,
+        "details": "failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:1: connection refused"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "unavailable",
+      "message": "The server can't be reached: UNKNOWN: ipv4:127.0.0.1:1: connection refused"
+    }
+  },
+  {
+    "name": "names the permission that is missing",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 7,
+        "details": "No",
+        "missingPermission": "KICK_MEMBERS"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "forbidden",
+      "message": "No",
+      "missing": "KICK_MEMBERS"
+    }
+  },
+  {
+    "name": "says when there are too many calls",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 6,
+        "details": "Too many",
+        "errorCode": "too_many_calls"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "too_many_calls",
+      "message": "Too many"
+    }
+  },
+  {
+    "name": "leaves other codes alone",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 6,
+        "details": "No",
+        "errorCode": "something_new"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "conflict",
+      "message": "No"
+    }
+  },
+  {
+    "name": "knows a problem with a grant",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 7,
+        "details": "Ended",
+        "slyngError": "grant_revoked",
+        "slyngErrorReason": "by them"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "forbidden",
+      "message": "Ended",
+      "grantCode": "grant_revoked",
+      "reason": "by them"
+    }
+  },
+  {
+    "name": "doesn't blame the token for a grant",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 16,
+        "details": "Who?",
+        "slyngError": "grant_not_found"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "forbidden",
+      "message": "Who?",
+      "grantCode": "grant_not_found"
+    }
+  },
+  {
+    "name": "leaves out a code it doesn't know",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 7,
+        "details": "No",
+        "slyngError": "new_thing"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "forbidden",
+      "message": "No"
+    }
+  },
+  {
+    "name": "reads again after 500 ms",
+    "call": "calls.afterFailure",
+    "args": [
+      "ListMessages",
+      {
+        "status": 14,
+        "details": "Away"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "wait",
+      "val": 500
+    }
+  },
+  {
+    "name": "reads again after 1000 ms",
+    "call": "calls.afterFailure",
+    "args": [
+      "ListMessages",
+      {
+        "status": 14,
+        "details": "Away"
+      },
+      "slyng_bot_secret",
+      2,
+      true
+    ],
+    "gives": {
+      "tag": "wait",
+      "val": 1000
+    }
+  },
+  {
+    "name": "reads again after 8000 ms",
+    "call": "calls.afterFailure",
+    "args": [
+      "ListMessages",
+      {
+        "status": 14,
+        "details": "Away"
+      },
+      "slyng_bot_secret",
+      5,
+      true
+    ],
+    "gives": {
+      "tag": "wait",
+      "val": 8000
+    }
+  },
+  {
+    "name": "stops reading after six times",
+    "call": "calls.afterFailure",
+    "args": [
+      "ListMessages",
+      {
+        "status": 14,
+        "details": "Away"
+      },
+      "slyng_bot_secret",
+      6,
+      true
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "unavailable",
+        "message": "Away"
+      }
+    }
+  },
+  {
+    "name": "searching is reading",
+    "call": "calls.afterFailure",
+    "args": [
+      "SearchMessages",
+      {
+        "status": 14,
+        "details": "Away"
+      },
+      "slyng_bot_secret",
+      1,
+      false
+    ],
+    "gives": {
+      "tag": "wait",
+      "val": 500
+    }
+  },
+  {
+    "name": "never sends twice what may have arrived",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 14,
+        "details": "Away"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "unavailable",
+        "message": "Away"
+      }
+    }
+  },
+  {
+    "name": "waits as long as it is told",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 8,
+        "details": "Slow",
+        "retryAfterMs": "1500"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "wait",
+      "val": 1500
+    }
+  },
+  {
+    "name": "waits no time at all if told so",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 8,
+        "details": "Slow",
+        "retryAfterMs": "0"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "wait",
+      "val": 0
+    }
+  },
+  {
+    "name": "doesn't wait for soon",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 8,
+        "details": "Slow",
+        "retryAfterMs": "soon"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "rate_limited",
+        "message": "Slow"
+      }
+    }
+  },
+  {
+    "name": "doesn't wait for -1",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 8,
+        "details": "Slow",
+        "retryAfterMs": "-1"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "rate_limited",
+        "message": "Slow"
+      }
+    }
+  },
+  {
+    "name": "gives up on the sixth limit",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 8,
+        "details": "Slow",
+        "retryAfterMs": "5"
+      },
+      "slyng_bot_secret",
+      6,
+      true
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "rate_limited",
+        "message": "Slow"
+      }
+    }
+  },
+  {
+    "name": "only waits for a limit",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 13,
+        "details": "Oh",
+        "retryAfterMs": "5"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "server_error",
+        "message": "Oh"
+      }
+    }
+  },
+  {
+    "name": "tries once more without its own signature",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 3,
+        "details": "No fit",
+        "slyngError": "action_invalid"
+      },
+      "slyng_bot_secret",
+      1,
+      true
+    ],
+    "gives": {
+      "tag": "unsigned"
+    }
+  },
+  {
+    "name": "never leaves out the signature for a person",
+    "call": "calls.afterFailure",
+    "args": [
+      "SendMessage",
+      {
+        "status": 3,
+        "details": "No fit",
+        "slyngError": "action_invalid"
+      },
+      "slyng_bot_secret",
+      1,
+      false
+    ],
+    "gives": {
+      "tag": "give-up",
+      "val": {
+        "code": "invalid",
+        "message": "No fit",
+        "grantCode": "action_invalid"
+      }
+    }
+  },
+  {
+    "name": "the usual port",
+    "call": "calls.checkAddress",
+    "args": ["https", "app.slyng.gg", "", false],
+    "gives": {
+      "address": "app.slyng.gg:443",
+      "secure": true
+    }
+  },
+  {
+    "name": "its own port",
+    "call": "calls.checkAddress",
+    "args": ["https", "app.slyng.gg", "8443", false],
+    "gives": {
+      "address": "app.slyng.gg:8443",
+      "secure": true
+    }
+  },
+  {
+    "name": "localhost is this computer",
+    "call": "calls.checkAddress",
+    "args": ["http", "localhost", "5170", false],
+    "gives": {
+      "address": "localhost:5170",
+      "secure": false
+    }
+  },
+  {
+    "name": "bots.localhost is this computer",
+    "call": "calls.checkAddress",
+    "args": ["http", "bots.localhost", "5170", false],
+    "gives": {
+      "address": "bots.localhost:5170",
+      "secure": false
+    }
+  },
+  {
+    "name": "127.0.0.1 is this computer",
+    "call": "calls.checkAddress",
+    "args": ["http", "127.0.0.1", "5170", false],
+    "gives": {
+      "address": "127.0.0.1:5170",
+      "secure": false
+    }
+  },
+  {
+    "name": "127.9.9.9 is this computer",
+    "call": "calls.checkAddress",
+    "args": ["http", "127.9.9.9", "5170", false],
+    "gives": {
+      "address": "127.9.9.9:5170",
+      "secure": false
+    }
+  },
+  {
+    "name": "[::1] is this computer",
+    "call": "calls.checkAddress",
+    "args": ["http", "[::1]", "5170", false],
+    "gives": {
+      "address": "[::1]:5170",
+      "secure": false
+    }
+  },
+  {
+    "name": "192.168.0.2 is not",
+    "call": "calls.checkAddress",
+    "args": ["http", "192.168.0.2", "", false],
+    "gives": {
+      "throws": {
+        "code": "insecure_url",
+        "message": "The token would travel unencrypted to 192.168.0.2. Use https://, or set allowInsecure if you trust the network in between"
+      }
+    }
+  },
+  {
+    "name": "127.0.0.1.evil.example is not",
+    "call": "calls.checkAddress",
+    "args": ["http", "127.0.0.1.evil.example", "", false],
+    "gives": {
+      "throws": {
+        "code": "insecure_url",
+        "message": "The token would travel unencrypted to 127.0.0.1.evil.example. Use https://, or set allowInsecure if you trust the network in between"
+      }
+    }
+  },
+  {
+    "name": "localhost.evil.example is not",
+    "call": "calls.checkAddress",
+    "args": ["http", "localhost.evil.example", "", false],
+    "gives": {
+      "throws": {
+        "code": "insecure_url",
+        "message": "The token would travel unencrypted to localhost.evil.example. Use https://, or set allowInsecure if you trust the network in between"
+      }
+    }
+  },
+  {
+    "name": "1270.0.0.1 is not",
+    "call": "calls.checkAddress",
+    "args": ["http", "1270.0.0.1", "", false],
+    "gives": {
+      "throws": {
+        "code": "insecure_url",
+        "message": "The token would travel unencrypted to 1270.0.0.1. Use https://, or set allowInsecure if you trust the network in between"
+      }
+    }
+  },
+  {
+    "name": "unless it is allowed",
+    "call": "calls.checkAddress",
+    "args": ["http", "192.168.0.2", "", true],
+    "gives": {
+      "address": "192.168.0.2:80",
+      "secure": false
+    }
+  },
+  {
+    "name": "another protocol",
+    "call": "calls.checkAddress",
+    "args": ["ftp", "app.slyng.gg", "", true],
+    "gives": {
+      "throws": {
+        "code": "bad_url",
+        "message": "The url has to start with https:// or http://"
+      }
+    }
+  },
+  {
+    "name": "trims a token",
+    "call": "calls.checkToken",
+    "args": [" slyng_bot_secret\n"],
+    "gives": "slyng_bot_secret"
+  },
+  {
+    "name": "no token",
+    "call": "calls.checkToken",
+    "args": ["  "],
+    "gives": {
+      "throws": {
+        "code": "bad_token",
+        "message": "There is no token"
+      }
+    }
+  },
+  {
+    "name": "a token with a line in it",
+    "call": "calls.checkToken",
+    "args": ["a\nb"],
+    "gives": {
+      "throws": {
+        "code": "bad_token",
+        "message": "The token has characters that no token has"
+      }
+    }
+  },
+  {
+    "name": "a command",
+    "call": "calls.checkBuilt",
+    "args": ["Command", "{\"name\": \"ping-2_x\", \"description\": \"d\"}"],
+    "gives": null
+  },
+  {
+    "name": "a command called 'Ping'",
+    "call": "calls.checkBuilt",
+    "args": ["Command", "{\"name\": \"Ping\", \"description\": \"d\"}"],
+    "gives": "Command name \"Ping\" may only have lowercase letters, numbers, - and _, up to 32"
+  },
+  {
+    "name": "a command called ''",
+    "call": "calls.checkBuilt",
+    "args": ["Command", "{\"name\": \"\", \"description\": \"d\"}"],
+    "gives": "Command name \"\" may only have lowercase letters, numbers, - and _, up to 32"
+  },
+  {
+    "name": "a command called 'a b'",
+    "call": "calls.checkBuilt",
+    "args": ["Command", "{\"name\": \"a b\", \"description\": \"d\"}"],
+    "gives": "Command name \"a b\" may only have lowercase letters, numbers, - and _, up to 32"
+  },
+  {
+    "name": "a command called 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Command",
+      "{\"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"description\": \"d\"}"
+    ],
+    "gives": "Command name \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" may only have lowercase letters, numbers, - and _, up to 32"
+  },
+  {
+    "name": "a command called 'é'",
+    "call": "calls.checkBuilt",
+    "args": ["Command", "{\"name\": \"é\", \"description\": \"d\"}"],
+    "gives": "Command name \"é\" may only have lowercase letters, numbers, - and _, up to 32"
+  },
+  {
+    "name": "an option without a description",
+    "call": "calls.checkBuilt",
+    "args": ["Option", "{\"name\": \"a\", \"description\": \" \"}"],
+    "gives": "Option \"a\" needs a description"
+  },
+  {
+    "name": "a subcommand without a description",
+    "call": "calls.checkBuilt",
+    "args": ["Subcommand", "{\"name\": \"a\", \"description\": \"\"}"],
+    "gives": "Subcommand \"a\" needs a description"
+  },
+  {
+    "name": "a button",
+    "call": "calls.checkBuilt",
+    "args": ["Button", "{\"label\": \"a\", \"customId\": \"x\"}"],
+    "gives": null
+  },
+  {
+    "name": "a button with an emoji",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Button",
+      "{\"emoji\": \"👍\", \"customId\": \"x\", \"style\": \"danger\"}"
+    ],
+    "gives": null
+  },
+  {
+    "name": "a link",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Button",
+      "{\"label\": \"a\", \"url\": \"https://x\", \"style\": \"link\"}"
+    ],
+    "gives": null
+  },
+  {
+    "name": "an empty button",
+    "call": "calls.checkBuilt",
+    "args": ["Button", "{\"customId\": \"x\"}"],
+    "gives": "A button needs a label or an emoji"
+  },
+  {
+    "name": "a button without an id",
+    "call": "calls.checkBuilt",
+    "args": ["Button", "{\"label\": \"a\"}"],
+    "gives": "A link button needs a url, any other a customId"
+  },
+  {
+    "name": "a link without a url",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Button",
+      "{\"label\": \"a\", \"style\": \"link\", \"customId\": \"x\"}"
+    ],
+    "gives": "A link button needs a url, any other a customId"
+  },
+  {
+    "name": "a link with an id",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Button",
+      "{\"label\": \"a\", \"style\": \"link\", \"url\": \"https://x\", \"customId\": \"x\"}"
+    ],
+    "gives": "A link button needs a url, any other a customId"
+  },
+  {
+    "name": "a button with a url",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Button",
+      "{\"label\": \"a\", \"url\": \"https://x\", \"customId\": \"x\"}"
+    ],
+    "gives": "A link button needs a url, any other a customId"
+  },
+  {
+    "name": "a menu",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Menu",
+      "{\"customId\": \"x\", \"options\": [{\"label\": \"a\", \"value\": \"a\"}]}"
+    ],
+    "gives": null
+  },
+  {
+    "name": "a menu without an id",
+    "call": "calls.checkBuilt",
+    "args": ["Menu", "{\"customId\": \"\", \"options\": [{}]}"],
+    "gives": "A menu needs a customId"
+  },
+  {
+    "name": "a menu without options",
+    "call": "calls.checkBuilt",
+    "args": ["Menu", "{\"customId\": \"x\", \"options\": []}"],
+    "gives": "A menu needs at least one option"
+  },
+  {
+    "name": "a form",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Form",
+      "{\"customId\": \"x\", \"title\": \"t\", \"fields\": [{}]}"
+    ],
+    "gives": null
+  },
+  {
+    "name": "a form without an id",
+    "call": "calls.checkBuilt",
+    "args": ["Form", "{\"title\": \"t\", \"fields\": [{}]}"],
+    "gives": "A form needs a customId"
+  },
+  {
+    "name": "a form without a title",
+    "call": "calls.checkBuilt",
+    "args": [
+      "Form",
+      "{\"customId\": \"x\", \"title\": \" \", \"fields\": [{}]}"
+    ],
+    "gives": "A form needs a title"
+  },
+  {
+    "name": "a form without fields",
+    "call": "calls.checkBuilt",
+    "args": ["Form", "{\"customId\": \"x\", \"title\": \"t\", \"fields\": []}"],
+    "gives": "A form needs at least one field"
+  },
+  {
+    "name": "'' is no key",
+    "call": "signing.publicKey",
+    "args": [""],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The key should look like slyng_key_…, from newBotKey()"
+      }
+    }
+  },
+  {
+    "name": "'slyng_key_' is no key",
+    "call": "signing.publicKey",
+    "args": ["slyng_key_"],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The key should look like slyng_key_…, from newBotKey()"
+      }
+    }
+  },
+  {
+    "name": "'slyng_key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is no key",
+    "call": "signing.publicKey",
+    "args": ["slyng_key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The key should look like slyng_key_…, from newBotKey()"
+      }
+    }
+  },
+  {
+    "name": "'slyng_bot_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is no key",
+    "call": "signing.publicKey",
+    "args": ["slyng_bot_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The key should look like slyng_key_…, from newBotKey()"
+      }
+    }
+  },
+  {
+    "name": "'slyng_key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!' is no key",
+    "call": "signing.publicKey",
+    "args": ["slyng_key_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The key should look like slyng_key_…, from newBotKey()"
+      }
+    }
+  },
+  {
+    "name": "another key than the site knows",
+    "call": "signing.checkOwnKey",
+    "args": [
+      "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "z6MkOther",
+      true
+    ],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The site knows another key for this bot. Its creator can replace it on the page for developers"
+      }
+    }
+  },
+  {
+    "name": "no key that the site knows",
+    "call": "signing.checkOwnKey",
+    "args": [
+      "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      null,
+      false
+    ],
+    "gives": {
+      "throws": {
+        "code": "bad_key",
+        "message": "The site knows another key for this bot. Its creator can replace it on the page for developers"
+      }
+    }
+  },
+  {
+    "name": "signs SendMessage as itself",
+    "call": "signing.signedAsBot",
+    "args": ["SendMessage"],
+    "gives": true
+  },
+  {
+    "name": "signs OpenDirectMessage as itself",
+    "call": "signing.signedAsBot",
+    "args": ["OpenDirectMessage"],
+    "gives": true
+  },
+  {
+    "name": "signs KickMember as itself",
+    "call": "signing.signedAsBot",
+    "args": ["KickMember"],
+    "gives": true
+  },
+  {
+    "name": "leaves ListMessages as itself",
+    "call": "signing.signedAsBot",
+    "args": ["ListMessages"],
+    "gives": false
+  },
+  {
+    "name": "leaves GetMessage as itself",
+    "call": "signing.signedAsBot",
+    "args": ["GetMessage"],
+    "gives": false
+  },
+  {
+    "name": "leaves VotePoll as itself",
+    "call": "signing.signedAsBot",
+    "args": ["VotePoll"],
+    "gives": false
+  },
+  {
+    "name": "leaves CreateInvite as itself",
+    "call": "signing.signedAsBot",
+    "args": ["CreateInvite"],
+    "gives": false
+  },
+  {
+    "name": "what can't be signed",
+    "call": "signing.signCall",
+    "args": [
+      "CreateInvite",
+      {
+        "hex": ""
+      },
+      {
+        "did": "d",
+        "grant": "g",
+        "site": "s",
+        "key": "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      {},
+      0,
+      {
+        "hex": "000000000000000000000000000000000000000000000000000000000000000000000000"
+      }
+    ],
+    "gives": {
+      "throws": {
+        "code": "invalid",
+        "message": "This can't be signed"
+      }
+    }
+  },
+  {
+    "name": "a broken request",
+    "call": "signing.signCall",
+    "args": [
+      "GetMessage",
+      {
+        "hex": "0aff"
+      },
+      {
+        "did": "d",
+        "grant": "g",
+        "site": "s",
+        "key": "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      {},
+      0,
+      {
+        "hex": "000000000000000000000000000000000000000000000000000000000000000000000000"
+      }
+    ],
+    "gives": {
+      "throws": {
+        "code": "invalid",
+        "message": "This can't be signed"
+      }
+    }
+  },
+  {
+    "name": "a refusal",
+    "call": "signing.readAnswer",
+    "args": [
+      "refused",
+      null,
+      null,
+      "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ],
+    "gives": {
+      "throws": {
+        "code": "forbidden",
+        "message": "The person said no",
+        "grantCode": "request_refused"
+      }
+    }
+  },
+  {
+    "name": "who someone is",
+    "call": "signing.readAnswer",
+    "args": [
+      "granted",
+      null,
+      "{\"identity\":\"private\"}",
+      "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ],
+    "gives": {
+      "tag": "person",
+      "val": "{\"identity\":\"private\"}"
+    }
+  },
+  {
+    "name": "an answer that can't be read",
+    "call": "signing.readAnswer",
+    "args": [
+      "granted",
+      "{\"did\":1}",
+      null,
+      "slyng_key_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ],
+    "gives": {
+      "throws": {
+        "code": "server_error",
+        "message": "The site's answer can't be read"
+      }
+    }
+  }
+]

@@ -132,12 +132,13 @@ export function watchDashboards(channelId: () => string, botDid: () => string | 
 			// Also what a deleted bot says last.
 			onWsEvent(WsOp.PROFILE_UPDATE, ifConcerned),
 			onWsEvent(WsOp.VOICE_STATE_UPDATE_BROADCAST, (data) => {
-				const { action, channel_id } = data as {
+				const { action, channel_id, joined } = data as {
 					action?: string;
+					joined?: boolean;
 					channel_id?: string | null;
 				};
-				// Someone who leaves is announced without the channel.
-				if (action === 'state_update') return;
+				// A bot that is in other calls too joins with an update.
+				if (action === 'state_update' && !joined) return;
 				if (!channel_id || channel_id === channelId()) void reload();
 			})
 		];

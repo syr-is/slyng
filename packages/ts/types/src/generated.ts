@@ -1522,7 +1522,8 @@ export const WsVoiceStateUpdatePayloadSchema = z.object({
   self_mute: z.boolean().optional(),
   self_deaf: z.boolean().optional(),
   has_camera: z.boolean().optional(),
-  has_screen: z.boolean().optional()
+  has_screen: z.boolean().optional(),
+  in_call: z.boolean().optional()
 });
 export type WsVoiceStateUpdatePayload = z.infer<typeof WsVoiceStateUpdatePayloadSchema>;
 
