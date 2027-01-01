@@ -5,9 +5,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAudioDecoder } from '../../src/voice/audio';
 import type { Call, VideoOptions } from '../../src/voice/call';
+import { isKeyframe } from '../../src/voice/frame-crypto';
 import { Player } from '../../src/voice/player';
 
 /** Notes what would have been sent. ffmpeg is the real one. */
@@ -106,6 +107,37 @@ describe('Player', { timeout: 20_000, retry }, () => {
 		const [first] = call.sent.video;
 		const size = [first.data[6] + (first.data[7] << 8), first.data[8] + (first.data[9] << 8)];
 		expect(size).toEqual([428, 240]);
+	});
+
+	it('keeps the picture there while it is paused, also after a jump', async () => {
+		await player.play(film(), { ...files, width: 320, height: 240 });
+		await wait(500);
+		player.pause();
+		const before = call.sent.video.length;
+		const stills = () => call.sent.video.slice(before);
+		// Someone may come at any time, so there is always another keyframe.
+		await vi.waitFor(() => expect(stills().length).toBeGreaterThan(2), 4000);
+		const isKey = ({ data }: Sent) => isKeyframe(Buffer.from(data), 'vp8');
+		expect(isKey(stills()[0])).toBe(true);
+		expect(stills().filter(isKey).length).toBeGreaterThan(1);
+		const clock = stills()[0].clock;
+		expect(stills().filter((s) => s.clock < clock + 900)).toHaveLength(1);
+
+		const jumped = call.sent.video.length;
+		player.seek(6000);
+		await vi.waitFor(() => expect(call.sent.video.length).toBeGreaterThan(jumped), 2000);
+		expect(player.state).toBe('paused');
+		expect(isKey(call.sent.video[jumped])).toBe(true);
+
+		const resumed = call.sent.video.length;
+		player.resume();
+		await wait(700);
+		const moving = call.sent.video.slice(resumed);
+		expect(moving.length).toBeGreaterThan(8);
+		// One more of the old one may come before it.
+		expect(moving.slice(0, 2).some(isKey)).toBe(true);
+		const times = call.sent.video.map(({ at }) => at);
+		expect(times.every((at, i) => i === 0 || at > times[i - 1])).toBe(true);
 	});
 
 	it('pauses, resumes, seeks and ends', async () => {

@@ -282,7 +282,7 @@ A `Player` and a `Broadcast` have the same methods, properties and events. A cal
 | `player.canSeek`, `canPause`  | Whether `seek()` and `pause()` work with what is on               |
 | `player.isWatched()`          | Whether anyone watches the picture                                |
 
-Seeking works for files and web addresses with a known length. For anything else it throws a `PlayerError` with the code `not_seekable`. Pausing works for everything except live sources that can't be opened again, such as a Node.js stream with `live: true`. Those throw `not_pausable`. Someone who joins while a video is paused sees no picture until it goes on.
+Seeking works for files and web addresses with a known length. For anything else it throws a `PlayerError` with the code `not_seekable`. Pausing works for everything except live sources that can't be opened again, such as a Node.js stream with `live: true`. Those throw `not_pausable`. While a video is paused, the picture stays there, also for someone who joins. The library sends it again once a second for that.
 
 On a call these are `call.playerState`, `position`, `isLive`, `canSeek` and `canPause`. `call.broadcast` is the broadcast it shows, or `null`.
 

@@ -43,6 +43,10 @@ const STEADY: f64 = 30_000.0;
 const WORD: Duration = Duration::from_secs(3);
 /// Let a slow computer leave out pictures rather than fall behind.
 const MAX_WAITING: usize = 45;
+/// How often a picture that stands still is sent. Every second one is a keyframe.
+const STILL: f64 = 1000.0;
+/// So much earlier than it is sent, as what comes after it may be a little late.
+const STILL_EARLY: f64 = 200.0;
 const NO_PICTURE: &str =
     "There is no picture from here on. Start earlier, or play only the sound of this";
 /// What a stream can have at most.
@@ -376,6 +380,41 @@ struct FeedPicture {
     watched: Option<bool>,
     /// It has had a keyframe to build on.
     begun: bool,
+    /// When the last picture was for. The next one can't be before it.
+    last_at: f64,
+}
+
+impl FeedPicture {
+    fn write(&mut self, frame: &Arc<Frame>, at: f64) -> bool {
+        let Some(output) = self.output.as_ref().filter(|_| at > self.last_at) else {
+            return false;
+        };
+        self.last_at = at;
+        output.write(frame);
+        true
+    }
+}
+
+/// The picture a paused call stands still at. It is sent again and again, for
+/// those who come later or whose app takes another version.
+struct Still {
+    id: u64,
+    picture: Arc<Vec<u8>>,
+    /// For each version, if someone needs it.
+    encoders: Vec<Option<Encoder>>,
+    count: u32,
+}
+
+impl Still {
+    fn repeat(&mut self, at: f64) {
+        let time = f64::from(self.count) * STILL;
+        self.count += 1;
+        for encoder in self.encoders.iter_mut().flatten() {
+            let data = self.picture.clone();
+            encoder.feed(&Item { data, time });
+            encoder.due.push_back((time, at));
+        }
+    }
 }
 
 /// What one call gets of a session.
@@ -391,6 +430,18 @@ struct Feed {
     /// As last told with `Viewers`.
     watching: bool,
     paused: bool,
+    /// Which one, until it goes on and the first picture after that is there.
+    still: Option<u64>,
+}
+
+impl Feed {
+    fn needs_still(&self, still: u64, version: usize, all_paused: bool) -> bool {
+        let picture = &self.pictures[version];
+        self.still == Some(still)
+            && picture.output.is_some()
+            && picture.watched != Some(false)
+            && (all_paused || self.paused || !picture.begun)
+    }
 }
 
 struct Sound {
@@ -428,6 +479,11 @@ struct Session {
     /// The one whose first picture is there, which is never `decoded` right after a seek.
     ready: Option<u64>,
     playout: Option<Playout>,
+    /// The bare picture that was due last.
+    shown: Option<Arc<Vec<u8>>>,
+    stills: Vec<Still>,
+    /// When to send them again.
+    still_at: Option<f64>,
     /// Readers wait for this to see whether there is room.
     room: Arc<Notify>,
     /// When to go on, and something to wait for if that changes.
@@ -470,14 +526,27 @@ impl Session {
             };
             for feed in self.feeds.iter_mut().filter(|feed| !feed.paused) {
                 let picture = &mut feed.pictures[version];
-                let Some(output) = &picture.output else {
-                    continue;
-                };
                 if picture.watched == Some(false) || !(picture.begun || frame.keyframe) {
                     continue;
                 }
-                picture.begun = true;
-                output.write(&frame);
+                picture.begun |= picture.write(&frame, at);
+            }
+        }
+    }
+
+    fn send_stills(&mut self, id: u64, version: usize) {
+        let Some(still) = self.stills.iter_mut().find(|still| still.id == id) else {
+            return;
+        };
+        let codec = self.versions[version].version.codec;
+        while let Some((data, at)) = still.encoders[version].as_mut().and_then(Encoder::take) {
+            let Some(frame) = Frame::new(codec, data, at, instant(at)).map(Arc::new) else {
+                continue;
+            };
+            for feed in &mut self.feeds {
+                if feed.needs_still(id, version, self.paused) {
+                    feed.pictures[version].write(&frame, at);
+                }
             }
         }
     }
@@ -763,6 +832,9 @@ impl Playback {
             decoded: None,
             ready: None,
             playout: None,
+            shown: None,
+            stills: Vec::new(),
+            still_at: None,
             room: Arc::default(),
             tick_at: None,
             wake: Arc::default(),
@@ -806,13 +878,18 @@ impl Playback {
                 let Some(session) = inner.session(id) else {
                     return;
                 };
+                let is_still_due = session.still_at.is_some_and(|at| at <= now());
                 if session.tick_at.is_some_and(|at| at <= now()) {
                     self.tick(&mut inner);
+                }
+                if is_still_due {
+                    self.keep_still(&mut inner);
                 }
                 let Some(session) = inner.session(id) else {
                     return;
                 };
-                (session.tick_at, session.wake.clone())
+                let next = session.tick_at.into_iter().chain(session.still_at);
+                (next.reduce(f64::min), session.wake.clone())
             };
             let changed = wake.notified();
             match at {
@@ -843,6 +920,13 @@ impl Playback {
         if session.live {
             self.kill(session);
         }
+        // They are ahead already. It goes on with new ones, from a keyframe.
+        session.stop_encoders();
+        let feeds = session.feeds.iter_mut();
+        for picture in feeds.flat_map(|feed| &mut feed.pictures) {
+            picture.begun = false;
+        }
+        self.keep_still(&mut inner);
         self.set(&mut inner, PlayerState::Paused);
         Ok(())
     }
@@ -859,7 +943,12 @@ impl Playback {
             return;
         };
         if session.decoded.is_some() {
-            if let Some(playout) = &mut session.playout {
+            self.encode_watched(&mut inner);
+            let playout = inner
+                .session
+                .as_mut()
+                .and_then(|session| session.playout.as_mut());
+            if let Some(playout) = playout {
                 playout.release("paused");
             }
             self.tick(&mut inner);
@@ -1098,6 +1187,7 @@ impl Playback {
         };
         session.retry = None;
         session.stop_encoders();
+        session.shown = None;
         let mut inside = Vec::new();
         for (i, track) in session.subtitles.iter_mut().enumerate() {
             if let (Some(index), None) = (track.options.index, &track.options.source) {
@@ -1369,6 +1459,7 @@ impl Playback {
             sharing: false,
             watching: false,
             paused,
+            still: None,
         });
         let (me, call, closing) = (self.clone(), call.clone(), call.closing());
         runtime().spawn(async move {
@@ -1509,6 +1600,9 @@ impl Playback {
 
     /// Encodes what somebody watches in any of the calls, and nothing else.
     fn encode_watched(&self, inner: &mut Inner) {
+        if inner.session.as_ref().is_some_and(|session| session.paused) {
+            return self.keep_still(inner);
+        }
         let _inside = runtime().enter();
         let Inner {
             session: Some(session),
@@ -1544,7 +1638,14 @@ impl Playback {
             }
             *last_id += 1;
             let version = fitted(offered.version, &size);
-            match self.encoder(session.id, *last_id, i, version, &size, &session.options) {
+            match self.encoder(
+                (session.id, None),
+                *last_id,
+                i,
+                version,
+                &size,
+                &session.options,
+            ) {
                 Ok(mut encoder) => {
                     playout.queued(0).for_each(|item| encoder.feed(item));
                     offered.encoder = Some(encoder);
@@ -1552,14 +1653,102 @@ impl Playback {
                 Err(error) => problem = Some(error),
             }
         }
-        if let Some(error) = problem {
-            self.fail(inner, error);
+        match problem {
+            Some(error) => self.fail(inner, error),
+            None => self.keep_still(inner),
         }
+    }
+
+    /// Sends paused calls the picture they stand at, until they have a new one.
+    fn keep_still(&self, inner: &mut Inner) {
+        let _inside = runtime().enter();
+        let Inner {
+            session: Some(session),
+            last_id,
+            ..
+        } = inner
+        else {
+            return;
+        };
+        session.still_at = None;
+        let Some(size) = session.size.clone() else {
+            return;
+        };
+        let decoded = session.decoded.as_ref().map(|(id, _)| *id);
+        let next = session
+            .playout
+            .as_ref()
+            .filter(|_| decoded.is_some() && session.ready == decoded)
+            .and_then(|playout| playout.queued(0).next());
+        let shown = session
+            .shown
+            .clone()
+            .or_else(|| next.map(|item| item.data.clone()));
+        let mut stills = std::mem::take(&mut session.stills);
+        for feed in &mut session.feeds {
+            if !session.paused && !feed.paused {
+                let mut all = feed.pictures.iter();
+                if all.all(|own| own.begun || own.watched != Some(true)) {
+                    feed.still = None;
+                }
+                continue;
+            }
+            let Some(shown) = &shown else { continue };
+            let is_shown = |still: &&Still| Arc::ptr_eq(&still.picture, shown);
+            let own = stills.iter().find(|still| feed.still == Some(still.id));
+            // Jumping moves those that are paused together, but not a call of its own.
+            if own.is_some_and(|own| feed.paused || is_shown(&own)) {
+                continue;
+            }
+            let known = stills.iter().find(is_shown).map(|still| still.id);
+            feed.still = known.or_else(|| {
+                *last_id += 1;
+                stills.push(Still {
+                    id: *last_id,
+                    picture: shown.clone(),
+                    encoders: session.versions.iter().map(|_| None).collect(),
+                    count: 0,
+                });
+                Some(*last_id)
+            });
+        }
+        let feeds = &session.feeds;
+        stills.retain(|still| feeds.iter().any(|feed| feed.still == Some(still.id)));
+        for still in &mut stills {
+            let mut last_at = f64::NEG_INFINITY;
+            for (i, offered) in session.versions.iter().enumerate() {
+                let needs = |feed: &&Feed| feed.needs_still(still.id, i, session.paused);
+                let mut is_needed = false;
+                for feed in feeds.iter().filter(needs) {
+                    is_needed = true;
+                    last_at = last_at.max(feed.pictures[i].last_at);
+                }
+                if !is_needed {
+                    still.encoders[i] = None;
+                } else if still.encoders[i].is_none() {
+                    *last_id += 1;
+                    let mut version = fitted(offered.version, &size);
+                    version.picture.fps = 1000.0 / STILL;
+                    let of = (session.id, Some(still.id));
+                    // Without it, what is on the screen already stays there.
+                    still.encoders[i] = self
+                        .encoder(of, *last_id, i, version, &size, &session.options)
+                        .ok();
+                }
+            }
+            still.repeat((now() - STILL_EARLY).max(last_at + 1.0));
+        }
+        if !stills.is_empty() {
+            session.still_at = Some(now() + STILL);
+            session.wake.notify_one();
+        }
+        session.stills = stills;
     }
 
     fn encoder(
         &self,
-        session: u64,
+        // Of a session, and maybe for a picture that stands still.
+        (session, still): (u64, Option<u64>),
         id: u64,
         version: usize,
         made: Version,
@@ -1585,12 +1774,12 @@ impl Playback {
                 _ = stopped => return,
             };
             let mut inner = me.lock();
-            if inner.session(session).is_some() {
+            if still.is_none() && inner.session(session).is_some() {
                 let message = format!("The {} picture can't be made: {reason}", made.codec.name());
                 me.fail(&mut inner, PlayerError::new("source_failed", message));
             }
         });
-        tokio::spawn(self.clone().collect(session, id, version, frames));
+        tokio::spawn(self.clone().collect((session, still), id, version, frames));
         Ok(Encoder {
             id,
             input,
@@ -1604,21 +1793,39 @@ impl Playback {
         })
     }
 
-    async fn collect(self, session: u64, id: u64, version: usize, mut frames: EncodedFrames) {
+    async fn collect(
+        self,
+        (session, still): (u64, Option<u64>),
+        id: u64,
+        version: usize,
+        mut frames: EncodedFrames,
+    ) {
         while let Some(data) = frames.next().await {
             let mut inner = self.lock();
             let Some(session) = inner.session(session) else {
                 return;
             };
-            let encoder = session.versions.get_mut(version);
-            let encoder = encoder.and_then(|offered| offered.encoder.as_mut());
+            let encoder = match still {
+                Some(still) => {
+                    let mut all = session.stills.iter_mut();
+                    let own = all.find(|own| own.id == still);
+                    own.and_then(|own| own.encoders[version].as_mut())
+                }
+                None => {
+                    let offered = session.versions.get_mut(version);
+                    offered.and_then(|offered| offered.encoder.as_mut())
+                }
+            };
             let Some(encoder) = encoder.filter(|encoder| encoder.id == id) else {
                 return;
             };
             if let Some(time) = encoder.fed.pop_front() {
                 encoder.ready.push_back((data, time));
             }
-            session.send_pictures(version);
+            match still {
+                Some(still) => session.send_stills(still, version),
+                None => session.send_pictures(version),
+            }
         }
     }
 
@@ -1638,6 +1845,7 @@ impl Playback {
         session.room.notify_waiters();
         for due in due {
             if session.picture.is_some() && due.track == 0 {
+                session.shown = Some(due.item.data.clone());
                 for version in 0..session.versions.len() {
                     if let Some(encoder) = &mut session.versions[version].encoder {
                         encoder.due.push_back((due.item.time, due.at));

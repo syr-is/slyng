@@ -307,15 +307,22 @@ describe('a broadcast', { timeout: 20_000, retry: process.env.CI ? 2 : 0 }, () =
 			'playing',
 			'playing'
 		]);
-		await goesOn(a, false);
+		// It stands still, which takes about one picture a second.
+		const paused = a.frames.length;
+		await wait(1500);
+		expect(a.frames.length - paused).toBeGreaterThan(0);
+		expect(a.frames.length - paused).toBeLessThan(5);
+		expect(isKeyframe(a.frames[paused])).toBe(true);
+		expect(b.frames.some((f) => f.equals(a.frames[paused]))).toBe(false);
 		await goesOn(b);
 		const before = a.frames.length;
 		a.call.resume();
 		await vi.waitFor(() => expect(a.frames.length).toBeGreaterThan(before + 5), 4000);
-		expect(isKeyframe(a.frames[before])).toBe(true);
-		expect(b.frames.some((f) => f.equals(a.frames[before]))).toBe(true);
+		const first = a.frames.slice(before).find((f) => b.frames.some((other) => other.equals(f)));
+		expect(first && isKeyframe(first)).toBe(true);
 		expect(Math.abs(a.call.position - tv.position)).toBeLessThan(5);
-		expect(running.started).toBe(1);
+		// One for everybody, and one for the picture that stood still.
+		expect(running.started).toBe(2);
 
 		expect(a.call.canSeek).toBe(false);
 		expect(() => a.call.seek(1000)).toThrow(code('shared'));

@@ -37,7 +37,7 @@ describe('calls in Rust', () => {
 			...['activeFeeds', 'prepare', 'launch', 'readSubtitles', 'read', 'share', 'begin', 'offer'],
 			...['isFed', 'keep', 'tellViewers', 'encodeWatched', 'sendPicture', 'write', 'stopEncoders'],
 			...['sendSound', 'encode', 'scale', 'tick', 'finished', 'watch', 'later', 'kill', 'fail'],
-			...['drop', 'unshare', 'set']
+			...['drop', 'unshare', 'set', 'isPaused', 'keepStill', 'needsStill', 'writePicture']
 		];
 		// These only put others of them together.
 		const both = ['broadcast', 'play', 'position', 'isLive', 'stop'];

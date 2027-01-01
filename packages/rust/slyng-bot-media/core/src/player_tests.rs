@@ -226,6 +226,37 @@ async fn plays_a_file_in_real_time_and_tells_where_it_is() {
 }
 
 #[tokio::test]
+async fn keeps_the_picture_there_while_paused_also_after_a_jump() {
+    let _turn = BUSY.acquire().await;
+    let call = FakeCall::new();
+    let (player, _) = player(&call);
+    player.play(file("film.mp4"), small(), 1).await.unwrap();
+    wait(500).await;
+    player.pause().unwrap();
+    let paused = call.count(true);
+    until("the same again", || call.count(true) > paused + 2).await;
+    // Someone may come at any time, so there is always another keyframe.
+    let stills = call.pictures().split_off(paused);
+    assert!(stills[0].keyframe && stills[1..].iter().any(|own| own.keyframe));
+    wait(700).await;
+    assert!(call.count(true) <= paused + 4);
+
+    let jumped = call.count(true);
+    player.seek(20_000.0).unwrap();
+    until("the picture there", || call.count(true) > jumped + 1).await;
+    assert_eq!(player.state(), PlayerState::Paused);
+
+    let resumed = call.count(true);
+    player.resume();
+    wait(700).await;
+    let all = call.pictures();
+    assert!(all.len() > resumed + 8);
+    assert!(all[resumed..].iter().take(2).any(|own| own.keyframe));
+    assert!(all.windows(2).all(|two| two[1].at > two[0].at));
+    player.stop().await;
+}
+
+#[tokio::test]
 async fn pauses_resumes_seeks_and_ends() {
     let _turn = BUSY.acquire().await;
     let call = FakeCall::new();
@@ -650,8 +681,9 @@ async fn a_broadcast_is_read_and_encoded_once_for_all_its_calls() {
     let before = calls[0].count(true);
     calls[0].call.resume();
     until("the first again", || calls[0].count(true) > before + 5).await;
-    let back = &calls[0].pictures()[before];
-    assert!(back.keyframe && calls[1].pictures().iter().any(|own| Arc::ptr_eq(own, back)));
+    let (own, others) = (calls[0].pictures(), calls[1].pictures());
+    let is_shared = |own: &&Arc<Frame>| others.iter().any(|other| Arc::ptr_eq(own, other));
+    assert!(own[before..].iter().find(is_shared).unwrap().keyframe);
     assert!(!calls[0].call.can_seek());
     assert_eq!(code(calls[0].call.seek(1000.0)), "shared");
 
