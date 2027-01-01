@@ -76,11 +76,10 @@ jobs:
           node notices.mjs
           node ../../ts/bot-media/build.mjs
 
-      # They play videos by the clock, so nothing else may run next to them.
       - name: Bot unit tests
         env:
           SLYNG_NATIVE: 1 # fail rather than skip those of the module in Rust
-        run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
+        run: pnpm --filter @slyng/bot test
 
       - uses: actions/setup-python@v6
         with:
