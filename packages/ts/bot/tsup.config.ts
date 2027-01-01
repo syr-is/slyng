@@ -4,7 +4,8 @@ export default defineConfig({
 	entry: {
 		index: 'src/index.ts',
 		'voice/index': 'src/voice/index.ts',
-		dashboard: 'src/dashboard.ts'
+		dashboard: 'src/dashboard.ts',
+		'sign-in': 'src/sign-in.ts'
 	},
 	format: ['esm', 'cjs'],
 	platform: 'node',
