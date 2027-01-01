@@ -239,7 +239,7 @@ export class ViewedStream {
 		const codecs = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
 		this.unplayable = new Set(next.video.filter((v) => !canPlay(v, codecs)).map((v) => v.track));
 		if (!next.live || next.rewind === 0 || !next.video.length) {
-			if (this.rewind) stopRewind(this.did);
+			if (this.rewind) stopRewind(this.did, this.rewind);
 			this.rewind = null;
 		} else if (!this.rewind || this.manifest?.rewind !== next.rewind) {
 			this.rewind = startRewind(this.did, () => this.rewindSources(), next.rewind);
@@ -422,7 +422,7 @@ export class ViewedStream {
 	/** Their stream is over, but maybe another begins. */
 	private clear(): void {
 		const had = this.picture;
-		if (this.rewind) stopRewind(this.did);
+		if (this.rewind) stopRewind(this.did, this.rewind);
 		this.rewind = null;
 		this.manifest = null;
 		this.target = this.picture = null;

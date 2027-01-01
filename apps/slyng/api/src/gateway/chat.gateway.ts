@@ -483,8 +483,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				const own = this.presences.get(state.userId)!;
 				this.broadcastPresenceUpdate(state.userId, own);
 			}
-		} catch {
-			this.send(client, { op: WsOp.READY, d: { error: 'auth_failed' } });
+		} catch (err) {
+			this.logger.warn(`handleIdentify failed: ${describeError(err)}`);
+			// Nothing is wrong with them. They come back after this, and would
+			// otherwise stay connected without ever hearing of anything.
+			client.close(RECONNECT, 'try again');
 		}
 	}
 

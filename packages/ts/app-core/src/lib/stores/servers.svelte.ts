@@ -187,7 +187,7 @@ function changeChannel(data: unknown) {
 
 let channelEvents = 0;
 /**
- * How many changes of channels we have heard of. A list that was asked for
+ * How many changes of channels and categories we have heard of. A list that was asked for
  * before the latest one may be older than what we have.
  */
 export const countChannelEvents = () => channelEvents;
@@ -196,6 +196,9 @@ for (const op of [
   WsOp.CHANNEL_UPDATE,
   WsOp.DASHBOARD_CHANNEL,
   WsOp.CHANNEL_DELETE,
+  WsOp.CATEGORY_CREATE,
+  WsOp.CATEGORY_UPDATE,
+  WsOp.CATEGORY_DELETE,
 ]) {
   onWsEvent(op, () => channelEvents++);
 }

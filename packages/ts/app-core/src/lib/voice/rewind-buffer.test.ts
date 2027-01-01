@@ -22,7 +22,12 @@ function pictures(id: number, from: number, to: number, { size = 1000, base = 50
 }
 function sound(id: number, from: number, to: number) {
 	for (let ms = from; ms < to; ms += 20) {
-		buffer.push(id, { rtp: ms * 48, key: true, data: new ArrayBuffer(100), at: T0 + ms });
+		buffer.push(id, {
+			rtp: ms * 48,
+			key: true,
+			data: new ArrayBuffer(100),
+			at: T0 + ms
+		});
 	}
 }
 const since = (entry: RewindEntry | null) => (entry ? Math.round(entry.time - T0) : null);
@@ -79,7 +84,12 @@ describe('what is kept', () => {
 	it('waits for a new keyframe if it has to let go of the only one', () => {
 		buffer.start(1, 'picture', 'vp8');
 		const push = (ms: number, key: boolean) =>
-			buffer.push(1, { rtp: ms * 90, key, data: new ArrayBuffer(1000), at: T0 + ms });
+			buffer.push(1, {
+				rtp: ms * 90,
+				key,
+				data: new ArrayBuffer(1000),
+				at: T0 + ms
+			});
 		for (let i = 0; i < 50; i++) push(i * 100, i === 0);
 		buffer.trim(T0 + 5000, { ...ENOUGH, bytes: 20_000 });
 		expect(buffer.bytes).toBe(0);
@@ -135,7 +145,12 @@ describe('order and time', () => {
 		for (const late of [150, 151, 900, 149, 150]) buffer.align(1, 5000, T0 + late);
 		expect(since(buffer.find('picture', T0))).toBe(150);
 		// New ones don't move it by when they arrive.
-		buffer.push(1, { rtp: 5000 + 4000 * 90, key: false, data: new ArrayBuffer(1), at: T0 });
+		buffer.push(1, {
+			rtp: 5000 + 4000 * 90,
+			key: false,
+			data: new ArrayBuffer(1),
+			at: T0
+		});
 		expect(since(buffer.find('picture', T0))).toBe(150);
 	});
 
@@ -226,5 +241,13 @@ describe('subtitles', () => {
 		expect(buffer.textAt(T0 + 10_500)).toBe('Two');
 		expect(buffer.textAt(T0 + 13_000)).toBe('');
 		expect(buffer.textAt(T0 + 2000)).toBe('');
+	});
+
+	it('keeps only so many, whoever sends them', () => {
+		buffer.start(1, 'picture', 'vp8');
+		pictures(1, 0, 20_000);
+		for (let i = 0; i < 5000; i++) buffer.addText(T0 + i, `Number ${i}`);
+		expect(buffer.textAt(T0 + 2999)).toBe('');
+		expect(buffer.textAt(T0 + 4999)).toBe('Number 4999');
 	});
 });

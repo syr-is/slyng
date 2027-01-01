@@ -183,6 +183,7 @@ export async function leaveVoiceChannel(): Promise<void> {
 	const leaving = room;
 	room = null;
 	void leaving?.disconnect();
+	clearInterval(wholePictures);
 	fileStopped();
 	stopEncryption();
 
@@ -402,6 +403,8 @@ export async function shareStream(
 	const { localParticipant } = room;
 	const [picture] = stream.getVideoTracks();
 	const [sound] = stream.getAudioTracks();
+	// Nobody goes back in a file.
+	clearInterval(wholePictures);
 	sharedFile = { height: quality.height, sound, onStop };
 	try {
 		await localParticipant.publishTrack(picture, {
@@ -445,6 +448,7 @@ async function shrinkFile({ source, track }: LocalTrackPublication): Promise<voi
 
 export async function stopScreenShare(): Promise<void> {
 	if (!room) return;
+	clearInterval(wholePictures);
 	await room.localParticipant.setScreenShareEnabled(false);
 	fileStopped();
 	notifyVideoState();

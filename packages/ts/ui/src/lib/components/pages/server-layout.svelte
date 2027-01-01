@@ -305,7 +305,10 @@
 		const turn = ++latestRefresh;
 		const events = countChannelEvents();
 		try {
-			const channels = await api.servers.channels(id);
+			const [channels, categories] = await Promise.all([
+				api.servers.channels(id),
+				api.categories.list(id).catch(() => null)
+			]);
 			if (turn !== latestRefresh) return;
 			// Something changed while this was on its way, and it may not be in here.
 			if (events !== countChannelEvents()) return refreshSoon();
@@ -313,6 +316,8 @@
 			// otherwise we'd overwrite the new server's channel list with this
 			// one's, and leak the old server's topics into `subscribedTopics`.
 			if (id !== serverId) return;
+			// First, as a channel in an unknown one isn't shown.
+			if (categories) setServerCategories(categories);
 			setServerChannels(channels);
 			const known = new Set(subscribedTopics);
 			const missing = channels.map((c) => String(c.id)).filter((cid) => !known.has(cid));

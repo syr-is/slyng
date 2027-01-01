@@ -66,6 +66,7 @@ export class Rewind {
 	private readonly runs = new Map<RemoteTrack, { id: number; kind: RewindKind; wasOn: boolean }>();
 	private player = $state.raw<RewindPlayer | null>(null);
 	private seenAt = 0;
+	private stopped = false;
 	private readonly timer = setInterval(() => this.tick(), TICK_MS);
 
 	constructor(
@@ -94,6 +95,7 @@ export class Rewind {
 
 	/** To what was live this many seconds ago. */
 	to(behind: number): void {
+		if (this.stopped) return;
 		const from = this.buffer.from;
 		const time = Math.max(now() - behind * 1000, now() - this.minutes * 60_000, from ?? 0);
 		if (from === null || now() - time < LIVE_MS) return this.live();
@@ -116,15 +118,17 @@ export class Rewind {
 
 	/** Subtitles that are shown from now on. */
 	addText(text: string): void {
-		this.buffer.addText(now(), text);
+		if (!this.stopped) this.buffer.addText(now(), text);
 	}
 
 	receive({ run, ...item }: FromTap): void {
+		if (this.stopped) return;
 		this.buffer.push(run, item);
 	}
 
 	/** Keeps what there is now, and leaves what there was. */
 	sync(): void {
+		if (this.stopped) return;
 		const sources = this.minutes ? this.sources() : [];
 		// Without the picture, the sound alone isn't worth going back to.
 		const isPlayable = sources.every(({ codec }) => playable.has(codec));
@@ -154,7 +158,9 @@ export class Rewind {
 		}
 	}
 
+	/** For good: nothing is taken or kept from then on. */
 	stop(): void {
+		this.stopped = true;
 		clearInterval(this.timer);
 		this.live();
 		for (const [track, { id }] of this.runs) {
@@ -214,13 +220,15 @@ export function startRewind(did: string, sources: () => RewindSource[], most?: n
 	return rewind;
 }
 
-export function stopRewind(did: string): void {
-	rewinds.get(did)?.stop();
-	rewinds.delete(did);
+/** With `only`, just that one, and not what took its place. */
+export function stopRewind(did: string, only = rewinds.get(did)): void {
+	only?.stop();
+	if (rewinds.get(did) === only) rewinds.delete(did);
 }
 
 export function stopRewinds(): void {
 	for (const did of [...rewinds.keys()]) stopRewind(did);
+	shares.clear();
 	link?.tap.close();
 	link = null;
 }
@@ -232,12 +240,13 @@ export function syncShare(participant: RemoteParticipant): void {
 		[...participant.trackPublications.values()].filter((p) => p.trackName === REWINDABLE_SHARE);
 	const known = rewinds.get(identity);
 	if (!shared().length) {
-		if (known && shares.delete(identity)) stopRewind(identity);
+		const share = shares.get(identity);
+		shares.delete(identity);
+		if (share) stopRewind(identity, share);
 		return;
 	}
 	if (known) return known.sync();
-	shares.add(identity);
-	startRewind(identity, () =>
+	const rewind = startRewind(identity, () =>
 		shared().flatMap(({ track, kind, mimeType }) =>
 			track
 				? {
@@ -248,6 +257,9 @@ export function syncShare(participant: RemoteParticipant): void {
 					}
 				: []
 		)
-	).sync();
+	);
+	shares.set(identity, rewind);
+	rewind.sync();
 }
-const shares = new Set<string>();
+/** Those of shared screens, by who shares. */
+const shares = new Map<string, Rewind>();

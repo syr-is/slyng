@@ -180,6 +180,20 @@ test('a viewer goes back in a live stream, and nobody else notices', async ({ br
 			expect(Math.abs(mine.picture! - other.picture!)).toBeLessThanOrEqual(1);
 		});
 
+		await test.step('with the keyboard, which keeps the focus', async () => {
+			await expand(hers);
+			const slider = bar(hers).getByRole('slider', { name: 'How far back' });
+			await slider.focus();
+			await hers.keyboard.press('ArrowLeft');
+			await hers.keyboard.press('ArrowLeft');
+			await expect(bar(hers).getByTestId('behind')).toHaveText(/^-0:(0[89]|1[01])$/);
+			const live = bar(hers).getByRole('button', { name: 'Live' });
+			await live.focus();
+			await hers.keyboard.press('Enter');
+			await expect(hers.getByTestId('rewound')).toHaveCount(0);
+			await expect(live).toBeFocused();
+		});
+
 		await test.step('nothing of it is left once the stream is over', async () => {
 			await back(hers);
 			await expect(hers.getByTestId('rewound')).toHaveCount(1);
