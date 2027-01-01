@@ -1,0 +1,798 @@
+[
+  {
+    "name": "starts with nothing, then goes on where it was",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "hello",
+        "args": [0],
+        "gives": null
+      },
+      {
+        "call": "ready",
+        "args": ["session:1", 7, 10],
+        "gives": false
+      },
+      {
+        "call": "received",
+        "args": [8, 20],
+        "gives": true
+      },
+      {
+        "call": "received",
+        "args": [12, 20],
+        "gives": true
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 1000
+          }
+        }
+      },
+      {
+        "call": "hello",
+        "args": [30],
+        "gives": {
+          "sessionId": "session:1",
+          "lastSequence": 12
+        }
+      },
+      {
+        "call": "resumed",
+        "args": [40],
+        "gives": null
+      },
+      {
+        "call": "received",
+        "args": [11, 41],
+        "gives": false
+      },
+      {
+        "call": "received",
+        "args": [12, 41],
+        "gives": false
+      },
+      {
+        "call": "received",
+        "args": [13, 41],
+        "gives": true
+      }
+    ]
+  },
+  {
+    "name": "knows that it missed something",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "hello",
+        "args": [0],
+        "gives": null
+      },
+      {
+        "call": "ready",
+        "args": ["session:1", 7, 10],
+        "gives": false
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 500
+          }
+        }
+      },
+      {
+        "call": "hello",
+        "args": [20],
+        "gives": {
+          "sessionId": "session:1",
+          "lastSequence": 7
+        }
+      },
+      {
+        "call": "ready",
+        "args": ["session:2", 2, 30],
+        "gives": true
+      },
+      {
+        "call": "received",
+        "args": [3, 40],
+        "gives": true
+      },
+      {
+        "call": "hello",
+        "args": [50],
+        "gives": {
+          "sessionId": "session:2",
+          "lastSequence": 3
+        }
+      }
+    ]
+  },
+  {
+    "name": "a heartbeat has no number, and shows that the line lives",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "hello",
+        "args": [0],
+        "gives": null
+      },
+      {
+        "call": "beat",
+        "args": [75000],
+        "gives": true
+      },
+      {
+        "call": "beat",
+        "args": [75001],
+        "gives": false
+      },
+      {
+        "call": "received",
+        "args": [0, 75001],
+        "gives": true
+      },
+      {
+        "call": "beat",
+        "args": [150001],
+        "gives": true
+      },
+      {
+        "call": "ready",
+        "args": ["s", 5, 150001],
+        "gives": false
+      },
+      {
+        "call": "received",
+        "args": [0, 150002],
+        "gives": true
+      },
+      {
+        "call": "received",
+        "args": [5, 150003],
+        "gives": false
+      }
+    ]
+  },
+  {
+    "name": "waits longer each time, up to a minute, and starts over once it worked",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "hello",
+        "args": [0],
+        "gives": null
+      },
+      {
+        "call": "ready",
+        "args": ["s", 1, 1],
+        "gives": false
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 1000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 2,
+            "delay": 2000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 3,
+            "delay": 4000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 4,
+            "delay": 8000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 5,
+            "delay": 16000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 6,
+            "delay": 32000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 7,
+            "delay": 60000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 8,
+            "delay": 60000
+          }
+        }
+      },
+      {
+        "call": "resumed",
+        "args": [9],
+        "gives": null
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "silent"
+          },
+          0.5
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 750
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "gives up logging in after five times",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 500
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 2,
+            "delay": 1000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 3,
+            "delay": 2000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 4,
+            "delay": 4000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "give-up",
+          "val": {
+            "code": "unavailable",
+            "message": "The server kept ending the connection"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "says why it gave up logging in",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 500
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 2,
+            "delay": 1000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 3,
+            "delay": 2000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "closed"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 4,
+            "delay": 4000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "silent"
+          },
+          0
+        ],
+        "gives": {
+          "tag": "give-up",
+          "val": {
+            "code": "timeout",
+            "message": "The server went quiet"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "goes when the server says so, and comes back if it may",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ready",
+        "args": ["s", 1, 1],
+        "gives": false
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "told",
+            "val": {
+              "reason": "Restarting",
+              "reconnect": true
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 1000
+          }
+        }
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "told",
+            "val": {
+              "reason": "Revoked",
+              "reconnect": false
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "give-up",
+          "val": {
+            "code": "bad_token",
+            "message": "Revoked"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "has words if the server has none",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "told",
+            "val": {
+              "reason": "",
+              "reconnect": false
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "give-up",
+          "val": {
+            "code": "bad_token",
+            "message": "The server ended the connection"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "waits as long as it is told",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "refused",
+            "val": {
+              "refusal": {
+                "status": 8,
+                "details": "Slow",
+                "retryAfterMs": "4321"
+              },
+              "token": "slyng_bot_secret"
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 4321
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a token that isn't accepted",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ready",
+        "args": ["s", 1, 1],
+        "gives": false
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "refused",
+            "val": {
+              "refusal": {
+                "status": 16,
+                "details": ""
+              },
+              "token": "slyng_bot_secret"
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "give-up",
+          "val": {
+            "code": "bad_token",
+            "message": "The token was not accepted. It may be wrong or revoked"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no bot API at first is final, later a restart",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ready",
+        "args": ["s", 1, 1],
+        "gives": false
+      },
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "refused",
+            "val": {
+              "refusal": {
+                "status": 12,
+                "details": ""
+              },
+              "token": "slyng_bot_secret"
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 1000
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no bot API",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "refused",
+            "val": {
+              "refusal": {
+                "status": 12,
+                "details": ""
+              },
+              "token": "slyng_bot_secret"
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "give-up",
+          "val": {
+            "code": "no_bot_api",
+            "message": "This server has no bot API, or not this part of it. Check the url and the server's version"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "not reached",
+    "timing": {
+      "silence": 75000,
+      "backoff": 1000,
+      "maxBackoff": 60000
+    },
+    "steps": [
+      {
+        "call": "ended",
+        "args": [
+          {
+            "tag": "refused",
+            "val": {
+              "refusal": {
+                "status": 14,
+                "details": ""
+              },
+              "token": "slyng_bot_secret"
+            }
+          },
+          1
+        ],
+        "gives": {
+          "tag": "again",
+          "val": {
+            "attempt": 1,
+            "delay": 1000
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "call": "bits",
+    "args": [["KICK_MEMBERS", "MANAGE_MESSAGES"]],
+    "gives": "16777220"
+  },
+  {
+    "call": "bits",
+    "args": [[]],
+    "gives": "0"
+  },
+  {
+    "call": "bits",
+    "args": [["HARD_DELETE"]],
+    "gives": "2147483648"
+  },
+  {
+    "call": "has",
+    "args": ["4", ["MANAGE_MESSAGES"]],
+    "gives": true
+  },
+  {
+    "call": "has",
+    "args": ["4", ["MANAGE_MESSAGES", "KICK_MEMBERS"]],
+    "gives": false
+  },
+  {
+    "call": "has",
+    "args": ["1073741824", ["KICK_MEMBERS"]],
+    "gives": true
+  },
+  {
+    "call": "has",
+    "args": ["0", []],
+    "gives": true
+  },
+  {
+    "call": "any",
+    "args": ["4", ["MANAGE_MESSAGES", "KICK_MEMBERS"]],
+    "gives": true
+  },
+  {
+    "call": "any",
+    "args": ["4", ["KICK_MEMBERS"]],
+    "gives": false
+  },
+  {
+    "call": "any",
+    "args": ["1073741824", ["KICK_MEMBERS"]],
+    "gives": true
+  },
+  {
+    "call": "names",
+    "args": ["16777220"],
+    "gives": ["MANAGE_MESSAGES", "KICK_MEMBERS"]
+  },
+  {
+    "call": "names",
+    "args": ["512"],
+    "gives": []
+  }
+]
