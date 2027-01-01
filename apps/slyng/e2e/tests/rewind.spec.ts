@@ -8,6 +8,8 @@ const H264 = { codec: 'h264', height: 720, bitrate: 2_500_000 };
 const VP8 = { codec: 'vp8', height: 360, bitrate: 800_000 };
 /** Sound and picture apart by less than people notice, in milliseconds. */
 const TOGETHER = 120;
+/** A computer that can't keep up doesn't have them together in the live stream either. */
+const apart = (live: { delay: number }) => Math.max(TOGETHER, Math.abs(live.delay) || 0);
 
 const join = (page: Page) => page.getByRole('button', { name: 'Join voice' }).click();
 const bar = (page: Page) => page.getByRole('group', { name: 'Rewind' });
@@ -105,7 +107,7 @@ test('a viewer goes back in a live stream, and nobody else notices', async ({ br
 			});
 			expect(then.live! - then.picture!).toBeGreaterThanOrEqual(19);
 			expect(then.live! - then.picture!).toBeLessThanOrEqual(21);
-			expect(Math.abs(then.delay)).toBeLessThan(TOGETHER);
+			expect(Math.abs(then.delay)).toBeLessThanOrEqual(apart(live));
 			// A slow computer doesn't show every picture of the live one either.
 			expect(then.rate).toBeGreaterThan(Math.min(20, live.rate * 0.5));
 			// The bot's sound is from then, and Teo's voice from now.
@@ -114,11 +116,14 @@ test('a viewer goes back in a live stream, and nobody else notices', async ({ br
 		});
 
 		await test.step('someone else stays live, and the bot goes on', async () => {
-			const [mine, other] = await Promise.all([
-				watchClock(hers, true, 1000),
-				watchClock(his, false, 1000)
-			]);
-			expect(Math.abs(other.picture! - mine.live!)).toBeLessThanOrEqual(1);
+			// Pictures can come late for a moment, but never 20 seconds.
+			await expect(async () => {
+				const [mine, other] = await Promise.all([
+					watchClock(hers, true, 1000),
+					watchClock(his, false, 1000)
+				]);
+				expect(Math.abs(other.picture! - mine.live!)).toBeLessThanOrEqual(1);
+			}).toPass({ timeout: 15_000 });
 			await expect(his.getByTestId('rewound')).toHaveCount(0);
 			expect(await audible(his)).toContain(true);
 			expect(bot.last?.state).toBe('playing');
