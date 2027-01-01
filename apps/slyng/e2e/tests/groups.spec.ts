@@ -35,7 +35,12 @@ test('friends start a group, name it, talk and call', async ({ browser }) => {
 	await expect(mine.getByText('who brings the map?')).toBeVisible();
 	await expect(theirs.getByText('who brings the map?')).toBeVisible();
 
+	// Only who is connected hears of it.
+	const connected = theirs
+		.waitForEvent('websocket', (socket) => new URL(socket.url()).pathname.endsWith('/ws'))
+		.then((socket) => socket.waitForEvent('framereceived'));
 	await theirs.goto('/channels/@me/friends');
+	await connected;
 	await mine.getByRole('button', { name: 'Start call' }).click();
 	await expect(mine.getByRole('button', { name: 'Leave call' })).toBeVisible();
 	await theirs.getByRole('button', { name: 'Open' }).click();

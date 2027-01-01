@@ -60,6 +60,12 @@ test('the example counts clicks, and says hello by name once it may', async ({ b
 		await around(page).getByRole('button', { name: 'Share', exact: true }).click();
 		await expect(inner.getByRole('heading')).toHaveText('Hello, Maren');
 
+		// Somebody changes the channel meanwhile.
+		await maren.ok('PATCH', `/channels/${channel.id}`, { topic: 'For everyone' });
+		await expect(page.getByText('For everyone')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
+		await expect(inner.getByRole('heading')).toHaveText('Hello, Maren');
+
 		// Outside the app it does nothing.
 		const alone = await page.context().newPage();
 		await alone.goto(`${origin}/slyng?site=${encodeURIComponent(WEB_URL)}`);
