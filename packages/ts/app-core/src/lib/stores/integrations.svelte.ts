@@ -147,15 +147,24 @@ export const allowPermission = (id: string, answer: PermissionAnswer) =>
   idpJson<PermissionAnswered>(`${request(id)}/allow`, post(answer));
 export const refusePermission = (id: string) =>
   idpJson<PermissionAnswered>(`${request(id)}/refuse`, post());
-/** Where a bot asks, if a link leads there on this very site. */
-export function permissionPath(href: string): string | null {
+/** The pages of the app. Not those where another site sends people to sign in. */
+const PAGES =
+  /^\/(channels|posts|bots|developers|settings|invite|permissions|p|u)(\/|$)/;
+
+/** Whether an address is on the site the app is connected to. */
+export function isOurs(href: string): boolean {
   try {
-    const { origin, pathname } = new URL(href);
-    const ours = origin === new URL(serverAddress()).origin;
-    return ours && /^\/permissions\/[\w-]+$/.test(pathname) ? pathname : null;
+    return new URL(href).origin === new URL(serverAddress()).origin;
   } catch {
-    return null;
+    return false;
   }
+}
+
+/** Where an address is in the app, if it is one of its pages. */
+export function appPath(href: string): string | null {
+  if (!isOurs(href)) return null;
+  const { pathname, search, hash } = new URL(href);
+  return PAGES.test(pathname) ? pathname + search + hash : null;
 }
 
 /** Bots that read a direct message because someone in it lets them. */

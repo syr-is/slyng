@@ -5,7 +5,7 @@
 	import { Button } from '@slyng/ui/button';
 	import { ExternalLink, TriangleAlert } from '@lucide/svelte';
 	import { originHost } from '@slyng/app-core/utils/proxy';
-	import { permissionPath } from '@slyng/app-core/stores/integrations.svelte';
+	import { appPath, isOurs } from '@slyng/app-core/stores/integrations.svelte';
 	import { isTrusted, addTrustedDomain } from '@slyng/app-core/stores/trusted-domains.svelte';
 
 	const {
@@ -24,11 +24,12 @@
 	const host = $derived(originHost(href));
 
 	function openConfirm(e: MouseEvent | KeyboardEvent) {
+		const page = appPath(href);
+		// The browser opens it in a new tab.
+		if (page && (e.metaKey || e.ctrlKey || e.shiftKey)) return;
 		e.preventDefault();
-		// What a bot asks is answered here, not on a website.
-		const ask = permissionPath(href);
-		if (ask) return void goto(ask);
-		if (isTrusted(host)) {
+		if (page) return void goto(page);
+		if (isOurs(href) || isTrusted(host)) {
 			window.open(href, '_blank', 'noopener,noreferrer');
 			return;
 		}

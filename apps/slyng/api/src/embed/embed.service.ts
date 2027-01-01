@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { findLinks } from '@slyng/types';
 import { fetchChecked, privateHostsAllowed, publicOnly } from '../common/public-host';
 import { DbService } from '../db/db.service';
 
@@ -125,9 +126,8 @@ export class EmbedService {
 	 * Extract URLs from message content and resolve embeds.
 	 */
 	async resolveFromContent(content: string): Promise<EmbedData[]> {
-		const urlRegex = /https?:\/\/[^\s<>]+/g;
-		const urls = content.match(urlRegex);
-		if (!urls) return [];
+		const urls = findLinks(content).map(({ url }) => url);
+		if (!urls.length) return [];
 
 		// Limit to first 3 URLs
 		const unique = [...new Set(urls)].slice(0, 3);

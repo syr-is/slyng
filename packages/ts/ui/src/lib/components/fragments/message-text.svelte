@@ -32,12 +32,14 @@
 <p class="whitespace-pre-wrap {stickerOnly ? 'flex flex-wrap gap-1' : className}">
 	{#each tokens as token, i (i)}
 		{#if token.kind === 'text'}
-			<!-- Inline markdown (bold/italic/code/strike/links). Emoji + bare
-			     URLs are already carved into their own tokens; only prose reaches
-			     here. Sanitized in renderInlineMarkdown. -->
+			<!-- Inline markdown (bold/italic/code/strike). Emoji and links are
+			     already carved into their own tokens; only prose reaches here.
+			     Sanitized in renderInlineMarkdown. -->
 			<span>{@html renderInlineMarkdown(token.value)}</span>
 		{:else if token.kind === 'link'}
-			<SafeLink href={token.url} class="text-primary hover:underline">{token.url}</SafeLink>
+			<SafeLink href={token.url} class="text-primary hover:underline"
+				>{#if token.label}{@html renderInlineMarkdown(token.label)}{:else}{token.url}{/if}</SafeLink
+			>
 		{:else if token.kind === 'mention'}
 			<MentionChip did={token.did} />
 		{:else if token.kind === 'emoji'}

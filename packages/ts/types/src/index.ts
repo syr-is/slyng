@@ -34,3 +34,4 @@ export * from './interactions.js';
 export * from './second-factor.js';
 export * from './device-log.js';
 export * from './encryption.js';
+export * from './links.js';

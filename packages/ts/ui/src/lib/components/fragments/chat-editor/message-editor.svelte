@@ -14,6 +14,7 @@
 	import { Editor } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import { Markdown } from '@tiptap/markdown';
+	import { plainLinks } from '@slyng/types';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import { searchComposerEmojis } from '@slyng/app-core/stores/usable-emojis.svelte';
 	import { EmojiNode, type EmojiInsert } from '../post-editor/emoji-node.js';
@@ -52,7 +53,7 @@
 	export function getMarkdown(): string {
 		if (!editor) return '';
 		const md = (editor as Editor & { getMarkdown?: () => string }).getMarkdown?.();
-		return (md ?? editor.getText()).trim();
+		return plainLinks(md ?? editor.getText()).trim();
 	}
 	export function getText(): string {
 		return editor?.getText() ?? '';
