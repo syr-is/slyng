@@ -2,7 +2,7 @@
 # the AGPL crates next to them.
 [workspace]
 resolver = "2"
-members = ["core", "node", "python"]
+members = ["core"]
 
 [workspace.package]
 edition = "2021"

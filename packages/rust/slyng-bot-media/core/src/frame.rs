@@ -3,10 +3,11 @@
 
 use std::time::Instant;
 
-use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
-use aws_lc_rs::{hkdf, rand};
+use aws_lc_rs::aead::{Aad, LessSafeKey, Nonce, NONCE_LEN};
+use aws_lc_rs::rand;
 
-const SALT: &[u8] = b"LKFrameEncryptionKey";
+use crate::keys::{frame_key, MediaKey, KEYRING};
+
 const START_CODE: &[u8] = &[0, 0, 0, 1];
 /// Payload bytes per packet. Leaves room for RTP, SRTP, UDP and TURN around it.
 const MAX_PAYLOAD: usize = 1150;
@@ -40,7 +41,7 @@ impl Codec {
     pub fn is_video(self) -> bool {
         self != Self::Opus
     }
-    pub fn clock_khz(self) -> u64 {
+    pub fn clock_khz(self) -> u32 {
         if self.is_video() {
             90
         } else {
@@ -52,21 +53,20 @@ impl Codec {
 /// One frame as it came out of the encoder. Shared by all calls that show it.
 #[derive(Debug)]
 pub struct Frame {
-    pub track: usize,
     pub codec: Codec,
     /// H.264 has a four byte start code in front of every unit.
     pub data: Vec<u8>,
     pub keyframe: bool,
     /// So much stays readable. Worked out once, not in every call.
     pub clear: usize,
-    /// Milliseconds since the broadcast started.
-    pub time: u64,
+    /// In milliseconds. Only the difference between two of one track means anything.
+    pub time: f64,
     /// When it is due.
     pub at: Instant,
 }
 
 impl Frame {
-    pub fn new(track: usize, codec: Codec, data: Vec<u8>, time: u64, at: Instant) -> Option<Self> {
+    pub fn new(codec: Codec, data: Vec<u8>, time: f64, at: Instant) -> Option<Self> {
         let first = *data.first()?;
         let keyframe = match codec {
             Codec::Opus => true,
@@ -76,8 +76,7 @@ impl Frame {
         };
         let clear = match codec {
             Codec::Opus => 1,
-            Codec::Vp8 if keyframe => 10,
-            Codec::Vp8 => 3,
+            Codec::Vp8 => vp8_clear(keyframe),
             Codec::Vp9 => 0,
             // Up to the second byte of the first piece of the picture.
             Codec::H264 => {
@@ -88,7 +87,6 @@ impl Frame {
             }
         };
         Some(Self {
-            track,
             codec,
             clear: clear.min(data.len()),
             data,
@@ -128,21 +126,8 @@ fn find_start(data: &[u8], from: usize) -> Option<(usize, usize)> {
     None
 }
 
-struct Len32;
-impl hkdf::KeyType for Len32 {
-    fn len(&self) -> usize {
-        32
-    }
-}
-
-fn frame_key(secret: &[u8]) -> LessSafeKey {
-    let mut key = [0; 32];
-    hkdf::Salt::new(hkdf::HKDF_SHA256, SALT)
-        .extract(secret)
-        .expand(&[&[0; 128]], Len32)
-        .and_then(|okm| okm.fill(&mut key))
-        .expect("32 bytes are within what HKDF gives");
-    LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).expect("the key has 32 bytes"))
+fn index_of(key: &MediaKey) -> u8 {
+    (key.epoch as usize % KEYRING) as u8
 }
 
 /// Encrypts what one call sends. Every call has a key of its own.
@@ -154,15 +139,21 @@ pub struct Sealer {
 }
 
 impl Sealer {
-    pub fn new(secret: &[u8], index: u8) -> Self {
+    pub fn new(key: &MediaKey) -> Self {
         let mut nonce = [0; NONCE_LEN];
         rand::fill(&mut nonce[..4]).expect("the system has random numbers");
         Self {
-            key: frame_key(secret),
-            index,
+            key: frame_key(&key.bytes),
+            index: index_of(key),
             nonce,
             sent: 0,
         }
+    }
+
+    /// The nonces go on counting, so none is used twice whatever happens.
+    pub fn set_key(&mut self, key: &MediaKey) {
+        self.key = frame_key(&key.bytes);
+        self.index = index_of(key);
     }
 
     /// clear bytes | ciphertext | tag (16) | nonce (12) | 12 | key index
@@ -210,32 +201,41 @@ fn escape(data: &mut Vec<u8>, from: usize) {
     }
 }
 
-/// Opens someone's sound, to show that it works in this direction too.
+/// Opens what one person sends.
+#[derive(Default)]
 pub struct Opener {
-    key: LessSafeKey,
-    index: u8,
+    ring: [Option<LessSafeKey>; KEYRING],
 }
 
 impl Opener {
-    pub fn new(secret: &[u8], index: u8) -> Self {
-        Self {
-            key: frame_key(secret),
-            index,
-        }
+    pub fn set_key(&mut self, key: &MediaKey) {
+        self.ring[usize::from(index_of(key))] = Some(frame_key(&key.bytes));
     }
+
+    /// None for anything that wasn't encrypted with a key we have.
     pub fn open(&self, clear: usize, sealed: &[u8]) -> Option<Vec<u8>> {
         let (rest, trailer) = sealed.split_at(sealed.len().checked_sub(NONCE_LEN + 2)?);
-        if trailer[NONCE_LEN..] != [NONCE_LEN as u8, self.index] || rest.len() < clear {
+        if usize::from(trailer[NONCE_LEN]) != NONCE_LEN || rest.len() < clear {
             return None;
         }
+        let key = self
+            .ring
+            .get(usize::from(trailer[NONCE_LEN + 1]))?
+            .as_ref()?;
         let nonce = Nonce::try_assume_unique_for_key(&trailer[..NONCE_LEN]).ok()?;
         let (head, body) = rest.split_at(clear);
         let mut body = body.to_vec();
-        let opened = self
-            .key
-            .open_in_place(nonce, Aad::from(head), &mut body)
-            .ok()?;
+        let opened = key.open_in_place(nonce, Aad::from(head), &mut body).ok()?;
         Some([head, opened].concat())
+    }
+}
+
+/// How much of a VP8 frame stays readable.
+pub fn vp8_clear(is_keyframe: bool) -> usize {
+    if is_keyframe {
+        10
+    } else {
+        3
     }
 }
 
@@ -338,12 +338,18 @@ mod tests {
     fn opens_what_it_sealed() {
         for (codec, clear) in [(Codec::Opus, 1), (Codec::Vp8, 10), (Codec::Vp9, 0)] {
             let data: Vec<u8> = (0..200).collect();
-            let frame = Frame::new(0, codec, data.clone(), 0, Instant::now()).unwrap();
+            let frame = Frame::new(codec, data.clone(), 0.0, Instant::now()).unwrap();
+            let (key, other) = (MediaKey::new(19), MediaKey::new(3));
             let mut sealed = Vec::new();
-            Sealer::new(&[7; 32], 3).seal(&frame, &mut sealed);
+            Sealer::new(&key).seal(&frame, &mut sealed);
+            assert_eq!(sealed.last(), Some(&3));
             assert_eq!(frame.clear, clear);
-            assert_eq!(Opener::new(&[7; 32], 3).open(clear, &sealed), Some(data));
-            assert_eq!(Opener::new(&[8; 32], 3).open(clear, &sealed), None);
+            let mut opener = Opener::default();
+            assert_eq!(opener.open(clear, &sealed), None);
+            opener.set_key(&key);
+            assert_eq!(opener.open(clear, &sealed), Some(data));
+            opener.set_key(&other);
+            assert_eq!(opener.open(clear, &sealed), None);
         }
     }
 
@@ -357,12 +363,12 @@ mod tests {
         ]
         .concat();
         picture.push(9);
-        let frame = Frame::new(0, Codec::H264, picture, 0, Instant::now()).unwrap();
+        let frame = Frame::new(Codec::H264, picture, 0.0, Instant::now()).unwrap();
         assert!(frame.keyframe);
         assert_eq!(frame.clear, 19);
         for _ in 0..200 {
             let mut sealed = Vec::new();
-            Sealer::new(&[7; 32], 0).seal(&frame, &mut sealed);
+            Sealer::new(&MediaKey::new(0)).seal(&frame, &mut sealed);
             assert_eq!(units(&sealed).count(), 3);
             let mut packets = Vec::new();
             Packetizer::new().cut(&frame, &sealed, |packet, last| packets.push((packet, last)));

@@ -1,760 +1,882 @@
-//! One LiveKit call: signalling, one connection to send on, one to receive on.
-//! All of it runs in one task, so nothing in here needs a lock.
+//! An encrypted Slyng call, as a bot takes part in it. All of it runs in one
+//! task, and a `Call` is a handle to that.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use futures_util::{SinkExt, StreamExt};
-use livekit_protocol as proto;
-use prost::Message as _;
-use proto::{signal_request::Message as Ask, signal_response::Message as Tell};
-use str0m::bwe::{Bitrate, BweKind};
-use str0m::change::{SdpAnswer, SdpOffer, SdpPendingOffer};
-use str0m::channel::{ChannelConfig, ChannelId, Reliability};
-use str0m::format::Codec as Format;
-use str0m::media::{Direction, MediaKind, Mid, Pt};
-use str0m::rtp::RtpWrite;
-use str0m::Event;
-use tokio::sync::{broadcast, mpsc, oneshot};
-use tokio_tungstenite::tungstenite::Message as WsMessage;
+use livekit_protocol::TrackSource;
+use serde_json::Value;
+use str0m::rtp::RtpPacket;
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::JoinHandle;
 
-use crate::broadcast::{Broadcast, Track};
-use crate::frame::{Codec, Frame, Opener, Packetizer, Sealer};
-use crate::peer::Peer;
+use crate::exchange::{Act, Exchange, Member};
+use crate::frame::{vp8_clear, Codec, Frame, Opener, Sealer};
+use crate::keys::{KeyPair, StreamBox};
+use crate::livekit::{Access, GetAccess, Heard, Listen, LiveKit, Refusal, Remote, Track, Woken};
+use crate::peer::Travel;
+use crate::stats::Stats;
+use crate::vp8::Assembler;
 
-pub type Error = Box<dyn std::error::Error + Send + Sync>;
-type Socket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+/// Waiting times between attempts to get back in, the last one over and over.
+const RETRY: [u64; 5] = [0, 1000, 2000, 4000, 5000];
+/// After this long without getting back in, give up.
+const GIVE_UP: Duration = Duration::from_secs(5 * 60);
+/// More frames than this on their way out, and the connection can't keep up.
+const MAX_LEAVING: usize = 256;
 
-const PROTOCOL: u32 = 15;
-const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
-const PING_EVERY: Duration = Duration::from_secs(5);
+/// From a viewer: send me the manifest. Has nothing in it.
+pub const ASK_TOPIC: &str = "slyng.stream.ask";
+/// From a viewer: the subtitles they want, or none.
+pub const WANT_TOPIC: &str = "slyng.stream.want";
+
+/// Something someone sent, already decrypted but still encoded.
+#[derive(Clone, Debug)]
+pub struct MediaFrame {
+    pub did: String,
+    /// `microphone`, `camera`, `screen`, `screen-audio` or `unknown`.
+    pub source: &'static str,
+    /// One Opus packet, or one VP8 frame.
+    pub data: Vec<u8>,
+    /// In milliseconds. Only the difference between two of one track means anything.
+    pub time: f64,
+    pub keyframe: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum CallEvent {
+    /// Someone came, went, or can now be heard.
+    Members(Vec<Member>),
+    /// The digits everyone in the call should be seeing.
+    Code(Vec<String>),
+    Audio(MediaFrame),
+    Video(MediaFrame),
+    /// The connection broke. Nothing gets through until `Reconnected`.
+    Reconnecting(String),
+    Reconnected,
+    /// We are out of the call for good, by our own choice or not.
+    Closed(String),
+}
+
+/// What players want to know about a call they are in.
+#[derive(Clone, Debug)]
+pub(crate) enum Note {
+    Reconnecting,
+    Reconnected,
+    Closed,
+    /// Something about a stream of ours. None if it has nothing in it.
+    Viewer {
+        from: String,
+        topic: &'static str,
+        message: Option<Value>,
+    },
+    Left(String),
+}
+
+pub type OnEvent = Arc<dyn Fn(CallEvent) + Send + Sync>;
+pub(crate) type OnNote = Arc<dyn Fn(Note) + Send + Sync>;
+/// Given our public key and the hash of our ML-KEM key.
+pub type AskAccess = Arc<
+    dyn Fn(String, String) -> Pin<Box<dyn Future<Output = Result<Access, Refusal>> + Send>>
+        + Send
+        + Sync,
+>;
 
 pub struct JoinOptions {
-    pub url: String,
-    pub token: String,
-    /// What the frame key is made from, and its place in the ring.
-    pub key: Vec<u8>,
-    pub key_index: u8,
-    /// For the trial: with it, the sound of others is opened and counted.
-    pub their_key: Option<Vec<u8>>,
-    /// Pretend that UDP doesn't get through.
-    pub only_tcp: bool,
+    pub channel_id: String,
+    pub access: AskAccess,
+    pub on_event: OnEvent,
+    pub listen: Listen,
+    pub travel: Travel,
 }
 
-/// What a call has done so far.
-#[derive(Clone, Debug, Default)]
-pub struct Stats {
-    pub connected: bool,
-    pub closed: Option<String>,
-    pub frames: u64,
-    pub packets: u64,
-    pub bytes: u64,
-    /// Frames left out because this call fell behind.
-    pub skipped: u64,
-    /// The worst delay between when a frame was due and when it was sent.
-    pub late_ms: u64,
-    pub dropped: u64,
-    pub keyframe_requests: u64,
-    pub nacks: u64,
-    pub loss: f32,
-    pub rtt_ms: f32,
-    /// What the connection can carry, by str0m's estimate.
-    pub estimate: u64,
-    pub heard: u64,
-    pub unheard: u64,
-    /// Messages through the data channel.
-    pub messages: u64,
-    pub protocol: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Connected,
+    Reconnecting,
+    Closed,
 }
 
-impl Stats {
-    pub fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({
-            "connected": self.connected, "closed": self.closed, "frames": self.frames,
-            "packets": self.packets, "bytes": self.bytes, "skipped": self.skipped,
-            "lateMs": self.late_ms, "dropped": self.dropped, "nacks": self.nacks,
-            "keyframeRequests": self.keyframe_requests, "loss": self.loss, "rttMs": self.rtt_ms,
-            "estimate": self.estimate, "heard": self.heard, "unheard": self.unheard,
-            "messages": self.messages, "protocol": self.protocol,
-        })
-    }
+struct Known {
+    state: State,
+    did: String,
+    members: Vec<Member>,
+    code: Vec<String>,
+    undecryptable: u64,
+    stats: Stats,
+}
+
+struct Shared {
+    channel_id: String,
+    commands: mpsc::UnboundedSender<Command>,
+    frames: mpsc::Sender<(u64, Arc<Frame>)>,
+    known: Mutex<Known>,
+    on_event: OnEvent,
+    notes: Mutex<Vec<(u64, OnNote)>>,
+    counter: AtomicU64,
 }
 
 enum Command {
-    Attach(
-        Arc<[Track]>,
-        broadcast::Receiver<Arc<Frame>>,
-        oneshot::Sender<()>,
-    ),
-    Detach,
-    Tell(String, Vec<u8>),
-    Leave,
+    Publish(Outgoing, oneshot::Sender<Result<(), String>>),
+    Unpublish(u64, oneshot::Sender<()>),
+    Tell(Option<String>, &'static str, Value),
+    Listen(Listen),
+    Leave(String, Option<oneshot::Sender<()>>),
 }
 
-/// A handle. The call itself runs in the background until `leave`.
-pub struct Call {
-    commands: mpsc::UnboundedSender<Command>,
-    stats: Arc<Mutex<Stats>>,
-}
+type OnWatched = Box<dyn Fn(bool) + Send>;
+type OnKeyframeNeeded = Box<dyn Fn() + Send>;
 
-impl Call {
-    pub async fn join(options: JoinOptions) -> Result<Self, Error> {
-        let (commands, receiver) = mpsc::unbounded_channel();
-        let stats = Arc::new(Mutex::new(Stats::default()));
-        let task = Task::connect(options, stats.clone());
-        let task = tokio::time::timeout(JOIN_TIMEOUT, task).await??;
-        let shared = stats.clone();
-        tokio::spawn(async move {
-            let reason = match task.run(receiver).await {
-                Ok(reason) => reason,
-                Err(error) => error.to_string(),
-            };
-            let mut stats = shared.lock().unwrap();
-            stats.connected = false;
-            stats.closed = Some(reason);
-        });
-        Ok(Self { commands, stats })
-    }
-
-    /// Shows a broadcast here. Done once the server has taken all its tracks.
-    pub async fn attach(&self, source: &Broadcast) -> Result<(), Error> {
-        let (done, wait) = oneshot::channel();
-        self.commands.send(Command::Attach(
-            source.tracks.clone(),
-            source.frames.subscribe(),
-            done,
-        ))?;
-        tokio::time::timeout(JOIN_TIMEOUT, wait).await??;
-        Ok(())
-    }
-
-    pub fn detach(&self) {
-        let _ = self.commands.send(Command::Detach);
-    }
-
-    pub fn tell(&self, topic: &str, payload: Vec<u8>) {
-        let _ = self.commands.send(Command::Tell(topic.into(), payload));
-    }
-
-    pub fn leave(&self) {
-        let _ = self.commands.send(Command::Leave);
-    }
-
-    pub fn stats(&self) -> Stats {
-        self.stats.lock().unwrap().clone()
-    }
+/// What to call when something happens to a track of ours.
+#[derive(Default)]
+pub struct TrackEvents {
+    /// Whether anyone in the call is watching. If not, there is no need to send.
+    pub on_watched: Option<OnWatched>,
+    /// Someone can't show anything until the next keyframe.
+    pub on_keyframe_needed: Option<OnKeyframeNeeded>,
 }
 
 struct Outgoing {
     track: Track,
-    cid: String,
-    mid: Option<Mid>,
-    pt: Option<Pt>,
-    accepted: bool,
-    sequence: u64,
-    cutter: Packetizer,
+    events: TrackEvents,
+    flow: Arc<Flow>,
+}
+
+/// Shared between whoever writes frames and the call that sends them.
+#[derive(Default)]
+struct Flow {
     /// Something is missing, so only a keyframe can go on.
+    broken: AtomicBool,
+}
+
+pub struct TrackOptions {
+    pub name: String,
+    pub codec: Codec,
+    pub width: u32,
+    pub height: u32,
+    /// Bits per second, as a hint for the server.
+    pub bitrate: u32,
+}
+
+/// A handle. The call itself runs in the background until `leave`.
+#[derive(Clone)]
+pub struct Call(Arc<Shared>);
+
+impl PartialEq for Call {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// Sends encoded frames into one call.
+pub struct Output {
+    call: Call,
+    id: u64,
+    codec: Codec,
+    flow: Arc<Flow>,
+}
+
+impl Output {
+    /// Leaves some out rather than pile them up. What follows needs a keyframe.
+    pub fn write(&self, frame: &Arc<Frame>) {
+        if frame.codec != self.codec {
+            return;
+        }
+        let sent = self.call.0.frames.try_send((self.id, frame.clone()));
+        if sent.is_err() && self.codec.is_video() {
+            self.flow.broken.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn codec(&self) -> Codec {
+        self.codec
+    }
+
+    /// Nothing goes out from here on. Wait for what comes back to know that the
+    /// server has taken it down.
+    pub fn close(&self) -> impl Future<Output = ()> + Send + 'static {
+        let (done, wait) = oneshot::channel();
+        let _ = self.call.0.commands.send(Command::Unpublish(self.id, done));
+        async move {
+            // Gone without an answer: the call is over, and the track with it.
+            let _ = wait.await;
+        }
+    }
+}
+
+impl Call {
+    /// Has to run within tokio. Fails if the first attempt does.
+    pub async fn join(options: JoinOptions) -> Result<Self, Refusal> {
+        let pair = Arc::new(KeyPair::new().map_err(|_| Refusal {
+            code: None,
+            message: "Could not make keys".into(),
+        })?);
+        let (commands, receiver) = mpsc::unbounded_channel();
+        let (frames, outgoing) = mpsc::channel(MAX_LEAVING);
+        let shared = Arc::new(Shared {
+            channel_id: options.channel_id,
+            commands,
+            frames,
+            known: Mutex::new(Known {
+                state: State::Reconnecting,
+                did: String::new(),
+                members: Vec::new(),
+                code: Vec::new(),
+                undecryptable: 0,
+                stats: Stats::default(),
+            }),
+            on_event: options.on_event,
+            notes: Mutex::new(Vec::new()),
+            counter: AtomicU64::new(0),
+        });
+        let (ask, keys) = (options.access, pair.clone());
+        let access: GetAccess =
+            Arc::new(move || ask(keys.public_key.clone(), keys.pq_key_hash.clone()));
+        let (livekit, did) =
+            LiveKit::connect(access.clone(), options.listen, options.travel).await?;
+        let mut task = Task {
+            shared: shared.clone(),
+            pair,
+            access,
+            listen: options.listen,
+            travel: options.travel,
+            visit: None,
+            connecting: None,
+            retry: None,
+            commands: receiver,
+            frames: outgoing,
+            outgoing: HashMap::new(),
+            settling: HashMap::new(),
+            closing: Vec::new(),
+            openers: HashMap::new(),
+            videos: HashMap::new(),
+            sealed: Vec::new(),
+        };
+        task.enter(livekit, did);
+        task.arrive();
+        tokio::spawn(task.run());
+        Ok(Self(shared))
+    }
+
+    pub fn channel_id(&self) -> &str {
+        &self.0.channel_id
+    }
+    /// Who we are in the call.
+    pub fn did(&self) -> String {
+        self.0.known.lock().unwrap().did.clone()
+    }
+    /// False while getting back in after losing the connection, and at the end.
+    pub fn is_connected(&self) -> bool {
+        self.0.known.lock().unwrap().state == State::Connected
+    }
+    /// We are out of it for good.
+    pub fn is_closed(&self) -> bool {
+        self.0.known.lock().unwrap().state == State::Closed
+    }
+    /// Everyone else in the call.
+    pub fn members(&self) -> Vec<Member> {
+        self.0.known.lock().unwrap().members.clone()
+    }
+    /// Empty until someone else is here.
+    pub fn code(&self) -> Vec<String> {
+        self.0.known.lock().unwrap().code.clone()
+    }
+    /// Frames that arrived but that we had no key for.
+    pub fn undecryptable(&self) -> u64 {
+        self.0.known.lock().unwrap().undecryptable
+    }
+    pub fn stats(&self) -> Stats {
+        self.0.known.lock().unwrap().stats.clone()
+    }
+
+    /// What to get from others. Nothing else is asked for, and costs them nothing.
+    pub fn listen(&self, listen: Listen) {
+        let _ = self.0.commands.send(Command::Listen(listen));
+    }
+
+    /// `reason` is only for your own listeners.
+    pub fn leave(&self, reason: &str) {
+        let _ = self.0.commands.send(Command::Leave(reason.into(), None));
+    }
+
+    /// The same, and waits until the server has read it. It knows us by our name,
+    /// so it could take a goodbye after joining again for one from the new visit.
+    pub async fn leave_and_wait(&self, reason: &str) {
+        let (done, wait) = oneshot::channel();
+        let command = Command::Leave(reason.into(), Some(done));
+        if self.0.commands.send(command).is_ok() {
+            let _ = wait.await;
+        }
+    }
+
+    /// Sends a track from now on, also after coming back. Done once the server
+    /// has it, or right away if we may not send it or are getting back in.
+    pub async fn publish(
+        &self,
+        options: TrackOptions,
+        events: TrackEvents,
+    ) -> Result<Output, String> {
+        let id = self.0.counter.fetch_add(1, Ordering::Relaxed);
+        let flow = Arc::new(Flow::default());
+        let codec = options.codec;
+        let track = Track {
+            id,
+            name: options.name,
+            codec,
+            width: options.width,
+            height: options.height,
+            bitrate: options.bitrate,
+        };
+        let outgoing = Outgoing {
+            track,
+            events,
+            flow: flow.clone(),
+        };
+        let gone = || "Not in the call anymore".to_string();
+        let (done, wait) = oneshot::channel();
+        let command = Command::Publish(outgoing, done);
+        self.0.commands.send(command).map_err(|_| gone())?;
+        wait.await.map_err(|_| gone())??;
+        Ok(Output {
+            call: self.clone(),
+            id,
+            codec,
+            flow,
+        })
+    }
+
+    /// Something about a stream of ours, to one viewer or all of them. In order.
+    pub(crate) fn tell(&self, to: Option<&str>, topic: &'static str, message: Value) {
+        let to = to.map(String::from);
+        let _ = self.0.commands.send(Command::Tell(to, topic, message));
+    }
+
+    pub(crate) fn on_note(&self, run: OnNote) -> u64 {
+        let id = self.0.counter.fetch_add(1, Ordering::Relaxed);
+        self.0.notes.lock().unwrap().push((id, run));
+        id
+    }
+
+    pub(crate) fn off_note(&self, id: u64) {
+        self.0.notes.lock().unwrap().retain(|(own, _)| *own != id);
+    }
+}
+
+impl Shared {
+    fn emit(&self, event: CallEvent) {
+        (self.on_event)(event);
+    }
+
+    /// Without holding on to the list, as they may change it.
+    fn note(&self, note: &Note) {
+        let all: Vec<_> = self
+            .notes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, run)| run.clone())
+            .collect();
+        for run in all {
+            run(note.clone());
+        }
+    }
+}
+
+/// What belongs to one connection.
+struct Visit {
+    livekit: LiveKit,
+    exchange: Exchange,
+    stream_box: StreamBox,
+    sealer: Option<Sealer>,
+    did: String,
+}
+
+struct Retry {
+    reason: String,
+    since: Instant,
+    attempt: usize,
+    /// None while trying.
+    at: Option<Instant>,
+}
+
+struct Video {
+    did: String,
+    frames: Assembler,
     broken: bool,
 }
 
+type Connecting = JoinHandle<Result<(LiveKit, String), Refusal>>;
+
 struct Task {
-    ws: Socket,
-    publisher: Peer,
-    subscriber: Peer,
-    /// Candidates of the server that came before its description.
-    early: [Option<Vec<String>>; 2],
-    pending: Option<SdpPendingOffer>,
-    /// Has to be negotiated again after the current round.
-    again: bool,
-    reliable: Option<ChannelId>,
-    reliable_open: bool,
-    untold: Vec<Vec<u8>>,
-    sequence: u32,
-    outgoing: Vec<Outgoing>,
-    frames: Option<broadcast::Receiver<Arc<Frame>>>,
-    attached: Option<oneshot::Sender<()>>,
-    sealer: Sealer,
+    shared: Arc<Shared>,
+    /// The same each time, so the code to compare stays the same.
+    pair: Arc<KeyPair>,
+    access: GetAccess,
+    listen: Listen,
+    travel: Travel,
+    visit: Option<Visit>,
+    connecting: Option<Connecting>,
+    /// Set while getting back in.
+    retry: Option<Retry>,
+    commands: mpsc::UnboundedReceiver<Command>,
+    frames: mpsc::Receiver<(u64, Arc<Frame>)>,
+    outgoing: HashMap<u64, Outgoing>,
+    /// Who waits for the server to take a track, if anyone does.
+    settling: HashMap<u64, Option<oneshot::Sender<Result<(), String>>>>,
+    /// Who waits for it to take one down.
+    closing: Vec<oneshot::Sender<()>>,
+    openers: HashMap<String, Opener>,
+    videos: HashMap<String, Video>,
     sealed: Vec<u8>,
-    opener: Option<Opener>,
-    subscribed: HashSet<String>,
-    audio_mids: HashMap<Mid, bool>,
-    stats: Arc<Mutex<Stats>>,
-    now: Stats,
 }
 
-fn ask(message: Ask) -> WsMessage {
-    WsMessage::Binary(
-        proto::SignalRequest {
-            message: Some(message),
-        }
-        .encode_to_vec()
-        .into(),
-    )
-}
-
-fn format_of(codec: Codec) -> Format {
-    match codec {
-        Codec::Opus => Format::Opus,
-        Codec::Vp8 => Format::Vp8,
-        Codec::Vp9 => Format::Vp9,
-        Codec::H264 => Format::H264,
-    }
-}
-
-enum Woken {
-    Ws(Option<Result<WsMessage, tokio_tungstenite::tungstenite::Error>>),
-    Net(Result<(), str0m::RtcError>),
+enum Next {
+    Woken(Woken),
+    Keys,
+    Frame(u64, Arc<Frame>),
     Command(Option<Command>),
-    Frame(Result<Arc<Frame>, broadcast::error::RecvError>),
-    Timer,
-    Ping,
+    Connected(Result<(LiveKit, String), Refusal>),
+    Try,
+}
+
+/// Between three quarters and five quarters, so that not everyone comes back at once.
+fn about(ms: u64) -> Duration {
+    let mut random = [0; 1];
+    let _ = aws_lc_rs::rand::fill(&mut random);
+    Duration::from_millis(ms).mul_f64(0.75 + f64::from(random[0]) / 512.0)
 }
 
 impl Task {
-    async fn connect(options: JoinOptions, stats: Arc<Mutex<Stats>>) -> Result<Self, Error> {
-        let base = options.url.replacen("http", "ws", 1);
-        let base = base.trim_end_matches('/');
-        let url = format!(
-            "{base}/rtc?access_token={}&auto_subscribe=0&sdk=rust&protocol={PROTOCOL}",
-            options.token
-        );
-        let (mut ws, _) = tokio_tungstenite::connect_async(url).await?;
-        let mut early = Vec::new();
-        let join = loop {
-            match read(&mut ws).await? {
-                Tell::Join(join) => break join,
-                Tell::Leave(leave) => return Err(format!("refused: {:?}", leave.reason()).into()),
-                other => early.push(other),
-            }
-        };
-        // `host:port`, for finding out which of our addresses gets there.
-        let authority = base
-            .split("//")
-            .nth(1)
-            .unwrap_or(base)
-            .split('/')
-            .next()
-            .unwrap_or("");
-        let server = match authority.rsplit_once(':') {
-            Some((_, port)) if port.parse::<u16>().is_ok() => authority.to_string(),
-            _ => format!("{authority}:443"),
-        };
-        let publisher = Peer::new(&server, options.only_tcp, true).await?;
-        let subscriber = Peer::new(&server, options.only_tcp, false).await?;
-        let mut task = Self {
-            ws,
-            publisher,
-            subscriber,
-            early: [Some(Vec::new()), Some(Vec::new())],
-            pending: None,
-            again: false,
-            reliable: None,
-            reliable_open: false,
-            untold: Vec::new(),
-            sequence: 1,
-            outgoing: Vec::new(),
-            frames: None,
-            attached: None,
-            sealer: Sealer::new(&options.key, options.key_index),
-            sealed: Vec::new(),
-            opener: options
-                .their_key
-                .map(|key| Opener::new(&key, options.key_index)),
-            subscribed: HashSet::new(),
-            audio_mids: HashMap::new(),
-            stats,
-            now: Stats::default(),
-        };
-        for person in &join.other_participants {
-            task.subscribe(person).await?;
-        }
-        task.negotiate().await?;
-        for message in early {
-            task.hear(message).await?;
-        }
-        Ok(task)
-    }
-
-    async fn run(
-        mut self,
-        mut commands: mpsc::UnboundedReceiver<Command>,
-    ) -> Result<String, Error> {
-        let mut ping = tokio::time::interval(PING_EVERY);
+    async fn run(mut self) {
         loop {
-            self.drain()?;
-            let wake = self.publisher.wake.min(self.subscriber.wake);
-            let woken = tokio::select! {
-                result = self.publisher.receive() => Woken::Net(result),
-                result = self.subscriber.receive() => Woken::Net(result),
-                _ = tokio::time::sleep_until(wake.into()) => Woken::Timer,
-                frame = next_frame(&mut self.frames) => Woken::Frame(frame),
-                command = commands.recv() => Woken::Command(command),
-                message = self.ws.next() => Woken::Ws(message),
-                _ = ping.tick() => Woken::Ping,
-            };
-            match woken {
-                Woken::Net(result) => result?,
-                Woken::Timer => {
-                    let now = Instant::now();
-                    if self.publisher.wake <= now {
-                        self.publisher.tick()?;
-                    }
-                    if self.subscriber.wake <= now {
-                        self.subscriber.tick()?;
+            self.settle();
+            if self.shared.known.lock().unwrap().state == State::Closed {
+                return;
+            }
+            let next = self.next().await;
+            match next {
+                Next::Woken(woken) => {
+                    if let Some(visit) = &mut self.visit {
+                        visit.livekit.handle(woken);
                     }
                 }
-                Woken::Frame(Ok(frame)) => self.send(&frame)?,
-                Woken::Frame(Err(broadcast::error::RecvError::Lagged(count))) => {
-                    self.now.skipped += count;
-                    for out in &mut self.outgoing {
-                        out.broken = true;
+                Next::Keys => {
+                    if let Some(visit) = &mut self.visit {
+                        visit.exchange.tick(Instant::now());
                     }
                 }
-                Woken::Frame(Err(broadcast::error::RecvError::Closed)) => self.frames = None,
-                Woken::Ping => {
-                    *self.stats.lock().unwrap() = self.now.clone();
-                    self.say(Ask::Ping(0)).await?;
+                Next::Frame(id, frame) => self.send(id, &frame),
+                Next::Command(Some(command)) => self.obey(command),
+                // Every handle is gone, and nobody could ever leave.
+                Next::Command(None) => self.leave("left", None),
+                Next::Connected(Ok((livekit, did))) => {
+                    self.connecting = None;
+                    self.enter(livekit, did);
                 }
-                Woken::Ws(Some(Ok(WsMessage::Binary(data)))) => {
-                    let Some(message) = proto::SignalResponse::decode(data)?.message else {
-                        continue;
-                    };
-                    if let Tell::Leave(leave) = &message {
-                        return Ok(format!("the server ended the call: {:?}", leave.reason()));
-                    }
-                    self.hear(message).await?;
+                Next::Connected(Err(refusal)) => {
+                    self.connecting = None;
+                    self.failed(&refusal.message, refusal.is_final());
                 }
-                Woken::Ws(Some(Ok(_))) => {}
-                // The full version gets back in from here, as livekit.ts does.
-                Woken::Ws(Some(Err(error))) => return Err(error.into()),
-                Woken::Ws(None) => return Ok("the server went away".into()),
-                Woken::Command(Some(Command::Attach(tracks, frames, done))) => {
-                    self.frames = Some(frames);
-                    self.attached = Some(done);
-                    for track in tracks.iter() {
-                        self.add(track.clone()).await?;
-                    }
-                }
-                Woken::Command(Some(Command::Detach)) => {
-                    self.frames = None;
-                    self.again = true;
-                    self.negotiate().await?;
-                }
-                Woken::Command(Some(Command::Tell(topic, payload))) => self.tell(topic, payload)?,
-                Woken::Command(Some(Command::Leave) | None) => {
-                    self.say(Ask::Leave(proto::LeaveRequest::default())).await?;
-                    self.ws.close(None).await?;
-                    self.publisher.rtc.close()?;
-                    self.subscriber.rtc.close()?;
-                    self.drain()?;
-                    return Ok("left".into());
-                }
+                Next::Try => self.connect(),
             }
         }
     }
 
-    async fn say(&mut self, message: Ask) -> Result<(), Error> {
-        Ok(self.ws.send(ask(message)).await?)
-    }
-
-    #[allow(deprecated)]
-    async fn add(&mut self, track: Track) -> Result<(), Error> {
-        let cid = format!("slyng-{}-{}", track.name, self.outgoing.len());
-        let video = track.codec.is_video();
-        let layers = if video {
-            vec![proto::VideoLayer {
-                quality: proto::VideoQuality::High.into(),
-                width: track.width,
-                height: track.height,
-                bitrate: track.bitrate,
-                ..Default::default()
-            }]
-        } else {
-            Vec::new()
-        };
-        let source = if video {
-            proto::TrackSource::ScreenShare
-        } else {
-            proto::TrackSource::ScreenShareAudio
-        };
-        let kind = if video {
-            proto::TrackType::Video
-        } else {
-            proto::TrackType::Audio
-        };
-        let request = proto::AddTrackRequest {
-            cid: cid.clone(),
-            name: track.name.clone(),
-            r#type: kind.into(),
-            source: source.into(),
-            width: track.width,
-            height: track.height,
-            encryption: proto::encryption::Type::Gcm.into(),
-            simulcast_codecs: video
-                .then(|| proto::SimulcastCodec {
-                    codec: track.codec.name().into(),
-                    cid: cid.clone(),
-                    layers: layers.clone(),
-                    ..Default::default()
-                })
-                .into_iter()
-                .collect(),
-            layers,
-            stereo: !video,
-            disable_dtx: !video,
-            disable_red: !video,
-            ..Default::default()
-        };
-        self.outgoing.push(Outgoing {
-            track,
-            cid,
-            mid: None,
-            pt: None,
-            accepted: false,
-            sequence: 1,
-            cutter: Packetizer::new(),
-            broken: true,
-        });
-        self.say(Ask::AddTrack(request)).await
-    }
-
-    /// One offer at a time: what comes up meanwhile waits for the next round.
-    async fn negotiate(&mut self) -> Result<(), Error> {
-        if self.pending.is_some() {
-            self.again = true;
-            return Ok(());
-        }
-        self.again = false;
-        let gone = self.frames.is_none();
-        let mut change = self.publisher.rtc.sdp_api();
-        if self.reliable.is_none() {
-            let lossy = Reliability::MaxRetransmits { retransmits: 0 };
-            change.add_channel_with_config(ChannelConfig {
-                label: "_lossy".into(),
-                ordered: false,
-                reliability: lossy,
-                ..Default::default()
-            });
-            self.reliable = Some(change.add_channel("_reliable".into()));
-        }
-        for out in self.outgoing.iter_mut().filter(|out| out.accepted) {
-            match out.mid {
-                Some(mid) if gone => change.stop_media(mid),
-                Some(_) => {}
-                None => {
-                    let kind = if out.track.codec.is_video() {
-                        MediaKind::Video
-                    } else {
-                        MediaKind::Audio
-                    };
-                    let (stream, cid) = (Some("slyng".into()), Some(out.cid.clone()));
-                    out.mid = Some(change.add_media(kind, Direction::SendOnly, stream, cid, None));
-                }
+    async fn next(&mut self) -> Next {
+        let try_at = self.retry.as_ref().and_then(|retry| retry.at);
+        let keys_at = self.visit.as_ref().map(|visit| visit.exchange.wake());
+        let at = |at: Option<Instant>| async move {
+            match at {
+                Some(at) => tokio::time::sleep_until(at.into()).await,
+                None => std::future::pending().await,
             }
+        };
+        tokio::select! {
+            woken = async {
+                match &mut self.visit {
+                    Some(visit) => visit.livekit.wait().await,
+                    None => std::future::pending().await,
+                }
+            } => Next::Woken(woken),
+            Some((id, frame)) = self.frames.recv() => Next::Frame(id, frame),
+            command = self.commands.recv() => Next::Command(command),
+            connected = async {
+                match &mut self.connecting {
+                    Some(connecting) => connecting.await,
+                    None => std::future::pending().await,
+                }
+            } => Next::Connected(connected.unwrap_or_else(|error| {
+                Err(Refusal { code: None, message: error.to_string() })
+            })),
+            () = at(keys_at) => Next::Keys,
+            () = at(try_at) => Next::Try,
         }
-        if gone {
-            self.outgoing.clear();
-        }
-        if let Some((offer, pending)) = change.apply() {
-            self.pending = Some(pending);
-            let sdp = resend_sound(&offer.to_sdp_string());
-            self.say(Ask::Offer(describe("offer", sdp))).await?;
-        }
-        Ok(())
     }
 
-    async fn hear(&mut self, message: Tell) -> Result<(), Error> {
-        match message {
-            Tell::Answer(answer) => {
-                let Some(pending) = self.pending.take() else {
-                    return Ok(());
-                };
-                let answer = SdpAnswer::from_sdp_string(&answer.sdp)?;
-                self.publisher
-                    .rtc
-                    .sdp_api()
-                    .accept_answer(pending, answer)?;
-                self.drain()?;
-                self.add_early(true).await?;
-                for out in self.outgoing.iter_mut().filter(|out| out.pt.is_none()) {
-                    let Some(mid) = out.mid else { continue };
-                    let mut direct = self.publisher.rtc.direct_api();
-                    if let Some(stream) = direct.stream_tx_by_mid(mid, None) {
-                        // `Peer` sends lost packets again itself.
-                        stream.set_rtx_cache(0, Duration::ZERO, None);
-                        let ssrc = stream.ssrc();
-                        self.publisher.keep(ssrc);
-                    }
-                    out.pt = self.publisher.payload_type(mid, format_of(out.track.codec));
-                    if out.pt.is_none() {
-                        return Err(
-                            format!("the server takes no {}", out.track.codec.name()).into()
-                        );
-                    }
-                }
-                let wanted: u32 = self.outgoing.iter().map(|out| out.track.bitrate).sum();
-                let wanted = Bitrate::bps(u64::from(wanted));
-                self.publisher.rtc.bwe().set_bitrate(wanted, wanted);
-                if self.again {
-                    Box::pin(self.negotiate()).await?;
-                } else if self.outgoing.iter().all(|out| out.pt.is_some()) {
-                    if let (Some(done), false) = (self.attached.take(), self.outgoing.is_empty()) {
+    fn known(&self, change: impl FnOnce(&mut Known)) {
+        change(&mut self.shared.known.lock().unwrap());
+    }
+
+    // ── Getting in and back ──────────────────────────────────────────────────
+
+    fn enter(&mut self, livekit: LiveKit, did: String) {
+        let now = Instant::now();
+        let call = &self.shared.channel_id;
+        let mut exchange = Exchange::new(call, &did, self.pair.clone(), now);
+        let people = livekit.participants().iter();
+        exchange.connected(people.map(|p| (&p.identity[..], &p.sid[..], &p.metadata[..])));
+        let mut visit = Visit {
+            stream_box: StreamBox::new(call, &did),
+            exchange,
+            livekit,
+            sealer: None,
+            did: did.clone(),
+        };
+        visit.livekit.listen(self.listen);
+        for (id, out) in &self.outgoing {
+            self.settling.entry(*id).or_insert(None);
+            visit.livekit.publish(out.track.clone());
+        }
+        self.known(|known| known.did = did);
+        self.visit = Some(visit);
+        self.settle();
+    }
+
+    /// Does what follows from everything that happened.
+    fn settle(&mut self) {
+        loop {
+            let Some(visit) = &mut self.visit else { break };
+            if let Some(act) = visit.exchange.next() {
+                self.act(act);
+            } else if let Some(heard) = visit.livekit.next() {
+                self.hear(heard);
+            } else {
+                let stats = visit.livekit.stats.clone();
+                let is_quiet = visit.livekit.is_quiet();
+                self.known(|known| known.stats = stats);
+                if is_quiet {
+                    for done in self.closing.drain(..) {
                         let _ = done.send(());
                     }
                 }
+                break;
             }
-            Tell::Offer(offer) => {
-                let offer = SdpOffer::from_sdp_string(&offer.sdp)?;
-                let answer = self.subscriber.rtc.sdp_api().accept_offer(offer)?;
-                self.drain()?;
-                self.say(Ask::Answer(describe("answer", answer.to_sdp_string())))
-                    .await?;
-                self.add_early(false).await?;
-            }
-            Tell::Trickle(trickle) => {
-                let publisher = trickle.target() == proto::SignalTarget::Publisher;
-                let init: serde_json::Value = serde_json::from_str(&trickle.candidate_init)?;
-                let candidate = init["candidate"].as_str().unwrap_or("").to_string();
-                match &mut self.early[usize::from(publisher)] {
-                    Some(early) => early.push(candidate),
-                    None => self.peer(publisher).add_remote(&candidate).await,
-                }
-            }
-            Tell::TrackPublished(published) => {
-                if let Some(out) = self
-                    .outgoing
-                    .iter_mut()
-                    .find(|out| out.cid == published.cid)
-                {
-                    out.accepted = true;
-                }
-                // All in one round.
-                if self.outgoing.iter().all(|out| out.accepted) {
-                    self.negotiate().await?;
-                }
-            }
-            Tell::Update(update) => {
-                for person in &update.participants {
-                    self.subscribe(person).await?;
-                }
-            }
-            _ => {}
         }
-        Ok(())
-    }
-
-    fn peer(&mut self, publisher: bool) -> &mut Peer {
-        if publisher {
-            &mut self.publisher
-        } else {
-            &mut self.subscriber
+        if self.visit.is_some() && self.retry.is_some() && self.settling.is_empty() {
+            self.retry = None;
+            self.arrive();
+            self.shared.note(&Note::Reconnected);
+            self.shared.emit(CallEvent::Reconnected);
         }
     }
 
-    async fn add_early(&mut self, publisher: bool) -> Result<(), Error> {
-        for candidate in self.early[usize::from(publisher)]
-            .take()
-            .into_iter()
-            .flatten()
-        {
-            self.peer(publisher).add_remote(&candidate).await;
-            self.drain()?;
-        }
-        Ok(())
-    }
-
-    /// The sound of everyone else, if we have a key for it.
-    async fn subscribe(&mut self, person: &proto::ParticipantInfo) -> Result<(), Error> {
-        if self.opener.is_none() {
-            return Ok(());
-        }
-        let audio = proto::TrackType::Audio as i32;
-        let new: Vec<_> = person
-            .tracks
-            .iter()
-            .filter(|track| track.r#type == audio && track.name != "a0")
-            .map(|track| track.sid.clone())
-            .filter(|sid| self.subscribed.insert(sid.clone()))
-            .collect();
-        if new.is_empty() {
-            return Ok(());
-        }
-        let request = proto::UpdateSubscription {
-            track_sids: new,
-            subscribe: true,
-            ..Default::default()
-        };
-        self.say(Ask::Subscription(request)).await
-    }
-
-    #[allow(deprecated)]
-    fn tell(&mut self, topic: String, payload: Vec<u8>) -> Result<(), Error> {
-        let user = proto::UserPacket {
-            payload,
-            topic: Some(topic),
-            ..Default::default()
-        };
-        let packet = proto::DataPacket {
-            kind: proto::data_packet::Kind::Reliable.into(),
-            sequence: self.sequence,
-            value: Some(proto::data_packet::Value::User(user)),
-            ..Default::default()
-        };
-        self.sequence += 1;
-        self.untold.push(packet.encode_to_vec());
-        self.flush()
-    }
-
-    fn flush(&mut self) -> Result<(), Error> {
-        if !self.reliable_open {
-            return Ok(());
-        }
-        for data in std::mem::take(&mut self.untold) {
-            if let Some(mut channel) = self.reliable.and_then(|id| self.publisher.rtc.channel(id)) {
-                channel.write(true, &data)?;
+    fn arrive(&mut self) {
+        self.known(|known| {
+            if known.state == State::Reconnecting {
+                known.state = State::Connected;
             }
-            while self.publisher.poll()?.is_some() {}
-        }
-        Ok(())
-    }
-
-    fn send(&mut self, frame: &Frame) -> Result<(), Error> {
-        let Some(out) = self.outgoing.get_mut(frame.track) else {
-            return Ok(());
-        };
-        let (Some(mid), Some(pt)) = (out.mid, out.pt) else {
-            return Ok(());
-        };
-        if !self.now.connected || (out.broken && !frame.keyframe) {
-            out.broken = true;
-            return Ok(());
-        }
-        out.broken = false;
-        let mut direct = self.publisher.rtc.direct_api();
-        let Some(stream) = direct.stream_tx_by_mid(mid, None) else {
-            return Ok(());
-        };
-        self.sealer.seal(frame, &mut self.sealed);
-        let time = (frame.time * frame.codec.clock_khz()) as u32;
-        let (now, sequence) = (&mut self.now, &mut out.sequence);
-        out.cutter.cut(frame, &self.sealed, |payload, last| {
-            now.packets += 1;
-            now.bytes += payload.len() as u64;
-            let packet = RtpWrite::new(pt, (*sequence).into(), time, frame.at, payload);
-            *sequence += 1;
-            stream.write_rtp(packet.marker(last).nackable(true));
         });
-        now.frames += 1;
-        now.late_ms = now.late_ms.max(frame.at.elapsed().as_millis() as u64);
-        self.publisher.tick()?;
-        Ok(())
     }
 
-    fn drain(&mut self) -> Result<(), Error> {
-        while let Some(event) = self.publisher.poll()? {
-            match event {
-                Event::Connected => self.now.connected = true,
-                Event::ChannelOpen(id, _) if Some(id) == self.reliable => {
-                    self.reliable_open = true;
-                    self.flush()?;
+    fn act(&mut self, act: Act) {
+        let Some(visit) = &mut self.visit else { return };
+        match act {
+            Act::Send { to, topic, data } => visit.livekit.tell(Some(&to), topic, data),
+            Act::OwnKey(key) => {
+                visit.stream_box.set_key(&visit.did, &key);
+                match &mut visit.sealer {
+                    Some(sealer) => sealer.set_key(&key),
+                    None => visit.sealer = Some(Sealer::new(&key)),
                 }
-                Event::KeyframeRequest(_) => self.now.keyframe_requests += 1,
-                Event::EgressBitrateEstimate(BweKind::Twcc { estimate, .. }) => {
-                    self.now.estimate = estimate.as_u64()
-                }
-                Event::MediaEgressStats(stats) => {
-                    self.now.nacks = self.now.nacks.max(stats.nacks);
-                    self.now.loss = self.now.loss.max(stats.loss.unwrap_or(0.0));
-                }
-                Event::PeerStats(stats) => {
-                    self.now.rtt_ms = stats.rtt.map_or(0.0, |rtt| rtt.as_secs_f32() * 1000.0);
-                    if let Some(pair) = stats.selected_candidate_pair {
-                        self.now.protocol = format!("{}", pair.protocol);
-                    }
-                }
-                _ => {}
             }
-        }
-        while let Some(event) = self.subscriber.poll()? {
-            match event {
-                Event::MediaAdded(media) => {
-                    self.audio_mids
-                        .insert(media.mid, media.kind == MediaKind::Audio);
-                }
-                Event::RtpPacket(packet) if !packet.payload.is_empty() => {
-                    let opened = self
-                        .opener
-                        .as_ref()
-                        .and_then(|key| key.open(1, &packet.payload));
-                    *(if opened.is_some() {
-                        &mut self.now.heard
-                    } else {
-                        &mut self.now.unheard
-                    }) += 1;
-                }
-                Event::ChannelData(data) => {
-                    let packet = proto::DataPacket::decode(&data.data[..])?;
-                    if let Some(proto::data_packet::Value::User(_)) = packet.value {
-                        self.now.messages += 1;
-                    }
-                }
-                _ => {}
+            Act::TheirKey(did, key) => {
+                visit.stream_box.set_key(&did, &key);
+                self.openers.entry(did).or_default().set_key(&key);
             }
-        }
-        self.now.dropped = self.publisher.dropped + self.subscriber.dropped;
-        *self.stats.lock().unwrap() = self.now.clone();
-        Ok(())
-    }
-}
-
-/// Asks the server to say which sound packets got lost. str0m only offers that
-/// for pictures.
-fn resend_sound(sdp: &str) -> String {
-    let opus = sdp.lines().filter_map(|line| {
-        let (format, name) = line.strip_prefix("a=rtpmap:")?.split_once(' ')?;
-        name.starts_with("opus/").then_some(format)
-    });
-    let formats: HashSet<_> = opus.collect();
-    let mut out = String::with_capacity(sdp.len() + 64);
-    for line in sdp.lines() {
-        out.push_str(line);
-        out.push_str("\r\n");
-        let format = line
-            .strip_prefix("a=rtpmap:")
-            .and_then(|rest| rest.split(' ').next());
-        if let Some(format) = format.filter(|format| formats.contains(format)) {
-            out.push_str(&format!("a=rtcp-fb:{format} nack\r\n"));
-        }
-    }
-    out
-}
-
-fn describe(kind: &str, sdp: String) -> proto::SessionDescription {
-    proto::SessionDescription {
-        r#type: kind.into(),
-        sdp,
-        ..Default::default()
-    }
-}
-
-async fn read(ws: &mut Socket) -> Result<Tell, Error> {
-    while let Some(message) = ws.next().await {
-        if let WsMessage::Binary(data) = message? {
-            if let Some(message) = proto::SignalResponse::decode(data)?.message {
-                return Ok(message);
+            Act::Members(members) => {
+                self.known(|known| known.members.clone_from(&members));
+                self.shared.emit(CallEvent::Members(members));
+            }
+            Act::Code(code) => {
+                self.known(|known| known.code.clone_from(&code));
+                self.shared.emit(CallEvent::Code(code));
             }
         }
     }
-    Err("the server closed the connection".into())
-}
 
-async fn next_frame(
-    frames: &mut Option<broadcast::Receiver<Arc<Frame>>>,
-) -> Result<Arc<Frame>, broadcast::error::RecvError> {
-    match frames {
-        Some(frames) => frames.recv().await,
-        None => std::future::pending().await,
+    fn hear(&mut self, heard: Heard) {
+        let Some(visit) = &mut self.visit else { return };
+        let now = Instant::now();
+        match heard {
+            Heard::Joined(person) => {
+                visit
+                    .exchange
+                    .joined(&person.identity, &person.sid, &person.metadata, now);
+            }
+            Heard::Left(person) => {
+                visit.exchange.left(&person.identity, &person.sid, now);
+                self.videos.retain(|_, video| video.did != person.identity);
+                self.shared.note(&Note::Left(person.identity));
+            }
+            Heard::Data {
+                from,
+                topic,
+                payload,
+            } => {
+                visit.exchange.receive(&from, &topic, &payload);
+                let (topic, message) = match &topic[..] {
+                    ASK_TOPIC => (ASK_TOPIC, None),
+                    WANT_TOPIC => match visit.stream_box.open(&from, WANT_TOPIC, &payload) {
+                        Some(message) => (WANT_TOPIC, Some(message)),
+                        None => return visit.exchange.missed(&from),
+                    },
+                    _ => return,
+                };
+                let note = Note::Viewer {
+                    from,
+                    topic,
+                    message,
+                };
+                self.shared.note(&note);
+            }
+            Heard::Media(remote, packet) => self.receive(&remote, &packet),
+            Heard::Reachable => visit.exchange.reconnected(),
+            Heard::Settled(id) => {
+                if let Some(Some(done)) = self.settling.remove(&id) {
+                    let _ = done.send(Ok(()));
+                }
+            }
+            Heard::Watched(id, is_watched) => {
+                let out = self.outgoing.get(&id);
+                if let Some(run) = out.and_then(|out| out.events.on_watched.as_ref()) {
+                    run(is_watched);
+                }
+            }
+            Heard::KeyframeNeeded(id) => {
+                let out = self.outgoing.get(&id);
+                if let Some(run) = out.and_then(|out| out.events.on_keyframe_needed.as_ref()) {
+                    run();
+                }
+            }
+            Heard::Closed { reason, is_final } => {
+                self.visit = None;
+                self.videos.clear();
+                self.failed(&reason, is_final);
+            }
+        }
+    }
+
+    /// There is no connection, or not anymore.
+    fn failed(&mut self, reason: &str, is_final: bool) {
+        // Those go out once we are back, if that ever happens.
+        for (_, done) in self.settling.drain().filter(|_| !is_final) {
+            let _ = done.map(|done| done.send(Ok(())));
+        }
+        self.closing.clear();
+        let Some(retry) = &mut self.retry else {
+            if is_final {
+                return self.end(reason);
+            }
+            self.retry = Some(Retry {
+                reason: reason.into(),
+                since: Instant::now(),
+                attempt: 0,
+                at: Some(Instant::now()),
+            });
+            self.known(|known| known.state = State::Reconnecting);
+            self.shared.note(&Note::Reconnecting);
+            return self.shared.emit(CallEvent::Reconnecting(reason.into()));
+        };
+        if is_final || retry.since.elapsed() > GIVE_UP {
+            let reason = format!("{}, and there was no way back: {reason}", retry.reason);
+            return self.end(&reason);
+        }
+        retry.attempt += 1;
+        let wait = RETRY[retry.attempt.min(RETRY.len() - 1)];
+        retry.at = Some(Instant::now() + about(wait));
+    }
+
+    fn connect(&mut self) {
+        if let Some(retry) = &mut self.retry {
+            retry.at = None;
+        }
+        let connecting = LiveKit::connect(self.access.clone(), self.listen, self.travel);
+        self.connecting = Some(tokio::spawn(connecting));
+    }
+
+    fn leave(&mut self, reason: &str, done: Option<oneshot::Sender<()>>) {
+        if let Some(connecting) = self.connecting.take() {
+            connecting.abort();
+        }
+        let visit = self.visit.take();
+        let goodbye = visit.and_then(|mut visit| visit.livekit.close(reason, true));
+        tokio::spawn(async move {
+            if let Some(goodbye) = goodbye {
+                let _ = goodbye.await;
+            }
+            let _ = done.map(|done| done.send(()));
+        });
+        self.end(reason);
+    }
+
+    fn end(&mut self, reason: &str) {
+        self.visit = None;
+        self.known(|known| {
+            known.state = State::Closed;
+            known.members.clear();
+            known.code.clear();
+        });
+        self.shared.note(&Note::Closed);
+        self.shared.emit(CallEvent::Closed(reason.into()));
+    }
+
+    // ── What we send ─────────────────────────────────────────────────────────
+
+    fn obey(&mut self, command: Command) {
+        match command {
+            Command::Publish(out, done) => {
+                let id = out.track.id;
+                if let Some(visit) = &mut self.visit {
+                    self.settling.insert(id, Some(done));
+                    visit.livekit.publish(out.track.clone());
+                } else {
+                    let _ = done.send(Ok(()));
+                }
+                self.outgoing.insert(id, out);
+            }
+            Command::Unpublish(id, done) => {
+                self.outgoing.remove(&id);
+                self.settling.remove(&id);
+                if let Some(visit) = &mut self.visit {
+                    visit.livekit.unpublish(id);
+                    self.closing.push(done);
+                }
+            }
+            Command::Tell(to, topic, message) => {
+                let Some(visit) = &mut self.visit else { return };
+                // Whoever misses the manifest asks for it.
+                if let Ok(sealed) = visit.stream_box.seal(topic, &message) {
+                    visit.livekit.tell(to.as_deref(), topic, sealed);
+                }
+            }
+            Command::Listen(listen) => {
+                self.listen = listen;
+                if let Some(visit) = &mut self.visit {
+                    visit.livekit.listen(listen);
+                }
+            }
+            Command::Leave(reason, done) => self.leave(&reason, done),
+        }
+    }
+
+    fn send(&mut self, id: u64, frame: &Frame) {
+        let Some(out) = self.outgoing.get(&id) else {
+            return;
+        };
+        let Some(visit) = &mut self.visit else {
+            return out
+                .flow
+                .broken
+                .store(frame.codec.is_video(), Ordering::Relaxed);
+        };
+        let is_broken = out.flow.broken.load(Ordering::Relaxed);
+        let sent = match &mut visit.sealer {
+            Some(sealer) if (!is_broken || frame.keyframe) && visit.livekit.is_ready(id) => {
+                sealer.seal(frame, &mut self.sealed);
+                visit.livekit.write(id, frame, &self.sealed)
+            }
+            _ => false,
+        };
+        visit.livekit.stats.skipped += u64::from(!sent);
+        if frame.codec.is_video() {
+            out.flow.broken.store(!sent, Ordering::Relaxed);
+        }
+    }
+
+    // ── What we get ──────────────────────────────────────────────────────────
+
+    fn missed(&mut self, did: &str) {
+        self.known(|known| known.undecryptable += 1);
+        if let Some(visit) = &mut self.visit {
+            visit.exchange.missed(did);
+        }
+    }
+
+    fn open(&self, did: &str, clear: usize, sealed: &[u8]) -> Option<Vec<u8>> {
+        self.openers.get(did)?.open(clear, sealed)
+    }
+
+    fn receive(&mut self, remote: &Remote, packet: &RtpPacket) {
+        let did = &remote.did;
+        let source = match remote.source {
+            TrackSource::Microphone => "microphone",
+            TrackSource::Camera => "camera",
+            TrackSource::ScreenShare => "screen",
+            TrackSource::ScreenShareAudio => "screen-audio",
+            TrackSource::Unknown => "unknown",
+        };
+        let frame = |data, time, keyframe| MediaFrame {
+            did: did.clone(),
+            source,
+            data,
+            time,
+            keyframe,
+        };
+        let time = packet.header.timestamp;
+        if !remote.is_video {
+            // Called a picture to get past a moderator's mute.
+            if matches!(
+                remote.source,
+                TrackSource::Camera | TrackSource::ScreenShare
+            ) {
+                return;
+            }
+            match self.open(did, 1, &packet.payload) {
+                Some(data) => {
+                    let frame = frame(data, f64::from(time) / 48.0, false);
+                    self.shared.emit(CallEvent::Audio(frame));
+                }
+                None => self.missed(did),
+            }
+            return;
+        }
+        let video = self.videos.entry(remote.sid.clone());
+        let video = video.or_insert_with(|| Video {
+            did: did.clone(),
+            frames: Assembler::default(),
+            broken: false,
+        });
+        let header = &packet.header;
+        let (whole, mut is_lost) =
+            video
+                .frames
+                .push(header.sequence_number, time, header.marker, &packet.payload);
+        for sealed in whole {
+            let keyframe = sealed.data.first().is_some_and(|byte| byte & 1 == 0);
+            let data = self.open(did, vp8_clear(keyframe), &sealed.data);
+            let Some(video) = self.videos.get_mut(&remote.sid) else {
+                return;
+            };
+            let Some(data) = data else {
+                video.broken = true;
+                self.missed(did);
+                continue;
+            };
+            // Every frame builds on the one before, back to a keyframe.
+            if video.broken && !keyframe {
+                is_lost = true;
+                continue;
+            }
+            video.broken = false;
+            let frame = frame(data, f64::from(sealed.time) / 90.0, keyframe);
+            self.shared.emit(CallEvent::Video(frame));
+        }
+        if let (true, Some(visit)) = (is_lost, &mut self.visit) {
+            visit.livekit.ask_for_keyframe(&remote.sid);
+        }
     }
 }
