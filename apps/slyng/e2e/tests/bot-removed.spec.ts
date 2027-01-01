@@ -3,7 +3,7 @@ import { Player } from '@slyng/bot/voice';
 import { expect, test } from '@playwright/test';
 import { Permissions } from '@slyng/types';
 import { peopleInCall } from '../lib/call';
-import { BOT_PORT } from '../lib/env';
+import { BOT_MEDIA, BOT_PORT } from '../lib/env';
 import { makeServer, signUp, type Person, type Space } from '../lib/people';
 
 const waysOut: [
@@ -47,7 +47,7 @@ for (const [what, reason, happens] of waysOut) {
 		await hers.getByRole('button', { name: 'Join voice' }).click();
 		await expect(hers.getByText('Encrypted', { exact: true })).toBeVisible();
 
-		const client = new Client({ url: `http://localhost:${BOT_PORT}` });
+		const client = new Client({ url: `http://localhost:${BOT_PORT}`, media: BOT_MEDIA });
 		client.on('error', () => {});
 		const ready = new Promise((done) => client.once('ready', done));
 		await client.login(token);

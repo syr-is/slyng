@@ -130,6 +130,7 @@ enum Command {
     Unpublish(u64, oneshot::Sender<()>),
     Tell(Option<String>, &'static str, Value),
     Listen(Listen),
+    BreakOff(bool),
     Leave(String, Option<oneshot::Sender<()>>),
 }
 
@@ -307,6 +308,11 @@ impl Call {
     /// What to get from others. Nothing else is asked for, and costs them nothing.
     pub fn listen(&self, listen: Listen) {
         let _ = self.0.commands.send(Command::Listen(listen));
+    }
+
+    /// Loses the line to the server, or the whole connection, for tests.
+    pub fn break_off(&self, all: bool) {
+        let _ = self.0.commands.send(Command::BreakOff(all));
     }
 
     /// `reason` is only for your own listeners.
@@ -808,6 +814,11 @@ impl Task {
                     visit.livekit.listen(listen);
                 }
             }
+            Command::BreakOff(all) => {
+                if let Some(visit) = &mut self.visit {
+                    visit.livekit.break_off(all);
+                }
+            }
             Command::Leave(reason, done) => self.leave(&reason, done),
         }
     }
@@ -995,7 +1006,7 @@ pub(crate) mod fake {
                             let _ = done.send(());
                         }
                         Command::Tell(to, topic, message) => seen.told.push((to, topic, message)),
-                        Command::Listen(_) | Command::Leave(..) => {}
+                        Command::Listen(_) | Command::BreakOff(_) | Command::Leave(..) => {}
                     }
                 }
             });

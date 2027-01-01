@@ -630,6 +630,15 @@ impl LiveKit {
         Ok(())
     }
 
+    /// Loses the line to the server, or all of it, to see what happens then.
+    pub fn break_off(&mut self, all: bool) {
+        if all {
+            self.broken("test");
+        } else {
+            self.resume();
+        }
+    }
+
     fn resume(&mut self) {
         if let Some(socket) = self.socket.take() {
             socket.task.abort();

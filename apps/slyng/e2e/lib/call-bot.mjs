@@ -62,6 +62,7 @@ function watch() {
 
 const call = await Call.join({
 	channelId: CHANNEL_ID,
+	media: process.env.BOT_MEDIA,
 	async getAccess(publicKey, pq_key_hash) {
 		// A key nobody has the other half of: what a bot without the right key is.
 		const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [

@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { picture, tones } from '../lib/call-bot';
 import { peopleInCall } from '../lib/call';
-import { BOT_PORT } from '../lib/env';
+import { BOT_MEDIA, BOT_PORT } from '../lib/env';
 import { makeServer, signUp } from '../lib/people';
 import { startStation } from '../lib/station';
 import { row } from '../lib/ui';
@@ -19,6 +19,13 @@ function startExample(dir: string, token: string, station: string) {
 	// Not its package.json, which would make pnpm take it for a package here.
 	for (const file of ['index.js', 'channels.js']) {
 		copyFileSync(join(example, file), join(dir, file));
+	}
+	if (BOT_MEDIA === 'native') {
+		const code = readFileSync(join(dir, 'index.js'), 'utf8')
+			.replace('import { Broadcast }', 'import { createBroadcast }')
+			.replace('new Broadcast()', 'createBroadcast({ media: "native" })')
+			.replace('{ url: SLYNG_URL }', '{ url: SLYNG_URL, media: "native" }');
+		writeFileSync(join(dir, 'index.js'), code);
 	}
 	const list = ['#EXTM3U'];
 	for (let i = 1; i <= 38; i++) {

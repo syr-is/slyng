@@ -16,6 +16,9 @@ const OTHER_WORKER_PORT = 5279 + shift;
 export const BOT_PORT = 5280 + shift;
 const OTHER_BOT_PORT = 5281 + shift;
 
+/** What bots on Node do their calls with: `BOT_MEDIA=native` is `@slyng/bot-media`. */
+export const BOT_MEDIA = process.env.BOT_MEDIA === 'native' ? 'native' : 'typescript';
+
 /** Test-only values. They match `infra/` and never leave this machine. */
 export const apiEnv: Record<string, string> = {
 	NODE_ENV: 'development',

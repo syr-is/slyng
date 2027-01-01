@@ -175,6 +175,11 @@ impl Call {
     pub fn listen(&self, audio: bool, video: bool) {
         self.0.listen(Listen { audio, video });
     }
+    /// For tests.
+    #[napi]
+    pub fn break_off(&self, all: bool) {
+        self.0.break_off(all);
+    }
     #[napi]
     pub fn leave(&self, reason: String) {
         self.0.leave(&reason);

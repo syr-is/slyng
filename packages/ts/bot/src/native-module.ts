@@ -32,6 +32,7 @@ export interface NativeCall {
 	readonly canPause: boolean;
 	readonly canSeek: boolean;
 	listen(audio: boolean, video: boolean): void;
+	breakOff(all: boolean): void;
 	leave(reason: string): void;
 	leaveAndWait(reason: string): Promise<void>;
 	pause(): void;
@@ -103,7 +104,8 @@ export function loadNative(): NativeModule {
 	if (loaded) return loaded;
 	let found: NativeModule;
 	try {
-		const from = typeof __filename === 'string' ? __filename : import.meta.url;
+		// One is for `import`, the other for `require`.
+		const from = import.meta.url ?? __filename;
 		found = createRequire(from)(NAME) as NativeModule;
 	} catch (error) {
 		const why = (error as Error).message.split('\n')[0];

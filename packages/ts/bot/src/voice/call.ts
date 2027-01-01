@@ -90,6 +90,8 @@ export interface JoinOptions {
 	 * made anew.
 	 */
 	getAccess(publicKey: string, pqKeyHash: string): Promise<{ url: string; token: string }>;
+	/** `native` has `@slyng/bot-media` do it. Fails with `native_unavailable` if that can't be loaded. */
+	media?: 'typescript' | 'native';
 }
 
 export interface VideoOptions {
@@ -194,7 +196,11 @@ export class Call extends EventEmitter<CallEvents> {
 		super();
 	}
 
-	static async join({ channelId, getAccess }: JoinOptions): Promise<Call> {
+	static async join({ channelId, getAccess, media }: JoinOptions): Promise<Call> {
+		if (media === 'native') {
+			const { CallInRust } = await import('./native');
+			return CallInRust.join({ channelId, getAccess });
+		}
 		const call = new Call(channelId, await createCallKeyPair(), getAccess);
 		await call.connect();
 		return call;
@@ -361,6 +367,11 @@ export class Call extends EventEmitter<CallEvents> {
 	get broadcast(): Broadcast | null {
 		const source = this._source;
 		return source instanceof Broadcast ? source : null;
+	}
+
+	/** @internal The right kind for this call. */
+	_newPlayer(): Player {
+		return new Player(this);
 	}
 
 	/** @internal */

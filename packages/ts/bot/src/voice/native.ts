@@ -133,7 +133,7 @@ interface Publishing extends Target {
 export class CallInRust extends Call {
 	override readonly _isNative = true;
 	private native!: NativeCall;
-	private own?: PlayerInRust;
+	private own?: Player;
 	private readonly key: number;
 	/** What we send, which events are about too. */
 	private readonly sending = new Set<Publishing>();
@@ -229,13 +229,21 @@ export class CallInRust extends Call {
 	override leave(reason = 'left'): void {
 		now(() => this.native.leave(reason));
 	}
+	/** @internal For tests. */
+	_breakOff(all: boolean): void {
+		this.native.breakOff(all);
+	}
 	/** @internal */
 	override async _makeWay(): Promise<void> {
 		await later(() => this.native.leaveAndWait('joined again'));
 	}
 
 	override get player(): Player {
-		return (this.own ??= new PlayerInRust(this, this.native));
+		return (this.own ??= this._newPlayer());
+	}
+	/** @internal */
+	override _newPlayer(): Player {
+		return new PlayerInRust(this, this.native);
 	}
 	/** @internal */
 	override get _source(): Playback {

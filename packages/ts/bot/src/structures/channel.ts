@@ -333,11 +333,7 @@ export class VoiceChannel extends TextChannel {
 	async #join(): Promise<VoiceConnection> {
 		const { client, id: channelId } = this;
 		// Only now, so a bot that never joins a call doesn't load any of it.
-		const load = async () =>
-			client._isNative
-				? (await import('../voice/native')).CallInRust
-				: (await import('../voice')).Call;
-		const Call = await load().catch((error: Error) => {
+		const { Call } = await import('../voice').catch((error: Error) => {
 			throw new SlyngError('voice_unavailable', `Calls can't be loaded here: ${error.message}`);
 		});
 		let over = false;
@@ -345,6 +341,7 @@ export class VoiceChannel extends TextChannel {
 		await client.calls.get(channelId)?._makeWay();
 		const connection = await Call.join({
 			channelId,
+			media: client._media,
 			// Asked again on every way back in, since these tokens last a minute.
 			getAccess: (publicKey, pqKeyHash) =>
 				client.rpc.call('GetVoiceToken', { channelId, publicKey, pqKeyHash })

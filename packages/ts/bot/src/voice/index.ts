@@ -21,6 +21,7 @@ export {
 	type SoundOptions,
 	type SubtitleOptions
 } from './player';
+export { createBroadcast } from './create';
 export { probe, type AudioInfo, type MediaInfo, type SubtitleInfo, type VideoInfo } from './probe';
 export { PlayerError, type PlayerErrorCode } from './player-error';
 export { isHls, parsePlaylist, type PlaylistEntry, type PlaylistOptions } from './playlist';

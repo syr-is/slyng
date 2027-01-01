@@ -526,13 +526,12 @@ export class Client extends EventEmitter<ClientEvents> {
 
 	/** Something for any number of this client's calls to show, all at the same point. */
 	async createBroadcast(): Promise<Broadcast> {
-		if (this._isNative) return new (await import('./voice/native')).BroadcastInRust();
-		return new (await import('./voice')).Broadcast();
+		return (await import('./voice')).createBroadcast({ media: this._media });
 	}
 
 	/** @internal */
-	get _isNative(): boolean {
-		return this.#options.media === 'native';
+	get _media(): ClientOptions['media'] {
+		return this.#options.media;
 	}
 
 	/** @internal */

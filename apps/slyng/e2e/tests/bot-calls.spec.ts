@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Client, type VoiceChannel } from '@slyng/bot';
-import { Broadcast } from '@slyng/bot/voice';
 import { expect, test, type Page } from '@playwright/test';
 import { picture, tones } from '../lib/call-bot';
 import { peopleInCall } from '../lib/call';
-import { BOT_PORT } from '../lib/env';
+import { BOT_MEDIA, BOT_PORT } from '../lib/env';
 import { makeServer, signUp } from '../lib/people';
 
 /** Two programmes that can't be confused, as arguments for ffmpeg. */
@@ -85,7 +84,7 @@ test('a bot is in several calls, with the same in some and something else in oth
 	const { bot, token } = await maren.ok('POST', '/bots', { username, display_name: 'Telly' });
 	await maren.ok('POST', `/servers/${space.id}/bots`, { did: bot.did });
 
-	const client = new Client({ url: `http://localhost:${BOT_PORT}` });
+	const client = new Client({ url: `http://localhost:${BOT_PORT}`, media: BOT_MEDIA });
 	const problems: unknown[] = [];
 	client.on('error', (error) => problems.push(error));
 	const ready = new Promise((done) => client.once('ready', done));
@@ -93,7 +92,7 @@ test('a bot is in several calls, with the same in some and something else in oth
 	await ready;
 	const channel = (name: string) => client.channels.cache.get(space.channels[name]) as VoiceChannel;
 	const isIn = async (name: string) => bot.did in (await peopleInCall(space.channels[name]));
-	const [one, two] = [new Broadcast(), new Broadcast()];
+	const [one, two] = [await client.createBroadcast(), await client.createBroadcast()];
 
 	try {
 		const hers = await maren.open(browser, space.url('Workbench'));

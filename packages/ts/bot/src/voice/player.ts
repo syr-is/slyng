@@ -993,6 +993,8 @@ export class Player extends Playback {
 
 	constructor(private readonly call: Call) {
 		super();
+		// Done by whoever does the call.
+		if (call._isNative && new.target === Player) return call._newPlayer();
 	}
 
 	/** Takes the place of whatever the call was showing, a broadcast too. */

@@ -12,6 +12,10 @@ export default defineConfig({
 	target: 'node20',
 	// So that a bot which never joins a call never loads what calls need.
 	splitting: true,
+	// There is `__filename` instead.
+	esbuildOptions(options, { format }) {
+		if (format === 'cjs') options.define = { ...options.define, 'import.meta.url': 'undefined' };
+	},
 	// These aren't published, so they go into the bundle.
 	noExternal: ['@slyng/call-keys', '@slyng/key-trees'],
 	dts: { resolve: ['@slyng/call-keys', '@slyng/key-trees'] },
