@@ -11,7 +11,7 @@ This is a proposal with a trial behind it. Nothing here is released, and `@slyng
 - It saves some processor time, but not a lot: about a quarter with 25 calls. Encoding the picture costs more than sending it to 25 calls, and stays in ffmpeg either way.
 - It is small: 6 to 8 MB for each system.
 
-**It can't replace the TypeScript code yet.** The trial has no key exchange, doesn't come back after a broken connection, and can't use a TURN server. In the one test with lost packets, the picture froze three times. The [build plan](#build-plan) starts with these.
+**It can't replace the TypeScript code yet.** The trial has no key exchange, doesn't come back after a broken connection, and can't use a TURN server. Lost packets were a problem in the trial, and [aren't anymore](#lost-packets). The [build plan](#build-plan) starts with these.
 
 If Node were the only goal, the gain in speed alone would hardly pay for a rewrite. The reasons to do it are one implementation for Node and Python, and the memory.
 
@@ -61,15 +61,28 @@ Read these numbers as rough ones:
 
 Other runs, each with Rust alone:
 
-| What                                        | Result                                                                                                                                                                       |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VP9, 1 call                                 | Works. Chromium dropped 31 of 750 frames after decoding, none were lost on the way                                                                                           |
-| H.264, 1 call                               | Works                                                                                                                                                                        |
-| VP8, H.264 and VP9 at once, 1 call          | Works, as three tracks. 5.2 %, 19 MB                                                                                                                                         |
-| TCP only, 1 and 3 calls                     | Works. One frame went out 486 ms late at the start                                                                                                                           |
-| 3 % of the bot's larger packets thrown away | **Only partly.** 221 requests to send again, but 3 video packets never arrived: 3 freezes, 2.4 seconds in all. 44 sound packets were lost too, and sound is never sent again |
+| What                                        | Result                                                                                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| VP9, 1 call                                 | Works. Chromium dropped 31 of 750 frames after decoding, none were lost on the way                                                          |
+| H.264, 1 call                               | Works                                                                                                                                       |
+| VP8, H.264 and VP9 at once, 1 call          | Works, as three tracks. 5.2 %, 19 MB                                                                                                        |
+| TCP only, 1 and 3 calls                     | Works. One frame went out 486 ms late at the start                                                                                          |
+| 3 % of the bot's larger packets thrown away | **Only partly** in the trial: 3 video and 44 sound packets never arrived, with 3 freezes. Repaired since, see [Lost packets](#lost-packets) |
 
-The last one matters most. ffmpeg makes a keyframe every two seconds, so a packet that is lost for good freezes the picture until the next one. TypeScript wasn't tested the same way, so we don't know whether it does better.
+### Lost packets
+
+A test in between threw away packets of the bot larger than 100 bytes: one call, VP8 in 720p at 2.5 Mbit/s with sound, a minute each, one viewer in Chromium. One run for each row.
+
+| Version                                        | Lost on the way | Video never repaired | Freezes | Sound never repaired |
+| ---------------------------------------------- | --------------- | -------------------- | ------- | -------------------- |
+| TypeScript, 3 %                                | 243 of 8498     | 1                    | 0       | 1                    |
+| TypeScript, 10 %                               | 893 of 9286     | 0                    | 5       | 0                    |
+| str0m's own repair, 10 %, no limit             | 854 of 8842     | 18                   | 3       | 0 (with ours)        |
+| str0m's own repair, 10 %, with its upper limit | 854 of 8832     | 23                   | 7       | 0 (with ours)        |
+| **Ours on str0m, 3 %**                         | 246 of 8661     | 0                    | 0       | 0                    |
+| **Ours on str0m, 10 %**                        | 920 of 9547     | 0                    | 0       | 0                    |
+
+str0m sends lost packets again on a track of their own (RTX). LiveKit has none for sound, so str0m never repaired that. Now `peer.rs` keeps the last 2048 packets of each track as they were sent and sends the same bytes again, as the TypeScript version does. Real networks with delay and little bandwidth haven't been tested.
 
 ## What isn't proven
 

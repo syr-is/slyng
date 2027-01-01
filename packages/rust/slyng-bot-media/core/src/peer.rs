@@ -1,6 +1,7 @@
 //! One WebRTC connection with its sockets. str0m does the protocol, and has no
 //! sockets, clocks or threads of its own.
 
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -8,6 +9,8 @@ use std::time::{Duration, Instant};
 use str0m::bwe::Bitrate;
 use str0m::format::Codec as Format;
 use str0m::net::{Protocol, Receive, TcpType};
+use str0m::rtp::rtcp::Rtcp;
+use str0m::rtp::{RawPacket, Ssrc};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
@@ -16,6 +19,77 @@ use tokio::sync::mpsc;
 const START_BITRATE: u64 = 3_000_000;
 /// Packets waiting for a TCP connection. More are dropped, as UDP would.
 const TCP_QUEUE: usize = 512;
+
+/// Packets kept of each track: seconds of it, even of a picture in high quality.
+const KEPT: usize = 2048;
+/// Nobody can have missed one for a second time sooner than this.
+const AGAIN_AFTER: Duration = Duration::from_millis(20);
+
+/// Packets just as they were sent, to send them again when one got lost.
+///
+/// str0m only does that on a track of its own (RTX). LiveKit has none of those
+/// for sound, and with many losses it repairs pictures less well that way.
+/// Writing a packet once more would encrypt it twice with the same nonce, so
+/// the very same bytes go out.
+#[derive(Default)]
+struct Kept {
+    tracks: HashMap<u32, VecDeque<Sent>>,
+}
+
+struct Sent {
+    sequence: u16,
+    packet: Vec<u8>,
+    again: Option<Instant>,
+}
+
+impl Kept {
+    fn keep(&mut self, packet: &[u8]) {
+        let Some((sequence, ssrc)) = rtp_of(packet) else {
+            return;
+        };
+        let Some(kept) = self.tracks.get_mut(&ssrc) else {
+            return;
+        };
+        // The oldest one's memory is used again.
+        let mut bytes = if kept.len() == KEPT {
+            kept.pop_front().map(|sent| sent.packet).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        bytes.clear();
+        bytes.extend_from_slice(packet);
+        kept.push_back(Sent {
+            sequence,
+            packet: bytes,
+            again: None,
+        });
+    }
+
+    /// None if it is too old, or was only just sent again.
+    fn take(&mut self, ssrc: u32, sequence: u16, now: Instant) -> Option<Vec<u8>> {
+        let kept = self.tracks.get_mut(&ssrc)?;
+        // They are in order, so its place is known.
+        let back = kept.back()?.sequence.wrapping_sub(sequence);
+        let at = kept.len().checked_sub(1 + usize::from(back))?;
+        let sent = kept.get_mut(at).filter(|sent| sent.sequence == sequence)?;
+        if sent.again.is_some_and(|at| now - at < AGAIN_AFTER) {
+            return None;
+        }
+        sent.again = Some(now);
+        Some(sent.packet.clone())
+    }
+}
+
+/// The sequence number and the track, which aren't encrypted. None for RTCP
+/// and everything else that isn't media.
+fn rtp_of(packet: &[u8]) -> Option<(u16, u32)> {
+    if packet.len() < 12 || packet[0] >> 6 != 2 || (192..=223).contains(&packet[1]) {
+        return None;
+    }
+    let sequence = u16::from_be_bytes([packet[2], packet[3]]);
+    let ssrc = u32::from_be_bytes([packet[8], packet[9], packet[10], packet[11]]);
+    Some((sequence, ssrc))
+}
 
 struct Tcp {
     local: SocketAddr,
@@ -32,6 +106,11 @@ pub struct Peer {
     arrived: mpsc::Receiver<(SocketAddr, SocketAddr, Vec<u8>)>,
     arrive: mpsc::Sender<(SocketAddr, SocketAddr, Vec<u8>)>,
     pub wake: Instant,
+    kept: Kept,
+    /// Where the last packet went, for sending one again.
+    way: Option<(Protocol, SocketAddr, SocketAddr)>,
+    /// Packets sent once more.
+    pub resent: u64,
     /// Could not be sent, as the system's buffers were full.
     pub dropped: u64,
     buffer: Box<[u8; 2048]>,
@@ -61,7 +140,9 @@ impl Peer {
             config = config
                 .enable_vp9(true)
                 .enable_h264(true)
-                .enable_bwe(Some(Bitrate::bps(START_BITRATE)));
+                .enable_bwe(Some(Bitrate::bps(START_BITRATE)))
+                // Tells which packets got lost.
+                .enable_raw_packets(true);
         }
         let mut rtc = config.build(Instant::now());
         if !only_tcp {
@@ -77,6 +158,9 @@ impl Peer {
             arrived,
             arrive,
             wake: Instant::now(),
+            kept: Kept::default(),
+            way: None,
+            resent: 0,
             dropped: 0,
             buffer: Box::new([0; 2048]),
         })
@@ -174,25 +258,61 @@ impl Peer {
                     self.wake = at;
                     return Ok(None);
                 }
+                Output::Event(Event::RawPacket(packet)) => {
+                    if let RawPacket::RtcpRx(Rtcp::Nack(nack)) = *packet {
+                        self.send_again(&nack);
+                    }
+                }
                 Output::Event(event) => return Ok(Some(event)),
                 Output::Transmit(packet) => {
-                    let sent = if packet.proto == Protocol::Udp {
-                        self.udp
-                            .try_send_to(&packet.contents, packet.destination)
-                            .is_ok()
-                    } else {
-                        let way = self.tcp.iter().find(|tcp| {
-                            tcp.local == packet.source && tcp.remote == packet.destination
-                        });
-                        let length = (packet.contents.len() as u16).to_be_bytes();
-                        way.is_some_and(|tcp| {
-                            tcp.out
-                                .try_send([&length[..], &packet.contents].concat())
-                                .is_ok()
-                        })
-                    };
-                    self.dropped += u64::from(!sent);
+                    self.kept.keep(&packet.contents);
+                    let way = (packet.proto, packet.source, packet.destination);
+                    if rtp_of(&packet.contents).is_some() {
+                        self.way = Some(way);
+                    }
+                    self.transmit(way, &packet.contents);
                 }
+            }
+        }
+    }
+
+    fn transmit(
+        &mut self,
+        (proto, source, destination): (Protocol, SocketAddr, SocketAddr),
+        packet: &[u8],
+    ) {
+        let sent = if proto == Protocol::Udp {
+            self.udp.try_send_to(packet, destination).is_ok()
+        } else {
+            let way = self
+                .tcp
+                .iter()
+                .find(|tcp| tcp.local == source && tcp.remote == destination);
+            let length = (packet.len() as u16).to_be_bytes();
+            way.is_some_and(|tcp| tcp.out.try_send([&length[..], packet].concat()).is_ok())
+        };
+        self.dropped += u64::from(!sent);
+    }
+
+    /// Lost packets of this track are sent again from here on.
+    pub fn keep(&mut self, ssrc: Ssrc) {
+        self.kept.tracks.entry(*ssrc).or_default();
+    }
+
+    fn send_again(&mut self, nack: &str0m::rtp::rtcp::Nack) {
+        let Some(way) = self.way else { return };
+        let (ssrc, now) = (*nack.ssrc, Instant::now());
+        for entry in nack.reports.iter() {
+            let missing = (0..16)
+                .filter(|bit| entry.blp >> bit & 1 == 1)
+                .map(|bit| bit + 1);
+            for after in std::iter::once(0).chain(missing) {
+                let sequence = entry.pid.wrapping_add(after);
+                let Some(packet) = self.kept.take(ssrc, sequence, now) else {
+                    continue;
+                };
+                self.transmit(way, &packet);
+                self.resent += 1;
             }
         }
     }

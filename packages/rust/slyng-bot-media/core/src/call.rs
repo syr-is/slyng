@@ -459,7 +459,7 @@ impl Task {
         }
         if let Some((offer, pending)) = change.apply() {
             self.pending = Some(pending);
-            let sdp = offer.to_sdp_string();
+            let sdp = resend_sound(&offer.to_sdp_string());
             self.say(Ask::Offer(describe("offer", sdp))).await?;
         }
         Ok(())
@@ -480,6 +480,13 @@ impl Task {
                 self.add_early(true).await?;
                 for out in self.outgoing.iter_mut().filter(|out| out.pt.is_none()) {
                     let Some(mid) = out.mid else { continue };
+                    let mut direct = self.publisher.rtc.direct_api();
+                    if let Some(stream) = direct.stream_tx_by_mid(mid, None) {
+                        // `Peer` sends lost packets again itself.
+                        stream.set_rtx_cache(0, Duration::ZERO, None);
+                        let ssrc = stream.ssrc();
+                        self.publisher.keep(ssrc);
+                    }
                     out.pt = self.publisher.payload_type(mid, format_of(out.track.codec));
                     if out.pt.is_none() {
                         return Err(
@@ -488,7 +495,7 @@ impl Task {
                     }
                 }
                 let wanted: u32 = self.outgoing.iter().map(|out| out.track.bitrate).sum();
-                let wanted = Bitrate::bps(u64::from(wanted) * 3 / 2);
+                let wanted = Bitrate::bps(u64::from(wanted));
                 self.publisher.rtc.bwe().set_bitrate(wanted, wanted);
                 if self.again {
                     Box::pin(self.negotiate()).await?;
@@ -700,6 +707,28 @@ impl Task {
         *self.stats.lock().unwrap() = self.now.clone();
         Ok(())
     }
+}
+
+/// Asks the server to say which sound packets got lost. str0m only offers that
+/// for pictures.
+fn resend_sound(sdp: &str) -> String {
+    let opus = sdp.lines().filter_map(|line| {
+        let (format, name) = line.strip_prefix("a=rtpmap:")?.split_once(' ')?;
+        name.starts_with("opus/").then_some(format)
+    });
+    let formats: HashSet<_> = opus.collect();
+    let mut out = String::with_capacity(sdp.len() + 64);
+    for line in sdp.lines() {
+        out.push_str(line);
+        out.push_str("\r\n");
+        let format = line
+            .strip_prefix("a=rtpmap:")
+            .and_then(|rest| rest.split(' ').next());
+        if let Some(format) = format.filter(|format| formats.contains(format)) {
+            out.push_str(&format!("a=rtcp-fb:{format} nack\r\n"));
+        }
+    }
+    out
 }
 
 fn describe(kind: &str, sdp: String) -> proto::SessionDescription {

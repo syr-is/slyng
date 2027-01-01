@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { createSocket, type Socket } from 'node:dgram';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -99,6 +100,43 @@ async function serverLoad() {
 	]);
 	return stdout.trim();
 }
+
+/**
+ * Stands between LiveKit and everyone else, and loses some of what a bot sends.
+ * `TRIAL_LOSSY` is `where we listen:where LiveKit is`, and `TRIAL_LOSS` the percentage.
+ */
+const [NEAR, FAR] = (process.env.TRIAL_LOSSY ?? '').split(':').map(Number);
+const LOSS = Number(process.env.TRIAL_LOSS ?? 0);
+const lost = { sent: 0, lost: 0 };
+const sockets: Socket[] = [];
+test.beforeAll(() => {
+	if (!NEAR) return;
+	// The same ones each time.
+	let state = 42;
+	const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+	const near = createSocket('udp4');
+	sockets.push(near);
+	const ways = new Map<number, { far: Socket; big: number }>();
+	near.on('message', (packet, from) => {
+		let way = ways.get(from.port);
+		if (!way) {
+			const far = createSocket('udp4');
+			far.on('message', (answer) => near.send(answer, from.port, '127.0.0.1'));
+			sockets.push(far);
+			ways.set(from.port, (way = { far, big: 0 }));
+		}
+		// Only whoever sends pictures is the bot.
+		if (packet.length > 800) way.big++;
+		if (way.big > 50 && packet.length > 100) {
+			lost.sent++;
+			if (random() * 100 < LOSS) return void lost.lost++;
+		}
+		way.far.send(packet, FAR, '127.0.0.1');
+	});
+	near.bind(NEAR, '127.0.0.1');
+});
+test.beforeEach(() => void Object.assign(lost, { sent: 0, lost: 0 }));
+test.afterAll(() => sockets.forEach((socket) => socket.close()));
 
 const site = createServer(async (req, res) => {
 	const dist = dirname(createRequire(import.meta.url).resolve('livekit-client'));
@@ -255,7 +293,8 @@ async function run(
 				load,
 				...summary(lines.at(-1)!),
 				tracks: tracks.join(),
-				server
+				server,
+				...(NEAR && { lost: `${lost.lost} of ${lost.sent}` })
 			})
 		);
 		for (const one of seen) console.log('  viewer', JSON.stringify(one));

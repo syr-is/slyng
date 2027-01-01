@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 aws-lc-rs = "1"
+base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 libc = "0.2"
 livekit-protocol = "0.13"
