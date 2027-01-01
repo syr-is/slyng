@@ -166,12 +166,20 @@ export class SignedActionRepository extends BaseRepository<SignedActionRow> {
 	}
 
 	/** Call this when content is deleted: then nobody can try texts on the hash anymore. */
-	async forgetSalts(subject: string): Promise<void> {
+	async forgetSalts(subject: string, except = ''): Promise<void> {
 		await this.db.query(
-			'UPDATE signed_action SET salt = NONE WHERE subject = $subject RETURN NONE',
-			{
-				subject
-			}
+			`UPDATE signed_action SET salt = NONE
+			 WHERE subject = $subject AND action_id != $except RETURN NONE`,
+			{ subject, except }
+		);
+	}
+
+	/** The same for everything in a channel. Looks at every action, so only for deleting one. */
+	async forgetChannel(channel: string): Promise<void> {
+		await this.db.query(
+			`UPDATE signed_action SET salt = NONE
+			 WHERE statement.target.channel = $channel AND salt != NONE RETURN NONE`,
+			{ channel }
 		);
 	}
 }

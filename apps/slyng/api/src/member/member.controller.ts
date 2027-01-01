@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { MemberService } from './member.service';
+import { GrantError } from '../grants/grant-error';
+import { SigningService } from '../grants/signing.service';
 import { MessageService } from '../message/message.service';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
@@ -23,7 +25,8 @@ import type { AuthedRequest } from '../auth/authed-request';
 export class MemberController {
 	constructor(
 		private readonly memberService: MemberService,
-		private readonly messageService: MessageService
+		private readonly messageService: MessageService,
+		private readonly signing: SigningService
 	) {}
 
 	@Get('servers/:serverId/members')
@@ -80,10 +83,12 @@ export class MemberController {
 			const parsed = deleteSeconds !== undefined ? parseFloat(deleteSeconds) : undefined;
 			await this.memberService.kick(serverId, targetUserId, actor, {
 				reason: typeof reason === 'string' ? reason.slice(0, 512) : undefined,
-				deleteMessageSeconds: parsed === undefined || Number.isNaN(parsed) ? undefined : parsed
+				deleteMessageSeconds: parsed === undefined || Number.isNaN(parsed) ? undefined : parsed,
+				sign: this.signing.for(req)
 			});
 			return { success: true };
 		} catch (err) {
+			if (err instanceof GrantError) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -101,10 +106,12 @@ export class MemberController {
 		try {
 			await this.memberService.ban(serverId, body.user_id, actor, {
 				reason: body.reason,
-				deleteMessageSeconds: body.delete_seconds
+				deleteMessageSeconds: body.delete_seconds,
+				sign: this.signing.for(req)
 			});
 			return { success: true };
 		} catch (err) {
+			if (err instanceof GrantError) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -120,9 +127,10 @@ export class MemberController {
 		const actor = req.user?.id;
 		if (!actor) throw new HttpException('Unauthorized', 401);
 		try {
-			await this.memberService.unban(serverId, targetUserId, actor);
+			await this.memberService.unban(serverId, targetUserId, actor, this.signing.for(req));
 			return { success: true };
 		} catch (err) {
+			if (err instanceof GrantError) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -139,8 +147,12 @@ export class MemberController {
 		const actor = req.user?.id;
 		if (!actor) throw new HttpException('Unauthorized', 401);
 		try {
-			return await this.memberService.timeout(serverId, targetUserId, actor, body);
+			return await this.memberService.timeout(serverId, targetUserId, actor, {
+				...body,
+				sign: this.signing.for(req)
+			});
 		} catch (err) {
+			if (err instanceof GrantError) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -156,9 +168,10 @@ export class MemberController {
 		const actor = req.user?.id;
 		if (!actor) throw new HttpException('Unauthorized', 401);
 		try {
-			await this.memberService.endTimeout(serverId, targetUserId, actor);
+			await this.memberService.endTimeout(serverId, targetUserId, actor, this.signing.for(req));
 			return { success: true };
 		} catch (err) {
+			if (err instanceof GrantError) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -217,9 +230,17 @@ export class MemberController {
 		const actor = req.user?.id;
 		if (!actor) throw new HttpException('Unauthorized', 401);
 		try {
-			await this.memberService.setVoiceLimit(serverId, targetUserId, actor, limit, on);
+			await this.memberService.setVoiceLimit(
+				serverId,
+				targetUserId,
+				actor,
+				limit,
+				on,
+				this.signing.for(req)
+			);
 			return { success: true };
 		} catch (err) {
+			if (err instanceof GrantError) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed', 400);
 		}
 	}
@@ -302,7 +323,8 @@ export class MemberController {
 			serverId,
 			targetUserId,
 			body.delete_seconds,
-			actorId
+			actorId,
+			this.signing.for(req)
 		);
 		return { success: true };
 	}

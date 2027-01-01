@@ -116,7 +116,11 @@ export interface SentMessage {
 	attachments?: object[] | null;
 	embeds?: object[] | null;
 	components?: object[] | null;
-	reply_to?: string | null;
+	reply_to?: string | string[] | null;
+	/** Instead of all the others, as it was sent. */
+	encrypted?: object | null;
+	/** The question and everything else that was asked for. */
+	poll?: object | null;
 }
 
 /**
@@ -125,13 +129,42 @@ export interface SentMessage {
  * action before it, or null if that one wasn't signed.
  */
 export function messageBody(message: SentMessage, edit?: { edits: string | null }): ActionBody {
+	const kind = edit ? 'edit' : 'send';
+	if (message.encrypted) return { kind, encrypted: message.encrypted, ...edit };
 	return {
-		kind: edit ? 'edit' : 'send',
+		kind,
 		content: message.content ?? '',
 		attachments: message.attachments ?? [],
 		embeds: message.embeds ?? [],
 		components: message.components ?? [],
-		reply_to: message.reply_to ?? null,
+		reply_to: [message.reply_to ?? []].flat(),
+		...(message.poll && { poll: message.poll }),
 		...edit
 	};
 }
+
+/** Also for messages: what is done to one, when there is nothing more to say about it. */
+export type MessageChange = 'delete' | 'restore' | 'delete_forever' | 'pin' | 'unpin';
+
+export type MemberChange =
+	| 'kick'
+	| 'ban'
+	| 'unban'
+	| 'timeout'
+	| 'end_timeout'
+	| 'mute'
+	| 'unmute'
+	| 'deafen'
+	| 'undeafen'
+	| 'purge';
+
+/** The body of what a moderator does about a member. What was left out is null. */
+export const memberBody = (
+	kind: MemberChange,
+	said: { reason?: string | null; seconds?: number | null; delete_seconds?: number | null } = {}
+): ActionBody => ({
+	kind,
+	reason: said.reason || null,
+	seconds: said.seconds ?? null,
+	delete_seconds: said.delete_seconds ?? null
+});

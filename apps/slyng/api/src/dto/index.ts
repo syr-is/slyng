@@ -39,6 +39,7 @@ import {
 	CreateBotSchema,
 	CreateBotTokenSchema,
 	DeviceApproveSchema,
+	DeviceGrantSchema,
 	DeviceRemoveSchema,
 	DeviceRequestCreateSchema,
 	DeviceStartSchema,
@@ -326,6 +327,7 @@ const EditMessageSchema = BotMessagePartsSchema.extend({
 	'Send either an encrypted edit or an open one'
 );
 export class EditMessageDto extends dto(EditMessageSchema) {}
+export class DeviceGrantDto extends dto(DeviceGrantSchema) {}
 export class AddReactionDto extends dto(AddReactionInputSchema) {}
 export class RemoveReactionDto extends dto(RemoveReactionInputSchema) {}
 export class MessageSearchDto extends dto(MessageSearchQuerySchema) {}

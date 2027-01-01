@@ -149,3 +149,53 @@ export const DeviceGrantSchema = z.object({
 	name: z.string().trim().min(1).max(60)
 });
 export type DeviceGrant = z.infer<typeof DeviceGrantSchema>;
+
+/** One key in the branch behind a signature. */
+export interface SignatureKey {
+	/** Who has the private half. */
+	holder: 'person' | 'site' | 'device' | 'bot';
+	/** The bot, if it is one. */
+	bot_did: string | null;
+	/** What the device is called. Only its owner is told. */
+	name: string | null;
+	key: string;
+	/** `null` for a root key. */
+	grant_id: string | null;
+	/** The site that is asked about this key. */
+	host: string;
+	/** Seen from the moment of the signature: ended or ran out `_before` it, or only since. */
+	state: 'good' | 'ended_before' | 'ended_since' | 'ran_out_since' | 'invalid' | 'not_checked';
+	/** When it ended or ran out. */
+	until: string | null;
+	created_at: string | null;
+	/** Whoever asks may end it. */
+	can_end: boolean;
+}
+
+/** Who signed something, and whether that holds up. */
+export interface SignatureInfo {
+	action_id: string;
+	/** Who it was done for. */
+	did: string;
+	/** The bot that did it, for them or as itself. */
+	bot_did: string | null;
+	signed_by: 'device' | 'bot' | 'site';
+	/** Where it happened. */
+	site: string;
+	result: 'verified' | 'expired' | 'verified_up_to' | 'revoked' | 'invalid';
+	/** What is wrong, for `invalid`. */
+	reason: string | null;
+	signed_at: string;
+	received_at: string;
+	/** From the root key down. */
+	keys: SignatureKey[];
+	/** Belongs to the content. With it, the content can be compared with its hash. */
+	salt: string | null;
+	/** All that is needed to check it elsewhere. Never for direct messages. */
+	proof: Record<string, unknown> | null;
+}
+
+/** `GET …/signature`. `null` if it isn't signed, as everything from before 1.4. */
+export interface SignatureReply {
+	signature: SignatureInfo | null;
+}

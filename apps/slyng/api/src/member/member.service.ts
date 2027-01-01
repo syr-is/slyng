@@ -1,6 +1,7 @@
 import { Injectable, Inject, Optional, Logger } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { Permissions, WsOp, stringToRecordId } from '@slyng/types';
+import { memberBody, type MemberChange } from '@slyng/key-trees';
+import { Permissions, WsOp, stringToRecordId, type PermissionName } from '@slyng/types';
 import {
 	ServerRepository,
 	ServerMemberRepository,
@@ -13,6 +14,8 @@ import { ChannelRepository, ChannelReadStateRepository } from '../channel/channe
 import { MessageRepository } from '../message/message.repository';
 import { UserRepository } from '../auth/user.repository';
 import { RoleService } from '../role/role.service';
+import { GrantsService, type Accepted, type Doing } from '../grants/grants.service';
+import type { Sign } from '../grants/signing.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { randomUUID } from 'node:crypto';
@@ -52,6 +55,7 @@ export class MemberService {
 		private readonly messages: MessageRepository,
 		private readonly roleService: RoleService,
 		private readonly audit: AuditLogService,
+		private readonly grants: GrantsService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -89,7 +93,7 @@ export class MemberService {
 		serverId: string,
 		targetUserId: string,
 		actorUserId: string,
-		opts: { deleteMessageSeconds?: number; reason?: string } = {}
+		opts: { deleteMessageSeconds?: number; reason?: string; sign?: Sign } = {}
 	) {
 		const server = await this.servers.findById(serverId);
 		if (!server) throw new Error('Server not found');
@@ -105,13 +109,23 @@ export class MemberService {
 		const member = await this.members.findOne({ server_id: ref, user_id: targetUserId });
 		if (!member) throw new Error('Member not found');
 
-		await this.members.delete(member.id);
+		const { reason, deleteMessageSeconds: delete_seconds } = opts;
+		const signed = await opts.sign?.(
+			moderating(serverId, targetUserId, 'kick', 'KICK_MEMBERS', { reason, delete_seconds })
+		);
+		await this.members.delete(member.id, await this.grants.alongside(signed));
 		await this.servers.merge(serverId, {
 			member_count: Math.max(0, (server.member_count ?? 1) - 1)
 		});
 
 		if (opts.deleteMessageSeconds !== undefined) {
-			await this.purgeMessages(serverId, targetUserId, opts.deleteMessageSeconds, actorUserId);
+			await this.purgeMessages(
+				serverId,
+				targetUserId,
+				opts.deleteMessageSeconds,
+				actorUserId,
+				signed
+			);
 		}
 
 		this.gateway?.emitToServer(serverId, {
@@ -123,6 +137,7 @@ export class MemberService {
 			serverId,
 			actorId: actorUserId,
 			action: 'member_kick',
+			signed,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId,
@@ -142,7 +157,7 @@ export class MemberService {
 		serverId: string,
 		targetUserId: string,
 		actorUserId: string,
-		opts: { reason?: string; deleteMessageSeconds?: number } = {}
+		opts: { reason?: string; deleteMessageSeconds?: number; sign?: Sign } = {}
 	) {
 		const server = await this.servers.findById(serverId);
 		if (!server) throw new Error('Server not found');
@@ -155,6 +170,10 @@ export class MemberService {
 		}
 
 		const ref = stringToRecordId.decode(serverId);
+		const { reason, deleteMessageSeconds: delete_seconds } = opts;
+		const signed = await opts.sign?.(
+			moderating(serverId, targetUserId, 'ban', 'BAN_MEMBERS', { reason, delete_seconds })
+		);
 		const now = new Date();
 
 		// Remove existing membership if any (silent if already out of server)
@@ -182,19 +201,28 @@ export class MemberService {
 				updated_at: now
 			});
 		}
-		await this.bans.create({
-			server_id: ref,
-			user_id: targetUserId,
-			banned_by: actorUserId,
-			banned_at: now,
-			reason: opts.reason ?? null,
-			active: true,
-			created_at: now,
-			updated_at: now
-		});
+		await this.bans.create(
+			{
+				server_id: ref,
+				user_id: targetUserId,
+				banned_by: actorUserId,
+				banned_at: now,
+				reason: opts.reason ?? null,
+				active: true,
+				created_at: now,
+				updated_at: now
+			},
+			await this.grants.alongside(signed)
+		);
 
 		if (opts.deleteMessageSeconds !== undefined) {
-			await this.purgeMessages(serverId, targetUserId, opts.deleteMessageSeconds, actorUserId);
+			await this.purgeMessages(
+				serverId,
+				targetUserId,
+				opts.deleteMessageSeconds,
+				actorUserId,
+				signed
+			);
 		}
 
 		if (member) {
@@ -208,6 +236,7 @@ export class MemberService {
 			serverId,
 			actorId: actorUserId,
 			action: 'member_ban',
+			signed,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId,
@@ -226,7 +255,7 @@ export class MemberService {
 		serverId: string,
 		targetUserId: string,
 		actorUserId: string,
-		opts: { seconds: number; reason?: string }
+		opts: { seconds: number; reason?: string; sign?: Sign }
 	) {
 		if (targetUserId === actorUserId) throw new Error('You cannot time yourself out');
 		if (!(await this.roleService.canActorManageMember(actorUserId, serverId, targetUserId))) {
@@ -235,8 +264,12 @@ export class MemberService {
 		if (await this.roleService.hasPermission(targetUserId, serverId, Permissions.ADMINISTRATOR)) {
 			throw new Error('Administrators cannot be timed out');
 		}
-		const until = new Date(Date.now() + opts.seconds * 1000);
-		await this.setTimeoutUntil(serverId, targetUserId, until);
+		const { seconds, reason } = opts;
+		const signed = await opts.sign?.(
+			moderating(serverId, targetUserId, 'timeout', 'TIMEOUT_MEMBERS', { seconds, reason })
+		);
+		const until = new Date(Date.now() + seconds * 1000);
+		await this.setTimeoutUntil(serverId, targetUserId, until, signed);
 		const channels = await this.channels.findMany({
 			server_id: stringToRecordId.decode(serverId)
 		});
@@ -249,6 +282,7 @@ export class MemberService {
 			serverId,
 			actorId: actorUserId,
 			action: 'member_timeout',
+			signed,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId,
@@ -258,15 +292,19 @@ export class MemberService {
 		return { timeout_until: until.toISOString() };
 	}
 
-	async endTimeout(serverId: string, targetUserId: string, actorUserId: string) {
+	async endTimeout(serverId: string, targetUserId: string, actorUserId: string, sign?: Sign) {
 		if (!(await this.roleService.canActorManageMember(actorUserId, serverId, targetUserId))) {
 			throw new Error('You cannot manage a member at or above your highest role');
 		}
-		await this.setTimeoutUntil(serverId, targetUserId, null);
+		const signed = await sign?.(
+			moderating(serverId, targetUserId, 'end_timeout', 'TIMEOUT_MEMBERS')
+		);
+		await this.setTimeoutUntil(serverId, targetUserId, null, signed);
 		await this.audit.record({
 			serverId,
 			actorId: actorUserId,
 			action: 'member_timeout_end',
+			signed,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId
@@ -282,7 +320,8 @@ export class MemberService {
 		targetUserId: string,
 		actorUserId: string,
 		limit: 'voice_muted' | 'voice_deafened',
-		on: boolean
+		on: boolean,
+		sign?: Sign
 	) {
 		const verb = limit === 'voice_muted' ? 'mute' : 'deafen';
 		if (targetUserId === actorUserId) throw new Error(`You cannot ${verb} or un${verb} yourself`);
@@ -293,6 +332,14 @@ export class MemberService {
 		const member = await this.members.findOne(key);
 		if (!member) throw new Error('Member not found');
 		if (!!member[limit] === on) return;
+		const signed = await sign?.(
+			moderating(
+				serverId,
+				targetUserId,
+				on ? verb : `un${verb}`,
+				limit === 'voice_muted' ? 'MUTE_MEMBERS' : 'DEAFEN_MEMBERS'
+			)
+		);
 
 		const now = new Date();
 		const limits = {
@@ -300,7 +347,11 @@ export class MemberService {
 			voice_deafened: !!member.voice_deafened,
 			[limit]: on
 		};
-		await this.members.merge(member.id, { ...limits, updated_at: now });
+		await this.members.merge(
+			member.id,
+			{ ...limits, updated_at: now },
+			await this.grants.alongside(signed)
+		);
 		await this.voiceLimits.deleteWhere(key);
 		if (limits.voice_muted || limits.voice_deafened) {
 			await this.voiceLimits.create({ ...key, ...limits, updated_at: now });
@@ -314,13 +365,19 @@ export class MemberService {
 			serverId,
 			actorId: actorUserId,
 			action: on ? `member_${verb}` : `member_un${verb}`,
+			signed,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId
 		});
 	}
 
-	private async setTimeoutUntil(serverId: string, userId: string, until: Date | null) {
+	private async setTimeoutUntil(
+		serverId: string,
+		userId: string,
+		until: Date | null,
+		signed?: Accepted | null
+	) {
 		const ref = stringToRecordId.decode(serverId);
 		const member = await this.members.findOne({ server_id: ref, user_id: userId });
 		if (!member) throw new Error('Member not found');
@@ -331,7 +388,11 @@ export class MemberService {
 		if (until) {
 			await this.timeouts.create({ ...key, until, created_at: now, updated_at: now });
 		}
-		await this.members.merge(member.id, { timeout_until: until, updated_at: now });
+		await this.members.merge(
+			member.id,
+			{ timeout_until: until, updated_at: now },
+			await this.grants.alongside(signed)
+		);
 		this.gateway?.emitToServer(serverId, {
 			op: WsOp.MEMBER_UPDATE,
 			d: {
@@ -356,7 +417,7 @@ export class MemberService {
 		await this.gateway.evictUserFromServer(targetUserId, serverId, channelIds);
 	}
 
-	async unban(serverId: string, targetUserId: string, actorUserId: string) {
+	async unban(serverId: string, targetUserId: string, actorUserId: string, sign?: Sign) {
 		// Permission enforced at the route layer via `@RequirePermission('BAN_MEMBERS')`.
 		const ref = stringToRecordId.decode(serverId);
 		const activeRows = await this.bans.findMany({
@@ -365,19 +426,22 @@ export class MemberService {
 			active: true
 		});
 		if (!activeRows.length) throw new Error('User is not banned');
+		const signed = await sign?.(moderating(serverId, targetUserId, 'unban', 'BAN_MEMBERS'));
 		const now = new Date();
-		for (const r of activeRows) {
-			await this.bans.merge(r.id, {
+		for (const [i, r] of activeRows.entries()) {
+			const change = {
 				active: false,
 				unbanned_at: now,
 				unbanned_by: actorUserId,
 				updated_at: now
-			});
+			};
+			await this.bans.merge(r.id, change, i ? [] : await this.grants.alongside(signed));
 		}
 		await this.audit.record({
 			serverId,
 			actorId: actorUserId,
 			action: 'member_unban',
+			signed,
 			targetKind: 'member',
 			targetId: targetUserId,
 			targetUserId
@@ -411,9 +475,18 @@ export class MemberService {
 		serverId: string,
 		targetUserId: string,
 		deleteSeconds: number,
-		actorUserId: string
+		actorUserId: string,
+		sign?: Sign
 	): Promise<void> {
-		await this.purgeMessages(serverId, targetUserId, deleteSeconds, actorUserId);
+		const signed = await sign?.({
+			...moderating(serverId, targetUserId, 'purge', 'MANAGE_MESSAGES', {
+				delete_seconds: deleteSeconds
+			}),
+			action: 'messages.moderate'
+		});
+		// Many changes, in many channels. First, so that none of them is without it.
+		if (signed) await this.grants.record(signed);
+		await this.purgeMessages(serverId, targetUserId, deleteSeconds, actorUserId, signed);
 	}
 
 	/**
@@ -427,7 +500,8 @@ export class MemberService {
 		serverId: string,
 		userId: string,
 		sinceSeconds: number,
-		actorUserId?: string
+		actorUserId?: string,
+		signed?: Accepted | null
 	) {
 		if (!sinceSeconds || sinceSeconds <= 0) return;
 		const cutoff = Number.isFinite(sinceSeconds)
@@ -499,6 +573,7 @@ export class MemberService {
 					serverId,
 					actorId: actor,
 					action: 'message_purge',
+					signed,
 					targetKind: 'message',
 					targetId: messageId,
 					targetUserId: userId,
@@ -747,3 +822,17 @@ export class MemberService {
 		}
 	}
 }
+
+/** What a moderator does about a member, as it is signed. */
+const moderating = (
+	server: string,
+	member: string,
+	kind: MemberChange,
+	permission: PermissionName,
+	said?: Parameters<typeof memberBody>[1]
+): Doing => ({
+	action: 'members.moderate',
+	target: { server, member },
+	body: memberBody(kind, said),
+	permission
+});

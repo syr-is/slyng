@@ -61,6 +61,7 @@ import { SiteKeyService } from '../idp/site-key.service';
 import { BotRepository } from '../integration/integration.repository';
 import { RoleService } from '../role/role.service';
 import { ServerRepository } from '../server/server.repository';
+import type { Write } from '../db/base.repository';
 import { ConnectionsService } from './connections.service';
 import { GrantError, problemWith } from './grant-error';
 import {
@@ -259,6 +260,12 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		});
 		await this.end(before, { reason: 'replaced' });
 		this.changed(did);
+		void this.audit.record({
+			actorDid: did,
+			action: 'grant_create',
+			targetKind: 'device',
+			targetId: row.grant_id
+		});
 		return row.statement;
 	}
 
@@ -377,6 +384,20 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		const [row] = await this.grants.findLive({ did, grant_id: grantId });
 		if (!row) throw new NotFoundException('That has ended already');
 		await this.end([row], options);
+	}
+
+	/** Signs a device out, and ends its key with that. It would only make a new one otherwise. */
+	async endDevice(did: string, grantId: string): Promise<void> {
+		const [row] = await this.grants.findLive({ did, grant_id: grantId, holder_kind: 'device' });
+		if (!row) throw new NotFoundException('That device is signed out already');
+		const sessions = (await this.sessions.findMany({ did })).map((s) => String(s.id.id));
+		const its = sessions.find((id) => hashToken(id) === row.session_hash);
+		if (its) await this.auth.deleteSession(its);
+		await this.end([row], { reason: 'removed' });
+		if (its) {
+			const others = sessions.filter((id) => id !== its);
+			this.gateway.endSessions(did, 'This device was signed out.', ...others);
+		}
 	}
 
 	/** All that people gave a bot. With `did` only what that person gave it, without its own key. */
@@ -577,19 +598,32 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		};
 	}
 
-	/** Once it is done: a receipt, stored together with the action. */
-	async record(
-		{ action, action_id, did, bot_did, holder_kind, salt, approval }: Accepted,
-		/** The record it made or changed, such as `message:abc`. */
+	/** For something that isn't one change in the database. Otherwise use `alongside`. */
+	async record(accepted: Accepted, subject?: string): Promise<SignedActionRow> {
+		return this.actions.create(await this.withReceipt(accepted, subject));
+	}
+
+	/** The action and its receipt, to be stored in one go with the change itself. */
+	async alongside(
+		accepted: Accepted | null | undefined,
+		/** The record it makes or changes, such as `message:abc`. */
 		subject?: string
-	): Promise<SignedActionRow> {
+	): Promise<Write[]> {
+		if (!accepted) return [];
+		return [{ create: 'signed_action', data: await this.withReceipt(accepted, subject) }];
+	}
+
+	private async withReceipt(
+		{ action, action_id, did, bot_did, holder_kind, salt, approval }: Accepted,
+		subject?: string
+	): Promise<Omit<SignedActionRow, 'id'>> {
 		const now = new Date();
 		const receipt: Signed<Receipt> = await this.siteKey.signStatement({
 			type: 'syr.receipt/0.1' as const,
 			action: action_id,
 			received_at: now.toISOString()
 		});
-		return this.actions.create({
+		return {
 			action_id,
 			did,
 			holder_kind,
@@ -601,12 +635,12 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 			...(subject && { subject }),
 			...(salt && { salt }),
 			...(approval && { approval })
-		});
+		};
 	}
 
 	/** Forget what makes it possible to check a text against its hash. For deleted content. */
-	forgetSalts(subject: string): Promise<void> {
-		return this.actions.forgetSalts(subject);
+	forgetSalts(subject: string, except?: string): Promise<void> {
+		return this.actions.forgetSalts(subject, except);
 	}
 
 	/** Who did this and whether it holds up today. For "Who signed this". */

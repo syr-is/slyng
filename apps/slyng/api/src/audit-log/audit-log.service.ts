@@ -8,6 +8,8 @@ import {
 	type AuditTargetKind
 } from '@slyng/types';
 import { AuditLogRepository } from './audit-log.repository';
+import type { Accepted } from '../grants/grants.service';
+import { markOf } from '../grants/mark-of';
 import { MessageRepository } from '../message/message.repository';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -41,6 +43,8 @@ export class AuditLogService {
 		metadata?: Record<string, unknown>;
 		reason?: string;
 		batchId?: string;
+		/** What was signed for it, if anything was. */
+		signed?: Accepted | null;
 	}): Promise<void> {
 		try {
 			const now = new Date();
@@ -53,7 +57,7 @@ export class AuditLogService {
 				target_id: params.targetId ?? null,
 				target_user_id: params.targetUserId ?? null,
 				channel_id: params.channelId ?? null,
-				metadata: params.metadata ?? {},
+				metadata: { ...params.metadata, ...markOf(params.signed) },
 				reason: params.reason ?? null,
 				batch_id: params.batchId ?? null,
 				created_at: now,
