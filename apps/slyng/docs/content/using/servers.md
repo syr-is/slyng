@@ -51,7 +51,7 @@ Press a member's name and open **Moderation View**. What you see there depends o
 | Ban      | Removes the person and keeps them out until you unban them. You can also delete their recent messages.                   |
 | Purge    | Deletes messages this person wrote.                                                                                      |
 
-You can only act on people whose highest role is below yours. Reasons you write down are kept in the **Audit Log**, which is in the server menu and records changes to channels, roles, members and more.
+You can only act on people whose highest role is below yours. Reasons you write down are kept in the **Audit Log**, which is in the server menu and records changes to channels, roles, members and more. **Who signed this** on an entry shows whose key it was.
 
 ## Reports
 

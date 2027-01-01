@@ -18,6 +18,7 @@ The current release has two halves: keys made to hold up against quantum compute
 - **[Dashboards](/bots/dashboards)** are a bot's own website, opened from Slyng.
 - **[A list of public bots](/bots/sharing#finding-public-bots)** on every site, for bots whose owners want to be found.
 - **[Permissions](/using/roles)** for embeds, files and speaking now count, moderators can mute and deafen people in calls, and errors say which permission is missing.
+- **[Signed actions](/specs/signed-actions)**: messages and moderation are signed by the device that did them, and everyone can look at who signed.
 
 It builds on 1.3, which brought [bots](/bots) with commands, buttons and calls, message requests, and these docs.
 
@@ -32,7 +33,6 @@ These are ideas about **who may do what for whom**. They aren't scheduled, becau
 | [Key trees](/specs/key-trees)                   | Your root key gives limited powers to other keys, and can stay out of daily use |
 | [Key status](/specs/key-status)                 | Ending a key, and checking a signature up to the root                           |
 | [Bot grants](/specs/bot-grants)                 | A bot asks to know who you are or to act for you, on a clear permission screen  |
-| [Signed actions](/specs/signed-actions)         | Every message shows who signed it                                               |
 | [Sign in with Slyng](/specs/sign-in-with-slyng) | The same identity on websites outside Slyng                                     |
 | [Credentials](/specs/credentials)               | Proofs about you that you can show elsewhere                                    |
 

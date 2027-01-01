@@ -60,7 +60,7 @@ To check a message, software follows the tree from the key that signed it up to 
 - the site says that the bot's key was allowed and hadn't been revoked
 - nobody can say right now whether you have revoked the site's key
 
-The honest answer is "Verified up to `chat.example`". Slyng would show it in those words, and never the same way as a full check. This will be in the menu of every message, under **Who signed this**.
+The honest answer is "Verified up to `chat.example`". Slyng shows it in those words, and never the same way as a full check. It is at every message, under **Who signed this**.
 
 This is about showing old messages. For **doing** something new, a site has to refuse if a host above doesn't answer. There is one exception, which lets people go on chatting for up to a day while their home is down.
 

@@ -21,7 +21,7 @@ These pages are for building something that works with Slyng, or for checking th
 | [Key trees](/specs/key-trees)                          | Draft, not scheduled |
 | [Key status and verification](/specs/key-status)       | Draft, not scheduled |
 | [Bot grants](/specs/bot-grants)                        | Draft, not scheduled |
-| [Signed actions](/specs/signed-actions)                | Draft, not scheduled |
+| [Signed actions](/specs/signed-actions)                | Works today          |
 | [Dashboards](/specs/dashboards)                        | Works today          |
 | [Sign in with Slyng](/specs/sign-in-with-slyng)        | Draft, not scheduled |
 | [Credentials](/specs/credentials)                      | Draft, not scheduled |
@@ -39,7 +39,7 @@ flowchart TD
     PQ --> CK["Call keys and encrypted messages"]
     SI --> KT["Key trees and key status<br/>draft"]
     KT --> BG["Bot grants<br/>draft"]
-    KT --> SA["Signed actions<br/>draft"]
+    KT --> SA["Signed actions"]
     BG --> SA
     BG --> SW["Sign in with Slyng<br/>draft"]
     KT --> CR["Credentials<br/>draft"]
@@ -62,6 +62,7 @@ You don't need any code from Slyng or syr, and nobody has to approve your softwa
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Lets people sign in with their identity | [did:syr](/specs/did-syr) and the site's side of [sign-in between sites](/specs/platform-sign-in)                                           |
 | Is a home for identities                | [did:syr](/specs/did-syr) and the home's side of the same page                                                                              |
+| Shows who signed what                   | [Signed actions](/specs/signed-actions)                                                                                                     |
 | Lets bots act for people (draft)        | [Key trees](/specs/key-trees), [key status](/specs/key-status), [bot grants](/specs/bot-grants) and [signed actions](/specs/signed-actions) |
 | Only checks what others signed (draft)  | [Key trees](/specs/key-trees) and [key status](/specs/key-status)                                                                           |
 | Shows dashboards of bots                | [Dashboards](/specs/dashboards)                                                                                                             |
