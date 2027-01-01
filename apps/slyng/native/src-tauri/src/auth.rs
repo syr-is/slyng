@@ -50,7 +50,10 @@ impl ClientHandle {
 		}
 		let store = Arc::new(TauriStoreSession::new(app.clone()));
 		let client = Client::with_store(base, store).map_err(|e| e.to_string())?;
-		*guard = Some(client.clone());
+		// What is open belongs to the site they were on before.
+		if guard.replace(client.clone()).is_some() {
+			crate::dashboard::close_all(app);
+		}
 		Ok(client)
 	}
 
@@ -159,6 +162,8 @@ pub async fn logout<R: Runtime>(
 	app: AppHandle<R>,
 	state: State<'_, ClientHandle>,
 ) -> Result<(), String> {
+	// First, as it also has to happen when the site can't be reached.
+	crate::dashboard::close_all(&app);
 	if let Some(client) = state.current().await {
 		client.logout().await.map_err(|e| e.to_string())?;
 	}

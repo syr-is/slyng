@@ -115,7 +115,26 @@ Above the frame, drawn by the wrapper and never covered by the dashboard, are th
 
 ### Desktop and phone apps
 
-Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. So these apps MUST NOT show a dashboard, or the wrapper, inside the app. They open the wrapper in the system's browser. With the ticket, it doesn't matter whether the person is signed in there.
+Slyng's apps are built with Tauri. The page in them can call native commands, and one of those returns the session. A dashboard that reached them could take over the account. So these apps MUST NOT frame a dashboard, or the wrapper, in their own page. They show the wrapper in a **web view of its own**: a separate window on a computer, and a sheet over the whole app on a phone. It loads the same address with the same ticket as a browser would, so it has no session either.
+
+That web view:
+
+- MUST NOT be able to use any native command, or anything else that the app adds to its own page. Slyng's desktop app grants its commands to the main window only, and refuses every other window a second time in the command handler. Its phone apps use a plain web view with no message handlers.
+- MUST keep its cookies and storage apart from the app's. In Slyng they are also gone when it closes, and on Android it runs in a process of its own.
+- MUST stay at the wrapper. It opens no windows and saves no files, and it gets no camera, microphone or location.
+- MUST show the domain in something that the app draws: the title of the window, or the bar of the sheet next to **Close**.
+- closes when the person signs out or switches to another site, and when the dashboard asks for it.
+
+A link that the person agreed to open goes to the system's browser. If the web view can't be made, the app opens the wrapper in the system's browser instead. Slyng also does that on Android 8 and older, where the cookies can't be kept apart, and the person can always choose it themselves.
+
+The app adds two things to the address, before the `#`. They only change how the wrapper looks and closes:
+
+| Name   | Values              | Meaning                                                                                         |
+| ------ | ------------------- | ----------------------------------------------------------------------------------------------- |
+| `in`   | `window` or `sheet` | What it is shown in. In a sheet the wrapper leaves out its **Close** button, as the app has one |
+| `mode` | `dark` or `light`   | How the app looks. It doesn't change while the dashboard is open                                |
+
+With `in`, the wrapper goes to `/dashboards/closed` when it is done. Nothing is there: the app catches it on the way and closes the web view. In a sheet, it also goes to a link itself instead of opening a tab, and the app catches that as well.
 
 ## Shaking hands
 
@@ -176,7 +195,7 @@ The `init` message looks like this:
 - Both sides MUST check every message against its schema, and ignore an unknown `type`, unknown members, or anything over 16 KB.
 - The wrapper MUST stop listening for a while if it gets more than 20 messages in a second.
 - Colours are for looks. They MUST be the ones of the theme and nothing that identifies a person.
-- `link.open` takes `https` addresses only. The app shows the whole address and asks before it opens it in a new tab.
+- `link.open` takes `https` addresses only. The app shows the whole address and asks before it opens it in a new tab, or from the desktop and phone apps in the system's browser.
 - **There is no message that reads or does something on the site.** The bot does that over its own API, with its own roles.
 
 ## Who opened it
@@ -266,11 +285,11 @@ If the ticket was used, the person signed out, or the bot is gone, the wrapper s
 - **A dashboard that turns bad** knows the private ID, the IP address, and what the person approved or typed into it. It can't read the app's page, act as the person, or leave its frame.
 - **A page that pretends to be the app.** A dashboard can draw a fake sign-in form. The bar with the domain helps, and people who look closely will notice. It won't stop everyone.
 - **A stolen statement** works for one dashboard, for minutes, and only for someone who also has the nonce's browser session.
+- **A dashboard in the desktop and phone apps** is in a web view that can't call the app. If it broke out of its frame, it would find the wrapper, which has no session, and no command that answers.
 - **A dishonest site** can state anything about its own people. A dashboard MUST keep people from different sites apart, and never treat a `private_id` as valid across sites.
 
 ## Open questions
 
-- Can desktop apps show a dashboard safely in a webview of its own? It would have to be out of reach of every native command.
 - Will games need sound, full screen or the microphone enough to be worth the risk?
 
 ## Changes

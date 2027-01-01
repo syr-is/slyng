@@ -1,4 +1,5 @@
-// The page around a dashboard, in the app and in a browser tab. It holds the
+// The page around a dashboard: in the app, in a browser tab, and in a window or
+// a sheet of the desktop and phone apps. It holds the
 // dashboard in a frame, checks what it says, and speaks for the site. It has no
 // session: only a grant for statements about this one dashboard.
 (() => {
@@ -15,6 +16,9 @@
 	// Only the site itself can frame this page, so whoever does is the app.
 	const app = window.parent === window ? null : window.parent;
 
+	// The desktop and phone apps say how they show it: in a `window` or a `sheet`.
+	const opened = new URLSearchParams(location.search);
+	const shell = app ? null : opened.get('in');
 	const ticket = location.hash.slice(1);
 	history.replaceState(null, '', location.pathname);
 
@@ -53,7 +57,11 @@
 		return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
 	}
 	function applyMode() {
-		const dark = app ? app.document.documentElement.classList.contains('dark') : darkMode.matches;
+		const dark = app
+			? app.document.documentElement.classList.contains('dark')
+			: shell
+				? opened.get('mode') === 'dark'
+				: darkMode.matches;
 		root.classList.toggle('dark', dark);
 	}
 	const theme = () => ({
@@ -135,6 +143,8 @@
 	}
 	function leave() {
 		if (app) return app.postMessage({ type: 'slyng.dashboard.closed' }, location.origin);
+		// The app catches this on its way and closes what it is in.
+		if (shell) return location.assign('/dashboards/closed');
 		stop('Closed. You can close this tab now.');
 		bar.hidden = true;
 		window.close();
@@ -248,7 +258,12 @@
 		return new Promise((answered) => {
 			question.returnValue = '';
 			buttons[0].onclick = () => question.close();
-			buttons[1].onclick = () => question.close('yes');
+			buttons[1].onclick = () => {
+				// Before it closes, which comes too late to still count as a click:
+				// some browsers then refuse to open a link.
+				answered(true);
+				question.close('yes');
+			};
 			question.onclose = () => answered(question.returnValue === 'yes');
 			question.showModal();
 			clearTimeout(waking);
@@ -269,7 +284,9 @@
 			linkAgainAt = Date.now() + 10_000;
 			throw 'refused';
 		}
-		window.open(url.href, '_blank', 'noopener,noreferrer');
+		// A sheet has nowhere to open it. The phone app catches this and hands it on.
+		if (shell === 'sheet') location.assign(url.href);
+		else window.open(url.href, '_blank', 'noopener,noreferrer');
 		return true;
 	}
 
@@ -330,6 +347,8 @@
 		}
 		el('reload').onclick = load;
 		el('close').onclick = () => close('person');
+		// A sheet has a button of its own for it, which presses this one.
+		el('close').hidden = shell === 'sheet';
 		el('access').onclick = () => showAccess().catch((err) => stop(err.message));
 		bar.hidden = false;
 		load();

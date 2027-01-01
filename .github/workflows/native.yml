@@ -127,6 +127,12 @@ jobs:
           name: pages
           path: apps/slyng/native/build
 
+      # Above all that a bot's dashboard can't reach the app's commands.
+      - name: Test
+        if: matrix.system == 'linux'
+        working-directory: apps/slyng/native/src-tauri
+        run: cargo test --lib --locked
+
       - name: Build
         working-directory: apps/slyng/native
         run: |

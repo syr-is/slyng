@@ -89,6 +89,8 @@ Take the bot's ID from the connected client, or from the statement of a bot you 
 
 - Let only the sites your bot is on frame the page, with `Content-Security-Policy: frame-ancestors https://chat.example`. Send `frame-ancestors 'none'` on every other page.
 - Don't send `X-Frame-Options`.
-- Try it at 320 pixels wide, with a keyboard, and in light and dark. On the desktop and phone apps it opens in the browser.
+- Don't count on cookies or storage from last time. The desktop and phone apps forget them when the dashboard closes. `private_id` is how you recognise someone.
+- Don't put frames of other websites into your page. The desktop app doesn't load them on macOS and Linux.
+- Try it at 320 pixels wide, with a keyboard, and in light and dark. The desktop app opens it in a window of its own, and the phone apps in a sheet.
 
 The [specification](/specs/dashboards) has every message and rule.

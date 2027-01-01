@@ -3693,6 +3693,7 @@ dependencies = [
  "slyng-types",
  "tauri",
  "tauri-build",
+ "tauri-plugin-dashboard-sheet",
  "tauri-plugin-deep-link",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-http",
@@ -4099,6 +4100,17 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-dashboard-sheet"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "url",
 ]
 
 [[package]]

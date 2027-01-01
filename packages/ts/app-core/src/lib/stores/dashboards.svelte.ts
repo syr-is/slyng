@@ -12,16 +12,29 @@ import { apiUrl } from '../host.js';
 import { idpJson, RequestError } from '../idp-fetch.js';
 import { onWsEvent } from './ws.svelte';
 
-let openInBrowser: ((url: string) => Promise<void>) | null = null;
+/** Which dashboard, and where. */
+export interface DashboardPlace {
+	channelId: string;
+	dashboard: DashboardView;
+}
 
 /**
- * The desktop and phone apps set this. A page inside them is too close to the
- * app's own commands, so there a dashboard only ever opens in the system browser.
+ * How the desktop and phone apps open one. A frame in their own page would be too
+ * close to the app's commands, so it gets a web view apart from it.
  */
-export function setDashboardOpener(open: (url: string) => Promise<void>): void {
-	openInBrowser = open;
+export interface DashboardOpener {
+	/** Brings it to the front if it is open already. */
+	show(place: DashboardPlace): Promise<boolean>;
+	open(url: string, place: DashboardPlace): Promise<void>;
+	openInBrowser(url: string): Promise<void>;
 }
-export const opensInBrowser = () => openInBrowser !== null;
+let opener: DashboardOpener | null = null;
+
+export function setDashboardOpener(app: DashboardOpener): void {
+	opener = app;
+}
+/** Whether this is a desktop or phone app. */
+export const hasDashboardOpener = () => opener !== null;
 
 const inChannel = (id: string) => `/channels/${encodeURIComponent(id)}/dashboards`;
 
@@ -40,11 +53,22 @@ export async function openDashboard(
 	});
 	return apiUrl(path);
 }
+/** In a window or sheet of the desktop or phone app. */
+export async function openDashboardInApp(
+	channelId: string,
+	dashboard: DashboardView
+): Promise<void> {
+	if (!opener) throw new Error('Only the apps can do this');
+	const place = { channelId, dashboard };
+	if (await opener.show(place)) return;
+	await opener.open(await openDashboard(channelId, dashboard), place);
+}
+/** In a tab, or from the apps in the system's browser. */
 export async function openDashboardOutside(
 	channelId: string,
 	dashboard: DashboardView
 ): Promise<void> {
-	if (openInBrowser) return openInBrowser(await openDashboard(channelId, dashboard));
+	if (opener) return opener.openInBrowser(await openDashboard(channelId, dashboard));
 	// Opened first, while the click still counts, and then sent on its way.
 	const tab = window.open('', '_blank');
 	if (!tab) throw new Error('Your browser blocked the new tab');

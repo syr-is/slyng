@@ -3,8 +3,9 @@
 	import { Button } from '@slyng/ui/button';
 	import {
 		openDashboard,
+		openDashboardInApp,
 		openDashboardOutside,
-		opensInBrowser
+		hasDashboardOpener
 	} from '@slyng/app-core/stores/dashboards.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import type { DashboardView } from '@slyng/types';
@@ -48,6 +49,11 @@
 			const { origin } = dashboard;
 			page = { url: await openDashboard(channelId, dashboard), origin };
 		});
+	const inApp = () =>
+		open(async () => {
+			await openDashboardInApp(channelId, dashboard);
+			onClosed?.();
+		});
 	const outside = () => open(() => openDashboardOutside(channelId, dashboard));
 
 	function onmessage(event: MessageEvent) {
@@ -89,16 +95,13 @@
 				</ul>
 			{/if}
 			<div class="flex flex-wrap justify-center gap-2">
-				{#if opensInBrowser()}
-					<Button class="tap:h-11" disabled={busy} onclick={outside}>
-						<ExternalLink class="h-4 w-4" /> Open in your browser
-					</Button>
-				{:else}
-					<Button class="tap:h-11" disabled={busy} onclick={here}>Open</Button>
-					<Button class="tap:h-11" variant="outline" disabled={busy} onclick={outside}>
-						<ExternalLink class="h-4 w-4" /> Open in a tab
-					</Button>
-				{/if}
+				<Button class="tap:h-11" disabled={busy} onclick={hasDashboardOpener() ? inApp : here}>
+					Open
+				</Button>
+				<Button class="tap:h-11" variant="outline" disabled={busy} onclick={outside}>
+					<ExternalLink class="h-4 w-4" />
+					{hasDashboardOpener() ? 'Open in your browser' : 'Open in a tab'}
+				</Button>
 			</div>
 		</div>
 	</div>
