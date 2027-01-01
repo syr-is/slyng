@@ -7,9 +7,7 @@
 
 {#if bot}
 	{@const name = botName(bot)}
-	<span
-		class="min-w-0 truncate text-xs font-normal text-muted-foreground"
-		title="{name} did this for them"
-		data-testid="through-bot">through {name}</span
+	<span class="min-w-0 truncate text-xs font-normal text-muted-foreground" data-testid="through-bot"
+		>through {name}</span
 	>
 {/if}

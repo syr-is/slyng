@@ -56,6 +56,8 @@ Moderators of a server have nothing to do with this list. They see what their [r
 
 Messages in servers, groups and ordinary direct messages aren't signed. That someone wrote something is the word of the site. Encrypted direct messages are signed by the device that sent them, and the other person's app checks that.
 
+If you let a [bot act for you](/using/servers#let-a-bot-act-for-you), what it does is signed with its own key and shown as done through that bot. If someone you write with lets a bot read their direct messages, a line above the text field says so. Bots can't read encrypted conversations.
+
 ::: draft
 [Signed actions](/specs/signed-actions) would let anyone check who wrote a message.
 :::

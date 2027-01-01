@@ -64,6 +64,9 @@ What arrives on it:
 | Servers        | `server_create` when the bot was added, `server_update`, `server_delete`, `invites_update`, `emojis_update`                                                      |
 | Calls          | `voice_state_update`                                                                                                                                             |
 | Commands       | `interaction_create`                                                                                                                                             |
+| Grants         | `grant_update`, with the answer to a request, or when a grant is about to end or has ended                                                                       |
+
+If a bot did something for a person, the frame also has `via_bot` with the DID of that bot, and so does a message that it sent.
 
 `user_id_change` says that someone's account has a [new ID](/roadmap/post-quantum-migration), with `from` and `to`. Rename whatever you keep about them. If it is the bot's own ID, the server ends the stream with `disconnected` and `reconnect` set, and the token goes on working.
 
@@ -123,6 +126,18 @@ Apart from `Connect`, each of these takes one message and gives one back.
 | `RespondToInteraction`                                               | The first answer, within 3 seconds                                                              |
 | `SendFollowUp`, `EditInteractionMessage`, `DeleteInteractionMessage` | Everything after it, for up to 15 minutes                                                       |
 
+### Acting for people
+
+| Request                   | What it does                                                                 |
+| ------------------------- | ---------------------------------------------------------------------------- |
+| `GetKey`                  | The bot's own key, if it has one, and the address of the site for signatures |
+| `StartKey`, `RegisterKey` | Registers the first key, with a proof over the `challenge` from `StartKey`   |
+| `RequestGrant`            | Asks someone. Gives the address of the page where they answer                |
+| `GetGrantAnswer`          | The answer, if the bot missed `grant_update`. Empty while there is none      |
+| `VotePoll`                | Votes in a poll, or takes the vote back with an empty list                   |
+
+A call that is done for someone carries the signed action in the metadata `slyng-action-bin`. The request itself stays the same. The site works out what the request does and refuses it if the signature says anything else. What can be done for someone, and what exactly is signed, is in [bot grants](/specs/bot-grants#abilities) and, as a draft, in [signed actions](/specs/signed-actions#what-the-body-is).
+
 ### Calls
 
 | Request           | What it does                                                        |
@@ -158,5 +173,7 @@ Errors are the usual codes of gRPC, with a message that explains them.
 | `UNIMPLEMENTED`      | This server has no such request. It may be older than your copy of `bot.proto` |
 
 When a permission is missing, the metadata of the error has its name in `missing-permission`, such as `BAN_MEMBERS`. `SetMemberMute` and `SetMemberDeaf` are for the calls of a server. `Command` has `bot_permissions`, the permissions the bot needs for it as a number written as text.
+
+When a call for a person is refused, `slyng-error` has one of the [codes for grants](/specs/bot-grants#errors), such as `grant_revoked`.
 
 If you send a message and get `UNAVAILABLE` or `DEADLINE_EXCEEDED`, it may have arrived all the same. The numbers for all limits are in [limits and errors](/bots/limits).

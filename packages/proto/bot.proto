@@ -57,7 +57,7 @@ service Bot {
   rpc CreatePoll(CreatePollRequest) returns (Message);
   rpc EndPoll(MessageRef) returns (Empty);
   rpc ListPollVoters(ListPollVotersRequest) returns (PollVoterList);
-  // Only for a person who allowed it. An empty list takes the vote back.
+  // An empty list takes the vote back.
   rpc VotePoll(VotePollRequest) returns (Empty);
 
   rpc ListThreads(ChannelRef) returns (ThreadList);

@@ -193,6 +193,23 @@ ffmpeg follows redirects and the addresses inside playlists by itself. Without `
 
 **Listening.** `call.on('audio')` and `call.on('video')` give you what others send, as Opus packets and VP8 frames. `createAudioDecoder()` turns the packets into samples.
 
+## Act for people
+
+Give the client a `key` from `newBotKey()` or from `/developers`, and it can ask people to let it do things in their name.
+
+```js
+const request = await client.requestGrant({
+	person: user,
+	abilities: [{ id: 'messages.send', why: 'To post your scores', required: true }]
+});
+await user.send({ content: 'Shall I?', components: [new RowBuilder(request.button())] });
+
+const { grant } = await request.answer(); // throws a GrantError if they refuse
+await client.as(grant).channels.send(channel, 'I won 3 to 1');
+```
+
+Everything done with `client.as()` is signed by itself. `grant` can be stored as JSON. It has a private key in it, so keep it as safe as the token. More is under [Act for people](https://docs.slyng.gg/bots/acting-for-people).
+
 ## Events
 
 | About                    | Events                                                                                                                                                                                                                                                |

@@ -30,9 +30,16 @@ The shield next to a channel or category opens its permissions. Use it for a cha
 
 A bot doesn't use an invite. Its maker gives you an install link, and you pick the server and its permissions there. This works for [public bots](/bots/sharing) and for your own.
 
-::: planned 1.4
-People will be able to let a bot act for them, such as sending messages in their name. The switch **Bots may act for members** in the server settings decides whether that works in your server. It is on at first, and a bot can never do more than the person could.
-:::
+## Let a bot act for you
+
+A bot can ask to do things in your name, such as posting your scores. It sends you a link or a button, which opens a page of your site. There you see who made the bot, what it learns about you, and a switch for each thing it wants to do. You also pick the servers and how long it lasts. If you refuse, it can't ask again for an hour.
+
+- What it sends for you says so next to your name, such as "Ines, through Scorekeeper".
+- It can never do more than you could yourself, and it never gets your password, your keys or your encrypted conversations.
+- If you let it read your direct messages, the people you write with see that before they write.
+- Under **Settings → Connections** you see what each bot may do and when it last did something, and you can end it there.
+
+The switch **Bots may act for members** in the server settings decides whether that works in your server. It is on at first, and then only works for bots that were added to the server.
 
 ## Invite people
 
