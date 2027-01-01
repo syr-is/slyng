@@ -640,6 +640,11 @@ export class LiveKitConnection extends EventEmitter<Events> {
 			if (this.people.delete(person.sid)) this.emit('left', person);
 			return;
 		}
+		// Back before the server noticed that they were gone, which it doesn't say.
+		for (const [sid, older] of this.people) {
+			if (sid === person.sid || older.identity !== person.identity) continue;
+			if (this.people.delete(sid)) this.emit('left', older);
+		}
 		this.people.set(person.sid, person);
 		this.subscribe(person);
 		if (!known) this.emit('joined', person);

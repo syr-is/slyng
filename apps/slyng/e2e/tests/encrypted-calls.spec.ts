@@ -70,6 +70,8 @@ test('whoever runs the server can take part but not listen', async ({ browser })
 	await join(his);
 	await hers.getByTitle('Turn on camera').click();
 
+	// A moment after a server changed, whoever doesn't belong in its calls is removed.
+	await hers.waitForTimeout(2000);
 	const operator = await eavesdrop(browser, space.channels.Workbench, 'did:web:operator.example');
 	await expect
 		.poll(async () => (await received(operator)).framesReceived, { timeout: 20_000 })

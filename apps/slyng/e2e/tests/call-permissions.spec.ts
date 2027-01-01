@@ -105,11 +105,12 @@ test('a bot is held to the permission to speak', async ({ browser }) => {
 		await expect.poll(() => loudest(page)).toBeGreaterThan(0.05);
 		await setEveryone(maren, space, BASE);
 		await hearsNothing(page);
-		// A bot that starts without it stays as well, and is heard once it may.
+		// It starts again before LiveKit noticed that it was gone, stays without
+		// the permission, and is heard once it has it.
 		running.kill();
 		const quiet = startCallBot(bot.token, space.channels.Workbench);
 		try {
-			await page.waitForTimeout(18_000);
+			await expect.poll(() => quiet.last?.members[0]?.ready, { timeout: 20_000 }).toBe(true);
 			await hearsNothing(page);
 			await setEveryone(maren, space, BASE | Permissions.SPEAK);
 			await expect.poll(() => loudest(page)).toBeGreaterThan(0.05);

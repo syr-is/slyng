@@ -77,8 +77,8 @@ jobs:
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
           # Encoding and decoding 720p takes the whole machine, so one by one.
-          pnpm --filter @slyng/e2e e2e bot-video iptv-bot --workers=1
-          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|iptv-bot'
+          pnpm --filter @slyng/e2e e2e bot-video iptv-bot streams --workers=1
+          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|iptv-bot|streams.spec'
 
       - uses: actions/upload-artifact@v7
         if: failure()
