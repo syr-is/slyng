@@ -75,6 +75,27 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_dashboard_visit ON TABLE dashboard_visit COLUMNS user_id, bot_did UNIQUE;
 			DEFINE INDEX IF NOT EXISTS idx_dashboard_visit_bot ON TABLE dashboard_visit COLUMNS bot_did;
 
+			-- Keys that may act for someone here, how they were ended, and what they did.
+			DEFINE TABLE IF NOT EXISTS key_grant SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_key_grant ON TABLE key_grant COLUMNS grant_id UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_key_grant_key ON TABLE key_grant COLUMNS key UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_key_grant_did ON TABLE key_grant COLUMNS did;
+			DEFINE INDEX IF NOT EXISTS idx_key_grant_bot ON TABLE key_grant COLUMNS bot_did;
+			DEFINE INDEX IF NOT EXISTS idx_key_grant_session ON TABLE key_grant COLUMNS session_hash;
+			DEFINE TABLE IF NOT EXISTS key_revocation SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_key_revocation ON TABLE key_revocation COLUMNS grant_id;
+			DEFINE INDEX IF NOT EXISTS idx_key_revocation_did ON TABLE key_revocation COLUMNS did;
+			DEFINE TABLE IF NOT EXISTS used_nonce SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_used_nonce ON TABLE used_nonce COLUMNS expires_at;
+			DEFINE TABLE IF NOT EXISTS signed_action SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_signed_action ON TABLE signed_action COLUMNS action_id UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_signed_action_did ON TABLE signed_action COLUMNS did;
+			DEFINE INDEX IF NOT EXISTS idx_signed_action_bot ON TABLE signed_action COLUMNS bot_did;
+			DEFINE INDEX IF NOT EXISTS idx_signed_action_subject ON TABLE signed_action COLUMNS subject;
+			DEFINE TABLE IF NOT EXISTS connection SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_connection ON TABLE connection COLUMNS did, bot_did, kind UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_connection_bot ON TABLE connection COLUMNS bot_did;
+
 			DEFINE TABLE IF NOT EXISTS webhook SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_server ON TABLE webhook COLUMNS server_id;
 			DEFINE INDEX IF NOT EXISTS idx_webhook_channel ON TABLE webhook COLUMNS channel_id;

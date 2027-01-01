@@ -68,6 +68,9 @@ export class InstanceController {
 		if (body.storage_limit_gb !== undefined) {
 			await this.instanceConfig.setStorageLimitGb(body.storage_limit_gb);
 		}
+		if (body.bots_for_members !== undefined) {
+			await this.instanceConfig.setBotsMayActForMembers(body.bots_for_members);
+		}
 		return { status: 'success', data: await this.instanceConfig.getLimits() };
 	}
 

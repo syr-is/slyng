@@ -148,6 +148,7 @@ import { WellKnownController } from './well-known.controller';
 		InstanceAdminService,
 		DelegationStoreService,
 		RootKeyService,
+		IdentityUpgradeService,
 		RemoteRootKeyService,
 		TransferService
 	]

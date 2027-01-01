@@ -249,6 +249,9 @@ export class AuthService implements OnApplicationBootstrap {
 	/** People whose sessions here just ended. The gateway hangs up on them. */
 	readonly sessionsEnded = new Subject<string>();
 
+	/** Sign-outs: one session, or all of someone's except some. */
+	readonly signedOut = new Subject<{ session_id: string } | { did: string }>();
+
 	/** Sessions from other servers that began before those had to prove who it is. */
 	async onApplicationBootstrap(): Promise<void> {
 		await this.db.getDb().query(
@@ -410,11 +413,13 @@ export class AuthService implements OnApplicationBootstrap {
 
 	async deleteSession(sessionId: string): Promise<void> {
 		await this.sessions.delete(new RecordId('platform_session', sessionId));
+		this.signedOut.next({ session_id: sessionId });
 		this.logger.log(`Session deleted: ${sessionId.slice(0, 8)}...`);
 	}
 
 	async deleteSessionsFor(did: string, keep?: string): Promise<void> {
 		await this.sessions.deleteFor(did, keep ? new RecordId('platform_session', keep) : undefined);
+		this.signedOut.next({ did });
 	}
 
 	/** The bot behind `Bot <token>`, as sent in a header or to the WebSocket. */

@@ -579,12 +579,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
+	/** Somebody isn't in a server anymore. Without `user_id` the server itself is gone. */
+	readonly leftServer = new Subject<{ server_id: string; user_id?: string }>();
+
 	/**
 	 * Drop every server + channel topic for `userId`'s sockets and evict them
 	 * from any voice channel they're in within this server. Called right after
 	 * a kick / ban so the victim stops receiving events immediately.
 	 */
 	async evictUserFromServer(userId: string, serverId: string, channelIds: string[]): Promise<void> {
+		if (serverId) this.leftServer.next({ server_id: serverId, user_id: userId });
 		const topicSet = new Set<string>([serverId, ...channelIds]);
 		const sockets = this.userSockets.get(userId);
 		if (sockets) {

@@ -56,6 +56,22 @@ type AuthedRequest = Request & { user?: { did?: string } };
  * (routes/api/platform/* in the syr repo), OAuth-style error bodies
  * included.
  */
+/**
+ * Whether this is a grant, an action or the like. Whoever got one signed here
+ * could act for the person, so the site only ever makes those itself.
+ */
+export function isStatement(value: unknown): boolean {
+	if (typeof value === 'string') {
+		try {
+			return isStatement(JSON.parse(value) as object);
+		} catch {
+			return false;
+		}
+	}
+	const type = (value as { type?: unknown } | null)?.type;
+	return typeof type === 'string' && /^(syr|slyng)\./.test(type);
+}
+
 @ApiTags('platform')
 @Controller('platform')
 export class PlatformController {
@@ -198,6 +214,9 @@ export class PlatformController {
 	@ApiOperation({ summary: 'Sign a JCS-canonicalized payload with the delegate key' })
 	async sign(@Req() req: Request & { platform?: PlatformTokenContext }, @Body() body: PlatformSignDto) {
 		const ctx = req.platform!;
+		if (isStatement(body.payload)) {
+			this.oauthError(400, 'sign_failed', 'Grants and actions are not signed for others');
+		}
 		try {
 			return await this.platform.signContent(
 				ctx.did,
@@ -220,6 +239,9 @@ export class PlatformController {
 		const ctx = req.platform!;
 		if (ctx.did !== body.did || ctx.delegatedKey.platform_origin !== body.platform_origin) {
 			this.oauthError(403, 'forbidden', 'Token does not match the requested delegation');
+		}
+		if (isStatement(body.challenge)) {
+			this.oauthError(400, 'sign_failed', 'Grants and actions are not signed for others');
 		}
 		try {
 			return await this.platform.signChallenge(body.did, body.platform_origin, body.challenge);

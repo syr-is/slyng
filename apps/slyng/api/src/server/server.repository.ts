@@ -32,6 +32,8 @@ export interface ServerRow extends Record<string, unknown> {
 	/** Owner DID — an identity string, not a record link. */
 	owner_id: string;
 	member_count: number;
+	/** Whether installed bots may act for members. Only `false` stops them. */
+	bots_for_members?: boolean;
 	created_at: Date;
 	updated_at: Date;
 }

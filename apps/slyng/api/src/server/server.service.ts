@@ -120,6 +120,7 @@ export class ServerService {
 			icon_url?: string | null;
 			banner_url?: string | null;
 			invite_background_url?: string | null;
+			bots_for_members?: boolean;
 		}
 	) {
 		const server = await this.servers.findById(serverId);
@@ -132,6 +133,7 @@ export class ServerService {
 		if (data.icon_url !== undefined) merge.icon_url = data.icon_url;
 		if (data.banner_url !== undefined) merge.banner_url = data.banner_url;
 		if (data.invite_background_url !== undefined) merge.invite_background_url = data.invite_background_url;
+		if (data.bots_for_members !== undefined) merge.bots_for_members = data.bots_for_members;
 
 		await this.servers.merge(serverId, merge);
 		await this.audit.record({
@@ -318,6 +320,7 @@ export class ServerService {
 			this.webhooks.deleteWhere({ server_id: id })
 		]);
 		await this.servers.delete(serverId);
+		this.gateway?.leftServer?.next({ server_id: serverId });
 
 		this.logger.log(`Server deleted: ${serverId}`);
 	}

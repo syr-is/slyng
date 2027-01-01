@@ -47,7 +47,7 @@ function site() {
 				merge: async (_: unknown, change: any) => void Object.assign(world.visit, change)
 			} as any,
 			{
-				former: async (id: string) =>
+				former: (id: string) =>
 					Object.entries(world.moved).find(([, to]) => to === id)?.[0] ?? null
 			} as any,
 			{

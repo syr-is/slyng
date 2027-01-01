@@ -181,6 +181,22 @@ export class PlatformService {
 			});
 	}
 
+	/**
+	 * Sign one of our own statements, such as a grant, with the site's key for
+	 * someone. Also with one that isn't used anymore, which may still end what it gave.
+	 */
+	async signStatement<T extends object>(
+		publicKey: string,
+		statement: T
+	): Promise<T & { signature: string }> {
+		const dk = await this.delegatedKeys.findByPublicKey(publicKey);
+		if (!dk?.aegis_delegate) throw new Error('No such key here.');
+		const signature = await this.crypto.withDelegateKey(dk.aegis_delegate, async (seed) =>
+			encodeMultibase(await sign(canonicalize(statement as Record<string, unknown>), seed))
+		);
+		return { ...statement, signature };
+	}
+
 	/** Sign content with a platform delegation key (signing-as-a-service). */
 	async signContent(
 		did: string,

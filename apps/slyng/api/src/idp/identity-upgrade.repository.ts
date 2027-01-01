@@ -31,6 +31,10 @@ const swap = (column: string) => `IF ${column} = $from { $to } ELSE { ${column} 
 const REWRITE: string[] = [
 	...Object.entries(SHORT_LIVED).map(([table, column]) => `DELETE ${table} WHERE ${column} = $from`),
 	`DELETE kv WHERE value.did = $from OR string::ends_with(<string>record::id(id), ':' + $from)`,
+	// A grant names both IDs, so none of them fits anymore. Bots ask again.
+	`UPDATE key_grant SET ended_at = time::now(), end_reason = 'moved'
+	 WHERE (did = $from OR bot_did = $from) AND ended_at IS NONE RETURN NONE`,
+	`DELETE connection WHERE needs_grant = true AND (did = $from OR bot_did = $from)`,
 	// Dashboards that are open.
 	`UPDATE kv SET value.bot_did = $to WHERE value.bot_did = $from RETURN NONE`,
 	...OWNED.flatMap((table) => [

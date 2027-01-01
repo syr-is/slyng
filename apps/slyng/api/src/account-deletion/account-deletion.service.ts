@@ -5,6 +5,7 @@ import { stringToRecordId, WsOp, type AccountDeletionCheck, type Attachment } fr
 import { DbService } from '../db/db.service';
 import type { AccountDeletionDto } from '../dto';
 import { ChatGateway } from '../gateway/chat.gateway';
+import { GrantsService } from '../grants/grants.service';
 import { GroupService } from '../group/group.service';
 import { CredentialsService } from '../idp/credentials.service';
 import { IdpAuditService } from '../idp/idp-audit.service';
@@ -48,6 +49,7 @@ export class AccountDeletionService {
 		private readonly members: MemberService,
 		private readonly relations: RelationService,
 		private readonly groups: GroupService,
+		private readonly grants: GrantsService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway
 	) {}
@@ -108,6 +110,7 @@ export class AccountDeletionService {
 	): Promise<void> {
 		// First, or an import could still be adding files.
 		await this.transfers.removeAll(did);
+		await this.grants.endAll(did);
 		for (const id of this.idsOf(did)) await this.deleteFiles(id, elsewhere.length > 0);
 		if (!elsewhere.length) {
 			await this.leaveServersAndFriends(did);
@@ -245,6 +248,10 @@ export class AccountDeletionService {
 		const byDid = [
 			'identity',
 			'delegated_key',
+			'key_grant',
+			'key_revocation',
+			'signed_action',
+			'connection',
 			'identity_rotation',
 			'second_factor',
 			'bot',
@@ -275,6 +282,7 @@ export class AccountDeletionService {
 			 FOR $id IN $dids { ${byDid.map((t) => `DELETE ${t} WHERE did = $id;`).join('\n')} };
 			 DELETE bot_token WHERE bot_did = $did;
 			 DELETE bot_command WHERE bot_did = $did;
+			 DELETE connection WHERE bot_did = $did;
 			 DELETE identity_alias WHERE to = $did;
 			 DELETE profile WHERE account_id = $account;
 			 DELETE folder WHERE owner_id = $did;

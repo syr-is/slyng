@@ -22,7 +22,7 @@ import { IdpAuditService } from '../idp/idp-audit.service';
 import { IdpCryptoService } from '../idp/idp-crypto.service';
 import { IdpPublicService } from '../idp/idp-public.service';
 import { KvService } from '../idp/kv.service';
-import { keyedHash } from '../idp/server-secret';
+import { privateId } from '../idp/private-id';
 import { SiteKeyService } from '../idp/site-key.service';
 import { BotRepository, type BotWithDashboard } from '../integration/integration.repository';
 import { VoiceService } from '../voice/voice.service';
@@ -164,7 +164,7 @@ export class DashboardService {
 			type: 'slyng.dashboard-launch/0.1',
 			audience: origin,
 			bot: bot.did,
-			private_id: await this.privateId(did, bot.did),
+			private_id: privateId(this.crypto.serverSecret(), this.aliases, did, bot.did),
 			surface,
 			...where,
 			nonce,
@@ -213,16 +213,6 @@ export class DashboardService {
 	async frameOrigin(botDid: string): Promise<string | null> {
 		const [bot] = await this.withDashboard([botDid]);
 		return bot ? new URL(bot.dashboard.url).origin : null;
-	}
-
-	/**
-	 * What this bot knows the person by. Made from the oldest ID of both, so it
-	 * stays the same when either of them moves to a newer kind of ID.
-	 */
-	private async privateId(did: string, botDid: string): Promise<string> {
-		const oldest = async (id: string) => (await this.aliases.former(id)) ?? id;
-		const pair = `${await oldest(did)}\n${await oldest(botDid)}`;
-		return `pid_${keyedHash(this.crypto.serverSecret(), 'dashboard-private-id', pair)}`;
 	}
 
 	/** Someone whose account is on another site shares only the ID from here. */

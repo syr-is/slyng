@@ -23,6 +23,13 @@ import {
 	PinnedMessageRepository,
 	PollVoteRepository
 } from '../message/message.repository';
+import {
+	ConnectionRepository,
+	KeyGrantRepository,
+	KeyRevocationRepository,
+	SignedActionRepository,
+	UsedNonceRepository
+} from '../grants/grants.repository';
 import { VoiceStateRepository } from '../voice/voice.repository';
 import { UserRepository, PlatformSessionRepository } from '../auth/user.repository';
 import { UploadRepository } from '../upload/upload.repository';
@@ -77,6 +84,11 @@ import { IdpAuditRepository } from '../idp/idp-audit.repository';
 import { TransferRepository } from '../idp/transfer.repository';
 
 const repositories = [
+	KeyGrantRepository,
+	KeyRevocationRepository,
+	UsedNonceRepository,
+	SignedActionRepository,
+	ConnectionRepository,
 	ServerRepository,
 	ServerMemberRepository,
 	ServerRoleRepository,

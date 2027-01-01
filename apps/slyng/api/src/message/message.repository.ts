@@ -45,6 +45,10 @@ export interface MessageRow extends Record<string, unknown> {
 	kinds?: ContentKind[];
 	/** A bot or a webhook wrote it. Stored, as it outlives the bot. Absent like `kinds`. */
 	from_bot?: boolean;
+	/** The bot that did this for the sender, with a grant. */
+	via_bot?: string;
+	/** The `signed_action` behind it. */
+	action_id?: string;
 	pinned?: boolean;
 	pinned_at?: Date;
 	pinned_by?: string;
