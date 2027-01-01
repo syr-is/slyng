@@ -80,6 +80,12 @@ export class ConnectionsService {
 		return row && !hasRunOut(row) ? row : this.forgetOld(row);
 	}
 
+	/** For someone who only kept its ID. Null if it is gone or has run out. */
+	async byId(id: string): Promise<ConnectionRow | null> {
+		const row = await this.connections.findById(id);
+		return row && !hasRunOut(row) ? row : this.forgetOld(row);
+	}
+
 	/** Call this when it is used. */
 	touch(row: ConnectionRow): Promise<void> {
 		return this.connections.touch(row.id);

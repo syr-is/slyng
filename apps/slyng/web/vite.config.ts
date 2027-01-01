@@ -30,6 +30,8 @@ export default defineConfig({
 			// syr discovery endpoints — served by the API at the site root so
 			// federated consumers can resolve local identities
 			'/.well-known': apiProxy,
+			// Sign in with Slyng, which websites look for at the root as well
+			'/oauth': apiProxy,
 			'/ws': {
 				target: apiProxy,
 				ws: true

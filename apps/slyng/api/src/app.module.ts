@@ -35,6 +35,7 @@ import { ServerMediaModule } from './server-media/server-media.module';
 import { ClipsModule } from './clips/clips.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { GrantsModule } from './grants/grants.module';
+import { SignInModule } from './sign-in/sign-in.module';
 import { ReportModule } from './report/report.module';
 import { join } from 'node:path';
 
@@ -78,6 +79,7 @@ import { join } from 'node:path';
 		InteractionModule,
 		DashboardModule,
 		GrantsModule,
+		SignInModule,
 		BotApiModule
 	],
 	providers: [
