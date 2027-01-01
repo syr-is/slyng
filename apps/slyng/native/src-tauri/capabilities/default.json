@@ -4,6 +4,7 @@
 	"description": "Default capability set for Slyng native shell",
 	"windows": ["main"],
 	"permissions": [
+		"app-commands",
 		"core:default",
 		"store:default",
 		"http:default",

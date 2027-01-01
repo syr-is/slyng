@@ -1,5 +1,6 @@
 mod auth;
 mod commands;
+mod dashboard;
 #[cfg(desktop)]
 mod desktop;
 mod realtime;
@@ -7,9 +8,11 @@ mod session_store;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple_webview;
 
+/// The window with the app itself. Every other one shows somebody else's page.
+const MAIN: &str = "main";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-	#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 	use tauri::Manager;
 
 	let builder = tauri::Builder::default()
@@ -20,7 +23,9 @@ pub fn run() {
 	// Mobile: register the slyng:// scheme via the deep-link plugin so
 	// the OAuth callback URL routes back into the app.
 	#[cfg(any(target_os = "android", target_os = "ios"))]
-	let builder = builder.plugin(tauri_plugin_deep_link::init());
+	let builder = builder
+		.plugin(tauri_plugin_deep_link::init())
+		.plugin(tauri_plugin_dashboard_sheet::init());
 
 	let builder = builder
 		.manage(auth::ClientHandle::new())
@@ -68,128 +73,151 @@ pub fn run() {
 
 			Ok(())
 		})
-		.invoke_handler(tauri::generate_handler![
-			#[cfg(desktop)]
-			desktop::desktop_features,
-			#[cfg(desktop)]
-			desktop::restart,
-			// Auth (orchestration: start_login + logout live in `auth.rs`).
-			auth::start_login,
-			auth::logout,
-			commands::session_token,
-			commands::me,
-			commands::login_complete,
-			// Servers + members + bans + invites + audit + trash.
-			commands::servers_list,
-			commands::server_get,
-			commands::server_create,
-			commands::server_update,
-			commands::server_delete,
-			commands::server_leave,
-			commands::server_transfer_ownership,
-			commands::server_channels,
-			commands::server_members,
-			commands::server_members_page,
-			commands::server_voice_states,
-			commands::server_create_channel,
-			commands::member_kick,
-			commands::member_ban,
-			commands::member_unban,
-			commands::list_bans,
-			commands::member_messages,
-			commands::member_message_stats,
-			commands::purge_member_messages,
-			commands::member_ban_history,
-			commands::audit_log,
-			commands::member_audit_log,
-			commands::invites_create,
-			commands::invites_list,
-			commands::invite_delete,
-			commands::update_invite,
-			commands::trash_channels,
-			commands::trash_roles,
-			commands::trash_messages,
-			// Top-level invites.
-			commands::invite_preview,
-			commands::invite_join,
-			// Roles.
-			commands::roles_list,
-			commands::role_create,
-			commands::role_update,
-			commands::role_delete,
-			commands::role_swap,
-			commands::role_reorder,
-			commands::role_assign,
-			commands::role_unassign,
-			commands::my_permissions,
-			commands::role_permission_tree,
-			commands::role_member_permissions,
-			commands::role_restore,
-			commands::role_hard_delete,
-			// Channels.
-			commands::channel_messages,
-			commands::channel_send,
-			commands::channel_edit_message,
-			commands::channel_delete_message,
-			commands::channel_clear_embeds,
-			commands::channel_pins,
-			commands::channel_pin,
-			commands::channel_unpin,
-			commands::channel_typing,
-			commands::channel_update,
-			commands::channel_delete,
-			commands::channel_restore,
-			commands::channel_hard_delete,
-			commands::channel_restore_message,
-			commands::channel_hard_delete_message,
-			commands::channel_reorder,
-			// Categories.
-			commands::categories_list,
-			commands::category_create,
-			commands::category_update,
-			commands::category_delete,
-			commands::category_swap,
-			commands::category_reorder,
-			// Users.
-			commands::users_me,
-			commands::users_resolve,
-			commands::users_update_me,
-			commands::dm_channels,
-			commands::create_dm,
-			// Relations.
-			commands::relations_snapshot,
-			commands::list_friends,
-			commands::list_blocked,
-			commands::list_ignored,
-			commands::friend_send,
-			commands::friend_accept,
-			commands::friend_decline,
-			commands::friend_remove,
-			commands::block,
-			commands::unblock,
-			commands::ignore,
-			commands::unignore,
-			// Voice / uploads / overrides.
-			commands::voice_token,
-			commands::upload_presign,
-			commands::upload_finalize,
-			commands::overrides_list,
-			commands::overrides_for_channel,
-			commands::overrides_for_category,
-			commands::override_upsert,
-			commands::override_delete,
-			// Realtime (WS).
-			realtime::realtime_connect,
-			realtime::realtime_disconnect,
-			realtime::realtime_send,
-			realtime::realtime_subscribe_channels,
-			realtime::realtime_unsubscribe_channels,
-			realtime::realtime_send_typing,
-		]);
+		.on_window_event(|window, event| {
+			// Without the app there is nobody to sign out or switch sites.
+			if window.label() == MAIN && matches!(event, tauri::WindowEvent::Destroyed) {
+				dashboard::close_all(window.app_handle());
+			}
+		})
+		.invoke_handler(commands());
 
 	builder
 		.run(tauri::generate_context!())
 		.expect("error while running tauri application");
+}
+
+/// The commands of the app. They are for its own page only: nothing here may
+/// answer a dashboard, which has a window too. `permissions/app.toml` grants
+/// them to the main window, and this is a second lock behind it.
+fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+	let run: Box<dyn Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
+		#[cfg(desktop)]
+		desktop::desktop_features,
+		#[cfg(desktop)]
+		desktop::restart,
+		// Auth (orchestration: start_login + logout live in `auth.rs`).
+		auth::start_login,
+		auth::logout,
+		commands::session_token,
+		commands::me,
+		commands::login_complete,
+		// Servers + members + bans + invites + audit + trash.
+		commands::servers_list,
+		commands::server_get,
+		commands::server_create,
+		commands::server_update,
+		commands::server_delete,
+		commands::server_leave,
+		commands::server_transfer_ownership,
+		commands::server_channels,
+		commands::server_members,
+		commands::server_members_page,
+		commands::server_voice_states,
+		commands::server_create_channel,
+		commands::member_kick,
+		commands::member_ban,
+		commands::member_unban,
+		commands::list_bans,
+		commands::member_messages,
+		commands::member_message_stats,
+		commands::purge_member_messages,
+		commands::member_ban_history,
+		commands::audit_log,
+		commands::member_audit_log,
+		commands::invites_create,
+		commands::invites_list,
+		commands::invite_delete,
+		commands::update_invite,
+		commands::trash_channels,
+		commands::trash_roles,
+		commands::trash_messages,
+		// Top-level invites.
+		commands::invite_preview,
+		commands::invite_join,
+		// Roles.
+		commands::roles_list,
+		commands::role_create,
+		commands::role_update,
+		commands::role_delete,
+		commands::role_swap,
+		commands::role_reorder,
+		commands::role_assign,
+		commands::role_unassign,
+		commands::my_permissions,
+		commands::role_permission_tree,
+		commands::role_member_permissions,
+		commands::role_restore,
+		commands::role_hard_delete,
+		// Channels.
+		commands::channel_messages,
+		commands::channel_send,
+		commands::channel_edit_message,
+		commands::channel_delete_message,
+		commands::channel_clear_embeds,
+		commands::channel_pins,
+		commands::channel_pin,
+		commands::channel_unpin,
+		commands::channel_typing,
+		commands::channel_update,
+		commands::channel_delete,
+		commands::channel_restore,
+		commands::channel_hard_delete,
+		commands::channel_restore_message,
+		commands::channel_hard_delete_message,
+		commands::channel_reorder,
+		// Categories.
+		commands::categories_list,
+		commands::category_create,
+		commands::category_update,
+		commands::category_delete,
+		commands::category_swap,
+		commands::category_reorder,
+		// Users.
+		commands::users_me,
+		commands::users_resolve,
+		commands::users_update_me,
+		commands::dm_channels,
+		commands::create_dm,
+		// Relations.
+		commands::relations_snapshot,
+		commands::list_friends,
+		commands::list_blocked,
+		commands::list_ignored,
+		commands::friend_send,
+		commands::friend_accept,
+		commands::friend_decline,
+		commands::friend_remove,
+		commands::block,
+		commands::unblock,
+		commands::ignore,
+		commands::unignore,
+		// Voice / uploads / overrides.
+		commands::voice_token,
+		commands::upload_presign,
+		commands::upload_finalize,
+		commands::overrides_list,
+		commands::overrides_for_channel,
+		commands::overrides_for_category,
+		commands::override_upsert,
+		commands::override_delete,
+		// Realtime (WS).
+		realtime::realtime_connect,
+		realtime::realtime_disconnect,
+		realtime::realtime_send,
+		realtime::realtime_subscribe_channels,
+		realtime::realtime_unsubscribe_channels,
+		realtime::realtime_send_typing,
+		// Dashboards of bots.
+		dashboard::dashboard_show,
+		dashboard::dashboard_open,
+	]);
+	move |invoke| {
+		if invoke.message.webview_ref().label() != MAIN {
+			invoke.resolver.reject("Only the app itself can do this");
+			return true;
+		}
+		run(invoke)
+	}
 }
 
 #[cfg(target_os = "ios")]
