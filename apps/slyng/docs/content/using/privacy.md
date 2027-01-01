@@ -64,7 +64,7 @@ Messages in servers, groups and ordinary direct messages aren't signed. That som
 
 Pictures and link previews from other websites come through your site, so those websites don't see your address. There are three exceptions. Video players, such as YouTube's, connect to their own website directly, and so does the GIF search. A file that is too big for your site to pass on loads directly only if you agree.
 
-Bots can have a [dashboard](/bots/dashboards), which is a website of whoever made the bot. Nothing loads from it until you press **Open**. Then it sees your address, as any website does, and gets an ID for you that no other bot gets. It only learns who you are if you agree. **Settings**, then **Bots**, lists those you told, and there you can stop.
+Bots can have a [dashboard](/bots/dashboards), which is a website of whoever made the bot. Nothing loads from it until you press **Open**. Then it sees your address, as any website does, and gets an ID for you that no other bot gets. In the desktop and phone apps it opens in a window or sheet of its own, which can't reach the app or your account. It only learns who you are if you agree. **Settings**, then **Bots**, lists those you told, and there you can stop.
 
 When you follow a link to another website, Slyng asks first. You can add websites you trust under **Trusted domains** in Settings.
 
