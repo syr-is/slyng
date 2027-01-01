@@ -72,3 +72,36 @@ test('a pasted link to this site opens in the app, and others ask first', async 
 	await expect(warning).toHaveCount(0);
 	expect(page.context().pages()).toHaveLength(1);
 });
+
+test('opening a profile from the card still asks after the card has closed', async ({
+	browser
+}) => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	const space = await makeServer(maren, [teo]);
+	const page = await maren.open(browser);
+	// As if Teo's profile were on another site.
+	await page.route(/well-known(\/|%2F)syr(\/|%2F)did/, async (route) => {
+		const response = await route.fetch();
+		const manifest = await response.json();
+		await route.fulfill({ response, json: { ...manifest, web_profile: 'https://a.example/teo' } });
+	});
+	await page.goto(space.url('lounge'));
+	const his = await teo.open(browser, space.url('lounge'));
+	await send(his, 'Hello from elsewhere');
+
+	const row = page.locator('[data-message-id]').filter({ hasText: 'Hello from elsewhere' });
+	await row.getByText('Teo', { exact: true }).hover();
+	// By its text: the question hides everything else from screen readers.
+	const link = page.getByText('Open profile');
+	await link.click();
+	const question = page.getByRole('dialog', { name: 'Leaving slyng' });
+	await expect(question).toBeVisible();
+	await page.mouse.move(2, 2);
+	await expect(link).toHaveCount(0);
+	await expect(question.getByText('https://a.example/teo')).toBeVisible();
+
+	const opened = page.context().waitForEvent('page');
+	await question.getByRole('button', { name: 'Continue' }).click();
+	expect((await opened).url()).toMatch(/a\.example|about:blank|chrome-error/);
+	await expect(question).toHaveCount(0);
+});
