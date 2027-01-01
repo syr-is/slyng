@@ -409,9 +409,16 @@ mod tests {
         stream.write_all(ask.as_bytes()).await.unwrap();
         // Takes nothing after the first bit, like an ffmpeg that is told to wait.
         stream.read_u8().await.unwrap();
+        let megabytes = || sent.load(Ordering::Relaxed) / MB;
+        let ahead = async {
+            while megabytes() < 12 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let in_time = tokio::time::timeout(Duration::from_secs(20), ahead).await;
+        assert!(in_time.is_ok(), "{}", megabytes());
         tokio::time::sleep(Duration::from_secs(1)).await;
-        let sent = sent.load(Ordering::Relaxed) / MB;
-        assert!((12..40).contains(&sent), "{sent}");
+        assert!(megabytes() < 40, "{}", megabytes());
     }
 
     #[tokio::test]

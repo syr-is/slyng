@@ -97,7 +97,9 @@ jobs:
           rustup component add rustfmt clippy
           cargo fmt --all --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked -p slyng-bot-media
+          cargo test --locked -p slyng-bot-media -- --skip player::
+          # These play videos by the clock, so nothing else may run next to them.
+          cargo test --locked -p slyng-bot-media --lib player:: -- --test-threads=1
           node notices.mjs
           node ../../ts/bot-media/build.mjs
 
