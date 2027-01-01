@@ -54,13 +54,24 @@ Files and pictures in chats without encryption have a web address of their own. 
 
 Moderators of a server have nothing to do with this list. They see what their [role](/using/roles) lets them see in their own server.
 
-Messages in servers, groups and ordinary direct messages aren't signed. That someone wrote something is the word of the site. Encrypted direct messages are signed by the device that sent them, and the other person's app checks that.
+## Who signed a message
 
-If you let a [bot act for you](/using/servers#let-a-bot-act-for-you), what it does is signed with its own key and shown as done through that bot. If someone you write with lets a bot read their direct messages, a line above the text field says so. Bots can't read encrypted conversations.
+Your device signs what you write, and so does a moderator's device when it deletes a message or bans someone. Point at a message, or tap it, and press **Who signed this**. One sentence tells you who it was, and a table below shows the keys.
 
-::: draft
-[Signed actions](/specs/signed-actions) would let anyone check who wrote a message.
-:::
+| It says                             | What that means                                                                                |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Signed by Ines, on their own device | A key that only that device has signed it                                                      |
+| Signed by chat.example for Ines     | The site signed, because the device had no key. That is the word of the site and proves less   |
+| Signed by Scorekeeper for Ines      | A bot did it, with permission from Ines                                                        |
+| Not signed                          | Normal for messages from before 1.4, and for some that bots and accounts from other sites send |
+
+Under **Details**, **Copy proof** gives you something that others can check without Slyng. It doesn't contain the text. Direct messages and groups don't have it, so nobody can use it to prove to others what you wrote there.
+
+The result is worked out by your site. To check it without trusting the host, use the proof. The [specification](/specs/signed-actions) says how.
+
+**Settings**, then **Security**, lists the devices that sign for you. **End** signs a device out, and what it signed before stays valid.
+
+If you let a [bot act for you](/using/servers#let-a-bot-act-for-you), what it does is shown as done through that bot, next to your name. If someone you write with lets a bot read their direct messages, a line above the text field says so. Bots can't read encrypted conversations.
 
 ## What other websites can see
 
@@ -74,7 +85,7 @@ When you follow a link to another website, Slyng asks first. You can add website
 
 ## Keep your account safe
 
-**Settings**, then **Security**, has a second step for signing in, your devices, a new recovery code, and **Change password**, which signs you out everywhere else.
+**Settings**, then **Security**, has a second step for signing in, your devices with a button to sign each one out, a new recovery code, and **Change password**, which signs you out everywhere else.
 
 ## Delete your account
 
@@ -82,6 +93,7 @@ You can delete a local account in **Settings**, under **Security**, with **Delet
 
 - If you own servers, hand them over or delete them first.
 - Your messages stay under the name "Deleted account", unless you choose **Also erase all my messages**. Files you sent are removed in both cases.
+- The signatures on your messages and your devices' keys are deleted. Messages that stay show "Not signed".
 - Your bots are deleted with your account.
 - Other sites aren't told. What they already copied, such as your public profile, may stay there.
 

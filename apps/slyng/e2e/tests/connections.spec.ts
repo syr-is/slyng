@@ -5,6 +5,7 @@ import { allowMoves, makeAdmin, move, signUpBefore } from '../lib/older';
 import { makeServer, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
 import { makeExport, openZip, saveExport } from '../lib/transfers';
+import { row, send } from '../lib/ui';
 
 // One of these changes who may move for the whole site.
 test.describe.configure({ mode: 'default' });
@@ -77,7 +78,9 @@ test('settings list what bots may do, and removing one ends it at once', async (
 	await entry.getByRole('button', { name: 'Remove Helper' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
 	await expect(page.getByText('None. When you let a bot act for you')).toBeVisible();
-	expect((await grantsOf(maren.did)).map((g: any) => g.end_reason)).toEqual(['removed', 'removed']);
+	// Her own browser has one as well, which this has nothing to do with.
+	const given = (await grantsOf(maren.did)).filter((g: any) => g.holder_kind === 'bot');
+	expect(given.map((g: any) => g.end_reason)).toEqual(['removed', 'removed']);
 	// Each has a statement that says so, signed with the site's key for her.
 	const [signed] = await sql(`SELECT * FROM key_revocation WHERE did = '${maren.did}'`);
 	expect(signed.map((r: any) => r.statement.mode)).toEqual(['ended', 'ended']);
@@ -141,4 +144,42 @@ test('a server can turn off bots that act for its members', async ({ browser }) 
 	await expect.poll(allowed).toBe(false);
 	// What was being typed is still there.
 	await expect(name).toHaveValue('Wednesday Club');
+});
+
+test('with a new ID the app makes a new key, and older signatures stay good', async ({
+	browser
+}) => {
+	const [admin, maren] = await Promise.all([signUp('Ada'), signUpBefore('Maren')]);
+	const space = await makeServer(maren);
+	const page = await maren.open(browser, space.url('lounge'));
+	const live = async (did: string) =>
+		(await grantsOf(did)).filter((g: any) => !g.end_reason && g.holder_kind === 'device').length;
+	await expect.poll(() => live(maren.did)).toBe(1);
+	await send(page, 'From before');
+	await expect(row(page, 'From before')).toBeVisible();
+
+	await allowMoves(await makeAdmin(admin), 'everyone');
+	const moved = await move(maren);
+	await allowMoves(admin, 'off');
+	await expect.poll(() => live(moved.did)).toBe(1);
+	const signed = async (text: string) => {
+		const path = `/channels/${space.channels.lounge}/messages`;
+		const all = await moved.ok('GET', path);
+		// The latest, as it may have been sent more than once.
+		const { id } = all.filter((m: any) => m.content === text).at(-1);
+		return (await moved.ok('GET', `${path}/${id}/signature`)).signature;
+	};
+	await expect(async () => {
+		await send(page, 'From after');
+		expect(await signed('From after')).toMatchObject({
+			did: moved.did,
+			signed_by: 'device',
+			result: 'verified'
+		});
+	}).toPass();
+	expect(await signed('From before')).toMatchObject({
+		did: moved.did,
+		signed_by: 'device',
+		result: 'verified'
+	});
 });

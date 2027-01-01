@@ -13,15 +13,15 @@ Since 1.2 a separate program, `slyng-worker`, puts these files together and read
 
 ## What's in the file
 
-| Path               | Content                                                                                                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `records/*.json`   | Lists of `posts`, `stories`, `uploads`, `emojis`, `gifs`, `comments`, `reactions` and `follows`                                                                |
-| `profile.json`     | Display name, bio, picture and banner, with the profile's signature                                                                                            |
-| `identity.json`    | The DID, the first public key, the rotation chain and the locked key                                                                                           |
-| `connections.json` | Since 1.4. The bots and websites the person approved, and the signed grants and revocations, which are described in the draft on [key trees](/specs/key-trees) |
-| `assets.json`      | A list of the files, each with `key` and `mime`                                                                                                                |
-| `assets/{key}`     | The files themselves                                                                                                                                           |
-| `manifest.json`    | A list of all the others with their hashes, and the signature                                                                                                  |
+| Path               | Content                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `records/*.json`   | Lists of `posts`, `stories`, `uploads`, `emojis`, `gifs`, `comments`, `reactions` and `follows`                                                   |
+| `profile.json`     | Display name, bio, picture and banner, with the profile's signature                                                                               |
+| `identity.json`    | The DID, the first public key, the rotation chain and the locked key                                                                              |
+| `connections.json` | Since 1.4. The bots and websites the person approved, and the signed grants and revocations, which are described in [key trees](/specs/key-trees) |
+| `assets.json`      | A list of the files, each with `key` and `mime`                                                                                                   |
+| `assets/{key}`     | The files themselves                                                                                                                              |
+| `manifest.json`    | A list of all the others with their hashes, and the signature                                                                                     |
 
 It holds what belongs to the identity. Servers, channels, chat messages, direct messages, friends and the keys for encrypted messages belong to the site and aren't in it. Only files that the person uploaded to the site and still uses in a record or the profile are included.
 

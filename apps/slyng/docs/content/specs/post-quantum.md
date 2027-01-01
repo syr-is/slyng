@@ -205,7 +205,7 @@ What somebody has already recorded can't be protected afterwards.
 
 Keys of sites, devices and bots stay Ed25519 or P-256 for now. An ML-DSA signature is about 50 times as large, and a message can carry several.
 
-They have to change before quantum computers can break them, since a site's key is part of [signing in](/specs/platform-sign-in#4-what-the-site-checks). How is part of the [key trees](/specs/key-trees) draft.
+They have to change before quantum computers can break them, since a site's key is part of [signing in](/specs/platform-sign-in#4-what-the-site-checks). How is an open part of [key trees](/specs/key-trees#coming-in-0-2).
 
 ## Security
 

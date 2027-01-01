@@ -4,6 +4,7 @@
 	import { PinOff, Pin, Loader2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { WsOp } from '@slyng/types';
+	import { unpinMessage } from '@slyng/app-core/signing/actions';
 	import { api } from '@slyng/app-core/api';
 	import ThroughBot from './through-bot.svelte';
 	import { onWsEvent } from '@slyng/app-core/stores/ws.svelte';
@@ -25,6 +26,7 @@
 
 	const {
 		open,
+		serverId,
 		channelId,
 		canModerate,
 		showRemoved = false,
@@ -32,6 +34,7 @@
 		onJump
 	}: {
 		open: boolean;
+		serverId: string;
 		channelId: string;
 		canModerate: boolean;
 		/** Mirrors the channel header's "show removed messages" toggle. */
@@ -67,7 +70,7 @@
 
 	async function handleUnpin(messageId: string) {
 		try {
-			await api.channels.unpin(channelId, messageId);
+			await unpinMessage({ server: serverId, channel: channelId }, messageId);
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to unpin');
 		}

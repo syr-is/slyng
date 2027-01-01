@@ -20,6 +20,7 @@ The current release has two halves: keys made to hold up against quantum compute
 - **[Bots that act for you](/using/servers#let-a-bot-act-for-you)** ask first, on a clear screen, and everyone sees what they did.
 - **[A list of public bots](/bots/sharing#finding-public-bots)** on every site, for bots whose owners want to be found.
 - **[Permissions](/using/roles)** for embeds, files and speaking now count, moderators can mute and deafen people in calls, and errors say which permission is missing.
+- **[Signed actions](/specs/signed-actions)**: messages and moderation are signed by the device that did them, and everyone can look at who signed.
 
 It builds on 1.3, which brought [bots](/bots) with commands, buttons and calls, message requests, and these docs.
 
@@ -27,14 +28,15 @@ Search has no text index, although one was planned. In tests with SurrealDB 2.6 
 
 ## Drafts
 
-These are ideas about **who may do what for whom**. They aren't scheduled, because some questions have to be answered first: how someone gets back an identity whose key is lost, and how an identity moves to another home. The texts are here so that people can comment on them.
+Bots that act for you, signed actions and Sign in with Slyng work on one site. What goes beyond that site is still an idea. These drafts aren't scheduled, because some questions have to be answered first: how someone gets back an identity whose key is lost, and how an identity moves to another home. The texts are here so that people can comment on them.
 
-| Draft                                   | What it's for                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------- |
-| [Key trees](/specs/key-trees)           | Your root key gives limited powers to other keys, and can stay out of daily use |
-| [Key status](/specs/key-status)         | Ending a key, and checking a signature up to the root                           |
-| [Signed actions](/specs/signed-actions) | Every message shows who signed it                                               |
-| [Credentials](/specs/credentials)       | Proofs about you that you can show elsewhere                                    |
+| Draft                                                            | What it's for                                                                    |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [Keys checked across sites](/specs/key-trees)                    | A home that keeps your whole tree, publishes its state and can name further keys |
+| [Asking other hosts](/specs/key-status#asking-a-host)            | Checking a signature that was made on another site, up to the root               |
+| [Grants from other homes](/specs/bot-grants)                     | A bot that acts for someone whose account is on another site                     |
+| [The root identity](/specs/bot-grants#signing-with-the-root-key) | Proof from your root key for a bot, or for a website with the scope `slyng.root` |
+| [Credentials](/specs/credentials)                                | Proofs about you that you can show elsewhere                                     |
 
 A backup key for a lost root key belongs here as well. It has no text yet.
 

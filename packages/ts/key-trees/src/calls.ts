@@ -1,5 +1,11 @@
 import { isInServers } from './abilities.js';
-import { messageBody, type ActionBody, type SentMessage } from './signing.js';
+import {
+	memberBody,
+	messageBody,
+	type ActionBody,
+	type MemberChange,
+	type SentMessage
+} from './signing.js';
 
 /** What a target can name. A field of the request holds each of them. */
 export const TARGET_FIELDS = {
@@ -65,7 +71,7 @@ export const CALLS = {
 	BanMember: call('members.moderate', 'ban', ['member'], ['reason', 'delete_seconds']),
 	UnbanMember: call('members.moderate', 'unban', ['member']),
 	TimeoutMember: call('members.moderate', 'timeout', ['member'], ['reason', 'seconds']),
-	RemoveTimeout: call('members.moderate', 'remove_timeout', ['member']),
+	RemoveTimeout: call('members.moderate', 'end_timeout', ['member']),
 
 	ListServers: call('servers.read', 'list'),
 	UpdateServer: call(
@@ -117,9 +123,10 @@ export function callBody(
 	request: Record<string, unknown>,
 	edits: string | null = null
 ): ActionBody {
-	const { kind, fields }: CallSpec = CALLS[name];
+	const { actions, kind, fields }: CallSpec = CALLS[name];
 	if (name === 'SendMessage') return messageBody(request as SentMessage);
 	if (name === 'EditMessage') return messageBody(request as SentMessage, { edits });
+	if (actions.includes('members.moderate')) return memberBody(kind as MemberChange, request);
 	const given = { ...request };
 	if (name === 'AddReaction') given.type = request.kind ?? 'unicode';
 	// Over HTTP it is in the address, where everything is text.

@@ -246,7 +246,7 @@ const MAY_STAY: [RegExp, string][] = [
 		/\.(url|key|media_urls\[\]|avatar_url|banner_url|image_url|thumbnail_url)$/,
 		'where the file is'
 	],
-	[/^(key_grant|key_revocation|signed_action)\.(statement|receipt)\./, 'signed'],
+	[/^(key_grant|key_revocation|signed_action)\.(statement|receipt|approval)\./, 'signed'],
 	[/^(post|comment|reaction)\.(content|signed_payload_json|canonical\w*)$/, 'signed']
 ];
 

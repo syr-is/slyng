@@ -141,13 +141,6 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		super(db);
 	}
 
-	/** With the text gone, nobody can try out others on the hash that was signed. */
-	async forgetSalts(messageId: string): Promise<void> {
-		await this.db.query('UPDATE signed_action SET salt = NONE WHERE subject = $id RETURN NONE', {
-			id: messageId
-		});
-	}
-
 	/**
 	 * Channel-message page query with an optional `created_at < $before`
 	 * cutoff baked into the WHERE clause. The infinite-scroll-up

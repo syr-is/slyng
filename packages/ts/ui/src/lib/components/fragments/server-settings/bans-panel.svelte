@@ -2,6 +2,7 @@
 	import * as Avatar from '@slyng/ui/avatar';
 	import { RotateCcw, Ban } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
+	import { unbanMember } from '@slyng/app-core/signing/actions';
 	import { api } from '@slyng/app-core/api';
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
@@ -29,7 +30,7 @@
 
 	async function unban(userId: string) {
 		try {
-			await api.servers.unbanMember(serverId, userId);
+			await unbanMember(serverId, userId);
 			toast.success('User unbanned');
 			refreshSignal++;
 		} catch (err) {

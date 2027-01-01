@@ -18,6 +18,7 @@ import {
 	MessageReactionRepository,
 	PinnedMessageRepository
 } from '../message/message.repository';
+import { SignedActionRepository } from '../grants/grants.repository';
 import { UserRepository } from '../auth/user.repository';
 import { WebhookRepository } from '../integration/integration.repository';
 import { channelEvent } from './channel-event';
@@ -40,6 +41,7 @@ export class ChannelService {
 		private readonly messages: MessageRepository,
 		private readonly reactions: MessageReactionRepository,
 		private readonly pins: PinnedMessageRepository,
+		private readonly signedActions: SignedActionRepository,
 		private readonly users: UserRepository,
 		private readonly roleService: RoleService,
 		private readonly relations: RelationService,
@@ -220,6 +222,7 @@ export class ChannelService {
 				this.follows.deleteWhere({ thread_id: ref })
 			]);
 			await this.channels.delete(ref);
+			await this.signedActions.forgetChannel(stringToRecordId.encode(ref));
 		}
 		// No CHANNEL_DELETE rebroadcast — clients already removed it on soft-delete
 		await this.audit.record({

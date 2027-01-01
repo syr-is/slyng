@@ -9,11 +9,21 @@
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import DeviceApproval from '../device-approval.svelte';
 	import DeviceSetup from '../device-setup.svelte';
+	import SignedInDevices from './signed-in-devices.svelte';
 
 	const devices = getDevices();
 	let removing = $state<MyDevice | null>(null);
 	let reviewing = $state<WaitingDevice | null>(null);
 </script>
+
+<section class="mb-6 space-y-3 rounded-md border border-border p-4">
+	<h2 class="text-sm font-medium">Devices that sign for you</h2>
+	<p class="text-sm text-muted-foreground">
+		Each signs what you write with its own key, so others can see that it came from you. The key
+		works until you sign out there.
+	</p>
+	<SignedInDevices />
+</section>
 
 <section class="mb-6 space-y-3 rounded-md border border-border p-4">
 	<h2 class="text-sm font-medium">Devices for encrypted messages</h2>

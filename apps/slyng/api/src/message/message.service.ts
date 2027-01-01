@@ -7,6 +7,7 @@ import {
 	HttpException,
 	NotFoundException
 } from '@nestjs/common';
+import { messageBody, type MessageChange } from '@slyng/key-trees';
 import { RecordId } from 'surrealdb';
 import {
 	Permissions,
@@ -28,6 +29,10 @@ import { signedBy } from '../common/acting';
 import { MissingPermission } from '../auth/missing-permission';
 import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
+import { newId } from '../common/new-id';
+import { GrantsService, type Accepted, type Doing } from '../grants/grants.service';
+import { markOf } from '../grants/mark-of';
+import type { Sign } from '../grants/signing.service';
 import { NotificationService } from '../notification/notification.service';
 import { EmbedService } from '../embed/embed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -97,6 +102,7 @@ export class MessageService {
 		private readonly aliases: IdentityAliasRepository,
 		private readonly marks: MessageMarksService,
 		private readonly participants: ChannelParticipantRepository,
+		private readonly grants: GrantsService,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -669,6 +675,7 @@ export class MessageService {
 		}> = [],
 		{
 			fromWebhook = false,
+			sign,
 			...extra
 		}: {
 			poll?: PollRow;
@@ -677,6 +684,7 @@ export class MessageService {
 			embeds?: Embed[];
 			components?: ComponentRow[];
 			interaction?: MessageInteraction;
+			sign?: Sign;
 		} = {}
 	) {
 		const now = new Date();
@@ -697,6 +705,11 @@ export class MessageService {
 		const { previews } = await this.checkParts(fromWebhook ? null : channel, senderId, {
 			attachments,
 			embeds: extra.embeds
+		});
+
+		const signed = await sign?.({
+			...about(channel, channelId),
+			body: messageBody({ content, reply_to: replyTo, attachments, ...extra })
 		});
 
 		// Someone asked for an answer, so a bot doesn't have to wait with it.
@@ -734,10 +747,16 @@ export class MessageService {
 			mentions,
 			pinned: false,
 			reply_to: replyRefs,
+			...markOf(signed),
 			created_at: now,
 			updated_at: now
 		};
-		const message = await this.messages.create({ ...row, ...(await this.marks.of(row)) });
+		const id = new RecordId('message', newId());
+		const message = await this.messages.createWithId(
+			id,
+			{ ...row, ...(await this.marks.of(row)) },
+			await this.grants.alongside(signed, stringToRecordId.encode(id))
+		);
 
 		await this.channels.merge(channelRef, { last_message_at: now });
 		if (channel?.type === 'direct') await this.requests.sent(channel, senderId);
@@ -846,7 +865,8 @@ export class MessageService {
 			encrypted,
 			embeds,
 			components
-		}: MessageEdit & { embeds?: Embed[]; components?: ComponentRow[] }
+		}: MessageEdit & { embeds?: Embed[]; components?: ComponentRow[] },
+		sign?: Sign
 	) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
@@ -870,6 +890,13 @@ export class MessageService {
 			throw new BadRequestException('That would leave the message empty');
 		}
 		await this.checkParts(channel, senderId, { embeds });
+		const signed = await sign?.({
+			...about(channel, stringToRecordId.encode(existing.channel_id), messageId),
+			body: messageBody(
+				{ content, encrypted, embeds, components },
+				{ edits: existing.action_id ?? null }
+			)
+		});
 
 		// Encrypting an older message takes all of it out of reach.
 		const changes = encrypted
@@ -879,15 +906,20 @@ export class MessageService {
 					...(embeds ? { embeds } : {}),
 					...(components ? { components } : {})
 				};
-		const updated = await this.messages.merge(messageId, {
-			...changes,
-			// Who signed the text before didn't sign this one.
-			action_id: signedBy().action_id,
-			...(await this.marks.of({ ...existing, ...changes })),
-			// A bot switching off its buttons is nothing to point out.
-			...(content === undefined && !encrypted ? {} : { edited_at: new Date() }),
-			updated_at: new Date()
-		});
+		const updated = await this.messages.merge(
+			messageId,
+			{
+				...changes,
+				...(await this.marks.of({ ...existing, ...changes })),
+				// A bot switching off its buttons is nothing to point out.
+				...(content === undefined && !encrypted ? {} : { edited_at: new Date() }),
+				// What signed the text before says nothing about this one.
+				action_id: signed?.action_id,
+				updated_at: new Date()
+			},
+			await this.grants.alongside(signed, messageId)
+		);
+		if (existing.action_id) await this.grants.forgetSalts(messageId, signed?.action_id);
 		const [enriched] = await this.enrich([updated]);
 
 		if (this.gateway) {
@@ -916,7 +948,7 @@ export class MessageService {
 		return enriched;
 	}
 
-	async delete(messageId: string, actorUserId: string) {
+	async delete(messageId: string, actorUserId: string, sign?: Sign) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
 
@@ -937,13 +969,21 @@ export class MessageService {
 			}
 		}
 
+		const where = about({ server_id: serverId }, chId, messageId);
+		const signed = await sign?.(
+			isOwn ? { ...where, body: { kind: 'delete' } } : moderating(where, 'delete', 'MANAGE_MESSAGES')
+		);
 		const now = new Date();
-		await this.messages.merge(messageId, {
-			deleted: true,
-			deleted_at: now,
-			deleted_by: actorUserId,
-			updated_at: now
-		});
+		await this.messages.merge(
+			messageId,
+			{
+				deleted: true,
+				deleted_at: now,
+				deleted_by: actorUserId,
+				updated_at: now
+			},
+			await this.grants.alongside(signed, messageId)
+		);
 
 		if (this.gateway && !serverId) {
 			this.gateway.emitToChannel(chId, {
@@ -989,6 +1029,7 @@ export class MessageService {
 				serverId,
 				actorId: actorUserId,
 				action: 'message_delete',
+				signed,
 				targetKind: 'message',
 				targetId: messageId,
 				targetUserId: senderId,
@@ -998,7 +1039,7 @@ export class MessageService {
 		}
 	}
 
-	async restore(messageId: string, actorUserId: string) {
+	async restore(messageId: string, actorUserId: string, sign?: Sign) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
 		if (!existing.deleted) throw new Error('Message is not in trash');
@@ -1007,12 +1048,18 @@ export class MessageService {
 		const serverId = await this.getServerIdForChannel(chId);
 		const senderId = existing.sender_id as string;
 
-		await this.messages.merge(messageId, {
-			deleted: false,
-			deleted_at: null,
-			deleted_by: null,
-			updated_at: new Date()
-		});
+		const where = about({ server_id: serverId }, chId, messageId);
+		const signed = await sign?.(moderating(where, 'restore', 'VIEW_TRASH'));
+		await this.messages.merge(
+			messageId,
+			{
+				deleted: false,
+				deleted_at: null,
+				deleted_by: null,
+				updated_at: new Date()
+			},
+			await this.grants.alongside(signed, messageId)
+		);
 
 		const restored = await this.messages.findById(messageId);
 		if (!restored) throw new NotFoundException('Message not found after restore');
@@ -1028,6 +1075,7 @@ export class MessageService {
 				serverId,
 				actorId: actorUserId,
 				action: 'message_restore',
+				signed,
 				targetKind: 'message',
 				targetId: messageId,
 				targetUserId: senderId,
@@ -1038,7 +1086,7 @@ export class MessageService {
 		return enriched;
 	}
 
-	async hardDelete(messageId: string, actorUserId: string) {
+	async hardDelete(messageId: string, actorUserId: string, sign?: Sign) {
 		const existing = await this.messages.findById(messageId);
 		if (!existing) throw new Error('Message not found');
 		if (!existing.deleted) throw new Error('Message must be in trash before hard delete');
@@ -1048,14 +1096,16 @@ export class MessageService {
 		const senderId = existing.sender_id as string;
 		const contentLength = (existing.content as string | undefined)?.length ?? 0;
 
+		const where = about({ server_id: serverId }, chId, messageId);
+		const signed = await sign?.(moderating(where, 'delete_forever', 'HARD_DELETE'));
 		const msgRef = stringToRecordId.decode(messageId);
 		await Promise.all([
 			this.reactions.deleteWhere({ message_id: msgRef }),
 			this.votes.deleteWhere({ message_id: msgRef }),
 			this.pins.deleteWhere({ message_id: msgRef })
 		]);
-		await this.messages.delete(messageId);
-		await this.messages.forgetSalts(messageId);
+		await this.messages.delete(messageId, await this.grants.alongside(signed, messageId));
+		await this.grants.forgetSalts(messageId);
 
 		if (this.gateway) {
 			this.gateway.emitToChannel(chId, {
@@ -1069,6 +1119,7 @@ export class MessageService {
 				serverId,
 				actorId: actorUserId,
 				action: 'message_hard_delete',
+				signed,
 				targetKind: 'message',
 				targetId: messageId,
 				targetUserId: senderId,
@@ -1170,7 +1221,7 @@ export class MessageService {
 		}
 	}
 
-	async pin(channelId: string, messageId: string, pinnedBy: string) {
+	async pin(channelId: string, messageId: string, pinnedBy: string, sign?: Sign) {
 		// Permission enforced at route layer via `@RequirePermission('MANAGE_MESSAGES')`.
 		const now = new Date();
 		const channelRef = stringToRecordId.decode(channelId);
@@ -1180,17 +1231,20 @@ export class MessageService {
 		if (!message || stringToRecordId.encode(message.channel_id) !== channelId) {
 			throw new NotFoundException('Message not found');
 		}
+		const signed = await this.signPin('pin', channelId, messageId, sign);
 
-		await this.pins.create({
+		const pin = {
 			channel_id: channelRef,
 			message_id: msgRef,
 			pinned_by: pinnedBy,
 			pinned_at: now,
 			created_at: now,
 			updated_at: now
-		});
-
-		await this.messages.merge(msgRef, { pinned: true, updated_at: now });
+		};
+		await this.messages.merge(msgRef, { pinned: true, updated_at: now }, [
+			{ create: 'pinned_message', data: pin },
+			...(await this.grants.alongside(signed, messageId))
+		]);
 
 		if (this.gateway) {
 			this.gateway.emitToChannel(channelId, {
@@ -1205,13 +1259,18 @@ export class MessageService {
 		}
 	}
 
-	async unpin(channelId: string, messageId: string, actorUserId: string) {
+	async unpin(channelId: string, messageId: string, actorUserId: string, sign?: Sign) {
 		// Permission enforced at route layer via `@RequirePermission('MANAGE_MESSAGES')`.
 		const channelRef = stringToRecordId.decode(channelId);
 		const msgRef = stringToRecordId.decode(messageId);
 
+		const signed = await this.signPin('unpin', channelId, messageId, sign);
 		await this.pins.deleteWhere({ channel_id: channelRef, message_id: msgRef });
-		await this.messages.merge(msgRef, { pinned: false, updated_at: new Date() });
+		await this.messages.merge(
+			msgRef,
+			{ pinned: false, updated_at: new Date() },
+			await this.grants.alongside(signed, messageId)
+		);
 
 		if (this.gateway) {
 			this.gateway.emitToChannel(channelId, {
@@ -1219,6 +1278,17 @@ export class MessageService {
 				d: { message_id: messageId, channel_id: channelId }
 			});
 		}
+	}
+
+	private async signPin(
+		kind: 'pin' | 'unpin',
+		channelId: string,
+		messageId: string,
+		sign?: Sign
+	): Promise<Accepted | null | undefined> {
+		if (!sign) return null;
+		const channel = await this.channels.findById(channelId);
+		return sign(moderating(about(channel, channelId, messageId), kind, 'MANAGE_MESSAGES'));
 	}
 
 	async findPinned(
@@ -1245,3 +1315,24 @@ export class MessageService {
 		return seen.map((m) => this.maskIfDeleted(m as any, reveal));
 	}
 }
+
+/** What an action on a message is called, and where it happens. */
+function about(
+	channel: { server_id?: RecordId | string | null } | null,
+	channelId: string,
+	message?: string
+): Pick<Doing, 'action' | 'target'> {
+	const at = channel?.server_id;
+	const server = at instanceof RecordId ? stringToRecordId.encode(at) : at;
+	return {
+		action: server ? 'messages.send' : 'dms.send',
+		target: { ...(server && { server }), channel: channelId, ...(message && { message }) }
+	};
+}
+
+/** The same for what moderators do to it. */
+const moderating = (
+	{ target }: Pick<Doing, 'target'>,
+	kind: MessageChange,
+	permission: PermissionName
+): Doing => ({ action: 'messages.moderate', target, body: { kind }, permission });

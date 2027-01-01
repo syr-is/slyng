@@ -6,11 +6,13 @@ import {
 	NotFoundException,
 	Optional
 } from '@nestjs/common';
+import { messageBody } from '@slyng/key-trees';
 import { RecordId } from 'surrealdb';
 import { Permissions, WsOp, stringToRecordId, type PollCreate } from '@slyng/types';
 import { ChannelRepository } from '../channel/channel.repository';
 import type { PaginationOptions } from '../common/pagination';
 import { ChatGateway } from '../gateway/chat.gateway';
+import type { Sign } from '../grants/signing.service';
 import { RoleService } from '../role/role.service';
 import { MessageRepository, PollVoteRepository, type PollRow } from './message.repository';
 import { MessageService } from './message.service';
@@ -27,7 +29,7 @@ export class PollService {
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
-	async create(channelId: string, userId: string, input: PollCreate) {
+	async create(channelId: string, userId: string, input: PollCreate, sign?: Sign) {
 		const channel = await this.channels.findById(channelId);
 		if (!channel || channel.type === 'direct') {
 			throw new BadRequestException('Polls need a channel or a group');
@@ -41,7 +43,11 @@ export class PollService {
 		};
 		// The question doubles as the message text, so search, pins, replies
 		// and notifications treat a poll like anything else somebody said.
-		return this.messageService.create(channelId, userId, input.question, [], [], { poll });
+		return this.messageService.create(channelId, userId, input.question, [], [], {
+			poll,
+			// What was asked for. The time it ends is only worked out here.
+			sign: sign && ((doing) => sign({ ...doing, body: messageBody({ poll: input }) }))
+		});
 	}
 
 	async vote(channelId: string, messageId: string, userId: string, options: string[]) {

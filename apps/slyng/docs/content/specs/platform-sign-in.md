@@ -245,5 +245,5 @@ Homes answer with `{ "error": "…", "error_description": "…" }` in these case
 - **Addresses from strangers.** The manifest is written by the home. A site SHOULD limit time and size when it follows its addresses, and refuse private networks.
 
 ::: draft
-[Key trees](/specs/key-trees) could replace this approval by a grant with limits and an end date, and make the list of approvals private.
+A home that signs [grants](/specs/key-trees) itself could replace this approval by a grant with limits and an end date, and make the list of approvals private.
 :::

@@ -136,7 +136,7 @@ Apart from `Connect`, each of these takes one message and gives one back.
 | `GetGrantAnswer`          | The answer, if the bot missed `grant_update`. Empty while there is none      |
 | `VotePoll`                | Votes in a poll, or takes the vote back with an empty list                   |
 
-A call that is done for someone carries the signed action in the metadata `slyng-action-bin`. The request itself stays the same. The site works out what the request does and refuses it if the signature says anything else. What can be done for someone, and what exactly is signed, is in [bot grants](/specs/bot-grants#abilities) and, as a draft, in [signed actions](/specs/signed-actions#what-the-body-is).
+A call that is done for someone carries the signed action in the metadata `slyng-action-bin`. The request itself stays the same. The site works out what the request does and refuses it if the signature says anything else. What can be done for someone, and what exactly is signed, is in [bot grants](/specs/bot-grants#abilities) and in [signed actions](/specs/signed-actions#what-the-body-is).
 
 ### Calls
 

@@ -38,6 +38,7 @@
 	import { onNewBotKey } from '@slyng/app-core/stores/integrations.svelte';
 	import { followTransfers, onTransferSettled } from '@slyng/app-core/stores/transfers.svelte';
 	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
+	import { startSigning } from '@slyng/app-core/signing/device-key';
 	import { getDevices, startDevices } from '@slyng/app-core/encryption/devices.svelte';
 	import NewIdPrompt from '@slyng/ui/fragments/new-id-prompt.svelte';
 	import DeviceApproval from '@slyng/ui/fragments/device-approval.svelte';
@@ -115,6 +116,7 @@
 	async function startOnThisDevice({ did, former_did }: AuthIdentity) {
 		if (former_did) await adoptId(former_did, did);
 		startDevices(did).catch((err) => console.warn('[encryption]', err));
+		startSigning(did).catch((err) => console.warn('[signing]', err));
 		loadNotifications(did).catch((err) => console.warn('[notifications]', err));
 	}
 	onMount(() =>

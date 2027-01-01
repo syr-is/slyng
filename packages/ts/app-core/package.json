@@ -95,6 +95,12 @@
 			"import": "./dist/encryption/*.js",
 			"default": "./dist/encryption/*.js"
 		},
+		"./signing/*": {
+			"types": "./dist/signing/*.d.ts",
+			"svelte": "./dist/signing/*.js",
+			"import": "./dist/signing/*.js",
+			"default": "./dist/signing/*.js"
+		},
 		"./upload/*": {
 			"types": "./dist/upload/*.d.ts",
 			"svelte": "./dist/upload/*.js",

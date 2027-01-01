@@ -3,6 +3,7 @@
 	import { Hash, RotateCcw, Trash2, MoveRight } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
+	import { deleteMessageForever, restoreMessage } from '@slyng/app-core/signing/actions';
 	import { api } from '@slyng/app-core/api';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
@@ -55,7 +56,7 @@
 
 	async function restore(row: TrashedMessage) {
 		try {
-			await api.channels.restoreMessage(row.channel_id, row.id);
+			await restoreMessage({ server: serverId, channel: row.channel_id }, row.id);
 			toast.success('Message restored');
 			refreshSignal++;
 		} catch (err) {
@@ -65,7 +66,7 @@
 
 	async function hardDelete(row: TrashedMessage) {
 		try {
-			await api.channels.hardDeleteMessage(row.channel_id, row.id);
+			await deleteMessageForever({ server: serverId, channel: row.channel_id }, row.id);
 			toast.success('Message deleted forever');
 			refreshSignal++;
 		} catch (err) {

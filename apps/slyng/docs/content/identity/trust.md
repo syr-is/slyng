@@ -72,11 +72,9 @@ A second identity to get around a ban is something else. Moderators may ban that
 
 A bot has its own DID and roles, and does only what those roles allow. A person may have made it for one evening or for years, and Slyng doesn't check who that is. Look at what it asks for before you add it, and give it a small role. [What a bot can see and do](/bots#what-a-bot-can-see-and-do) has more.
 
+- **Who signed this**, at every message, shows whether a person's own device signed it, or a bot that they allowed to act for them. [Key trees](/identity/key-trees) explains how.
+- A bot can remember you in its dashboard with a [private ID](/specs/bot-grants), without learning your DID.
+
 ::: draft
-Three ideas would make trust easier to check, and give you more say in what is connected:
-
-- [Key trees](/identity/key-trees) show whether a message was signed by a person, or by a bot that they allowed to act for them.
-- [Credentials](/identity/credentials) let you show what somebody else says about you, such as "member since 2025", to a place that you choose.
-- With [private IDs](/specs/bot-grants), a bot can remember you in its dashboard without learning your DID.
-
+[Credentials](/identity/credentials) would let you show what somebody else says about you, such as "member since 2025", to a place that you choose.
 :::

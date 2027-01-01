@@ -5722,6 +5722,195 @@
 				]
 			}
 		},
+		"/api/connections": {
+			"get": {
+				"operationId": "GrantsController_list",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The bots and websites you approved, and what they may do",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/devices": {
+			"get": {
+				"operationId": "GrantsController_devices",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Your devices that sign what you do",
+				"tags": [
+					"connections"
+				]
+			},
+			"post": {
+				"operationId": "GrantsController_addDevice",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeviceGrantDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Let a key of this device sign for you, until you sign out",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/devices/{grantId}": {
+			"delete": {
+				"operationId": "GrantsController_endDevice",
+				"parameters": [
+					{
+						"name": "grantId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Sign one of your devices out, and end its key",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/grants/{grantId}": {
+			"delete": {
+				"operationId": "GrantsController_endGrant",
+				"parameters": [
+					{
+						"name": "grantId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End one thing a bot may do for you",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/{id}": {
+			"delete": {
+				"operationId": "GrantsController_remove",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove a bot or website, with everything it may do for you",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}/signature": {
+			"get": {
+				"operationId": "SignaturesController_ofMessage",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who signed a message, and whether that holds up",
+				"tags": [
+					"signatures"
+				]
+			}
+		},
+		"/api/servers/{serverId}/audit-log/{entryId}/signature": {
+			"get": {
+				"operationId": "SignaturesController_ofEntry",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "entryId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who signed what an audit log entry is about",
+				"tags": [
+					"signatures"
+				]
+			}
+		},
 		"/api/servers/{serverId}/dashboards": {
 			"get": {
 				"operationId": "DashboardController_choices",
@@ -7999,69 +8188,6 @@
 				"summary": "Leave, or remove someone from a group you own",
 				"tags": [
 					"groups"
-				]
-			}
-		},
-		"/api/connections": {
-			"get": {
-				"operationId": "GrantsController_list",
-				"parameters": [],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "The bots and websites you approved, and what they may do",
-				"tags": [
-					"connections"
-				]
-			}
-		},
-		"/api/connections/grants/{grantId}": {
-			"delete": {
-				"operationId": "GrantsController_endGrant",
-				"parameters": [
-					{
-						"name": "grantId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "End one thing a bot may do for you",
-				"tags": [
-					"connections"
-				]
-			}
-		},
-		"/api/connections/{id}": {
-			"delete": {
-				"operationId": "GrantsController_remove",
-				"parameters": [
-					{
-						"name": "id",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Remove a bot or website, with everything it may do for you",
-				"tags": [
-					"connections"
 				]
 			}
 		},
@@ -12925,6 +13051,25 @@
 					"body",
 					"signature",
 					"keys"
+				]
+			},
+			"DeviceGrantDto": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 60
+					}
+				},
+				"required": [
+					"key",
+					"name"
 				]
 			},
 			"OpenDashboardDto": {

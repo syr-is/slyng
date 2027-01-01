@@ -38,7 +38,7 @@ A bot needs a key of its own to ask for grants and to sign what it does as itsel
 3. The site records it as the first grant in the **bot's own key tree**. `did` and `holder` are the bot, `host` and `sites` are only this site, and `issuer` is a key from the site's own DID document.
 
 - Bots that exist before this do this once. Until then they work as before, with their roles, but can't ask for grants. What they do isn't signed.
-- The bot token is only enough for the first key. To replace it, the creator signs in to the site. The old key is then `ended`, or `compromised` from a date that the creator gives if it was stolen, as in the draft on [key status](/specs/key-status#ending-a-key). The creator gets a message each time a key is registered.
+- The bot token is only enough for the first key. To replace it, the creator signs in to the site. The old key is then `ended`, or `compromised` from a date that the creator gives if it was stolen. See [key status](/specs/key-status#ending-a-key). The creator gets a message each time a key is registered.
 - This is the only grant that a root key doesn't sign. The site MUST only make it for a bot account that it hosts. A verifier MUST only accept it for actions on this same site, with `holder.id` equal to `did`, and gives `verified_up_to` with this site as the result.
 - On another site, a bot is another account with another key.
 

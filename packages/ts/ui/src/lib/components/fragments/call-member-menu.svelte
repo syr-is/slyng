@@ -7,7 +7,7 @@
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
 	import { getRoles } from '@slyng/app-core/stores/roles.svelte';
 	import { getServerState } from '@slyng/app-core/stores/servers.svelte';
-	import { setVoiceLimit } from '@slyng/app-core/voice/moderate';
+	import { setVoiceLimit } from '@slyng/app-core/signing/actions';
 
 	const {
 		channelId,

@@ -33,6 +33,7 @@ import { MessageRepository } from '../message/message.repository';
 import { ServerMemberRepository, ServerRoleRepository } from '../server/server.repository';
 import { GrantError } from './grant-error';
 import { GrantsService, type Accepted } from './grants.service';
+import { SigningService } from './signing.service';
 
 type Fields = Record<string, unknown>;
 type Row = Fields & { id: RecordId | string };
@@ -60,12 +61,12 @@ const OTHER_NAMES: Record<string, string> = {
 @Injectable()
 export class ActingService implements OnModuleInit, NestInterceptor {
 	private readonly logger = new Logger(ActingService.name);
-	private readonly accepted = new WeakMap<object, Accepted>();
 
 	constructor(
 		private readonly gate: ActingGate,
 		private readonly reflector: Reflector,
 		private readonly grants: GrantsService,
+		private readonly signing: SigningService,
 		private readonly access: MemberAccessService,
 		private readonly channels: ChannelRepository,
 		private readonly messages: MessageRepository,
@@ -96,7 +97,7 @@ export class ActingService implements OnModuleInit, NestInterceptor {
 			{ bot_did },
 			await this.doing(context, name, request, call.data, bot_did)
 		);
-		this.accepted.set(request, accepted);
+		this.signing.keep(request, accepted);
 		const { did } = accepted;
 		return { id: did, did, ...(did === bot_did && { bot: true }) };
 	}
@@ -177,7 +178,7 @@ export class ActingService implements OnModuleInit, NestInterceptor {
 
 	intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
 		const request = context.switchToHttp().getRequest<AuthedRequest>();
-		const accepted = context.getType() === 'http' && this.accepted.get(request);
+		const accepted = context.getType() === 'http' && this.signing.keptOf(request);
 		if (!accepted) return next.handle();
 		const name = this.reflector.get<CallName>(SIGNABLE_KEY, context.getHandler());
 		const { action, action_id, did, bot_did } = accepted;
@@ -187,9 +188,9 @@ export class ActingService implements OnModuleInit, NestInterceptor {
 				mergeMap(async (reply) => {
 					const seen = now.via_bot ? await this.trimmed(name, reply, accepted) : reply;
 					const made = name === 'SendMessage' ? idOf(reply as Row) : action.target.message;
-					// It is done by now. Failing here would make the bot do it again.
+					// Unless it was stored with the change. It is done by now, so failing here would make the bot do it again.
 					await this.grants
-						.record(accepted, made)
+						.recordOnce(accepted, made)
 						.catch((err) => this.logger.error(`Action not recorded: ${describeError(err)}`));
 					return seen;
 				})

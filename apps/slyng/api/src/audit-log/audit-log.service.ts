@@ -9,6 +9,8 @@ import {
 } from '@slyng/types';
 import { acting } from '../common/acting';
 import { AuditLogRepository } from './audit-log.repository';
+import type { Accepted } from '../grants/grants.service';
+import { markOf } from '../grants/mark-of';
 import { MessageRepository } from '../message/message.repository';
 import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
@@ -42,6 +44,8 @@ export class AuditLogService {
 		metadata?: Record<string, unknown>;
 		reason?: string;
 		batchId?: string;
+		/** What was signed for it, if anything was. */
+		signed?: Accepted | null;
 	}): Promise<void> {
 		try {
 			const now = new Date();
@@ -54,8 +58,8 @@ export class AuditLogService {
 				target_id: params.targetId ?? null,
 				target_user_id: params.targetUserId ?? null,
 				channel_id: params.channelId ?? null,
-				// Through which bot and with which key, if it was signed.
-				metadata: { ...params.metadata, ...acting.getStore() },
+				// Which action is behind it, and through which bot and key if one did it for them.
+				metadata: { ...params.metadata, ...markOf(params.signed), ...acting.getStore() },
 				reason: params.reason ?? null,
 				batch_id: params.batchId ?? null,
 				created_at: now,
@@ -123,15 +127,11 @@ export class AuditLogService {
 		let filtered = items as any[];
 		if (options.since) {
 			const sinceMs = options.since.getTime();
-			filtered = filtered.filter(
-				(r) => new Date(r.created_at as string).getTime() >= sinceMs
-			);
+			filtered = filtered.filter((r) => new Date(r.created_at as string).getTime() >= sinceMs);
 		}
 		if (options.until) {
 			const untilMs = options.until.getTime();
-			filtered = filtered.filter(
-				(r) => new Date(r.created_at as string).getTime() <= untilMs
-			);
+			filtered = filtered.filter((r) => new Date(r.created_at as string).getTime() <= untilMs);
 		}
 
 		const serialized = filtered.map((r) => this.serialize(r));
@@ -145,11 +145,7 @@ export class AuditLogService {
 		options: { limit?: number; offset?: number; action?: AuditAction; q?: string } = {},
 		actorUserId?: string
 	): Promise<{ items: any[]; total: number }> {
-		return this.listForServer(
-			serverId,
-			{ ...options, target_user_id: userId },
-			actorUserId
-		);
+		return this.listForServer(serverId, { ...options, target_user_id: userId }, actorUserId);
 	}
 
 	/**
@@ -177,9 +173,7 @@ export class AuditLogService {
 		if (!canReveal) return items;
 
 		const messageIds = items
-			.filter(
-				(r) => (r.action === 'message_delete' || r.action === 'message_purge') && r.target_id
-			)
+			.filter((r) => (r.action === 'message_delete' || r.action === 'message_purge') && r.target_id)
 			.map((r) => r.target_id as string);
 		if (!messageIds.length) return items;
 

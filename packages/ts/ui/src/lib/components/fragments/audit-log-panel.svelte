@@ -128,6 +128,6 @@
 	pageSize={25}
 >
 	{#snippet cell(row: Row, _key: string)}
-		<AuditEventRow {row} onChanged={() => refreshSignal++} />
+		<AuditEventRow {serverId} {row} onChanged={() => refreshSignal++} />
 	{/snippet}
 </PaginatedTable>

@@ -18,6 +18,7 @@ import {
 	type PassedKeys
 } from '@slyng/types';
 import { RequestError, idpJson } from '../idp-fetch';
+import { deviceName } from '../utils/device-name';
 import { onWsEvent } from '../stores/ws.svelte';
 import {
 	allConversations,
@@ -113,32 +114,6 @@ const post = (to: string, body: unknown) =>
 	idpJson(to, { method: 'POST', body: JSON.stringify(body) });
 
 const inUse = (p: Person) => p.offered.at(-1) ?? p.logs.at(-1);
-
-function deviceName(): string {
-	const ua = navigator.userAgent;
-	const system = /iPhone|iPad/.test(ua)
-		? 'iPhone or iPad'
-		: /Android/.test(ua)
-			? 'Android'
-			: /Mac/.test(ua)
-				? 'Mac'
-				: /Windows/.test(ua)
-					? 'Windows'
-					: 'Linux';
-	const app =
-		'__TAURI_INTERNALS__' in window
-			? 'Slyng app'
-			: /Edg\//.test(ua)
-				? 'Edge'
-				: /Firefox\//.test(ua)
-					? 'Firefox'
-					: /Chrome\//.test(ua)
-						? 'Chrome'
-						: /Safari\//.test(ua)
-							? 'Safari'
-							: 'Browser';
-	return `${app} on ${system}`;
-}
 
 /** Tabs share the keys, so only one of them may make some. */
 const alone = async <T>(run: () => Promise<T>): Promise<T> =>

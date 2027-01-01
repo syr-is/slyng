@@ -129,6 +129,6 @@ A server can switch off **Bots may act for members**, and so can the admins of t
 
 ## In another language
 
-The [bot API](/reference/bot-api#acting-for-people) describes the requests, and [signed actions](/specs/signed-actions), which is a draft, describes what to sign.
+The [bot API](/reference/bot-api#acting-for-people) describes the requests, and [signed actions](/specs/signed-actions) describes what to sign.
 
 The [ping bot](https://github.com/syr-is/slyng/tree/main/packages/ts/bot/examples/ping) has a small command that does all of this.

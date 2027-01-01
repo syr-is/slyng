@@ -21,15 +21,21 @@
 		RotateCcw,
 		Crown,
 		Smile,
-		Image
+		Image,
+		Signature
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '@slyng/app-core/api';
+	import {
+		deleteMessageForever,
+		restoreMessage as restoreRemoved
+	} from '@slyng/app-core/signing/actions';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import ThroughBot from './through-bot.svelte';
+	import { entrySignature } from '@slyng/app-core/signing/signatures.svelte';
+	import SignatureDialog from './signatures/signature-dialog.svelte';
 	import HardDeleteConfirmDialog from './server-settings/hard-delete-confirm-dialog.svelte';
 
 	interface Row {
@@ -46,9 +52,14 @@
 		created_at: string;
 	}
 
-	const { row, onChanged }: { row: Row; onChanged?: () => void } = $props();
+	const {
+		serverId,
+		row,
+		onChanged
+	}: { serverId: string; row: Row; onChanged?: () => void } = $props();
 	const perms = getPerms();
 	let confirmHard = $state(false);
+	let showSignature = $state(false);
 
 	async function restoreMessage() {
 		const channelId = row.channel_id ?? ((row.metadata as any)?.channel_id as string | undefined);
@@ -57,7 +68,7 @@
 			return;
 		}
 		try {
-			await api.channels.restoreMessage(channelId, row.target_id);
+			await restoreRemoved({ server: serverId, channel: channelId }, row.target_id);
 			toast.success('Message restored');
 			onChanged?.();
 		} catch (err) {
@@ -72,7 +83,7 @@
 			throw new Error('missing channel');
 		}
 		try {
-			await api.channels.hardDeleteMessage(channelId, row.target_id);
+			await deleteMessageForever({ server: serverId, channel: channelId }, row.target_id);
 			toast.success('Message deleted forever');
 			onChanged?.();
 		} catch (err) {
@@ -312,6 +323,17 @@
 			{/if}
 		{/if}
 
+		{#if row.id}
+			<button
+				type="button"
+				onclick={() => (showSignature = true)}
+				class="inline-flex items-center gap-1 rounded py-0.5 text-[11px] text-muted-foreground hover:text-foreground tap:min-h-11"
+			>
+				<Signature class="h-3 w-3" />
+				Who signed this
+			</button>
+		{/if}
+
 		{#if row.action === 'message_delete' && (perms.canViewTrash || perms.canHardDelete)}
 			<div class="flex items-center gap-1 pt-1">
 				{#if perms.canViewTrash}
@@ -347,5 +369,14 @@
 		kind="message"
 		onConfirm={hardDeleteMessage}
 		onClose={() => (confirmHard = false)}
+	/>
+{/if}
+
+{#if showSignature && row.id}
+	{@const entry = row.id}
+	<SignatureDialog
+		person={actorName}
+		load={() => entrySignature(serverId, entry)}
+		onClose={() => (showSignature = false)}
 	/>
 {/if}

@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { signedBy } from '../common/acting';
 import { ActingService } from './acting.service';
 import { GrantError } from './grant-error';
+import { SigningService } from './signing.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const INES = 'did:syr:z6Mknes';
@@ -40,13 +41,14 @@ function world() {
 		servers: null,
 		doing
 	}));
-	const record = vi.fn(async () => undefined);
+	const recordOnce = vi.fn(async () => undefined);
 	let name: CallName | undefined;
 	const gate = { answerWith: vi.fn() };
 	const service = new ActingService(
 		gate as any,
 		{ get: (key: string) => (key === 'signable' ? name : undefined) } as any,
-		{ accept, record } as any,
+		{ accept, recordOnce } as any,
+		new SigningService({} as any),
 		{ resolveRouteServerId: async () => state.server } as any,
 		{ findById: async () => ({ encrypted: state.encrypted }) } as any,
 		{ findById: async () => state.message } as any,
@@ -76,7 +78,7 @@ function world() {
 		const user = await admit(context, BOT, callToHeader(signed));
 		return { user, context, doing: accept.mock.calls.at(-1)![2] };
 	};
-	return { state, service, run, accept, record };
+	return { state, service, run, accept, recordOnce };
 }
 const refused = (reason: string) => expect.objectContaining({ reason });
 
@@ -174,7 +176,7 @@ describe('what a bot does for someone', () => {
 		const got = await lastValueFrom(w.service.intercept(context, next as any));
 		expect(seen).toEqual({ action_id: 'sha256-now', via_bot: BOT });
 		expect(got).toEqual([reply[0]]);
-		expect(w.record).toHaveBeenCalledOnce();
+		expect(w.recordOnce).toHaveBeenCalledOnce();
 		expect(signedBy()).toEqual({});
 
 		// As itself, it is the author.

@@ -7,10 +7,11 @@ import { MessageService } from './message.service';
 import { EncryptionModule } from '../encryption/encryption.module';
 import { ThreadModule } from '../thread/thread.module';
 import { NotificationModule } from '../notification/notification.module';
+import { GrantsModule } from '../grants/grants.module';
 import { EmbedService } from '../embed/embed.service';
 
 @Module({
-	imports: [NotificationModule, ThreadModule, EncryptionModule],
+	imports: [NotificationModule, ThreadModule, EncryptionModule, GrantsModule],
 	controllers: [MessageController, PollController],
 	providers: [MessageService, MessageMarksService, PollService, EmbedService],
 	exports: [MessageService]

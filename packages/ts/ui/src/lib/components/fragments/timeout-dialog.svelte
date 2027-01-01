@@ -3,7 +3,7 @@
 	import * as Form from '@slyng/ui/form';
 	import { Button } from '@slyng/ui/button';
 	import { Input } from '@slyng/ui/input';
-	import { idpJson } from '@slyng/app-core/idp-fetch';
+	import { timeOutMember } from '@slyng/app-core/signing/actions';
 	import { TimeoutMemberSchema } from '@slyng/types';
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
@@ -31,13 +31,10 @@
 		onUpdate: async ({ form: f }) => {
 			if (!f.valid) return;
 			try {
-				await idpJson(
-					`/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}/timeout`,
-					{
-						method: 'PUT',
-						body: JSON.stringify({ ...f.data, reason: f.data.reason || undefined })
-					}
-				);
+				await timeOutMember(serverId, userId, {
+					...f.data,
+					reason: f.data.reason || undefined
+				});
 				toast.success(`${name} is timed out`);
 				onClose();
 			} catch (err) {

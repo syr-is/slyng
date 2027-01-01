@@ -3,7 +3,7 @@
 	import { Button } from '@slyng/ui/button';
 	import { Trash2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { api } from '@slyng/app-core/api';
+	import { purgeMessages } from '@slyng/app-core/signing/actions';
 
 	const {
 		open,
@@ -49,7 +49,7 @@
 		if (!Number.isFinite(secs) || secs <= 0) return;
 		submitting = true;
 		try {
-			await api.servers.purgeMemberMessages(serverId, targetUserId, { delete_seconds: secs });
+			await purgeMessages(serverId, targetUserId, secs);
 			toast.success('Messages purged');
 			onDone?.();
 			onClose();
