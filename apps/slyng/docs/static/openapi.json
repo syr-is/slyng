@@ -8002,6 +8002,69 @@
 				]
 			}
 		},
+		"/api/connections": {
+			"get": {
+				"operationId": "GrantsController_list",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The bots and websites you approved, and what they may do",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/grants/{grantId}": {
+			"delete": {
+				"operationId": "GrantsController_endGrant",
+				"parameters": [
+					{
+						"name": "grantId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End one thing a bot may do for you",
+				"tags": [
+					"connections"
+				]
+			}
+		},
+		"/api/connections/{id}": {
+			"delete": {
+				"operationId": "GrantsController_remove",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove a bot or website, with everything it may do for you",
+				"tags": [
+					"connections"
+				]
+			}
+		},
 		"/api/bots": {
 			"get": {
 				"operationId": "BotController_list",
@@ -9543,6 +9606,9 @@
 					},
 					"invite_background_url": {
 						"type": "string"
+					},
+					"bots_for_members": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -11695,6 +11761,9 @@
 						"type": "number",
 						"minimum": 0.1,
 						"maximum": 10000
+					},
+					"bots_for_members": {
+						"type": "boolean"
 					}
 				}
 			},

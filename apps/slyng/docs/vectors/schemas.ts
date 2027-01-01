@@ -16,7 +16,7 @@ const signature = z
 	.describe('Ed25519 signature as multibase');
 const origin = z
 	.string()
-	.regex(/^https:\/\/[a-z0-9.:[\]-]+$/)
+	.regex(/^https?:\/\/[a-z0-9.:[\]-]+$/)
 	.describe('Origin of a site, such as https://chat.example');
 const time = z.iso.datetime();
 const nonce = z.string().min(16).max(64);

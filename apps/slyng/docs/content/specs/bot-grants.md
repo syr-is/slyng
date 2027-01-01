@@ -81,7 +81,7 @@ sequenceDiagram
 - `key` MUST be new. The site MUST refuse one that is already in a grant.
 - A grant contains the person's DID, so a request with `abilities` MUST have the `site` identity. For the others `abilities` is empty, and the bot gets a statement or a proof instead of a grant.
 - Each `id` MUST be one from the [table](#abilities), written the same way. Other patterns, such as `*`, are refused.
-- `depth` is how many levels of keys the bot wants to add below its own. The site MUST use `0` unless the person allowed more.
+- `depth` is how many levels of keys the bot wants to add below its own. Sites use `0` for now, so a bot can't pass a grant on.
 - `return_to` MUST be on an origin that the bot's creator registered at the site.
 - The answer goes to the bot over its own authenticated connection. The browser only carries `state` back, never the grant.
 - The site MUST make the grant from what the person chose, not from what the bot asked for.
@@ -99,7 +99,6 @@ The site draws it, never the bot. It MUST show:
 - which identity it gets, and in plain words what that tells the bot
 - each ability as a switch of its own, with the bot's reason marked as the bot's words
 - the servers it covers
-- whether the bot may pass this on to other programs, as a switch that starts off
 - how long: one day, 30 days, 90 days or until revoked, with 30 days chosen at first, whatever the bot suggests
 - where to end it later
 
@@ -115,23 +114,24 @@ It MUST also follow these rules:
 
 A bot may ask for anything a person can do through the app, apart from the list below this table.
 
-| Ability             | Lets the bot                                        | Sensitive |
-| ------------------- | --------------------------------------------------- | --------- |
-| `profile.read`      | See their profile and status                        |           |
-| `servers.read`      | See which servers they are in, where the bot is too |           |
-| `messages.send`     | Send, edit and delete their messages in servers     |           |
-| `reactions.*`       | Add and remove their reactions, vote in polls       |           |
-| `threads.manage`    | Open and archive threads as them                    |           |
-| `messages.read`     | Read channels they can read                         | Yes       |
-| `dms.read`          | Read their direct messages that aren't encrypted    | Yes       |
-| `dms.send`          | Write direct messages as them                       | Yes       |
-| `friends.manage`    | Send and answer friend requests                     | Yes       |
-| `calls.join`        | Join calls as them                                  | Yes       |
-| `messages.moderate` | Remove other people's messages and pin              | Yes       |
-| `members.moderate`  | Time out, kick and ban                              | Yes       |
-| `servers.manage`    | Change channels, roles and settings                 | Yes       |
-| `profile.write`     | Change their profile                                | Yes       |
-| `posts.write`       | Publish posts and stories                           | Yes       |
+| Ability             | Lets the bot                                                           | Sensitive |
+| ------------------- | ---------------------------------------------------------------------- | --------- |
+| `profile.read`      | See their profile and status                                           |           |
+| `servers.read`      | See which servers they are in, where the bot is too                    |           |
+| `messages.send`     | Send messages in servers as them, and edit and delete the ones it sent |           |
+| `reactions.*`       | Add and remove their reactions, vote in polls                          |           |
+| `threads.manage`    | Open and archive threads as them                                       |           |
+| `messages.read`     | Read channels they can read                                            | Yes       |
+| `dms.read`          | Read their direct messages that aren't encrypted                       | Yes       |
+| `dms.send`          | Write direct messages as them                                          | Yes       |
+| `friends.manage`    | Send and answer friend requests                                        | Yes       |
+| `messages.moderate` | Remove other people's messages and pin                                 | Yes       |
+| `members.moderate`  | Time out, kick and ban                                                 | Yes       |
+| `servers.manage`    | Change channels, roles and settings                                    | Yes       |
+| `profile.write`     | Change their profile                                                   | Yes       |
+| `posts.write`       | Publish posts and stories                                              | Yes       |
+
+Joining calls as someone else isn't offered.
 
 Reading messages also shows the bot what other people wrote, who never agreed to it. So:
 
@@ -177,25 +177,30 @@ There's no "always allow" for this.
 - Removing a bot from a server ends the grants that only cover that server. Deleting a bot ends all of its grants.
 - A bot that moves to another machine can give the new one a key of its own below its grant if `depth` allows it, or ask again.
 
+## Moving to a new ID
+
+A grant names the person and the bot by their DIDs. When either of them gets a [new ID](/specs/post-quantum), the grant ends. The bot is told `grant_revoked` and may ask again.
+
 ## Errors
 
-| Code                 | gRPC status         | When                                        |
-| -------------------- | ------------------- | ------------------------------------------- |
-| `grant_revoked`      | `PERMISSION_DENIED` | It was revoked, or one above it was         |
-| `grant_expired`      | `PERMISSION_DENIED` | It ran out                                  |
-| `grant_not_found`    | `UNAUTHENTICATED`   | This site doesn't know it                   |
-| `grant_wrong_site`   | `PERMISSION_DENIED` | It is for another site                      |
-| `ability_missing`    | `PERMISSION_DENIED` | It doesn't cover this                       |
-| `person_not_allowed` | `PERMISSION_DENIED` | The person can't do this either             |
-| `server_not_allowed` | `PERMISSION_DENIED` | The server doesn't let bots act for members |
-| `status_unknown`     | `UNAVAILABLE`       | A host above didn't answer. Try again later |
-| `request_refused`    | `PERMISSION_DENIED` | The person said no                          |
+| Code                 | gRPC status         | When                                                              |
+| -------------------- | ------------------- | ----------------------------------------------------------------- |
+| `grant_revoked`      | `PERMISSION_DENIED` | It was revoked, or one above it was                               |
+| `grant_expired`      | `PERMISSION_DENIED` | It ran out                                                        |
+| `grant_not_found`    | `UNAUTHENTICATED`   | This site doesn't know it                                         |
+| `grant_wrong_site`   | `PERMISSION_DENIED` | It is for another site                                            |
+| `ability_missing`    | `PERMISSION_DENIED` | It doesn't cover this                                             |
+| `person_not_allowed` | `PERMISSION_DENIED` | The person can't do this either                                   |
+| `server_not_allowed` | `PERMISSION_DENIED` | The server doesn't let bots act for members                       |
+| `status_unknown`     | `UNAVAILABLE`       | A host above didn't answer. Try again later                       |
+| `request_refused`    | `PERMISSION_DENIED` | The person said no                                                |
+| `action_invalid`     | `INVALID_ARGUMENT`  | The signed action is wrong or too old, or doesn't fit the request |
+| `action_repeated`    | `ALREADY_EXISTS`    | The same action was used before. Sign it again                    |
 
 A bot MUST stop using a grant after `grant_revoked` or `grant_expired`, and MUST delete what it only had because of that grant if the person asks for it.
 
 ## Open questions
 
-- Should `messages.send` only cover messages that the bot itself sent? As written, a bot could edit or delete everything a person ever wrote.
 - Should new bots get a root key that their creator keeps, so that their signatures can be checked without trusting the site?
 - Should `messages.read` tell a channel's members that someone's bot reads along, as in direct messages?
 - Are 30 days right as the first choice for a bot that people use every day?

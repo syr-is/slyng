@@ -64,7 +64,7 @@
 				},
 				"host": {
 					"type": "string",
-					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
+					"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Where to ask about the status of this grant"
 				},
 				"sites": {
@@ -75,7 +75,7 @@
 						"anyOf": [
 							{
 								"type": "string",
-								"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
+								"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
 								"description": "Origin of a site, such as https://chat.example"
 							},
 							{
@@ -236,7 +236,7 @@
 				},
 				"host": {
 					"type": "string",
-					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
+					"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"host_key": {
@@ -297,7 +297,7 @@
 				},
 				"site": {
 					"type": "string",
-					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
+					"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"action": {
@@ -372,7 +372,7 @@
 				},
 				"site": {
 					"type": "string",
-					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
+					"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"site_key": {
@@ -421,7 +421,7 @@
 				},
 				"site": {
 					"type": "string",
-					"pattern": "^https:\\/\\/[a-z0-9.:[\\]-]+$",
+					"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$",
 					"description": "Origin of a site, such as https://chat.example"
 				},
 				"person": {

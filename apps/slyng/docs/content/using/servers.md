@@ -30,6 +30,10 @@ The shield next to a channel or category opens its permissions. Use it for a cha
 
 A bot doesn't use an invite. Its maker gives you an install link, and you pick the server and its permissions there. This works for [public bots](/bots/sharing) and for your own.
 
+::: planned 1.4
+People will be able to let a bot act for them, such as sending messages in their name. The switch **Bots may act for members** in the server settings decides whether that works in your server. It is on at first, and a bot can never do more than the person could.
+:::
+
 ## Invite people
 
 For a quick link, choose **Invite People** in the server menu and send the link.

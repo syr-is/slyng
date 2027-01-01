@@ -71,23 +71,16 @@ People don't approve each message. Their app does it for them:
 
 If the app can't keep a key, the site signs with its own key. That is shown as "Signed by chat.example for Ines", since it proves less.
 
+When someone deletes their account, their actions, receipts and grants are deleted too. Messages that stay are then shown as "Not signed".
+
 Messages from before this have no signature that others can check, except [encrypted direct messages](/specs/encrypted-messages), which the devices of both people check. The rest are shown as "Not signed", without any alarm.
 
 ## Bots are always recognisable
 
 The **site** decides whether something was automated, by who holds the key. A bot can't leave it out or fake it. Every key below a bot's key counts as that bot, whatever `holder` in its grant says.
 
-```json
-{
-	"automation": {
-		"bot": "did:syr:z6Mk…",
-		"name": "Scorekeeper",
-		"for": "did:syr:z6Mk…"
-	}
-}
-```
-
-- `automation` is on every message and event that a bot caused. `for` is only there if it acted for someone.
+- A message that a bot sent for someone has that person as its `sender_id` and the bot's DID as `via_bot`. Without `via_bot`, the person or bot in `sender_id` sent it themselves.
+- `action_id` on a message is the ID of the signed action behind it. Messages without one aren't signed.
 - Apps MUST show it next to the name, such as "Ines, through Scorekeeper", and not only behind a menu.
 - The audit log has the person, the bot and the key.
 
@@ -110,7 +103,8 @@ The three-dot menu of every message has it, and so do entries in the audit log. 
 
 ## Over the API
 
-- **gRPC**: calls that act for someone carry the action in the metadata `slyng-action-bin`, as canonical JSON. The normal request is unchanged.
+- What is sent is `{ "action": …, "salt": "…" }` in canonical form. The salt isn't part of the action, because the action can be shown to people who may not read the content. `salt` is `null` if `body_hash` is.
+- **gRPC**: calls that act for someone carry this in the metadata `slyng-action-bin`. The normal request is unchanged.
 - **HTTP**: the same in the header `Syr-Action`, as base64url.
 - `@slyng/bot` signs by itself: `client.as(grant).channels.send(…)`.
 - A bot acting as itself signs with its [own key](/specs/bot-grants#a-key-for-the-bot-itself). `did` is the bot, and `grant` is the entry in the bot's own key tree. It needs no grant from a person.
@@ -126,7 +120,6 @@ The three-dot menu of every message has it, and so do entries in the audit log. 
 
 - Signed private messages can't be denied later. Should direct messages use something that convinces only the people in the conversation?
 - Is one signature per reaction worth its size, or should they be signed in groups?
-- What should happen to the signatures when someone deletes their account?
 
 ## Changes
 

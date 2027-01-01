@@ -158,10 +158,12 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 | 74  | `INTERACTION_UPDATE` | `id`, `channel_id` and `status`: `answered`, `deferred`, `failed`, `form`, `choices`, `private` or `private_deleted`. The last four carry a `form`, `choices`, a `message` or a `message_id` |
 | 75  | `COMMANDS_UPDATE`    | `server_id` or `channel_id`. Fetch the commands again                                                                                                                                        |
 
-| No. | Name                | Members                                                                                                       |
-| --- | ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 81  | `DASHBOARD_CHANNEL` | A channel with the type `dashboard` that is new or changed. Its end is still `CHANNEL_DELETE`                 |
-| 82  | `DASHBOARD_UPDATE`  | `bot_did`. Its [dashboard](/specs/dashboards), or what you share with it, changed. Fetch the dashboards again |
+| No. | Name                 | Members                                                                                                       |
+| --- | -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 81  | `DASHBOARD_CHANNEL`  | A channel with the type `dashboard` that is new or changed. Its end is still `CHANNEL_DELETE`                 |
+| 82  | `DASHBOARD_UPDATE`   | `bot_did`. Its [dashboard](/specs/dashboards), or what you share with it, changed. Fetch the dashboards again |
+| 83  | `CONNECTIONS_UPDATE` | Nothing. The bots and websites you approved changed. Fetch `/connections` again                               |
+| 84  | `GRANT_UPDATE`       | Only to a bot. `state` is `granted`, `refused`, `ending` or `ended`, with the grant or request it is about    |
 
 Apps from before 1.4 don't know dashboard channels. So `CHANNEL_CREATE` and `CHANNEL_UPDATE` never carry one, and `GET /servers/{serverId}/channels` leaves them out unless you add `?dashboards=true`.
 
