@@ -3,7 +3,16 @@
 	import { page } from '$app/state';
 	import { listBots, onIntegrationsChange } from '@slyng/app-core/stores/integrations.svelte';
 	import type { BotView } from '@slyng/types';
-	import { Download, KeyRound, LayoutDashboard, Rocket, Server, Slash, User } from '@lucide/svelte';
+	import {
+		Download,
+		KeyRound,
+		LayoutDashboard,
+		LogIn,
+		Rocket,
+		Server,
+		Slash,
+		User
+	} from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import BotCommands from '../fragments/developers/bot-commands.svelte';
@@ -12,6 +21,7 @@
 	import BotProfile from '../fragments/developers/bot-profile.svelte';
 	import BotQuickStart from '../fragments/developers/bot-quick-start.svelte';
 	import BotServers from '../fragments/developers/bot-servers.svelte';
+	import BotSignIn from '../fragments/developers/bot-sign-in.svelte';
 	import BotTokens from '../fragments/developers/bot-tokens.svelte';
 	import SettingsLayout from '../fragments/settings/settings-layout.svelte';
 
@@ -20,6 +30,7 @@
 		{ id: 'tokens', label: 'Tokens', icon: KeyRound },
 		{ id: 'commands', label: 'Commands', icon: Slash },
 		{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+		{ id: 'sign-in', label: 'Sign-in', icon: LogIn },
 		{ id: 'servers', label: 'Servers', icon: Server },
 		{ id: 'install', label: 'Install', icon: Download },
 		{ id: 'start', label: 'Quick start', icon: Rocket }
@@ -62,6 +73,8 @@
 				<BotCommands {bot} />
 			{:else if active === 'dashboard'}
 				<BotDashboard {bot} />
+			{:else if active === 'sign-in'}
+				<BotSignIn {bot} />
 			{:else if active === 'servers'}
 				<BotServers {bot} />
 			{:else if active === 'install'}
