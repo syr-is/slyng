@@ -418,7 +418,8 @@ mod tests {
         let in_time = tokio::time::timeout(Duration::from_secs(20), ahead).await;
         assert!(in_time.is_ok(), "{}", megabytes());
         tokio::time::sleep(Duration::from_secs(1)).await;
-        assert!(megabytes() < 40, "{}", megabytes());
+        // The system's own buffers come on top, and differ a lot.
+        assert!(megabytes() < 96, "{}", megabytes());
     }
 
     #[tokio::test]

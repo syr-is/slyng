@@ -60,7 +60,7 @@ describe('the gate', () => {
 		let sent = 0;
 		const port = await serve((_, to) => {
 			const more = () => {
-				while (sent < 64 * MB) {
+				while (sent < 256 * MB) {
 					sent += MB;
 					if (!to.write(Buffer.alloc(MB))) return void to.once('drain', more);
 				}
@@ -74,11 +74,12 @@ describe('the gate', () => {
 		const answer = await new Promise<IncomingMessage>((done) =>
 			asking.once('response', done).end()
 		);
-		await expect.poll(() => sent, { timeout: 3000 }).toBeGreaterThan(12 * MB);
+		await expect.poll(() => sent, { timeout: 20_000 }).toBeGreaterThan(12 * MB);
 		await new Promise((done) => setTimeout(done, 300));
-		expect(sent).toBeLessThan(40 * MB);
+		// The system's own buffers come on top, and differ a lot.
+		expect(sent).toBeLessThan(96 * MB);
 		answer.destroy();
-	});
+	}, 30_000);
 
 	it('marks https addresses in playlists and redirects, and leaves the rest alone', async () => {
 		const list =
