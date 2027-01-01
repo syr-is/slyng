@@ -106,7 +106,8 @@ That site gets addresses out of grants that strangers wrote, so it MUST:
 - connect to the very address it checked, so that a name can't point somewhere else a moment later
 - only use the endpoint that the host's own manifest names, on the same origin
 - limit time (5 seconds), size (256 KB) and the number of hosts for one check (6)
-  :::
+
+:::
 
 ## Checking a signature
 

@@ -23,7 +23,9 @@ describe('calls that can be done for someone', () => {
 	it('sign what was sent, and tell apart things that share an ability', () => {
 		expect(callBody('KickMember', { server_id: 's', user_id: 'u', reason: 'Spam' })).toEqual({
 			kind: 'kick',
-			reason: 'Spam'
+			reason: 'Spam',
+			seconds: null,
+			delete_seconds: null
 		});
 		expect(callBody('AddReaction', { value: 'x' })).toEqual({
 			kind: 'add',

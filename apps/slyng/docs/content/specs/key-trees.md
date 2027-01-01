@@ -75,7 +75,7 @@ Slyng has grants **on one site**: the site's key for a person gives grants to th
 
 ### Abilities
 
-An ability is words separated by dots, from general to particular. `messages.*` covers `messages.send` and everything else that begins with `messages.`. `*` covers all abilities, apart from two that no pattern covers. `tree.publish` has to be named. `credentials.issue` MUST NOT be in any grant, because [people issue credentials with their root key only](/specs/credentials#issuers-and-their-keys). Nothing else is a pattern.
+An ability is words separated by dots, from general to particular. `messages.*` covers `messages.send` and everything else that begins with `messages.`. `*` covers all abilities, apart from two that no pattern covers. `tree.publish` has to be named. `credentials.issue` MUST NOT be in any grant, because [people issue credentials with their root key only](/specs/credentials#issuers-and-their-keys), as the draft on credentials says. Nothing else is a pattern.
 
 ## A key can only pass on what it has
 

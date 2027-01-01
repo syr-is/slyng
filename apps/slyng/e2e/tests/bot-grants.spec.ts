@@ -2,6 +2,7 @@ import { Client, newBotKey, RowBuilder, type BotGrant, type GrantRequestOptions 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { BOT_PORT, WEB_URL } from '../lib/env';
 import { makeServer, openDm, say, signUp, type Person } from '../lib/people';
+import { sql } from '../lib/server';
 import { row, saveCodes } from '../lib/ui';
 
 const clients: Client[] = [];
@@ -200,4 +201,51 @@ test('a creator makes the key in the browser, and only the public half is sent',
 	await saveCodes(page);
 	await expect(shown).not.toHaveText(first);
 	await expect(client.requestGrant({ person: ada.did })).rejects.toMatchObject({ code: 'bad_key' });
+});
+
+test('what a bot did shows its key, and Remove in the settings stops it', async ({ browser }) => {
+	const [maren, ines] = await Promise.all([signUp('Maren'), signUp('Ines')]);
+	const space = await makeServer(maren, [ines]);
+	const { client, did } = await makeBot(maren);
+	await maren.ok('POST', `/servers/${space.id}/bots`, { did });
+	const grant = await allow(browser, ines, client, {
+		abilities: [{ id: 'messages.send', why: 'To post your scores' }]
+	});
+	const as = client.as(grant);
+	const lounge = space.channels.lounge;
+	const sent = await as.channels.send(lounge, 'Ines won 3 to 1');
+
+	const page = await maren.open(browser, space.url('lounge'));
+	const message = row(page, 'Ines won 3 to 1');
+	await expect(message.getByTestId('through-bot')).toHaveText('through Scorekeeper');
+	await message.hover();
+	await message.getByTitle('Who signed this').click();
+	const dialog = page.getByTestId('signature');
+	await expect(dialog).toContainText(
+		'Signed by Scorekeeper for Ines, and allowed to at that time.'
+	);
+	await expect(dialog.getByRole('row', { name: /^Scorekeeper's key/ })).toContainText(
+		'Scorekeeper (bot)'
+	);
+	await shot(page, 'signed-by-bot');
+	await page.keyboard.press('Escape');
+	// Stored once, together with the message.
+	const stored = `SELECT action_id, holder_kind, subject FROM signed_action WHERE bot_did = '${did}'`;
+	expect((await sql(stored))[0]).toEqual([
+		{ action_id: sent.actionId, holder_kind: 'bot', subject: sent.id }
+	]);
+
+	const settings = await ines.open(browser, '/settings');
+	await settings.getByRole('button', { name: 'Connections' }).click();
+	await settings.getByRole('button', { name: 'Remove Scorekeeper' }).click();
+	await settings.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+	await expect(settings.getByText('None. When you let a bot act for you')).toBeVisible();
+	await expect(as.channels.send(lounge, 'Still here')).rejects.toMatchObject({
+		grantCode: 'grant_revoked'
+	});
+	// What it did before stays good.
+	await message.hover();
+	await message.getByTitle('Who signed this').click();
+	await expect(dialog).toContainText('Signed by Scorekeeper for Ines');
+	await expect(dialog.getByRole('row', { name: /^Scorekeeper's key/ })).toContainText('after this');
 });
