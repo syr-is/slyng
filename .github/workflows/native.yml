@@ -17,6 +17,7 @@ on:
       - .github/workflows/native.yml
       - apps/slyng/native/**
       - packages/rust/**
+      - '!packages/rust/slyng-bot-*/**' # not in the apps
 
 permissions:
   contents: read
