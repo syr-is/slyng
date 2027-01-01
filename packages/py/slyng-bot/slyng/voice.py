@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import math
 import os
 import weakref
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Iterator, Sequence
@@ -202,6 +203,11 @@ def _wire(options: PlayOptions) -> str:
         elif value is not None:
             first, *rest = name.split("_")
             wire[first + "".join(part.title() for part in rest)] = value
+    rewind = options.get("rewind")
+    if rewind is not None and not (math.isfinite(rewind) and rewind >= 0):
+        raise ValueError(
+            "The minutes to go back can only be a number from 0. Without it, it is up to the viewer"
+        )
     return json.dumps(wire)
 
 
@@ -324,6 +330,10 @@ class _Target(Protocol):
     def _happened(self, name: str, values: list[Any], data: bytes | None) -> None: ...
 
 
+_MAX_AT_ONCE = 200
+"""After so many events, whatever else the loop has to do gets its turn."""
+
+
 class _Media:
     """Everything that happens in Rust waits in one queue until there is time for it here."""
 
@@ -349,6 +359,7 @@ class _Media:
         self._taking: tuple[Call, Playback] | None = None
         """The call that something else is coming on in right now, and what that is."""
         own, its_loop = weakref.ref(self), weakref.ref(loop)
+        self._loop = its_loop
 
         def deliver() -> None:
             if media := own():
@@ -361,6 +372,7 @@ class _Media:
                 loop.call_soon_threadsafe(deliver)
 
         self.host = self.native.Host(wake)
+        self._is_coming_back = False
 
     def add(self, target: _Target) -> int:
         key = self.host.key()
@@ -377,15 +389,37 @@ class _Media:
         else:
             self._busy.discard(target)
 
-    def deliver(self) -> None:
-        while event := self.host.take():
-            key, name, values, data = event
-            if name == "done":
-                waiting = self._waiting.pop(key, None)
-                if waiting and not waiting.done():
-                    waiting.set_result(None)
-            elif target := self._targets.get(key):
-                target._happened(name, json.loads(values), data)
+    def deliver(self, most: int = _MAX_AT_ONCE) -> None:
+        is_through = False
+        try:
+            for _ in range(most):
+                if not self._next():
+                    is_through = True
+                    break
+        finally:
+            # Also if one of them failed: the others still get theirs.
+            loop = self._loop()
+            if not is_through and not self._is_coming_back and loop and not loop.is_closed():
+                self._is_coming_back = True
+                loop.call_soon(self._come_back)
+
+    def _come_back(self) -> None:
+        self._is_coming_back = False
+        self.deliver()
+
+    def _next(self) -> bool:
+        """False if there is nothing."""
+        event = self.host.take()
+        if not event:
+            return False
+        key, name, values, data = event
+        if name == "done":
+            waiting = self._waiting.pop(key, None)
+            if waiting and not waiting.done():
+                waiting.set_result(None)
+        elif target := self._targets.get(key):
+            target._happened(name, json.loads(values), data)
+        return True
 
     def now(self, work: Callable[[], T]) -> T:
         """Does this, and tells everyone what came of it before going on."""
@@ -393,7 +427,7 @@ class _Media:
             with _errors():
                 return work()
         finally:
-            self.deliver()
+            self.deliver(self.host.waiting() + 1)
 
     def begin(self, work: Callable[[int], NativePending]) -> Awaitable[object]:
         """What takes effect at once, but takes a while to finish."""
@@ -429,6 +463,17 @@ class _Media:
             self._taking = before
 
 
+def _call(client: Client, event: str, listener: Callable[..., object], *args: object) -> None:
+    """What goes wrong in it is for the client's ``error`` event, and nobody else's problem."""
+    try:
+        result = listener(*args)
+    except Exception as error:
+        client._failed(event, error)
+    else:
+        if inspect.isawaitable(result):
+            client._spawn(event, result)
+
+
 class _Events:
     """Has events that functions can listen to."""
 
@@ -460,13 +505,7 @@ class _Events:
 
     def _emit(self, event: str, *args: object) -> None:
         for listener in tuple(self._listeners.get(event, ())):
-            try:
-                result = listener(*args)
-            except Exception as error:
-                self._client._failed(event, error)
-            else:
-                if inspect.isawaitable(result):
-                    self._client._spawn(event, result)
+            _call(self._client, event, listener, *args)
 
 
 # ── Players ────────────────────────────────────────────────────────────────
@@ -754,10 +793,12 @@ class Output:
 
     def __init__(
         self,
+        client: Client,
         media: _Media,
         on_watched: Callable[[bool], object] | None = None,
         on_keyframe_needed: Callable[[], object] | None = None,
     ) -> None:
+        self._client = client
         self._media = media
         self._on_watched = on_watched
         self._on_keyframe_needed = on_keyframe_needed
@@ -765,9 +806,9 @@ class Output:
 
     def _happened(self, name: str, values: list[Any], data: bytes | None) -> None:
         if name == "watched" and self._on_watched:
-            self._on_watched(values[0])
+            _call(self._client, "on_watched", self._on_watched, values[0])
         elif name == "keyframeNeeded" and self._on_keyframe_needed:
-            self._on_keyframe_needed()
+            _call(self._client, "on_keyframe_needed", self._on_keyframe_needed)
 
     def write(self, frame: bytes, time: float) -> None:
         """``time`` is in seconds and has to go up."""
@@ -1038,12 +1079,12 @@ class Call(_Events):
         :param on_watched: Whether anyone in the call is watching. If not, there is no need to send.
         :param on_keyframe_needed: Someone can't show anything until the next keyframe.
         """
-        output = Output(self._media, on_watched, on_keyframe_needed)
+        output = Output(self._client, self._media, on_watched, on_keyframe_needed)
         return await self._publish(output, codec, "video", width, height, bitrate)
 
     async def publish_audio(self) -> Output:
         """The sound that goes with it. Takes Opus packets."""
-        return await self._publish(Output(self._media), "opus", "audio", 0, 0, 0)
+        return await self._publish(Output(self._client, self._media), "opus", "audio", 0, 0, 0)
 
     async def _publish(
         self, output: Output, codec: str, name: str, width: int, height: int, bitrate: int

@@ -497,9 +497,11 @@ pub struct RawPictures {
     /// How long each is, in milliseconds.
     each: f64,
     count: u64,
+    first: Option<(Vec<u8>, f64)>,
 }
 
 impl RawPictures {
+    /// None without any picture, also if the line at the start is there.
     pub async fn open(output: Output) -> Option<(Self, RawSize)> {
         let mut from = BufReader::with_capacity(1 << 16, output);
         let mut header = Vec::new();
@@ -516,12 +518,14 @@ impl RawPictures {
         let (fps, per): (f64, f64) = (fps.parse().ok()?, per.parse().ok()?);
         let size = |w: u32, h: u32| w as usize * h as usize;
         let colours = size(width.div_ceil(2), height.div_ceil(2));
-        let pictures = Self {
+        let mut pictures = Self {
             from,
             length: "FRAME\n".len() + size(width, height) + 2 * colours,
             each: 1000.0 * per / fps,
             count: 0,
+            first: None,
         };
+        pictures.first = Some(pictures.next().await?);
         let size = RawSize {
             width,
             height,
@@ -532,6 +536,9 @@ impl RawPictures {
 
     /// With its line, which is always the same, so it can go on as it is.
     pub async fn next(&mut self) -> Option<(Vec<u8>, f64)> {
+        if let Some(first) = self.first.take() {
+            return Some(first);
+        }
         let mut data = Vec::with_capacity(self.length);
         let mut from = (&mut self.from).take(self.length as u64);
         while data.len() < self.length {

@@ -29,10 +29,60 @@ pub struct HostEvent {
     pub data: Option<Vec<u8>>,
 }
 
+/// More sound and pictures than this waiting, and the program can't keep up.
+const MAX_MEDIA: usize = 32 << 20;
+/// What each of them takes besides its data, roughly.
+const ABOUT: usize = 1024;
+
+/// Each event with a number, which says which one is next.
+#[derive(Default)]
+struct Queue {
+    media: VecDeque<(u64, HostEvent)>,
+    /// How much memory those take.
+    size: usize,
+    others: VecDeque<(u64, HostEvent)>,
+    count: u64,
+    /// The program knows that there is something, until it has found nothing left.
+    is_told: bool,
+}
+
+fn size_of(event: &HostEvent) -> usize {
+    ABOUT + event.data.as_ref().map_or(0, Vec::len)
+}
+
+impl Queue {
+    /// Without room, the oldest sound and pictures go, and nothing else ever does.
+    fn push(&mut self, event: HostEvent) {
+        self.count += 1;
+        if event.data.is_none() {
+            return self.others.push_back((self.count, event));
+        }
+        self.size += size_of(&event);
+        self.media.push_back((self.count, event));
+        while self.size > MAX_MEDIA {
+            self.pop_media();
+        }
+    }
+
+    fn pop_media(&mut self) -> Option<HostEvent> {
+        let (_, event) = self.media.pop_front()?;
+        self.size -= size_of(&event);
+        Some(event)
+    }
+
+    fn pop(&mut self) -> Option<HostEvent> {
+        let next = |events: &VecDeque<(u64, HostEvent)>| events.front().map(|(at, _)| *at);
+        match (next(&self.media), next(&self.others)) {
+            (Some(media), other) if other.is_none_or(|other| media < other) => self.pop_media(),
+            _ => self.others.pop_front().map(|(_, event)| event),
+        }
+    }
+}
+
 type Answer = oneshot::Sender<Result<Access, Refusal>>;
 
 pub struct Host {
-    events: Mutex<VecDeque<HostEvent>>,
+    events: Mutex<Queue>,
     /// Says that there is something in the queue now.
     wake: Box<dyn Fn() + Send + Sync>,
     asked: Mutex<HashMap<u64, Answer>>,
@@ -64,23 +114,34 @@ impl Host {
         self.counter.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// The next thing that happened, if any.
+    /// The next thing that happened, if any. Once there was something, this has to
+    /// be called until there is nothing: only after that does `wake` come again.
+    /// Whoever does something else in between has to come back by themselves.
     pub fn take(&self) -> Option<HostEvent> {
-        self.events.lock().unwrap().pop_front()
+        let mut events = self.events.lock().unwrap();
+        let event = events.pop();
+        events.is_told = event.is_some();
+        event
+    }
+
+    /// How many things happened that nobody took yet.
+    pub fn waiting(&self) -> usize {
+        let events = self.events.lock().unwrap();
+        events.media.len() + events.others.len()
     }
 
     fn put(&self, key: u64, name: &'static str, values: Value, data: Option<Vec<u8>>) {
-        let was_empty = {
+        let is_told = {
             let mut events = self.events.lock().unwrap();
-            events.push_back(HostEvent {
+            events.push(HostEvent {
                 key,
                 name,
                 values,
                 data,
             });
-            events.len() == 1
+            std::mem::replace(&mut events.is_told, true)
         };
-        if was_empty {
+        if !is_told {
             (self.wake)();
         }
     }
@@ -227,5 +288,80 @@ impl AsyncRead for Fed {
         buffer.put_slice(&self.held[self.at..self.at + size]);
         self.at += size;
         Poll::Ready(Ok(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    fn sound(time: f64) -> CallEvent {
+        CallEvent::Audio(MediaFrame {
+            did: "did:maren".into(),
+            source: "microphone",
+            data: vec![0; 1000],
+            time,
+            keyframe: false,
+        })
+    }
+
+    #[test]
+    fn leaves_out_the_oldest_media_and_nothing_else() {
+        let host = Host::new(|| {});
+        let on_event = host.call_events(7);
+        let count = 100_000;
+        for i in 0..count {
+            if i % 1000 == 0 {
+                on_event(CallEvent::Code(vec![i.to_string()]));
+            }
+            on_event(sound(f64::from(i)));
+        }
+        let (mut size, mut codes, mut times) = (0, Vec::new(), Vec::new());
+        while let Some(event) = host.take() {
+            match event.data {
+                Some(data) => {
+                    size += data.len();
+                    times.push(event.values[0]["time"].as_f64().unwrap());
+                }
+                None => codes.push((
+                    event.values[0][0].as_str().unwrap().parse().unwrap(),
+                    times.len(),
+                )),
+            }
+        }
+        assert!(size > MAX_MEDIA / 4 && size <= MAX_MEDIA);
+        // The newest ones, without a hole, and each code still before what came after it.
+        let first = f64::from(count) - times.len() as f64;
+        assert!(times
+            .iter()
+            .zip(0..)
+            .all(|(time, i)| *time == first + f64::from(i)));
+        assert_eq!(codes.len(), 100);
+        assert!(codes
+            .iter()
+            .all(|(code, before): &(f64, usize)| *before as f64 == (code - first).max(0.0)));
+        assert_eq!(host.waiting(), 0);
+    }
+
+    #[test]
+    fn wakes_once_until_there_is_nothing_left() {
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let count = wakes.clone();
+        let host = Host::new(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        host.done(1);
+        host.done(2);
+        assert_eq!(host.take().unwrap().key, 1);
+        host.done(3);
+        assert_eq!((host.take().unwrap().key, host.take().unwrap().key), (2, 3));
+        assert_eq!(wakes.load(Ordering::Relaxed), 1);
+        // It has everything, but wasn't told so yet, and may not ask again.
+        host.done(4);
+        assert_eq!(host.take().unwrap().key, 4);
+        assert!(host.take().is_none());
+        host.done(5);
+        assert_eq!(wakes.load(Ordering::Relaxed), 2);
     }
 }

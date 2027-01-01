@@ -130,6 +130,8 @@ const STEADY_MS = 30_000;
 /** Older sound than this is of no use anymore. */
 const LATE_MS = 500;
 const PICTURE = 'picture';
+const NO_PICTURE =
+	'There is no picture from here on. Start earlier, or play only the sound of this';
 
 const MIMES: Record<VideoCodec, string> = {
 	vp8: 'video/VP8',
@@ -618,6 +620,12 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 				any = true;
 				if (!playout.running) this.tick();
 				while (!playout.hasRoom(name) && session.decoded === decoded) {
+					// ffmpeg gets to the first picture only if we go on with the sound.
+					if (!session.shared && session.picture && !playout.queued(PICTURE).length) {
+						if (!playout.isAlone(name)) break;
+						this.fail(session, new PlayerError('source_failed', NO_PICTURE));
+						return;
+					}
 					await new Promise<void>((resolve) => session.waiting.push(resolve));
 				}
 			}
@@ -634,7 +642,12 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		// After a seek there may be no picture left to come, but there is still sound.
 		if (session.playout === playout) this.begin(session);
 		const size = await decoded.size;
-		if (session.decoded !== decoded || (session.picture && !size)) return;
+		if (session.decoded !== decoded) return;
+		if (session.picture && !size) {
+			// After a seek it goes on with the sound, but this can't even be offered.
+			if (!session.shared) this.fail(session, new PlayerError('source_failed', NO_PICTURE));
+			return;
+		}
 		session.size = size ?? undefined;
 		session.ready = decoded;
 		if (!session.shared) {

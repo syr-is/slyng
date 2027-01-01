@@ -29,3 +29,6 @@ turn-client-proto = "0.8"
 unsafe-libopus = "0.2"
 url = "2"
 webpki-roots = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }

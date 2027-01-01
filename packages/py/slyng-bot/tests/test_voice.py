@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import math
 import os
 import subprocess
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import grpc
 import pytest
@@ -16,10 +19,12 @@ from slyng.voice import (
     AudioDecoder,
     Call,
     FfmpegInput,
+    Output,
     Picture,
     PlaySource,
     SoundTrack,
     Subtitles,
+    _Media,
     _wire,
     probe,
 )
@@ -145,6 +150,103 @@ def test_options_as_rust_has_them() -> None:
     )
     with pytest.raises(TypeError, match="no option called 'volume'"):
         _wire({"volume": 1})  # type: ignore[typeddict-unknown-key]
+    for rewind in (math.inf, math.nan, -1):
+        with pytest.raises(ValueError, match="can only be a number from 0"):
+            _wire({"rewind": rewind})
+    assert _wire({"rewind": 0}) == '{"rewind": 0}'
+
+
+class FakeHost:
+    """The queue of ``host.rs``, which says that there is something only once."""
+
+    def __init__(self, wake: Callable[[], None]) -> None:
+        self.events: list[tuple[int, str, str, None]] = []
+        self.wake = wake
+        self.is_told = False
+        self.last_key = 0
+
+    def key(self) -> int:
+        self.last_key += 1
+        return self.last_key
+
+    def put(self, key: int, name: str, *values: object) -> None:
+        self.events.append((key, name, json.dumps(values), None))
+        if not self.is_told:
+            self.is_told = True
+            self.wake()
+
+    def take(self) -> tuple[int, str, str, None] | None:
+        self.is_told = bool(self.events)
+        return self.events.pop(0) if self.events else None
+
+    def waiting(self) -> int:
+        return len(self.events)
+
+
+@pytest.fixture
+async def media(monkeypatch: pytest.MonkeyPatch) -> tuple[_Media, FakeHost]:
+    monkeypatch.setattr("slyng.voice.load_native", lambda: SimpleNamespace(Host=FakeHost))
+    made = _Media(asyncio.get_running_loop())
+    return made, cast(FakeHost, made.host)
+
+
+async def test_callbacks_of_tracks_that_fail_change_nothing(
+    media: tuple[_Media, FakeHost],
+) -> None:
+    made, host = media
+    client = Client("https://slyng.example")
+    errors: list[Exception] = []
+    client.on("error", errors.append)
+    seen: list[bool] = []
+
+    def watched(_: bool) -> None:
+        raise KeyError("mine")
+
+    async def needed() -> None:
+        await asyncio.sleep(0)
+        raise KeyError("mine too")
+
+    bad, good = Output(client, made, watched, needed), Output(client, made, seen.append)
+    one, other = made.add(bad), made.add(good)
+    host.put(one, "watched", True)
+    host.put(one, "keyframeNeeded")
+    host.put(other, "watched", True)
+    await until(lambda: len(errors) == 2)
+    assert [str(error) for error in errors] == ["'mine'", "'mine too'"]
+    host.put(other, "watched", False)
+    await until(lambda: seen == [True, False])
+
+
+async def test_what_comes_all_at_once_leaves_time_for_the_rest(
+    media: tuple[_Media, FakeHost],
+) -> None:
+    made, host = media
+    seen: list[bool] = []
+    output = Output(Client("https://slyng.example"), made, seen.append)
+    key = made.add(output)
+    for _ in range(1000):
+        host.put(key, "watched", True)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert 0 < len(seen) < 1000
+    # But whoever asks for something has heard of all that came before.
+    made.now(lambda: host.put(key, "watched", False))
+    assert len(seen) == 1001 and seen[-1] is False
+    host.put(key, "watched", True)
+    await until(lambda: len(seen) == 1002)
+
+
+async def test_goes_on_after_something_unexpected(media: tuple[_Media, FakeHost]) -> None:
+    made, host = media
+    seen: list[bool] = []
+    output = Output(Client("https://slyng.example"), made, seen.append)
+    key = made.add(output)
+    problems: list[object] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _, about: problems.append(about))
+    host.events.append((key, "watched", "no json", None))
+    host.put(key, "watched", True)
+    await until(lambda: seen == [True])
+    assert len(problems) == 1
 
 
 # ── With it ────────────────────────────────────────────────────────────────

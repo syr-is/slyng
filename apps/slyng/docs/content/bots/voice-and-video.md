@@ -408,7 +408,7 @@ Someone in a chat may have picked the address, so the player is careful:
 | ------------------ | -------------------------------------------------------------------- |
 | `ffmpeg_missing`   | ffmpeg isn't installed, or isn't where the system looks              |
 | `source_refused`   | The rules above don't allow this source                              |
-| `source_failed`    | It couldn't be opened, or broke off for good                         |
+| `source_failed`    | It couldn't be opened, has no picture from `start` on, or broke off  |
 | `not_seekable`     | You can't jump in this source                                        |
 | `not_pausable`     | This is live and can't be opened again later                         |
 | `shared`           | You can't jump in one call of a broadcast                            |
@@ -443,3 +443,5 @@ The call emits `reconnecting`, gets back in by itself and emits `reconnected`. A
 ## Listening
 
 `call.on('audio')` and `call.on('video')` give you what others send, as Opus packets and VP8 frames that are already decrypted. `createAudioDecoder()` turns the packets into samples. Tell people when your bot listens or records. In many countries you need their consent.
+
+With calls in Rust, and so always in Python, up to 32 MB of sound and pictures wait for your bot while it is busy. Beyond that the oldest are left out. After a gap in someone's picture, go on with the next frame where `keyframe` is true.

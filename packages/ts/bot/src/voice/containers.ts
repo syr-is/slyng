@@ -42,7 +42,8 @@ export async function* readIvf(stream: Readable): AsyncGenerator<Encoded> {
 
 /**
  * Bare pictures, each with a line of text in front. `header` is the line at the
- * start, which an encoder needs as well.
+ * start, which an encoder needs as well. It may come without any picture, and
+ * then isn't told.
  */
 export async function* readRaw(
 	stream: Readable,
@@ -55,13 +56,13 @@ export async function* readRaw(
 	const [, width, height, fps, per] =
 		/ W(\d+) H(\d+) F(\d+):(\d+)/.exec(header.toString('latin1')) ?? [];
 	if (!width) return;
-	onHeader({ width: +width, height: +height, header });
 	const [w, h] = [+width, +height];
 	const size = w * h + 2 * Math.ceil(w / 2) * Math.ceil(h / 2);
 	for (let count = 0; ; count++) {
 		// With its line, which is always the same, so it can go on as it is.
 		const data = await read('FRAME\n'.length + size);
 		if (!data) return;
+		if (!count) onHeader({ width: +width, height: +height, header });
 		yield { data, time: (count * 1000 * +per) / +fps };
 	}
 }

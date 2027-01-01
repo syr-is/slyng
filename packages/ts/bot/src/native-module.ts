@@ -82,7 +82,9 @@ export interface NativePlayback {
 
 export interface NativeHost {
 	key(): number;
+	/** Has to be called until there is nothing, or Rust doesn't say when there is more. */
 	take(): NativeEvent | null;
+	waiting(): number;
 	answer(id: number, url: string, token: string): void;
 	refuse(id: number, code: string | null, message: string): void;
 	join(key: number, channelId: string, audio: boolean, video: boolean): Promise<NativeCall>;

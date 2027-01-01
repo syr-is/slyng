@@ -18,7 +18,7 @@ use str0m::change::{SdpAnswer, SdpOffer, SdpPendingOffer};
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::format::Codec as Format;
 use str0m::media::{Direction, KeyframeRequestKind, MediaKind, Mid, Pt};
-use str0m::rtp::{RtpPacket, RtpWrite};
+use str0m::rtp::{RtpPacket, RtpWrite, Ssrc};
 use str0m::Event;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -174,6 +174,14 @@ struct Socket {
     task: JoinHandle<()>,
 }
 
+impl Socket {
+    /// Once everything we said before is out.
+    async fn end(self) {
+        drop((self.out, self.input));
+        let _ = tokio::time::timeout(GOODBYE, self.task).await;
+    }
+}
+
 enum Opened {
     Yes(Socket, Box<Tell>),
     /// The server answered, and the answer was no.
@@ -239,6 +247,11 @@ async fn open(base: &str, token: &str, sid: Option<&str>) -> Result<Opened, Refu
         .unwrap_or_else(|_| Err(Refusal::new("Could not join the call: no answer")))
 }
 
+fn written(message: Ask) -> WsMessage {
+    let message = Some(message);
+    WsMessage::Binary(proto::SignalRequest { message }.encode_to_vec().into())
+}
+
 fn read(message: WsMessage) -> Option<Tell> {
     let WsMessage::Binary(data) = message else {
         return None;
@@ -259,7 +272,7 @@ enum Back {
 async fn get_back(base: String, mut token: String, sid: String, access: GetAccess) -> Back {
     let since = Instant::now();
     let mut renewed = None;
-    while since.elapsed() < RESUME_FOR {
+    while let Some(left) = RESUME_FOR.checked_sub(since.elapsed()) {
         let expires = claims_of(&token).and_then(|claims| claims["exp"].as_u64());
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -267,10 +280,13 @@ async fn get_back(base: String, mut token: String, sid: String, access: GetAcces
         let is_fresh = expires.is_some_and(|at| Duration::from_secs(at) > now + SPARE);
         let tried = match is_fresh {
             true => Ok(()),
-            false => access().await.map(|new| {
-                token.clone_from(&new.token);
-                renewed = Some(new.token);
-            }),
+            false => match tokio::time::timeout(left, access()).await {
+                Ok(new) => new.map(|new| {
+                    token.clone_from(&new.token);
+                    renewed = Some(new.token);
+                }),
+                Err(_) => return Back::No,
+            },
         };
         let tried = match tried {
             Ok(()) => open(&base, &token, Some(&sid)).await,
@@ -297,6 +313,7 @@ struct Line {
     mid: Option<Mid>,
     /// Set once it can be sent.
     pt: Option<Pt>,
+    ssrc: Option<Ssrc>,
     sequence: u64,
     cutter: Packetizer,
 }
@@ -489,11 +506,7 @@ impl LiveKit {
     fn say(&mut self, message: Ask) {
         match &self.socket {
             Some(socket) => {
-                let request = proto::SignalRequest {
-                    message: Some(message),
-                };
-                let data = request.encode_to_vec().into();
-                let _ = socket.out.send(WsMessage::Binary(data));
+                let _ = socket.out.send(written(message));
             }
             None => self.unsent.push(message),
         }
@@ -507,9 +520,7 @@ impl LiveKit {
         }
         self.closed = true;
         self.say(Ask::Leave(proto::LeaveRequest::default()));
-        if let Some(resuming) = self.resuming.take() {
-            resuming.abort();
-        }
+        let resuming = self.resuming.take();
         for peer in [&mut self.publisher, &mut self.subscriber] {
             if peer.rtc.close().is_ok() {
                 while let Ok(Some(_)) = peer.poll() {}
@@ -517,10 +528,21 @@ impl LiveKit {
         }
         let reason = reason.to_string();
         self.heard.push_back(Heard::Closed { reason, is_final });
-        let Socket { out, input, task } = self.socket.take()?;
-        drop((out, input));
+        if let Some(socket) = self.socket.take() {
+            return Some(tokio::spawn(socket.end()));
+        }
+        let resuming = resuming?;
+        if !is_final {
+            // Joining again takes the place of this visit.
+            resuming.abort();
+            return None;
+        }
+        // The server still has us, so get back there to say it.
         Some(tokio::spawn(async move {
-            let _ = tokio::time::timeout(GOODBYE, task).await;
+            if let Ok(Back::Yes(socket, _)) = resuming.await {
+                let _ = socket.out.send(written(Ask::Leave(Default::default())));
+                socket.end().await;
+            }
         }))
     }
 
@@ -553,7 +575,9 @@ impl LiveKit {
     fn wake(&self) -> Instant {
         let media = self.publisher.wake().min(self.subscriber.wake());
         let soonest = media.min(self.ping_at);
-        [self.answer_by, self.lost_at]
+        // While the server is away it can't be late, and gets new time once it is back.
+        let answer_by = self.answer_by.filter(|_| self.socket.is_some());
+        [answer_by, self.lost_at]
             .into_iter()
             .flatten()
             .fold(soonest, Instant::min)
@@ -723,10 +747,22 @@ impl LiveKit {
         let Some(at) = self.lines.iter().position(|line| line.track.id == id) else {
             return;
         };
-        if let Some(mid) = self.lines.remove(at).mid {
-            self.removed.push(mid);
+        let line = self.lines.remove(at);
+        if let Some(ssrc) = line.ssrc {
+            self.publisher.forget(ssrc);
+        }
+        self.removed.extend(line.mid);
+        // The others may have waited only for this one.
+        if line.mid.is_some() || self.lines.iter().all(|line| line.taken.is_some()) {
             self.negotiate();
         }
+        self.expect_no_more_than_needed();
+    }
+
+    /// The server never answers about a track that we don't want to send anymore.
+    fn expect_no_more_than_needed(&mut self) {
+        let is_waiting = self.pending.is_some() || self.lines.iter().any(|line| line.pt.is_none());
+        self.answer_by = self.answer_by.filter(|_| is_waiting);
     }
 
     /// Stops what we may not send anymore, and goes on with what we may send again.
@@ -795,6 +831,7 @@ impl LiveKit {
             taken: None,
             mid: None,
             pt: None,
+            ssrc: None,
             sequence: 1,
             cutter: Packetizer::new(),
         });
@@ -867,6 +904,7 @@ impl LiveKit {
                 stream.set_rtx_cache(0, Duration::ZERO, None);
                 let ssrc = stream.ssrc();
                 self.publisher.keep(ssrc);
+                line.ssrc = Some(ssrc);
             }
             line.pt = self
                 .publisher
@@ -883,8 +921,7 @@ impl LiveKit {
         let wanted: u32 = self.lines.iter().map(|line| line.track.bitrate).sum();
         let wanted = Bitrate::bps(u64::from(wanted));
         self.publisher.rtc.bwe().set_bitrate(Bitrate::ZERO, wanted);
-        let is_waiting = self.lines.iter().any(|line| line.pt.is_none());
-        self.answer_by = self.answer_by.filter(|_| is_waiting);
+        self.expect_no_more_than_needed();
         if self.again {
             self.negotiate();
         }
@@ -1287,3 +1324,7 @@ mod tests {
         assert!(!is_worth_having("stream-0a1b-v2"));
     }
 }
+
+#[cfg(test)]
+#[path = "livekit_tests.rs"]
+mod server_tests;

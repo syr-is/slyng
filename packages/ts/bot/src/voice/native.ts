@@ -16,6 +16,9 @@ interface Target {
 	happened(name: string, values: unknown[], data?: Buffer): void;
 }
 
+/** After so many events, whatever else Node has to do gets its turn. */
+const MAX_AT_ONCE = 200;
+
 /** Errors come with JSON as their text. */
 function translated(error: unknown): unknown {
 	let why: { code: string | null; message: string };
@@ -37,7 +40,7 @@ function now<T>(work: () => T): T {
 	} catch (error) {
 		throw translated(error);
 	} finally {
-		events.deliver();
+		events.catchUp();
 	}
 	return result;
 }
@@ -48,7 +51,7 @@ async function later<T>(work: () => Promise<T>): Promise<T> {
 	} catch (error) {
 		throw translated(error);
 	} finally {
-		events.deliver();
+		events.catchUp();
 	}
 }
 
@@ -60,6 +63,7 @@ class Events {
 	private readonly forgotten = new FinalizationRegistry<number>((key) => this.targets.delete(key));
 	private readonly busy = new Set<Target>();
 	private timer?: NodeJS.Timeout;
+	private soon?: NodeJS.Immediate;
 
 	get host(): NativeHost {
 		return (this.started ??= new (loadNative().Host)(() => this.deliver()));
@@ -87,17 +91,35 @@ class Events {
 		}
 	}
 
-	deliver(): void {
-		for (let event: NativeEvent | null; (event = this.host.take()); ) {
-			const { key, name, values, data } = event;
-			try {
-				this.find(key)?.happened(name, JSON.parse(values) as unknown[], data);
-			} catch (error) {
-				// A listener's own. The others still get theirs.
-				setImmediate(() => this.deliver());
-				throw error;
-			}
+	/** Everything that has happened by now. */
+	catchUp(): void {
+		this.deliver(this.host.waiting() + 1);
+	}
+
+	private deliver(most = MAX_AT_ONCE): void {
+		let isThrough = false;
+		try {
+			for (let count = 0; count < most && !isThrough; count++) isThrough = !this.next();
+		} finally {
+			// Also after an error, which is a listener's own. The others still get theirs.
+			if (!isThrough) this.goOn();
 		}
+	}
+
+	private goOn(): void {
+		this.soon ??= setImmediate(() => {
+			this.soon = undefined;
+			this.deliver();
+		});
+	}
+
+	/** False if there is nothing. */
+	private next(): boolean {
+		const event: NativeEvent | null = this.host.take();
+		if (!event) return false;
+		const { key, name, values, data } = event;
+		this.find(key)?.happened(name, JSON.parse(values) as unknown[], data);
+		return true;
 	}
 }
 const events = new Events();
@@ -381,6 +403,12 @@ abstract class PlaybackInRust extends Playback implements Target {
 	}
 
 	override async play(source: PlaySource, options: PlayOptions = {}): Promise<void> {
+		// JSON has no such numbers, and would leave them out.
+		if (options.rewind !== undefined && !(options.rewind >= 0 && options.rewind < Infinity)) {
+			throw new RangeError(
+				'The minutes to go back can only be a number from 0. Without it, it is up to the viewer'
+			);
+		}
 		const tag = events.host.key();
 		this.putOn.set(tag, source);
 		const json = JSON.stringify(options);

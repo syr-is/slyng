@@ -168,6 +168,25 @@ describe('Player', { timeout: 20_000, retry }, () => {
 		expect(() => player.seek(0)).toThrow(expect.objectContaining({ code: 'not_seekable' }));
 	});
 
+	// Both with little sound left, where ffmpeg gets to the end of the picture,
+	// and with more than we ever read ahead.
+	it('says when it would start where no picture is left', async () => {
+		const long = join(dir, 'long.mp4');
+		execFileSync('ffmpeg', [
+			...['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25:duration=2'],
+			...['-f', 'lavfi', '-i', 'sine=duration=60', '-c:v', 'libx264', '-preset', 'ultrafast'],
+			...['-pix_fmt', 'yuv420p', '-c:a', 'aac', long]
+		]);
+		for (const start of [5000, 58_000]) {
+			const playing = player.play(long, { ...files, start });
+			await expect(playing).rejects.toThrow('no picture from here on');
+			await expect(playing).rejects.toEqual(expect.objectContaining({ code: 'source_failed' }));
+			expect(player.state).toBe('idle');
+			await player.play(long, { ...files, start, audioOnly: true });
+			expect(player.position).toBeGreaterThanOrEqual(start);
+		}
+	});
+
 	it('says what is wrong', async () => {
 		const code = (code: string) => expect.objectContaining({ code });
 		await expect(player.play(film())).rejects.toEqual(code('source_refused'));

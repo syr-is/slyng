@@ -120,6 +120,11 @@ impl PyHost {
         Some((event.key, event.name, event.values.to_string(), data))
     }
 
+    /// How many events nobody took yet.
+    fn waiting(&self) -> usize {
+        self.0.waiting()
+    }
+
     fn answer(&self, id: u64, url: String, token: String) {
         self.0.answer(id, Ok(media::Access { url, token }));
     }

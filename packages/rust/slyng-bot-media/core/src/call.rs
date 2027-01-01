@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use livekit_protocol::TrackSource;
@@ -29,6 +29,8 @@ const RETRY: [u64; 5] = [0, 1000, 2000, 4000, 5000];
 const GIVE_UP: Duration = Duration::from_secs(5 * 60);
 /// More frames than this on their way out, and the connection can't keep up.
 const MAX_LEAVING: usize = 256;
+/// Whoever leaves waits no longer than this for the server to hear of it.
+const LEAVE_WITHIN: Duration = Duration::from_secs(5);
 
 /// From a viewer: send me the manifest. Has nothing in it.
 pub const ASK_TOPIC: &str = "slyng.stream.ask";
@@ -113,16 +115,30 @@ struct Known {
     stats: Stats,
 }
 
+/// What the handles and the task both need. The task must not get at a handle
+/// through this, or it would never notice that the last one is gone.
 struct Shared {
     key: u64,
     channel_id: String,
-    commands: mpsc::UnboundedSender<Command>,
-    frames: mpsc::Sender<(u64, Arc<Frame>)>,
     known: Mutex<Known>,
     on_event: OnEvent,
     notes: Mutex<Vec<(u64, OnNote)>>,
     slot: Mutex<Slot>,
     counter: AtomicU64,
+}
+
+struct Handle {
+    shared: Arc<Shared>,
+    commands: mpsc::UnboundedSender<Command>,
+    frames: mpsc::Sender<Leaving>,
+}
+
+/// A frame on its way out.
+struct Leaving {
+    id: u64,
+    frame: Arc<Frame>,
+    /// Some before this one didn't even get here.
+    after_gap: bool,
 }
 
 enum Command {
@@ -149,14 +165,8 @@ pub struct TrackEvents {
 struct Outgoing {
     track: Track,
     events: TrackEvents,
-    flow: Arc<Flow>,
-}
-
-/// Shared between whoever writes frames and the call that sends them.
-#[derive(Default)]
-struct Flow {
     /// Something is missing, so only a keyframe can go on.
-    broken: AtomicBool,
+    broken: bool,
 }
 
 pub struct TrackOptions {
@@ -168,9 +178,19 @@ pub struct TrackOptions {
     pub bitrate: u32,
 }
 
-/// A handle. The call itself runs in the background until `leave`.
+/// A handle. The call itself runs in the background until `leave`, or until every
+/// handle is gone. Outputs have one, and so does whatever plays in it.
 #[derive(Clone)]
-pub struct Call(Arc<Shared>);
+pub struct Call(Arc<Handle>);
+
+/// Knows a call without keeping the bot in it.
+pub(crate) struct WeakCall(Weak<Handle>);
+
+impl WeakCall {
+    pub(crate) fn upgrade(&self) -> Option<Call> {
+        self.0.upgrade().map(Call)
+    }
+}
 
 impl PartialEq for Call {
     fn eq(&self, other: &Self) -> bool {
@@ -183,7 +203,9 @@ pub struct Output {
     call: Call,
     id: u64,
     codec: Codec,
-    flow: Arc<Flow>,
+    /// The last frame had no room. Goes along with the next that has, as those
+    /// before the gap are still on their way.
+    gap: AtomicBool,
 }
 
 impl Output {
@@ -192,10 +214,13 @@ impl Output {
         if frame.codec != self.codec {
             return;
         }
-        let sent = self.call.0.frames.try_send((self.id, frame.clone()));
-        if sent.is_err() && self.codec.is_video() {
-            self.flow.broken.store(true, Ordering::Relaxed);
-        }
+        let leaving = Leaving {
+            id: self.id,
+            frame: frame.clone(),
+            after_gap: self.gap.load(Ordering::Relaxed),
+        };
+        let sent = self.call.0.frames.try_send(leaving);
+        self.gap.store(sent.is_err(), Ordering::Relaxed);
     }
 
     pub fn codec(&self) -> Codec {
@@ -226,8 +251,6 @@ impl Call {
         let shared = Arc::new(Shared {
             key: options.key,
             channel_id: options.channel_id,
-            commands,
-            frames,
             known: Mutex::new(Known {
                 state: State::Reconnecting,
                 did: String::new(),
@@ -268,41 +291,49 @@ impl Call {
         task.enter(livekit, did);
         task.arrive();
         tokio::spawn(task.run());
-        Ok(Self(shared))
+        Ok(Self(Arc::new(Handle {
+            shared,
+            commands,
+            frames,
+        })))
+    }
+
+    pub(crate) fn downgrade(&self) -> WeakCall {
+        WeakCall(Arc::downgrade(&self.0))
     }
 
     pub fn key(&self) -> u64 {
-        self.0.key
+        self.0.shared.key
     }
     pub fn channel_id(&self) -> &str {
-        &self.0.channel_id
+        &self.0.shared.channel_id
     }
     /// Who we are in the call.
     pub fn did(&self) -> String {
-        self.0.known.lock().unwrap().did.clone()
+        self.0.shared.known.lock().unwrap().did.clone()
     }
     /// False while getting back in after losing the connection, and at the end.
     pub fn is_connected(&self) -> bool {
-        self.0.known.lock().unwrap().state == State::Connected
+        self.0.shared.known.lock().unwrap().state == State::Connected
     }
     /// We are out of it for good.
     pub fn is_closed(&self) -> bool {
-        self.0.known.lock().unwrap().state == State::Closed
+        self.0.shared.known.lock().unwrap().state == State::Closed
     }
     /// Everyone else in the call.
     pub fn members(&self) -> Vec<Member> {
-        self.0.known.lock().unwrap().members.clone()
+        self.0.shared.known.lock().unwrap().members.clone()
     }
     /// Empty until someone else is here.
     pub fn code(&self) -> Vec<String> {
-        self.0.known.lock().unwrap().code.clone()
+        self.0.shared.known.lock().unwrap().code.clone()
     }
     /// Frames that arrived but that we had no key for.
     pub fn undecryptable(&self) -> u64 {
-        self.0.known.lock().unwrap().undecryptable
+        self.0.shared.known.lock().unwrap().undecryptable
     }
     pub fn stats(&self) -> Stats {
-        self.0.known.lock().unwrap().stats.clone()
+        self.0.shared.known.lock().unwrap().stats.clone()
     }
 
     /// What to get from others. Nothing else is asked for, and costs them nothing.
@@ -317,14 +348,14 @@ impl Call {
 
     /// `reason` is only for your own listeners.
     pub fn leave(&self, reason: &str) {
-        self.0.end(reason);
+        self.0.shared.end(reason);
         let _ = self.0.commands.send(Command::Leave(reason.into(), None));
     }
 
     /// The same, and waits until the server has read it. It knows us by our name,
     /// so it could take a goodbye after joining again for one from the new visit.
     pub async fn leave_and_wait(&self, reason: &str) {
-        self.0.end(reason);
+        self.0.shared.end(reason);
         let (done, wait) = oneshot::channel();
         let command = Command::Leave(reason.into(), Some(done));
         if self.0.commands.send(command).is_ok() {
@@ -339,8 +370,7 @@ impl Call {
         options: TrackOptions,
         events: TrackEvents,
     ) -> Result<Output, String> {
-        let id = self.0.counter.fetch_add(1, Ordering::Relaxed);
-        let flow = Arc::new(Flow::default());
+        let id = self.0.shared.counter.fetch_add(1, Ordering::Relaxed);
         let codec = options.codec;
         let track = Track {
             id,
@@ -353,7 +383,7 @@ impl Call {
         let outgoing = Outgoing {
             track,
             events,
-            flow: flow.clone(),
+            broken: false,
         };
         let gone = || "Not in the call anymore".to_string();
         let (done, wait) = oneshot::channel();
@@ -364,7 +394,7 @@ impl Call {
             call: self.clone(),
             id,
             codec,
-            flow,
+            gap: AtomicBool::new(false),
         })
     }
 
@@ -375,17 +405,22 @@ impl Call {
     }
 
     pub(crate) fn on_note(&self, run: OnNote) -> u64 {
-        let id = self.0.counter.fetch_add(1, Ordering::Relaxed);
-        self.0.notes.lock().unwrap().push((id, run));
+        let id = self.0.shared.counter.fetch_add(1, Ordering::Relaxed);
+        self.0.shared.notes.lock().unwrap().push((id, run));
         id
     }
 
     pub(crate) fn slot_lock(&self) -> &Mutex<Slot> {
-        &self.0.slot
+        &self.0.shared.slot
     }
 
     pub(crate) fn off_note(&self, id: u64) {
-        self.0.notes.lock().unwrap().retain(|(own, _)| *own != id);
+        self.0
+            .shared
+            .notes
+            .lock()
+            .unwrap()
+            .retain(|(own, _)| *own != id);
     }
 }
 
@@ -464,7 +499,7 @@ struct Task {
     /// Set while getting back in.
     retry: Option<Retry>,
     commands: mpsc::UnboundedReceiver<Command>,
-    frames: mpsc::Receiver<(u64, Arc<Frame>)>,
+    frames: mpsc::Receiver<Leaving>,
     outgoing: HashMap<u64, Outgoing>,
     /// Who waits for the server to take a track, if anyone does.
     settling: HashMap<u64, Option<oneshot::Sender<Result<(), String>>>>,
@@ -479,10 +514,14 @@ struct Task {
 enum Next {
     Woken(Woken),
     Keys,
-    Frame(u64, Arc<Frame>),
+    Frame(Leaving),
     Command(Option<Command>),
     Connected(Result<(LiveKit, String), Refusal>),
     Try,
+}
+
+async fn finished<T>(work: Option<JoinHandle<T>>) -> Option<Result<T, tokio::task::JoinError>> {
+    Some(work?.await)
 }
 
 /// Between three quarters and five quarters, so that not everyone comes back at once.
@@ -511,7 +550,7 @@ impl Task {
                         visit.exchange.tick(Instant::now());
                     }
                 }
-                Next::Frame(id, frame) => self.send(id, &frame),
+                Next::Frame(leaving) => self.send(&leaving),
                 Next::Command(Some(command)) => self.obey(command),
                 // Every handle is gone, and nobody could ever leave.
                 Next::Command(None) => self.leave("left", None),
@@ -544,7 +583,7 @@ impl Task {
                     None => std::future::pending().await,
                 }
             } => Next::Woken(woken),
-            Some((id, frame)) = self.frames.recv() => Next::Frame(id, frame),
+            Some(leaving) = self.frames.recv() => Next::Frame(leaving),
             command = self.commands.recv() => Next::Command(command),
             connected = async {
                 match &mut self.connecting {
@@ -758,15 +797,23 @@ impl Task {
     }
 
     fn leave(&mut self, reason: &str, done: Option<oneshot::Sender<()>>) {
-        if let Some(connecting) = self.connecting.take() {
-            connecting.abort();
-        }
         let visit = self.visit.take();
         let goodbye = visit.and_then(|mut visit| visit.livekit.close(reason, true));
-        tokio::spawn(async move {
+        let (connecting, why) = (self.connecting.take(), reason.to_string());
+        let leaving = tokio::spawn(async move {
             if let Some(goodbye) = goodbye {
                 let _ = goodbye.await;
             }
+            // The server may have let us in already, and would go on showing us.
+            if let Some(Ok(Ok((mut livekit, _)))) = finished(connecting).await {
+                if let Some(goodbye) = livekit.close(&why, true) {
+                    let _ = goodbye.await;
+                }
+            }
+        });
+        tokio::spawn(async move {
+            // It goes on after that, just nobody waits for it.
+            let _ = tokio::time::timeout(LEAVE_WITHIN, leaving).await;
             let _ = done.map(|done| done.send(()));
         });
         self.end(reason);
@@ -822,28 +869,29 @@ impl Task {
         }
     }
 
-    fn send(&mut self, id: u64, frame: &Frame) {
-        let Some(out) = self.outgoing.get(&id) else {
+    fn send(&mut self, leaving: &Leaving) {
+        let Leaving {
+            id,
+            frame,
+            after_gap,
+        } = leaving;
+        let Some(out) = self.outgoing.get_mut(id) else {
             return;
         };
-        let Some(visit) = &mut self.visit else {
-            return out
-                .flow
-                .broken
-                .store(frame.codec.is_video(), Ordering::Relaxed);
-        };
-        let is_broken = out.flow.broken.load(Ordering::Relaxed);
-        let sent = match &mut visit.sealer {
-            Some(sealer) if (!is_broken || frame.keyframe) && visit.livekit.is_ready(id) => {
-                sealer.seal(frame, &mut self.sealed);
-                visit.livekit.write(id, frame, &self.sealed)
-            }
-            _ => false,
-        };
-        visit.livekit.stats.skipped += u64::from(!sent);
-        if frame.codec.is_video() {
-            out.flow.broken.store(!sent, Ordering::Relaxed);
-        }
+        let is_broken = out.broken || *after_gap;
+        let sent = self.visit.as_mut().is_some_and(|visit| {
+            let sent = match &mut visit.sealer {
+                _ if is_broken && frame.codec.is_video() && !frame.keyframe => false,
+                Some(sealer) if visit.livekit.is_ready(*id) => {
+                    sealer.seal(frame, &mut self.sealed);
+                    visit.livekit.write(*id, frame, &self.sealed)
+                }
+                _ => false,
+            };
+            visit.livekit.stats.skipped += u64::from(!sent);
+            sent
+        });
+        out.broken = !sent && frame.codec.is_video();
     }
 
     // ── What we get ──────────────────────────────────────────────────────────
@@ -962,11 +1010,9 @@ pub(crate) mod fake {
         pub fn new() -> Self {
             let (commands, mut receiver) = mpsc::unbounded_channel();
             let (frames, mut outgoing) = mpsc::channel(MAX_LEAVING);
-            let call = Call(Arc::new(Shared {
+            let shared = Arc::new(Shared {
                 key: 0,
                 channel_id: "channel".into(),
-                commands,
-                frames,
                 known: Mutex::new(Known {
                     state: State::Connected,
                     did: "did:bot".into(),
@@ -979,6 +1025,11 @@ pub(crate) mod fake {
                 notes: Mutex::new(Vec::new()),
                 slot: Mutex::default(),
                 counter: AtomicU64::new(0),
+            });
+            let call = Call(Arc::new(Handle {
+                shared,
+                commands,
+                frames,
             }));
             let seen = Arc::new(Mutex::new(Seen::default()));
             let (all, later) = (seen.clone(), seen.clone());
@@ -1010,7 +1061,7 @@ pub(crate) mod fake {
                 }
             });
             crate::runtime().spawn(async move {
-                while let Some((id, frame)) = outgoing.recv().await {
+                while let Some(Leaving { id, frame, .. }) = outgoing.recv().await {
                     let mut seen = later.lock().unwrap();
                     for track in seen.tracks.iter_mut().filter(|own| own.id == id) {
                         track.frames.push((frame.clone(), Instant::now()));
@@ -1021,16 +1072,16 @@ pub(crate) mod fake {
         }
 
         pub fn set_state(&self, is_connected: bool, note: Note) {
-            self.call.0.known.lock().unwrap().state = match note {
+            self.call.0.shared.known.lock().unwrap().state = match note {
                 Note::Closed => State::Closed,
                 _ if is_connected => State::Connected,
                 _ => State::Reconnecting,
             };
-            self.call.0.note(&note);
+            self.call.0.shared.note(&note);
         }
 
         pub fn say(&self, from: &str, topic: &'static str, message: Value) {
-            self.call.0.note(&Note::Viewer {
+            self.call.0.shared.note(&Note::Viewer {
                 from: from.into(),
                 topic,
                 message: Some(message),

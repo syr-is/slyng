@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use futures_util::future::{join_all, BoxFuture, FutureExt, Shared as SharedFuture};
@@ -43,6 +43,8 @@ const STEADY: f64 = 30_000.0;
 const WORD: Duration = Duration::from_secs(3);
 /// Let a slow computer leave out pictures rather than fall behind.
 const MAX_WAITING: usize = 45;
+const NO_PICTURE: &str =
+    "There is no picture from here on. Start earlier, or play only the sound of this";
 /// What a stream can have at most.
 const MAX_PICTURES: usize = 8;
 const MAX_SOUNDS: usize = 16;
@@ -125,9 +127,9 @@ impl PlayOptions {
     fn versions(&self) -> Result<Vec<Version>, PlayerError> {
         if self
             .rewind
-            .is_some_and(|minutes| minutes.is_nan() || minutes < 0.0)
+            .is_some_and(|minutes| !minutes.is_finite() || minutes < 0.0)
         {
-            let message = "The minutes to go back can only be 0 or more";
+            let message = "The minutes to go back can only be a number from 0. Without it, it is up to the viewer";
             return Err(PlayerError::new("invalid", message));
         }
         if self.audio_only {
@@ -259,7 +261,8 @@ type Closing = SharedFuture<BoxFuture<'static, ()>>;
 /// What a call is showing. One thing at a time.
 #[derive(Default)]
 pub(crate) struct Slot {
-    source: Option<Playback>,
+    /// Doesn't keep it, as it keeps the call.
+    source: Option<Weak<Shared>>,
     /// It is about to show something else.
     taken: bool,
     /// What isn't shared there anymore, or won't be in a moment.
@@ -276,6 +279,27 @@ struct Shared {
     only: Option<Call>,
     on_event: OnPlayerEvent,
     inner: Mutex<Inner>,
+}
+
+impl Slot {
+    fn source(&self) -> Option<Playback> {
+        self.source.as_ref()?.upgrade().map(Playback)
+    }
+
+    fn shows(&self, playback: &Playback) -> bool {
+        let source = self.source.as_ref();
+        source.is_some_and(|own| std::ptr::eq(own.as_ptr(), Arc::as_ptr(&playback.0)))
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        if let Ok(inner) = self.inner.get_mut() {
+            for Attached { call, note, .. } in &inner.attached {
+                call.off_note(*note);
+            }
+        }
+    }
 }
 
 struct Inner {
@@ -471,11 +495,12 @@ impl Session {
             sound.encoder = opus::Encoder::new(SOUND_BITRATE);
         }
         let step = (loudness - sound.loudness) / (pcm.len() / 2) as f64;
-        let scaled = |(at, two): (usize, &[u8])| {
-            let sample = f64::from(i16::from_le_bytes([two[0], two[1]]));
+        let scaled = |(at, two): (usize, &[u8; 2])| {
+            let sample = f64::from(i16::from_le_bytes(*two));
             (sample * (sound.loudness + step * at as f64)).round() as i16
         };
-        let samples: Vec<i16> = pcm.chunks_exact(2).enumerate().map(scaled).collect();
+        let (pairs, _) = pcm.as_chunks();
+        let samples: Vec<i16> = pairs.iter().enumerate().map(scaled).collect();
         sound.loudness = loudness;
         let packet = sound
             .encoder
@@ -581,10 +606,6 @@ impl Playback {
 
     fn emit(&self, event: PlayerEvent) {
         (self.0.on_event)(event);
-    }
-
-    fn is(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
     }
 
     /// What you said to know it by.
@@ -903,7 +924,7 @@ impl Playback {
     fn show(&self, call: &Call, with_current: bool) -> Result<(), PlayerError> {
         let before = {
             let mut slot = call.slot();
-            if slot.source.as_ref().is_some_and(|own| own.is(self)) {
+            if slot.shows(self) {
                 return Ok(());
             }
             if call.is_closed() {
@@ -915,14 +936,18 @@ impl Playback {
                 return Err(stopped("Something else came on"));
             }
             slot.taken = true;
-            slot.source.clone()
+            slot.source()
         };
         if let Some(before) = before {
             before.release(call, None);
         }
-        let me = self.clone();
-        let own = call.clone();
-        let note = call.on_note(Arc::new(move |note| me.hear(&own, note)));
+        // The call has this, so it may keep neither itself nor us.
+        let (me, own) = (Arc::downgrade(&self.0), call.downgrade());
+        let note = call.on_note(Arc::new(move |note| {
+            if let (Some(me), Some(own)) = (me.upgrade(), own.upgrade()) {
+                Playback(me).hear(&own, note);
+            }
+        }));
         {
             let mut inner = self.lock();
             inner.attached.push(Attached {
@@ -931,7 +956,7 @@ impl Playback {
                 note,
             });
             let mut slot = call.slot();
-            slot.source = Some(self.clone());
+            slot.source = Some(Arc::downgrade(&self.0));
             slot.taken = false;
             drop(slot);
             self.emit(PlayerEvent::Attached(call.clone()));
@@ -1007,7 +1032,7 @@ impl Playback {
         call.off_note(inner.attached.remove(at).note);
         {
             let mut slot = call.slot();
-            if slot.source.as_ref().is_some_and(|own| own.is(self)) {
+            if slot.shows(self) {
                 slot.source = None;
             }
         }
@@ -1237,6 +1262,15 @@ impl Playback {
                     if playout.has_room(track, now()) {
                         break;
                     }
+                    // ffmpeg gets to the first picture only if we go on with the sound.
+                    let is_early = !session.shared && session.picture.is_some();
+                    if is_early && playout.queued(0).next().is_none() {
+                        if !playout.is_alone(track, now()) {
+                            break;
+                        }
+                        return self
+                            .fail(&mut inner, PlayerError::new("source_failed", NO_PICTURE));
+                    }
                 }
                 changed.await;
             }
@@ -1276,6 +1310,10 @@ impl Playback {
             return;
         };
         if session.picture.is_some() && size.is_none() {
+            // After a seek it goes on with the sound, but this can't even be offered.
+            if !session.shared {
+                self.fail(&mut inner, PlayerError::new("source_failed", NO_PICTURE));
+            }
             return;
         }
         session.size = size;
@@ -1933,7 +1971,7 @@ impl Call {
 
     /// The player or broadcast that this call shows.
     pub fn showing(&self) -> Option<Playback> {
-        self.slot().source.clone()
+        self.slot().source()
     }
 
     /// `Paused` also if only this call is.

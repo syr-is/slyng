@@ -456,6 +456,16 @@ impl Peer {
         self.kept.tracks.entry(*ssrc).or_default();
     }
 
+    /// Nobody will miss anything of this track anymore.
+    pub fn forget(&mut self, ssrc: Ssrc) {
+        self.kept.tracks.remove(&*ssrc);
+    }
+
+    #[cfg(test)]
+    pub fn kept_tracks(&self) -> usize {
+        self.kept.tracks.len()
+    }
+
     fn send_again(&mut self, nack: &str0m::rtp::rtcp::Nack) {
         let Some(way) = self.way else { return };
         let (ssrc, now) = (*nack.ssrc, Instant::now());

@@ -6,7 +6,7 @@ since: '1.3'
 order: 2
 ---
 
-`@slyng/bot` 1.3 works with Node.js 20 and newer, and with 22 and newer if the bot joins calls. It has types for TypeScript, and it can be loaded with `import` or `require`. It is under the MIT licence. [Your first bot](/bots/quick-start) shows how to install it. For Python there is [another library](/bots/python) with the same features, apart from joining calls.
+`@slyng/bot` 1.3 works with Node.js 20 and newer, and with 22 and newer if the bot joins calls. It has types for TypeScript, and it can be loaded with `import` or `require`. It is under the MIT licence. [Your first bot](/bots/quick-start) shows how to install it. For Python there is [another library](/bots/python) with the same features.
 
 Methods that ask the server give a promise. They fail with a [`SlyngError`](#slyngerror).
 

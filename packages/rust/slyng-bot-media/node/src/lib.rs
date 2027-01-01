@@ -73,6 +73,12 @@ impl JsHost {
         })
     }
 
+    /// How many events nobody took yet.
+    #[napi]
+    pub fn waiting(&self) -> u32 {
+        self.0.waiting() as u32
+    }
+
     #[napi]
     pub fn answer(&self, id: f64, url: String, token: String) {
         self.0.answer(id as u64, Ok(media::Access { url, token }));

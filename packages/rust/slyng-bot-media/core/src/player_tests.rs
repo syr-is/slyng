@@ -326,6 +326,11 @@ async fn plays_what_has_only_sound_or_only_a_picture() {
 
 #[tokio::test]
 async fn says_what_is_wrong() {
+    for rewind in [f64::NAN, f64::INFINITY, -1.0] {
+        let rewind = Some(rewind);
+        let refused = PlayOptions { rewind, ..small() }.versions().unwrap_err();
+        assert_eq!(refused.message, "The minutes to go back can only be a number from 0. Without it, it is up to the viewer");
+    }
     let _turn = BUSY.acquire().await;
     let call = FakeCall::new();
     let (player, events) = player(&call);
@@ -814,5 +819,35 @@ async fn goes_on_with_the_sound_where_no_picture_is_left() {
     player.seek(5000.0).unwrap();
     until("playing", || player.state() == PlayerState::Playing).await;
     assert!(player.position() >= 5000.0);
+    player.stop().await;
+}
+
+/// Both with little sound left, where ffmpeg gets to the end of the picture, and
+/// with more than we ever read ahead.
+#[tokio::test]
+async fn says_when_it_would_start_where_no_picture_is_left() {
+    let _turn = BUSY.acquire().await;
+    let made = Command::new("ffmpeg")
+        .args("-loglevel error -y -f lavfi -i testsrc2=size=320x240:rate=25:duration=2 -f lavfi -i sine=duration=60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac long.mp4".split(' '))
+        .current_dir(dir())
+        .status();
+    assert!(made.unwrap().success());
+    let call = FakeCall::new();
+    let (player, _) = player(&call);
+    for start in [5000.0, 58_000.0] {
+        let options = PlayOptions { start, ..small() };
+        let started = player.play(file("long.mp4"), options, 1);
+        let error = tokio::time::timeout(Duration::from_secs(10), started).await;
+        let error = error.unwrap().unwrap_err();
+        assert_eq!(error.code, "source_failed");
+        assert!(error.message.contains("no picture from here on"));
+        assert_eq!(player.state(), PlayerState::Idle);
+        let options = PlayOptions {
+            start,
+            ..sound_only()
+        };
+        player.play(file("long.mp4"), options, 2).await.unwrap();
+        assert!(player.position() >= start);
+    }
     player.stop().await;
 }

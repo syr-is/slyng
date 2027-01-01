@@ -29,6 +29,8 @@ const BULKY_AHEAD: By = By {
 };
 /// If one track is this far ahead, the other has a gap: go on without it.
 const GAP: f64 = 2500.0;
+/// If there is so much of one track and nothing of the other, that one won't come.
+const ALONE: f64 = 30_000.0;
 /// Older sound than this is of no use anymore.
 pub const LATE: f64 = 500.0;
 /// Being further behind a live stream than before is fine up to here.
@@ -192,6 +194,12 @@ impl Playout {
         let mut tracks = self.tracks.iter();
         let waiting = tracks.any(|t| self.needs(t) && self.ahead(t, now) < head_start);
         waiting && ahead < GAP + LATE
+    }
+
+    /// There is a lot of this track by now, and nothing at all of the bulky one.
+    pub fn is_alone(&self, track: usize, now: f64) -> bool {
+        let is_empty = |bulky: usize| bulky != track && self.tracks[bulky].items.is_empty();
+        self.bulky.is_some_and(is_empty) && self.ahead(&self.tracks[track], now) >= ALONE
     }
 
     /// How much of a track there is to play.

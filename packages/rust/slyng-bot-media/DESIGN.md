@@ -35,7 +35,8 @@ ffmpeg stays a separate program that people install. That keeps its license and 
 
 - **Threads.** Two for the whole program, however many calls there are. The thread of JavaScript or Python stays free.
 - **One task for each call** owns its connections, its signalling and its keys. A player hands each encoded frame to all its calls without copying it, and each call encrypts and packs it for itself.
-- **Events** wait in one queue. Node and Python empty it on their own thread, right after each thing they ask for and whenever they are woken. So listeners have heard of a pause when `pause()` returns, as in TypeScript. Nobody's code is called while a lock is held.
+- **Events** wait in one queue. Node and Python empty it on their own thread, right after each thing they ask for and whenever they are woken. So listeners have heard of a pause when `pause()` returns, as in TypeScript. Nobody's code is called while a lock is held. After 200 events, whatever else the program has to do gets its turn. Sound and pictures in the queue take 32 MB at most, and then the oldest go. Nothing else is ever left out. What goes wrong in a listener doesn't stop the events after it.
+- **Leaving.** A bot is in a call until `leave()`, or until the last handle in Rust is gone. An output is one, and so is whatever plays in the call. Node and Python keep theirs until the call is over. Whoever leaves while getting back in finishes that first, so that the server hears of it and doesn't go on showing the bot.
 - **When something is too slow.** A call that falls behind leaves frames out and goes on at the next keyframe, without the others noticing. If ffmpeg is too fast, we stop reading from it, and it waits.
 - **Lost packets** are sent again byte for byte from the last 2048 of each track. str0m would send them on a track of their own, which LiveKit doesn't have for sound.
 
