@@ -25,6 +25,8 @@ Install ffmpeg:
 
 It has to include the encoder `libvpx`. The packages above do. You can check with `ffmpeg -encoders`.
 
+This page shows TypeScript. Bots in Python can do the same, see [Calls](/bots/python#calls) there.
+
 ## Play something from the web
 
 This bot joins the voice channel that you are in.
@@ -412,6 +414,27 @@ Someone in a chat may have picked the address, so the player is careful:
 | `shared`           | You can't jump in one call of a broadcast                            |
 | `stopped`          | Something else was played, or `stop()` was called, before it started |
 | `left`             | The bot isn't in the call anymore                                    |
+
+## Use less memory in many calls
+
+`@slyng/bot` does calls in TypeScript. Since 1.4.1 there is a second way, written in Rust, for bots in many calls at once. It leaves your bot's thread free and needs much less memory: in a test with 25 calls, Node took 138 MB instead of 677 MB. It is new, so try your bot with it before you rely on it. In Python, calls always work this way.
+
+It is a package of its own, with one file for each system on the [release](https://github.com/syr-is/slyng/releases), and has to be the same version as `@slyng/bot`:
+
+```bash
+npm install https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng-bot-media-1.4.1-linux-x64-gnu.tgz
+```
+
+The other names end in `linux-arm64-gnu`, `linux-x64-musl`, `linux-arm64-musl`, `darwin-arm64`, `darwin-x64` and `win32-x64`. `musl` is for Alpine. Then ask for it when you make the client:
+
+```typescript
+import { Client } from '@slyng/bot';
+
+const client = new Client({ url: process.env.SLYNG_URL!, media: 'native' });
+const broadcast = await client.createBroadcast();
+```
+
+Everything on this page stays the same, except that you make broadcasts with `client.createBroadcast()`. `new Broadcast()` is for calls in TypeScript, and mixing the two throws a `PlayerError` with the code `other_media`. If the package is missing or doesn't fit, `new Client()` throws a `SlyngError` with the code `native_unavailable`. The bot never goes on with TypeScript without telling you.
 
 ## When the connection breaks
 

@@ -156,9 +156,9 @@ class PlayOptions(SourceRules, total=False):
     """Versions of the picture for each viewer's app to choose from, instead of the one that
     ``width``, ``height``, ``fps`` and ``bitrate`` describe.
     """
-    audio: Sequence[SoundTrack]
+    audio: Sequence[SoundTrack | AudioInfo]
     """Sound tracks to choose from, the usual one first. Default the first there is."""
-    subtitles: Sequence[Subtitles]
+    subtitles: Sequence[Subtitles | SubtitleInfo]
     """Subtitles to choose from. They have to be text."""
     width: int
     """The picture is made to fit in this, never bigger. Default 1280 by 720."""

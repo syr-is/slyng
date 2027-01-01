@@ -1,6 +1,6 @@
 # slyng-bot
 
-Make bots for [Slyng](https://github.com/syr-is/slyng) in Python: messages, commands, buttons, menus, forms and moderation.
+Make bots for [Slyng](https://github.com/syr-is/slyng) in Python: messages, commands, buttons, menus, forms, moderation and calls.
 
 Needs Python 3.11 or later. Made for `asyncio`, and typed throughout. MIT licensed.
 
@@ -33,7 +33,9 @@ client.run(os.environ["SLYNG_TOKEN"])
 
 Keep the token out of your code. Anyone who has it controls the bot. If it leaks, revoke it under `/developers`, which disconnects the bot at once.
 
-The [guide](https://docs.slyng.gg/bots/python) goes on from here, and [examples/python-bot](https://github.com/syr-is/slyng/tree/main/examples/python-bot) is a complete bot. Joining calls only works with [@slyng/bot](https://github.com/syr-is/slyng/tree/main/packages/ts/bot) for Node so far.
+The [guide](https://docs.slyng.gg/bots/python) goes on from here, and [examples/python-bot](https://github.com/syr-is/slyng/tree/main/examples/python-bot) is a complete bot.
+
+For [calls](https://docs.slyng.gg/bots/python#calls), install [slyng-bot-media](../slyng-bot-media) too, which has a wheel for each system. Without it, everything else works.
 
 ## Working on it
 
@@ -43,6 +45,13 @@ python3 -m venv .venv
 .venv/bin/pytest
 .venv/bin/mypy
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
+```
+
+The tests of calls are skipped without `slyng-bot-media`. To build it from here, you need Rust and ffmpeg:
+
+```sh
+node ../../rust/slyng-bot-media/notices.mjs
+.venv/bin/pip install ../slyng-bot-media
 ```
 
 What decides, signs and checks is in [packages/rust/slyng-bot-core](../../rust/slyng-bot-core), which the library for TypeScript uses too. It is here as WebAssembly, run by [wasmtime](https://wasmtime.dev). `_tables.py`, `_methods.py`, `_events.py`, `_proto` and `_wasm` are made from it and from `packages/proto/bot.proto`. Don't edit them. Run `pnpm --filter @slyng/bot core:build` instead.

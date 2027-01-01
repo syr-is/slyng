@@ -1,12 +1,12 @@
 ---
 title: Bots in Python
-description: Install the Python library, run a first bot, and see how commands, buttons, files, grants and errors look in Python.
+description: Install the Python library, run a first bot, and see how commands, buttons, files, calls, grants and errors look in Python.
 status: available
 since: '1.4'
 order: 3
 ---
 
-`slyng-bot` is the library for bots in Python. It does everything that `@slyng/bot` does for TypeScript, apart from calls: a bot in Python can see who is in a call, but it can't join one. Both libraries share one core for the parts that have to be exactly right, such as signing and staying connected, so they behave alike.
+`slyng-bot` is the library for bots in Python. It does everything that `@slyng/bot` does for TypeScript. For [calls](#calls) it needs a second package. Both libraries share one core for the parts that have to be exactly right, such as signing and staying connected, so they behave alike.
 
 You need Python 3.11 or newer. The library is made for `asyncio`, and it has types for everything.
 
@@ -73,6 +73,7 @@ The other pages about bots show TypeScript. The ideas are the same in Python, an
 | `message.createComponentCollector()`                  | `async for click in message.collect_clicks()`                                        |
 | `new Permissions('KICK_MEMBERS').has('KICK_MEMBERS')` | `Permissions.KICK_MEMBERS.allows(Permissions.KICK_MEMBERS)`                          |
 | `client.as(grant)`                                    | `client.as_(grant)`                                                                  |
+| `client.createBroadcast()`, `player.setVolume(1)`     | `client.create_broadcast()`, `player.set_volume(1)`                                  |
 | `null`                                                | `None`                                                                               |
 | Milliseconds                                          | Seconds, or a `timedelta` for timeouts and invites. Times are `datetime` with a zone |
 
@@ -152,6 +153,111 @@ async def report(channel: TextChannel, chart: bytes) -> None:
 ```
 
 A string in `files` is a path on your computer. Never pass on one that someone sent you.
+
+## Calls
+
+Joining calls and playing things there needs the package `slyng-bot-media`, which comes as one file for each system. It is new in 1.4.1 and has to be the same version as `slyng-bot`. Pick yours from the [release](https://github.com/syr-is/slyng/releases), for example for Linux on an Intel or AMD processor:
+
+```bash
+.venv/bin/pip install https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng_bot_media-1.4.1-cp311-abi3-manylinux_2_28_x86_64.whl
+```
+
+There are files for macOS, Windows on x64, and Linux on x64 and arm64, where Alpine needs the ones with `musllinux` in their name. To play anything you also need [ffmpeg](/bots/voice-and-video#what-you-need). Without the package, `join()` raises a `SlyngError` with the code `voice_unavailable`, and the rest of your bot works.
+
+```python
+import os
+
+from slyng import Client, Message, PlayerError, VoiceChannel
+
+client = Client(os.environ["SLYNG_URL"])
+
+
+@client.on("message_create")
+async def watch(message: Message) -> None:
+    command, _, address = message.content.partition(" ")
+    place = client.voice_states.get(message.author.id)
+    if message.author.bot or command != "!watch" or not place:
+        return
+    channel = place.channel
+    if not isinstance(channel, VoiceChannel):
+        return
+    call = channel.call or await channel.join()
+    try:
+        await call.play(address)
+    except PlayerError as error:
+        await message.reply(f"I can't play that: {error.code}")
+        await call.leave()
+
+
+client.run(os.environ["SLYNG_TOKEN"])
+```
+
+Everything in [Sound and video](/bots/voice-and-video) is the same in Python, with names like `can_seek` and `source_change`. Positions are in seconds instead of milliseconds. What `play()` can take are keywords, such as `allow_files=True`, `audio_only=True`, `start=90` or `rewind=2`. Only `parsePlaylist()`, for lists of channels, has no counterpart in Python yet.
+
+Each call has a player of its own. To show the same in several calls, make a broadcast:
+
+```python
+from slyng import Client, PlayerError, VoiceChannel
+from slyng.voice import Broadcast, Call, Viewers
+
+
+async def premiere(client: Client, channels: list[VoiceChannel], film: str) -> Broadcast:
+    broadcast = client.create_broadcast()
+
+    @broadcast.on("viewers")
+    def viewers(change: Viewers) -> None:
+        print(change.call.channel_id, "is watching" if change.watching else "isn't watching")
+
+    @broadcast.on("detached")
+    def detached(call: Call, error: PlayerError | None) -> None:
+        print(call.channel_id, "doesn't show it anymore", error or "")
+
+    for channel in channels:
+        broadcast.attach(await channel.join())
+    await broadcast.play(film, allow_files=True)
+    return broadcast
+
+
+async def skip_only_here(call: Call, broadcast: Broadcast, film: str) -> None:
+    await call.play(film, allow_files=True, start=broadcast.position + 30)
+```
+
+`play()` takes an address, a path, a file you opened with `"rb"`, an `async` generator of `bytes`, or `FfmpegInput` with arguments for ffmpeg. `probe()` says what is in a file:
+
+```python
+from slyng.voice import Call, Picture, Subtitles, probe
+
+
+async def film_night(call: Call) -> None:
+    media = await probe("film.mkv", allow_files=True)
+    await call.play(
+        "film.mkv",
+        allow_files=True,
+        video=[Picture("h264", height=1080, bitrate=5_000_000), Picture("vp8", height=360)],
+        audio=media.audio,
+        subtitles=[
+            *(one for one in media.subtitles if one.text),
+            Subtitles(source="film.pt.srt", language="pt", label="Português"),
+        ],
+    )
+```
+
+To hear people, listen to `audio` on the call. `AudioDecoder` turns the packets into samples of 16 bits, left and right in turn, at 48 kHz:
+
+```python
+from slyng.voice import AudioDecoder, AudioFrame, Call
+
+
+def listen(call: Call) -> None:
+    decoders: dict[str, AudioDecoder] = {}
+
+    @call.on("audio")
+    def heard(frame: AudioFrame) -> None:
+        samples = decoders.setdefault(frame.did, AudioDecoder()).decode(frame.data)
+        print(frame.did, len(samples))
+```
+
+Tell people when your bot listens or records. In many countries you need their consent.
 
 ## Act for people
 

@@ -590,8 +590,7 @@ impl Task {
 
     /// Does what follows from everything that happened.
     fn settle(&mut self) {
-        loop {
-            let Some(visit) = &mut self.visit else { break };
+        while let Some(visit) = &mut self.visit {
             if let Some(act) = visit.exchange.next() {
                 self.act(act);
             } else if let Some(heard) = visit.livekit.next() {

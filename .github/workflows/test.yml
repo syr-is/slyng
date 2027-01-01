@@ -17,7 +17,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
@@ -33,6 +33,7 @@ jobs:
           path: |
             ~/.cargo/registry
             packages/rust/target
+            packages/rust/slyng-bot-media/target
           key: cargo-${{ hashFiles('packages/rust/**/Cargo.toml') }}
 
       - name: Install wasm-pack
@@ -65,8 +66,20 @@ jobs:
       - name: Unit tests
         run: pnpm --filter @slyng/api --filter @slyng/app-core --filter @slyng/call-keys --filter @slyng/key-trees --filter @slyng/idp-crypto --filter @slyng/native test
 
+      - name: Calls for bots in Rust
+        working-directory: packages/rust/slyng-bot-media
+        run: |
+          rustup component add rustfmt clippy
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked -p slyng-bot-media
+          node notices.mjs
+          node ../../ts/bot-media/build.mjs
+
       # They play videos by the clock, so nothing else may run next to them.
       - name: Bot unit tests
+        env:
+          SLYNG_NATIVE: 1 # fail rather than skip those of the module in Rust
         run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
 
       - uses: actions/setup-python@v6
@@ -78,7 +91,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install --upgrade pip
-          .venv/bin/pip install -e . --group dev
+          .venv/bin/pip install -e . ../slyng-bot-media --group dev
 
       - name: Core of the bot libraries
         run: |
@@ -89,6 +102,8 @@ jobs:
 
       - name: Python bot library
         working-directory: packages/py/slyng-bot
+        env:
+          SLYNG_NATIVE: 1
         run: |
           .venv/bin/ruff check . ../../../examples/python-bot
           .venv/bin/ruff format --check . ../../../examples/python-bot
@@ -103,8 +118,9 @@ jobs:
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
           # Encoding and decoding 720p takes the whole machine, so one by one.
-          pnpm --filter @slyng/e2e e2e bot-video bot-calls iptv-bot streams --workers=1
-          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|iptv-bot|streams.spec'
+          pnpm --filter @slyng/e2e e2e bot-video bot-calls bot-python-calls iptv-bot streams --workers=1
+          BOT_MEDIA=native pnpm --filter @slyng/e2e e2e bot-video bot-calls streams --workers=1
+          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|bot-python-calls|iptv-bot|streams.spec'
 
       - uses: actions/upload-artifact@v7
         if: failure()

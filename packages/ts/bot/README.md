@@ -210,6 +210,8 @@ ffmpeg follows redirects and the addresses inside playlists by itself. Without `
 
 **Versions, sound tracks and subtitles.** `play()` also takes `video`, a list of formats (`h264`, `vp9`, `vp8`), sizes and bitrates that viewers' apps pick from, `audio`, a list of sound tracks, and `subtitles`, from inside the file or from `.srt` and `.vtt` files. `probe(source, options)` tells what a source has. Only versions that somebody watches are encoded.
 
+**In Rust.** For bots in many calls, [@slyng/bot-media](https://github.com/syr-is/slyng/tree/main/packages/ts/bot-media) does the same with much less memory. Install it too and give the client `media: 'native'`. Then make broadcasts with `await client.createBroadcast()`.
+
 **Listening.** `call.on('audio')` and `call.on('video')` give you what others send, as Opus packets and VP8 frames. `createAudioDecoder()` turns the packets into samples.
 
 ## Act for people

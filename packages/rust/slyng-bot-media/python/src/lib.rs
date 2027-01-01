@@ -34,7 +34,8 @@ enum Made {
 
 /// Something that takes a while. An event called `done` says when to `take()` it.
 #[pyclass(frozen)]
-struct Pending(Arc<Mutex<Option<Result<Made, (Option<String>, String)>>>>);
+struct Pending(Slot);
+type Slot = Arc<Mutex<Option<Result<Made, Problem>>>>;
 
 #[pymethods]
 impl Pending {
@@ -64,7 +65,7 @@ impl PyHost {
         key: u64,
         work: impl Future<Output = Result<Made, Problem>> + Send + 'static,
     ) -> Pending {
-        let (slot, host) = (Arc::new(Mutex::new(None)), self.0.clone());
+        let (slot, host) = (Slot::default(), self.0.clone());
         let place = slot.clone();
         media::runtime().spawn(async move {
             let made = work.await;
