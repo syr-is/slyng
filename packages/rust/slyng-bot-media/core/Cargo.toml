@@ -1,0 +1,19 @@
+[package]
+name = "slyng-bot-media"
+description = "Trial: calls and video for bots, on str0m"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+aws-lc-rs = "1"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+libc = "0.2"
+livekit-protocol = "0.13"
+prost = "0.14"
+serde_json = "1"
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "process", "io-util", "macros"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

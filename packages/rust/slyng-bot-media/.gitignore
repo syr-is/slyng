@@ -1,0 +1,6 @@
+target/
+.tools/
+*.node
+*.so
+__pycache__/
+!Cargo.lock
