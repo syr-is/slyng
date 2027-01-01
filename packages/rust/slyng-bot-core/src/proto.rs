@@ -4,6 +4,7 @@ use crate::wire::{Field, Kind::*, Message};
 /// Each call with what it takes and gives.
 pub const CALLS: &[(&str, &str, &str)] = &[
     ("GetMe", "Empty", "User"),
+    ("GetEnvironment", "Empty", "Environment"),
     ("GetUser", "UserRef", "User"),
     ("ListServers", "Empty", "ServerList"),
     ("GetServer", "ServerRef", "Server"),

@@ -37,7 +37,11 @@ import {
 	CreateThreadSchema,
 	AddBotSchema,
 	CreateBotSchema,
+	ConfirmField,
+	ConfirmSchema,
 	CreateBotTokenSchema,
+	ReplaceBotTokenSchema,
+	MoveBotSchema,
 	DeviceApproveSchema,
 	DeviceGrantSchema,
 	DeviceRemoveSchema,
@@ -253,7 +257,10 @@ export class DmRequestAnswerDto extends dto(DmRequestAnswerSchema) {}
 
 export class AddBotDto extends dto(AddBotSchema) {}
 export class CreateBotDto extends dto(CreateBotSchema) {}
-export class CreateBotTokenDto extends dto(CreateBotTokenSchema) {}
+export class CreateBotTokenDto extends dto(CreateBotTokenSchema.extend(ConfirmField)) {}
+export class ReplaceBotTokenDto extends dto(ReplaceBotTokenSchema) {}
+export class MoveBotDto extends dto(MoveBotSchema) {}
+export class ConfirmDto extends dto(ConfirmSchema) {}
 export class UpdateBotDto extends dto(UpdateBotSchema) {}
 export class CreateWebhookDto extends dto(CreateWebhookSchema) {}
 export class UpdateWebhookDto extends dto(UpdateWebhookSchema) {}

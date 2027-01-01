@@ -31,6 +31,8 @@ export interface KeyGrantRow extends Record<string, unknown> {
 	key: string;
 	holder_kind: 'bot' | 'device';
 	bot_did?: string;
+	/** Of a bot's own key: who registered it. */
+	made_by?: string;
 	/** What the person calls the device. Never shown to anyone else. */
 	name?: string;
 	/** A device's key only works in the session it was made in. */

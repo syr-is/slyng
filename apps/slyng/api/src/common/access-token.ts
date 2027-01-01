@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 /** A secret for a program to hold. Only its hash is stored. */
-export function newToken(): { token: string; token_hash: string } {
-	const token = randomBytes(32).toString('base64url');
+export function newToken(prefix = ''): { token: string; token_hash: string } {
+	const token = prefix + randomBytes(32).toString('base64url');
 	return { token, token_hash: hashToken(token) };
 }
 

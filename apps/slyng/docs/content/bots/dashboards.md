@@ -23,7 +23,7 @@ The [example](https://github.com/syr-is/slyng/tree/main/examples/dashboard) is a
 | Calls           | Everyone in a call with your bot                                                                                                   |
 | Direct messages | Whoever writes with your bot                                                                                                       |
 
-If you run Slyng on your own computer, `http://localhost` with another port works too.
+To try it on your own computer first, use a [sandbox](/bots/sandboxes). Its address can start with `http://localhost`. If you run Slyng itself on your computer, every bot can use that.
 
 People see your domain before they open it. If you move the dashboard to another domain or port, everyone is asked again, and nobody shares their profile with it anymore.
 

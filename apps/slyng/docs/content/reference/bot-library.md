@@ -28,26 +28,28 @@ await client.login(process.env.SLYNG_TOKEN!);
 | `url`           | The address of the Slyng site                                                                               |
 | `presence`      | `status` (`online`, `idle`, `dnd` or `invisible`), `customStatus` and `customEmoji`                         |
 | `key`           | The bot's own key, from `newBotKey()` or `/developers`. Needed to [act for people](/bots/acting-for-people) |
+| `expect`        | `'production'` or `'sandbox'`. With a token of the other kind, `login()` fails with `wrong_environment`     |
 | `allowInsecure` | Allows `http://` to another computer. Anyone on the way can then read the token                             |
 
-| Method or property                            | What it does                                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `login(token)`                                | Connects, and stays connected                                                                      |
-| `destroy()`                                   | Disconnects and leaves all calls                                                                   |
-| `isReady()`                                   | Whether it is connected                                                                            |
-| `user`                                        | The bot itself, or `null` until it is ready                                                        |
-| `servers.cache`                               | The servers the bot is in                                                                          |
-| `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages                                                      |
-| `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID                                                               |
-| `users.send(user, message)`                   | Writes a direct message                                                                            |
-| `commands.set(list)`, `commands.fetch()`      | Commands that work everywhere                                                                      |
-| `presences`, `voiceStates`                    | Who is online, and who is in a call, by DID                                                        |
-| `voiceStatesOf(user)`                         | Every call someone is in. Only bots have several                                                   |
-| `calls`                                       | The calls the bot is in, by the ID of the channel                                                  |
-| `setPresence(presence)`                       | Changes the bot's status                                                                           |
-| `requestGrant(options)`                       | Asks someone to let the bot know them or act for them                                              |
-| `as(grant)`                                   | Does things for someone who allowed it                                                             |
-| `voiceState`, `setVoiceState(state)`          | What others see of the bot in the call it joined last, and of any call. `join()` sets it by itself |
+| Method or property                            | What it does                                                                                              |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `login(token)`                                | Connects, and stays connected                                                                             |
+| `destroy()`                                   | Disconnects and leaves all calls                                                                          |
+| `isReady()`                                   | Whether it is connected                                                                                   |
+| `user`                                        | The bot itself, or `null` until it is ready                                                               |
+| `environment`                                 | `{ kind, name }`: whether it is the live bot or a [sandbox](/bots/sandboxes), or `null` until it is ready |
+| `servers.cache`                               | The servers the bot is in                                                                                 |
+| `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages                                                             |
+| `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID                                                                      |
+| `users.send(user, message)`                   | Writes a direct message                                                                                   |
+| `commands.set(list)`, `commands.fetch()`      | Commands that work everywhere                                                                             |
+| `presences`, `voiceStates`                    | Who is online, and who is in a call, by DID                                                               |
+| `voiceStatesOf(user)`                         | Every call someone is in. Only bots have several                                                          |
+| `calls`                                       | The calls the bot is in, by the ID of the channel                                                         |
+| `setPresence(presence)`                       | Changes the bot's status                                                                                  |
+| `requestGrant(options)`                       | Asks someone to let the bot know them or act for them                                                     |
+| `as(grant)`                                   | Does things for someone who allowed it                                                                    |
+| `voiceState`, `setVoiceState(state)`          | What others see of the bot in the call it joined last, and of any call. `join()` sets it by itself        |
 
 ## Events
 

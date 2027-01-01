@@ -4,7 +4,6 @@ import {
 	Delete,
 	ForbiddenException,
 	Get,
-	NotFoundException,
 	Param,
 	Post,
 	Req
@@ -14,7 +13,7 @@ import type { AuthedRequest } from '../auth/authed-request';
 import { AllowBots, SkipServerAccess } from '../auth/server-access.decorator';
 import { EndBotKeyDto, PermissionAnswerDto, RegisterBotKeyDto } from '../dto';
 import { SiteKeyService } from '../idp/site-key.service';
-import { BotRepository } from '../integration/integration.repository';
+import { BotRoute } from '../bot-access/bot-route.decorator';
 import { BotKeyService, type KeyActor } from './bot-key.service';
 import { ReadersService } from './readers.service';
 import { RequestsService } from './requests.service';
@@ -26,7 +25,6 @@ export class BotGrantsController {
 		private readonly requests: RequestsService,
 		private readonly keys: BotKeyService,
 		private readonly readers: ReadersService,
-		private readonly bots: BotRepository,
 		private readonly siteKey: SiteKeyService
 	) {}
 
@@ -74,40 +72,42 @@ export class BotGrantsController {
 	@Get('bots/:did/key')
 	@SkipServerAccess()
 	@AllowBots()
+	@BotRoute('read', { itself: true })
 	@ApiOperation({ summary: "A bot's own public key. Bots use `@me`" })
 	async key(@Param('did') did: string, @Req() req: AuthedRequest) {
-		const { bot_did } = await this.keyActor(req, did);
+		const { bot_did } = this.keyActor(req, did);
 		return { key: await this.keys.get(bot_did), site: this.siteKey.origin };
 	}
 
 	@Post('bots/:did/key/challenge')
 	@SkipServerAccess()
 	@AllowBots()
+	@BotRoute('secrets', { itself: true })
 	@ApiOperation({ summary: 'A text to sign with a new key, good for once and 10 minutes' })
-	async challenge(@Param('did') did: string, @Req() req: AuthedRequest) {
-		return this.keys.challenge((await this.keyActor(req, did)).bot_did);
+	challenge(@Param('did') did: string, @Req() req: AuthedRequest) {
+		return this.keys.challenge(this.keyActor(req, did).bot_did);
 	}
 
 	@Post('bots/:did/key')
 	@SkipServerAccess()
 	@AllowBots()
-	@ApiOperation({ summary: "Register a bot's key. Only its creator can replace one" })
+	@BotRoute('secrets', { confirm: true, itself: true })
+	@ApiOperation({ summary: "Register a bot's key. Only whoever manages it can replace one" })
 	async register(
 		@Param('did') did: string,
 		@Body() body: RegisterBotKeyDto,
 		@Req() req: AuthedRequest
 	) {
-		const { bot_did, by } = await this.keyActor(req, did);
+		const { bot_did, by } = this.keyActor(req, did);
 		return { key: await this.keys.register(bot_did, by, body), site: this.siteKey.origin };
 	}
 
 	@Delete('bots/:did/key')
 	@SkipServerAccess()
+	@BotRoute('secrets')
 	@ApiOperation({ summary: "End a bot's key" })
 	async end(@Param('did') did: string, @Body() body: EndBotKeyDto, @Req() req: AuthedRequest) {
-		const owner = this.person(req);
-		const { bot_did } = await this.keyActor(req, did);
-		await this.keys.remove(bot_did, owner, body);
+		await this.keys.remove(did, this.person(req), body);
 		return { success: true };
 	}
 
@@ -128,17 +128,10 @@ export class BotGrantsController {
 		return req.user.did;
 	}
 
-	private async keyActor(
-		req: AuthedRequest,
-		did: string
-	): Promise<{ bot_did: string; by: KeyActor }> {
-		if (req.user?.bot) {
-			if (did !== '@me' && did !== req.user.did) throw new NotFoundException('Bot not found');
-			return { bot_did: req.user.did, by: { bot: true } };
-		}
-		const owner = this.person(req);
-		const bot = await this.bots.findOne({ did, owner_id: owner });
-		if (!bot) throw new NotFoundException('Bot not found');
-		return { bot_did: did, by: { owner } };
+	/** `BotAccessGuard` has let them through. Bots may call themselves `@me`. */
+	private keyActor(req: AuthedRequest, did: string): { bot_did: string; by: KeyActor } {
+		if (req.user?.bot)
+			return { bot_did: req.user.did, by: { bot: true, token: req.user.token_id } };
+		return { bot_did: did, by: { person: this.person(req) } };
 	}
 }

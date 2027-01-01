@@ -23,12 +23,17 @@ export const developing = (config: ConfigService): boolean =>
  * What is wrong with the address of a dashboard, or null. Checked when it is
  * saved and again when it opens, since the site's own addresses can change.
  */
-export function dashboardProblem(address: string, config: ConfigService): string | null {
+export function dashboardProblem(
+	address: string,
+	config: ConfigService,
+	/** One can also be on its maker's own computer. */
+	isSandbox = false
+): string | null {
 	const url = URL.canParse(address) ? new URL(address) : null;
 	if (!url) return 'Enter a web address, starting with https://';
 	const testing = developing(config);
 	const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-	if (url.protocol !== 'https:' && !(testing && local && url.protocol === 'http:')) {
+	if (url.protocol !== 'https:' && !((testing || isSandbox) && local && url.protocol === 'http:')) {
 		return 'The address has to start with https://';
 	}
 	if (url.username || url.password) return "The address can't contain a name or password";
@@ -37,8 +42,12 @@ export function dashboardProblem(address: string, config: ConfigService): string
 		return "This domain can't be used";
 	}
 	// Browsers share cookies between the ports of a host, so another port isn't
-	// enough. On a developer's own computer it has to be.
-	const same = (own: URL) => (testing ? own.host === url.host : own.hostname === url.hostname);
+	// enough. On a developer's own computer it has to be. The apps are at `tauri://localhost`,
+	// which shares nothing with a website there.
+	const same = (own: URL) =>
+		testing || local
+			? own.host === url.host && own.protocol.startsWith('http')
+			: own.hostname === url.hostname;
 	if (ownAddresses(config).some(same)) {
 		return "A dashboard needs a domain of its own. This one belongs to the site you're on.";
 	}

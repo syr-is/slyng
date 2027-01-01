@@ -56,6 +56,9 @@ class Methods(ABC):
     async def get_me(self, sign: Sign | None = None) -> pb.User:
         return await self.call("GetMe", pb.Empty(), pb.User, sign)
 
+    async def get_environment(self, sign: Sign | None = None) -> pb.Environment:
+        return await self.call("GetEnvironment", pb.Empty(), pb.Environment, sign)
+
     async def get_user(self, request: pb.UserRef, sign: Sign | None = None) -> pb.User:
         return await self.call("GetUser", request, pb.User, sign)
 

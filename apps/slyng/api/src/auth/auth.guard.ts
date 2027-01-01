@@ -42,7 +42,7 @@ export class AuthGuard implements CanActivate {
 			const action = request.headers['syr-action'];
 			request.user =
 				action === undefined
-					? { id: bot.did, did: bot.did, bot: true }
+					? { id: bot.did, did: bot.did, bot: true, token_id: bot.token_id }
 					: await this.acting.admit(context, bot.did, String(action));
 			return true;
 		}

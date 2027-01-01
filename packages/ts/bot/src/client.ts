@@ -40,8 +40,19 @@ export interface ClientOptions {
 	 * ask people to act for them, and signs what it does. Keep it where the token is.
 	 */
 	key?: string;
+	/**
+	 * Only start as this one. With the token of the other, `login()` fails with
+	 * `wrong_environment`, before the bot has seen anything.
+	 */
+	expect?: BotEnvironment['kind'];
 	/** Allow plain http:// to another computer. Anyone in between can then read the token. */
 	allowInsecure?: boolean;
+}
+/** The live bot, or a sandbox to try things out in. */
+export interface BotEnvironment {
+	kind: 'production' | 'sandbox';
+	/** Of the sandbox, such as `Staging`. */
+	name: string | null;
 }
 export interface OwnVoiceState {
 	channelId: string;
@@ -208,6 +219,8 @@ export class Client extends EventEmitter<ClientEvents> {
 	readonly calls = new Collection<string, VoiceConnection>();
 	/** The bot. Null until it is ready. */
 	user: User | null = null;
+	/** Whether it is the live one. Null until it is ready. */
+	environment: BotEnvironment | null = null;
 
 	readonly #options: ClientOptions;
 	#presence?: PresenceOptions;
@@ -250,6 +263,9 @@ export class Client extends EventEmitter<ClientEvents> {
 	async login(token: string): Promise<void> {
 		if (this.#rpc) throw new SlyngError('invalid', 'This client is already logged in');
 		const secret = trying(() => core().calls.checkToken(typeof token === 'string' ? token : ''));
+		// Tokens from before 1.4.1 don't say. The server does, once the bot is connected.
+		const told = /^slyng_(live|sandbox)_/.exec(secret)?.[1];
+		if (told) this.#check(told === 'live' ? 'production' : 'sandbox');
 		const rpc = new Rpc(this.#options.url, secret, this.#options.allowInsecure);
 		this.#rpc = rpc;
 		rpc.sign = (method, request) => this.#signed(method, request);
@@ -263,6 +279,15 @@ export class Client extends EventEmitter<ClientEvents> {
 			this.#connection = new Connection(rpc, {
 				event: (name, frame) => {
 					if (name !== 'ready') return this.#handle(name, frame);
+					const { environment } = frame.ready!;
+					const kind = environment?.kind === 'sandbox' ? 'sandbox' : 'production';
+					try {
+						this.#check(kind);
+					} catch (err) {
+						reject(err);
+						return this.destroy();
+					}
+					this.environment = { kind, name: environment?.sandboxName || null };
 					this.#start(frame.ready!);
 					if (this.#ready) return;
 					this.#ready = true;
@@ -282,6 +307,16 @@ export class Client extends EventEmitter<ClientEvents> {
 		});
 	}
 
+	#check(kind: BotEnvironment['kind']): void {
+		const { expect } = this.#options;
+		if (!expect || expect === kind) return;
+		const names = { production: 'the live bot', sandbox: 'a sandbox' };
+		throw new SlyngError(
+			'wrong_environment',
+			`This is the token of ${names[kind]}, and the program expects ${names[expect]}`
+		);
+	}
+
 	/** Disconnects. Nothing keeps the process alive after this. */
 	destroy(): void {
 		this.#connection?.close();
@@ -290,6 +325,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#rpc = null;
 		this.#own = this.#ownId = null;
 		this.#ready = false;
+		this.environment = null;
 		this.#ownVoice.clear();
 		this.#session.abort();
 		for (const run of [...this.#onDestroy]) run();

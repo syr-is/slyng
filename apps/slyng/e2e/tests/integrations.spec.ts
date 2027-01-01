@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { API_URL } from '../lib/env';
 import { makeServer, openDm, request, say, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
-import { row, send } from '../lib/ui';
+import { confirmPassword, row, send } from '../lib/ui';
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const enc = encodeURIComponent;
@@ -79,7 +79,8 @@ test('a bot is made in the portal, joins a server and answers messages', async (
 
 	// Revoking its token cuts it off, and leaves the other one alone.
 	const { token: second } = await maren.ok('POST', `/bots/${enc(bot.did)}/tokens`, {
-		name: 'Laptop'
+		name: 'Laptop',
+		...maren.sure
 	});
 	await page.goto(`/developers/${enc(bot.did)}?tab=tokens`);
 	await expect(page.getByText(/Last used/)).toBeVisible();
@@ -138,7 +139,7 @@ test('a bot is held to its roles, and to servers', async () => {
 	const login = { username: bot.username, password: 'Aa1aaaaaaaaaaaa' };
 	expect((await request('POST', '/auth/local/login', login)).status).toBe(401);
 
-	await maren.ok('DELETE', `/bots/${encodeURIComponent(bot.did)}`);
+	await maren.ok('DELETE', `/bots/${encodeURIComponent(bot.did)}`, maren.sure);
 	expect((await asBot(token, 'GET', '/servers/@me')).status).toBe(403);
 	const members = await maren.ok('GET', `/servers/${space.id}/members`);
 	expect(members.map((m: { user_id: string }) => m.user_id)).not.toContain(bot.did);
@@ -149,13 +150,27 @@ test('tokens: five at most, shown once, and only for the owner', async () => {
 	const { bot } = await makeBot(maren);
 	const { bot: other } = await makeBot(teo);
 	const path = `/bots/${enc(bot.did)}/tokens`;
-	for (const name of ['Two', 'Three', 'Four', 'Five']) await maren.ok('POST', path, { name });
-	expect((await maren.call('POST', path, { name: 'Six' })).status).toBe(409);
-	expect((await maren.call('POST', path, { name: ' ' })).status).toBe(400);
+	const make = (name: string) => maren.call('POST', path, { name, ...maren.sure });
+	for (const name of ['Two', 'Three', 'Four', 'Five']) expect((await make(name)).status).toBe(201);
+	expect((await make('Six')).status).toBe(409);
+	expect((await make(' ')).status).toBe(400);
+	// A session alone isn't enough, as somebody may have stolen it.
+	for (const more of [{}, { confirm: { password: 'wrong' } }]) {
+		expect(await maren.call('POST', path, { name: 'Mine', ...more })).toMatchObject({
+			status: 403,
+			body: { code: 'password_required' }
+		});
+	}
 
 	const listed = await maren.ok('GET', path);
 	expect(listed).toHaveLength(5);
-	expect(Object.keys(listed[0]).sort()).toEqual(['created_at', 'id', 'last_used_at', 'name']);
+	expect(Object.keys(listed[0]).sort()).toEqual([
+		'created_at',
+		'id',
+		'last_used_at',
+		'made_by',
+		'name'
+	]);
 	const theirs = `/bots/${enc(other.did)}/tokens/${enc(listed[0].id)}`;
 	expect((await teo.call('DELETE', theirs)).status).toBe(404);
 	for (const [method, where] of [
@@ -316,6 +331,7 @@ test('the whole portal works on a phone', async ({ browser }) => {
 	await open('Tokens');
 	await page.getByLabel('New token').fill('Kitchen');
 	await page.getByRole('button', { name: 'Create token' }).tap();
+	await confirmPassword(page, maren.password);
 	await expect(page.getByTestId('codes')).toBeVisible();
 	await shot('token-made');
 	await page.getByRole('checkbox').last().check();
@@ -351,6 +367,7 @@ test('the whole portal works on a phone', async ({ browser }) => {
 	await open('Profile');
 	await page.getByRole('button', { name: 'Delete bot' }).tap();
 	await page.getByRole('button', { name: 'Delete', exact: true }).tap();
+	await confirmPassword(page, maren.password);
 	await expect(page.getByText('You have no bots.')).toBeVisible();
 });
 

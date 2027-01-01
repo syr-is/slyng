@@ -11,6 +11,7 @@ __all__ = ["GrantError", "GrantErrorCode", "SlyngError", "SlyngErrorCode"]
 SlyngErrorCode = Literal[
     # Before or while connecting
     "bad_token",
+    "wrong_environment",
     "insecure_url",
     "bad_url",
     "no_bot_api",

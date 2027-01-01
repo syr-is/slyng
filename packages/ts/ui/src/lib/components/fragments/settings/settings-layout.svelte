@@ -14,6 +14,7 @@
 		onSelect,
 		onBack,
 		wide = false,
+		top,
 		children
 	}: {
 		title: string;
@@ -22,6 +23,8 @@
 		onSelect: (tab: Tab) => void;
 		onBack: () => void;
 		wide?: boolean;
+		/** Above every one of the pages. */
+		top?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -87,7 +90,12 @@
 	<div class="flex min-w-0 flex-1 flex-col">
 		{#if isMobile.current}
 			<header class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-				<Button variant="ghost" size="icon" onclick={() => setPane('left')} aria-label="All settings">
+				<Button
+					variant="ghost"
+					size="icon"
+					onclick={() => setPane('left')}
+					aria-label="All settings"
+				>
 					<Menu class="h-5 w-5" />
 				</Button>
 				<span class="truncate text-sm font-semibold">{title}</span>
@@ -95,6 +103,7 @@
 		{/if}
 		<main class="min-h-0 flex-1 overflow-y-auto">
 			<div class="mx-auto p-4 pb-24 md:p-6 md:pb-24 {wide ? 'max-w-4xl' : 'max-w-2xl'}">
+				{@render top?.()}
 				{@render children()}
 			</div>
 		</main>

@@ -96,7 +96,9 @@
 			<Dialog.Description>
 				{check?.owned_servers.length
 					? 'You own servers here. Hand each one over or delete it first, in its settings.'
-					: 'This happens right away and nobody can undo it.'}
+					: check?.owned_teams?.length
+						? 'You are the only owner of a team for bots. Make somebody else an owner, or delete the team first.'
+						: 'This happens right away and nobody can undo it.'}
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if check?.owned_servers.length}
@@ -110,6 +112,21 @@
 							href="/channels/{encodeURIComponent(server.id)}/settings"
 						>
 							Open settings
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		{:else if check?.owned_teams?.length}
+			<ul class="divide-y divide-border rounded-md border border-border">
+				{#each check.owned_teams as team (team.id)}
+					<li class="flex items-center gap-3 px-3 py-2">
+						<span class="min-w-0 flex-1 truncate text-sm">{team.name}</span>
+						<Button
+							size="sm"
+							variant="outline"
+							href="/developers/teams/{encodeURIComponent(team.id)}"
+						>
+							Open team
 						</Button>
 					</li>
 				{/each}

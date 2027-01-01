@@ -140,6 +140,11 @@ async function profile(did: string, api: Api): Promise<Fields> {
 
 export const ROUTES: Record<string, Route> = {
 	GetMe: (_, api) => profile(api.did, api),
+	GetEnvironment: one(
+		() => 'GET /bots/@me/environment',
+		undefined,
+		({ kind, name }) => ({ kind, sandbox_name: name })
+	),
 	GetUser: async (r, api) => profile(decodeURIComponent(user(r)), api),
 
 	ListServers: many(() => 'GET /servers/@me'),

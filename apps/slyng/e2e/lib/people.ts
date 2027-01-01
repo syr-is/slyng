@@ -17,6 +17,11 @@ export class Person {
 		public token: string
 	) {}
 
+	/** Goes along with what wants the password again, such as deleting a bot. */
+	get sure() {
+		return { confirm: { password: this.password } };
+	}
+
 	/** Raw call: never throws on a refusal, so tests can assert on the status. */
 	async call<T = any>(method: string, path: string, body?: unknown): Promise<Reply<T>> {
 		return request<T>(method, path, body, this.token);

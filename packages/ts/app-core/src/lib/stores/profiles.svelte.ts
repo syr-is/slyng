@@ -25,6 +25,8 @@ export interface Profile {
 	web_profile_url?: string;
 	/** Run by a program: a bot, or a webhook, which has no account at all. */
 	automated?: 'bot' | 'webhook';
+	/** The name of the sandbox, if it is a bot for trying things out. */
+	sandbox?: string;
 	loading: boolean;
 	error?: boolean;
 	/** Their home server answers, and says there is no such account. */
@@ -174,6 +176,7 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 				avatar_url?: string;
 				banner_url?: string;
 				bot?: boolean;
+				sandbox?: string;
 			};
 		};
 
@@ -187,6 +190,7 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 			banner_url: body.data.banner_url,
 			web_profile_url: manifest.web_profile,
 			automated: body.data.bot ? 'bot' : undefined,
+			sandbox: body.data.sandbox,
 			loading: false
 		});
 	} catch (err) {

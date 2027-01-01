@@ -30,6 +30,8 @@ await client.login(process.env.SLYNG_TOKEN);
 
 Keep the token out of your code. Anyone who has it controls the bot. If it leaks, revoke it under `/developers`, which disconnects the bot at once.
 
+To try changes without touching the live bot, make a sandbox there. It has a token of its own. With `new Client({ url, expect: 'sandbox' })` the program refuses to start with the token of the live bot, and `client.environment` says which one it is.
+
 `require('@slyng/bot')` works too. A complete bot is in [examples/ping](https://github.com/syr-is/slyng/tree/main/packages/ts/bot/examples/ping).
 
 ## Commands

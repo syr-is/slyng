@@ -142,7 +142,7 @@ test('a bot over gRPC sees what it may, and no more', async () => {
 	await bot.next('message_create', (m) => m.content === 'while you were out');
 	expect(bot.of('ready')).toHaveLength(1);
 
-	await maren.ok('DELETE', `/bots/${encodeURIComponent(bot.did)}`);
+	await maren.ok('DELETE', `/bots/${encodeURIComponent(bot.did)}`, maren.sure);
 	expect(await bot.next('disconnected')).toMatchObject({ reconnect: false });
 	expect(await refusal(bot.call('ListServers'))).toBe(status.UNAUTHENTICATED);
 	bot.close();

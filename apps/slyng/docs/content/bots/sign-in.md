@@ -19,7 +19,7 @@ If your website only opens [inside Slyng as a dashboard](/bots/dashboards), you 
 3. Turn off the switch for the secret if your website has no server of its own, such as a page or a program that runs only on people's devices.
 4. Save. Then press **Make a secret**, and keep the secret on your server. It is shown only once.
 
-The address has to start with `https` and be on another domain than the Slyng site. Your website has to use exactly the same one, down to the last slash. Programs on a person's computer can register `http://127.0.0.1/some-path` and use any port.
+The address has to start with `https` and be on another domain than the Slyng site. Your website has to use exactly the same one, down to the last slash. Programs on a person's computer, which have no secret, can register `http://127.0.0.1/some-path` and use any port. To try a website on your own computer, use a [sandbox](/bots/sandboxes), which also takes `http://localhost`.
 
 Under **Sign-in** you also find the two things your website needs: the address of the site, and your client ID, which is the ID of the bot.
 

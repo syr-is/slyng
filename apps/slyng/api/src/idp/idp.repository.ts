@@ -69,6 +69,8 @@ export interface ProfileRow extends Record<string, unknown> {
 	banner_url?: string;
 	/** Run by a program. Shown wherever the profile is. */
 	bot?: boolean;
+	/** Of a bot that is only for trying things out. */
+	sandbox_name?: string;
 	identity_host_url?: string;
 	content_signature?: string;
 	signed_payload_json?: string;
@@ -318,10 +320,7 @@ export class IdpProfileRepository extends BaseRepository<ProfileRow> {
 	}
 
 	/** Merge fields into the profile row for an account (drops `undefined`). */
-	async mergeByAccountId(
-		accountId: RecordId | string,
-		data: Partial<ProfileRow>
-	): Promise<void> {
+	async mergeByAccountId(accountId: RecordId | string, data: Partial<ProfileRow>): Promise<void> {
 		const existing = await this.findByAccountId(accountId);
 		if (!existing) return;
 		const clean = Object.fromEntries(

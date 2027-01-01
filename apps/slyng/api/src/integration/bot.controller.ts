@@ -11,12 +11,21 @@ import {
 	Query,
 	Req
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthedRequest } from '../auth/authed-request';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { SkipServerAccess } from '../auth/server-access.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
-import { AddBotDto, CreateBotDto, CreateBotTokenDto, UpdateBotDto } from '../dto';
+import { BotRoute } from '../bot-access/bot-route.decorator';
+import {
+	AddBotDto,
+	ConfirmDto,
+	CreateBotDto,
+	CreateBotTokenDto,
+	ReplaceBotTokenDto,
+	MoveBotDto,
+	UpdateBotDto
+} from '../dto';
 import { BotService } from './bot.service';
 
 @ApiTags('bots')
@@ -67,8 +76,25 @@ export class BotController {
 		return { success: true };
 	}
 
+	@Get('bots/:did')
+	@SkipServerAccess()
+	@BotRoute('read')
+	@ApiOperation({ summary: 'One bot you manage, or one of its sandboxes' })
+	get(@Param('did') did: string, @Req() req: AuthedRequest) {
+		return this.bots.get(this.did(req), did);
+	}
+
+	@Post('bots/:did/move')
+	@SkipServerAccess()
+	@BotRoute('move', { confirm: true })
+	@ApiOperation({ summary: 'Hand a bot to a team, or take it out of one' })
+	move(@Param('did') did: string, @Body() body: MoveBotDto, @Req() req: AuthedRequest) {
+		return this.bots.move(this.did(req), did, body.team_id);
+	}
+
 	@Patch('bots/:did')
 	@SkipServerAccess()
+	@BotRoute('write')
 	@ApiOperation({ summary: "Change a bot's profile or its install link" })
 	update(@Param('did') did: string, @Body() body: UpdateBotDto, @Req() req: AuthedRequest) {
 		return this.bots.update(this.did(req), did, body);
@@ -76,13 +102,15 @@ export class BotController {
 
 	@Get('bots/:did/tokens')
 	@SkipServerAccess()
+	@BotRoute('read')
 	@ApiOperation({ summary: "A bot's tokens: names and dates, not the tokens" })
-	tokens(@Param('did') did: string, @Req() req: AuthedRequest) {
-		return this.bots.listTokens(this.did(req), did);
+	tokens(@Param('did') did: string) {
+		return this.bots.listTokens(did);
 	}
 
 	@Post('bots/:did/tokens')
 	@SkipServerAccess()
+	@BotRoute('secrets', { confirm: true })
 	@ApiOperation({ summary: 'Create another token, which is only in this response' })
 	createToken(
 		@Param('did') did: string,
@@ -92,8 +120,22 @@ export class BotController {
 		return this.bots.createToken(this.did(req), did, body.name);
 	}
 
+	@Post('bots/:did/tokens/:tokenId/replace')
+	@SkipServerAccess()
+	@BotRoute('secrets', { confirm: true })
+	@ApiOperation({ summary: 'Make a new token for one, which goes on working for a while' })
+	replaceToken(
+		@Param('did') did: string,
+		@Param('tokenId') tokenId: string,
+		@Body() body: ReplaceBotTokenDto,
+		@Req() req: AuthedRequest
+	) {
+		return this.bots.replaceToken(this.did(req), did, tokenId, body.overlap_hours);
+	}
+
 	@Delete('bots/:did/tokens/:tokenId')
 	@SkipServerAccess()
+	@BotRoute('secrets')
 	@ApiOperation({ summary: 'Revoke one token and disconnect whatever uses it' })
 	async revokeToken(
 		@Param('did') did: string,
@@ -106,28 +148,23 @@ export class BotController {
 
 	@Get('bots/:did/commands')
 	@SkipServerAccess()
+	@BotRoute('read')
 	@ApiOperation({ summary: 'Commands a bot has registered (paginated)' })
-	commands(
-		@Param('did') did: string,
-		@PaginatedQuery() page: PaginationOptions,
-		@Req() req: AuthedRequest
-	) {
-		return this.bots.listCommands(this.did(req), did, page);
+	commands(@Param('did') did: string, @PaginatedQuery() page: PaginationOptions) {
+		return this.bots.listCommands(did, page);
 	}
 
 	@Get('bots/:did/servers')
 	@SkipServerAccess()
+	@BotRoute('read')
 	@ApiOperation({ summary: 'Servers a bot is in (paginated)' })
-	servers(
-		@Param('did') did: string,
-		@PaginatedQuery() page: PaginationOptions,
-		@Req() req: AuthedRequest
-	) {
-		return this.bots.listServers(this.did(req), did, page);
+	servers(@Param('did') did: string, @PaginatedQuery() page: PaginationOptions) {
+		return this.bots.listServers(did, page);
 	}
 
 	@Delete('bots/:did/servers/:serverId')
 	@SkipServerAccess()
+	@BotRoute('write')
 	@ApiOperation({ summary: 'Take your bot out of a server' })
 	async leave(
 		@Param('did') did: string,
@@ -147,7 +184,9 @@ export class BotController {
 
 	@Delete('bots/:did')
 	@SkipServerAccess()
-	@ApiOperation({ summary: 'Delete a bot' })
+	@BotRoute('delete', { confirm: true })
+	@ApiOperation({ summary: 'Delete a bot, with its sandboxes, or one sandbox' })
+	@ApiBody({ type: ConfirmDto })
 	async delete(@Param('did') did: string, @Req() req: AuthedRequest) {
 		await this.bots.delete(this.did(req), did);
 		return { success: true };

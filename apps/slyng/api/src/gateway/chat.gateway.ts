@@ -55,6 +55,8 @@ interface ClientState {
 	sessionId?: string;
 	/** Bots only: which of its tokens this is signed in with. */
 	botTokenId?: string;
+	/** When it signed in. */
+	since?: Date;
 	subscribedChannels: Set<string>;
 	lastHeartbeat: number;
 	/** Set while it is being worked out who this is. */
@@ -422,6 +424,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 			state.userId = did;
 			if (session) state.sessionId = data.token;
 			state.botTokenId = bot?.token_id;
+			state.since = new Date();
 			this.logger.log(`handleIdentify OK did=${did.slice(0, 24)}...`);
 
 			// Load the user's last explicit presence preference from the DB so
@@ -937,6 +940,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		return [...(this.userSockets.get(userId) ?? [])].some((client) =>
 			'deliver' in client ? client.open && !client.waiting : client.readyState === WebSocket.OPEN
 		);
+	}
+
+	/** How many programs are signed in as a bot, and since when one always was. */
+	connectionsOf(did: string): { count: number; since: Date | null } {
+		const states = [...(this.userSockets.get(did) ?? [])].flatMap(
+			(client) => this.clients.get(client)?.since ?? []
+		);
+		states.sort((a, b) => a.getTime() - b.getTime());
+		return { count: states.length, since: states[0] ?? null };
 	}
 
 	/**

@@ -413,6 +413,23 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		return result[0] ?? [];
 	}
 
+	/** Empties channels: the rows stay, without what was in them. */
+	async clearChannels(
+		channels: RecordId[],
+		by: string
+	): Promise<{ id: RecordId; channel_id: RecordId }[]> {
+		const [rows] = await this.db.query<[{ id: RecordId; channel_id: RecordId }[]]>(
+			`UPDATE ${this.tableName} SET content = '', encrypted = NONE, attachments = [], embeds = [],
+				components = NONE, mentions = [], poll = NONE, kinds = [], deleted = true,
+				deleted_at = deleted_at ?? time::now(), deleted_by = deleted_by ?? $by,
+				updated_at = time::now()
+			 WHERE channel_id IN $channels RETURN id, channel_id;
+			 DELETE pinned_message WHERE channel_id IN $channels;`,
+			{ channels, by }
+		);
+		return rows ?? [];
+	}
+
 	/**
 	 * Messages in `channelRefs` that mention `did` (directly or via
 	 * `@everyone`), newest first, excluding the reader's own. Bounded by

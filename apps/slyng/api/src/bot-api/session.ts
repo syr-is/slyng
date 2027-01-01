@@ -77,6 +77,7 @@ export interface SessionOptions {
 	tokenId: string;
 	/** The bot itself, for `Ready`. */
 	me: Fields;
+	environment: Fields;
 	gateway: ChatGateway;
 	sight: SightService;
 	encode: (frame: object) => Buffer;
@@ -197,7 +198,8 @@ export class BotSession implements EventStream {
 				servers,
 				channels: channels.filter(isCurrent),
 				presences: list(presences).filter((p) => this.knows(p.user_id)),
-				voice_states: states
+				voice_states: states,
+				environment: this.options.environment
 			}
 		});
 		this.started = true;
