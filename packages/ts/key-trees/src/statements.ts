@@ -78,6 +78,39 @@ export interface GrantRequest {
 	nonce: string;
 }
 
+/** Shows that whoever registers a bot's key has its private half. Signed by that key. */
+export interface KeyProof {
+	type: 'syr.key-proof/0.1';
+	bot: string;
+	site: string;
+	key: string;
+	/** From the site, which takes each one once. */
+	challenge: string;
+}
+
+/** What the site tells a bot about someone who let it know who they are, and no more. */
+export interface IdentityStatement {
+	type: 'syr.identity/0.1';
+	site: string;
+	site_key: string;
+	bot: string;
+	/** The ID of the request it answers. */
+	request: string;
+	identity: GrantIdentity;
+	/** The DID with `site`, and the private ID otherwise. */
+	person: string;
+	/** Only with `server`. */
+	server?: {
+		id: string;
+		username: string | null;
+		display_name: string | null;
+		avatar_url: string | null;
+		nickname: string | null;
+		roles: { id: string; name: string }[];
+	};
+	issued_at: string;
+}
+
 /**
  * The first level, which isn't a grant: how a root key approved a site's key
  * for someone when they signed in. Its ID is the hash of `text`.

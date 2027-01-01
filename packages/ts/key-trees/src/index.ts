@@ -3,6 +3,7 @@
  * `@slyng/key-trees/verify`, as they need zod.
  */
 export * from './abilities.js';
+export * from './calls.js';
 export * from './encoding.js';
 export * from './errors.js';
 export * from './signing.js';

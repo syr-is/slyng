@@ -5,11 +5,12 @@ import {
 	decodeMultibase,
 	encodeKey,
 	encodeMultibase,
+	fromBase64Url,
 	hashOf,
 	toBase64Url,
 	utf8
 } from './encoding.js';
-import type { Action, ActionTarget, Signed } from './statements.js';
+import type { Action, ActionTarget, KeyProof, Signed } from './statements.js';
 
 /** Something that holds a private key. The key itself can't be asked for. */
 export interface Signer {
@@ -26,6 +27,17 @@ export function seedSigner(seed: Uint8Array): Signer {
 		key: encodeKey(ed25519.getPublicKey(seed)),
 		sign: async (bytes) => ed25519.sign(bytes, seed)
 	};
+}
+
+const SEED_PREFIX = 'slyng_key_';
+/** A private key as one word, to keep next to a bot's token. */
+export const seedToText = (seed: Uint8Array) => SEED_PREFIX + toBase64Url(seed);
+/** Null if it isn't one. */
+export function seedFromText(text: string): Uint8Array | null {
+	const rest = text.trim().startsWith(SEED_PREFIX) && text.trim().slice(SEED_PREFIX.length);
+	if (!rest || !/^[A-Za-z0-9_-]{43}$/.test(rest)) return null;
+	const seed = fromBase64Url(rest);
+	return seed.length === 32 ? seed : null;
 }
 
 /** For a key that the browser or Node keeps, and may refuse to hand out. */
@@ -68,6 +80,13 @@ export function isSignedBy(statement: Signed<object>, key: string): boolean {
 		return false;
 	}
 }
+
+/** Shows the site that a bot has the private half of its new key. */
+export const makeProof = (
+	proof: Pick<KeyProof, 'bot' | 'site' | 'challenge'>,
+	signer: Signer
+): Promise<Signed<KeyProof>> =>
+	signStatement({ type: 'syr.key-proof/0.1' as const, ...proof, key: signer.key }, signer);
 
 /** Random text for `nonce` and `salt`. */
 export const randomText = (bytes = 18) =>
@@ -116,7 +135,8 @@ export interface SentMessage {
 	attachments?: object[] | null;
 	embeds?: object[] | null;
 	components?: object[] | null;
-	reply_to?: string | null;
+	/** One ID from people, a list from bots. */
+	reply_to?: string | string[] | null;
 }
 
 /**
@@ -131,7 +151,7 @@ export function messageBody(message: SentMessage, edit?: { edits: string | null 
 		attachments: message.attachments ?? [],
 		embeds: message.embeds ?? [],
 		components: message.components ?? [],
-		reply_to: message.reply_to ?? null,
+		reply_to: message.reply_to?.length ? message.reply_to : null,
 		...edit
 	};
 }

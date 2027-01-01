@@ -21,7 +21,8 @@ export class Refusal extends Error {
 		readonly code: status,
 		message = 'No',
 		readonly retryAfterMs?: number,
-		readonly missing?: string
+		readonly missing?: string,
+		readonly grantCode?: string
 	) {
 		super(message);
 	}
@@ -29,6 +30,7 @@ export class Refusal extends Error {
 		const metadata = new Metadata();
 		if (this.retryAfterMs !== undefined) metadata.set('retry-after-ms', String(this.retryAfterMs));
 		if (this.missing) metadata.set('missing-permission', this.missing);
+		if (this.grantCode) metadata.set('slyng-error', this.grantCode);
 		return { code: this.code, details: this.message, metadata };
 	}
 }
@@ -73,7 +75,7 @@ export const server = (id = 'server:1'): Request<wire.Server> => ({
 
 /** Serves the real service definition, over the network, with made-up answers. */
 export class FakeServer {
-	readonly calls: { method: string; request: Record<string, unknown> }[] = [];
+	readonly calls: { method: string; request: Record<string, unknown>; action?: Buffer }[] = [];
 	readonly frames: wire.ClientFrame[] = [];
 	readonly hellos: wire.Hello[] = [];
 	/** The ones that are open, newest last. */
@@ -121,7 +123,8 @@ export class FakeServer {
 		done: sendUnaryData<unknown>
 	) {
 		if (!this.#allowed(metadata)) return done(new Refusal(status.UNAUTHENTICATED).toStatus());
-		this.calls.push({ method, request });
+		const [action] = metadata.get('slyng-action-bin') as Buffer[];
+		this.calls.push({ method, request, action });
 		try {
 			const answer = (this.on as Record<string, (r: unknown) => unknown>)[method];
 			if (!answer) throw new Refusal(status.UNIMPLEMENTED, `${method} is not in this test`);

@@ -1,9 +1,19 @@
 import { EventEmitter } from 'node:events';
+import { Acting } from './acting';
 import { Collection } from './collection';
 import { Connection, type EventName } from './connection';
 import { SlyngError } from './errors';
+import {
+	askFor,
+	ownIdentity,
+	type BotGrant,
+	type GrantNews,
+	type GrantRequest,
+	type GrantRequestOptions
+} from './grants';
 import { idOf, type MessageOptions, type Ref } from './message-options';
 import { Rpc, type Request } from './rpc';
+import { isSignable, signCall, type Identity, type Place } from './signing';
 import { sleep } from './sleep';
 import { TextChannel, ThreadChannel, VoiceChannel } from './structures/channel';
 import { interactionFrom, type AnyInteraction } from './structures/interaction';
@@ -22,6 +32,11 @@ export interface ClientOptions {
 	/** The address of the Slyng site, such as `https://app.slyng.gg`. */
 	url: string;
 	presence?: PresenceOptions;
+	/**
+	 * The bot's own key, from `newBotKey()` or the page for developers. With it the bot can
+	 * ask people to act for them, and signs what it does. Keep it where the token is.
+	 */
+	key?: string;
 	/** Allow plain http:// to another computer. Anyone in between can then read the token. */
 	allowInsecure?: boolean;
 }
@@ -48,12 +63,16 @@ export interface ReactionChange {
 	value: string;
 	kind?: string;
 	imageUrl?: string;
+	/** The bot that did it for that person, if it was one. */
+	viaBot: string | null;
 }
 export interface PinChange {
 	messageId: string;
 	channel: TextChannel;
 	message: Message | null;
 	pinnedBy: string | null;
+	/** The bot that did it for that person, if it was one. */
+	viaBot: string | null;
 }
 export interface PollChange {
 	messageId: string;
@@ -87,6 +106,10 @@ export interface ClientEvents {
 	/** Started, renamed, archived, or someone wrote in it. */
 	threadUpdate: Change<ThreadChannel>;
 	interactionCreate: [interaction: AnyInteraction];
+	/** Something a person allowed ends in 3 days. The bot can ask them again. */
+	grantEnding: [grant: GrantNews];
+	/** It is over. Forget the grant. */
+	grantEnded: [grant: GrantNews];
 
 	channelCreate: [channel: TextChannel];
 	channelUpdate: Change<TextChannel>;
@@ -193,6 +216,11 @@ export class Client extends EventEmitter<ClientEvents> {
 	#connection: Connection | null = null;
 	#ready = false;
 	#session = new AbortController();
+	#own: Promise<Identity> | null = null;
+	#ownId: string | null = null;
+	/** What came of requests, until somebody asks. */
+	readonly #answers = new Map<string, wire.GrantUpdate>();
+	readonly #answered = new EventEmitter<Record<string, [wire.GrantUpdate]>>();
 	readonly #queues = new Map<string, Promise<unknown>>();
 	readonly #lookedUp = new Map<string, number>();
 	readonly #onDestroy = new Set<() => void>();
@@ -226,6 +254,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		}
 		const rpc = new Rpc(this.#options.url, secret, this.#options.allowInsecure);
 		this.#rpc = rpc;
+		rpc.sign = (method, request) => this.#signed(method, request);
 		this.#session = new AbortController();
 		const { signal } = this.#session;
 
@@ -261,10 +290,103 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#rpc?.close();
 		this.#connection = null;
 		this.#rpc = null;
+		this.#own = this.#ownId = null;
 		this.#ready = false;
 		this.voiceState = null;
 		this.#session.abort();
 		for (const run of [...this.#onDestroy]) run();
+	}
+
+	// ── Acting for people ──────────────────────────────────────────────────
+
+	/** Does things for someone who allowed it. Each of them is signed with that grant. */
+	as(grant: BotGrant): Acting {
+		return new Acting(this, grant);
+	}
+
+	/**
+	 * Asks someone to let the bot know them or act for them. Send them the link or the
+	 * button, and wait for the `answer()`. Needs the option `key`.
+	 */
+	async requestGrant(options: GrantRequestOptions): Promise<GrantRequest> {
+		// If it didn't work before, the creator may have set it right since.
+		if (!this.#ownId) this.#own = null;
+		return askFor(this.rpc, await this.#identity(), options, (id, withinMs) =>
+			this.#newsOf(id, withinMs)
+		);
+	}
+
+	/** The bot itself, as it signs. Asked for once per connection. */
+	#identity(): Promise<Identity> {
+		const { key } = this.#options;
+		if (!key) {
+			return Promise.reject(
+				new SlyngError('no_key', 'Give the client a key first. newBotKey() makes one')
+			);
+		}
+		if (!this.user) return Promise.reject(new SlyngError('not_ready', 'The bot is not ready yet'));
+		this.#own ??= ownIdentity(this.rpc, key, this.user.id).then((own) => {
+			this.#ownId = own.grant;
+			return own;
+		});
+		return this.#own;
+	}
+
+	/** What the bot changes as itself is signed too, where it knows enough to do so. */
+	#signed(method: string, request: unknown): Promise<Uint8Array | undefined> | undefined {
+		if (!this.#options.key || !this.user) return;
+		if (!isSignable(method) || /^(Get|List)/.test(method) || method === 'VotePoll') return;
+		const { channelId, threadId, serverId, messageId } = request as Record<string, string>;
+		const place: Place = { serverId };
+		if (channelId || threadId) {
+			const channel = this.channels.cache.get(channelId ?? threadId);
+			if (!channel || channel.partial) return;
+			place.serverId = channel.serverId;
+			if (method === 'EditMessage' || method === 'DeleteMessage') {
+				const message = channel.messages.cache.get(messageId);
+				if (!message) return;
+				place.edits = message.actionId;
+				if (message.authorId !== this.user.id) place.action = 'messages.moderate';
+			}
+		} else if (!serverId && method !== 'OpenDirectMessage') return;
+		return this.#identity().then(
+			(own) => signCall(method, request, own, place),
+			// It goes on without, as bots without a key do. `requestGrant` says what is wrong.
+			() => undefined
+		);
+	}
+
+	async #newsOf(id: string, withinMs: number): Promise<wire.GrantUpdate | null> {
+		const early = this.#answers.get(id);
+		if (early) {
+			this.#answers.delete(id);
+			return early;
+		}
+		const { signal } = this.#session;
+		const over = new AbortController();
+		const told = new Promise<wire.GrantUpdate>((resolve) => {
+			this.#answered.once(id, resolve);
+			over.signal.addEventListener('abort', () => this.#answered.off(id, resolve));
+		});
+		const stop = AbortSignal.any([signal, over.signal]);
+		const news = await Promise.race([told, sleep(withinMs, stop).then(() => null)]);
+		over.abort();
+		if (signal.aborted) throw new SlyngError('destroyed', 'The client was destroyed');
+		return news;
+	}
+
+	#grantNews(update: wire.GrantUpdate): void {
+		const { state, request, grantId, expiresAt, code } = update;
+		if (request) {
+			if (this.#answered.emit(request, update)) return;
+			this.#answers.set(request, update);
+			if (this.#answers.size > 500) this.#answers.delete(this.#answers.keys().next().value!);
+		} else if (grantId && state === 'ending') {
+			this.emit('grantEnding', { grantId, expiresAt: new Date(expiresAt!) });
+		} else if (grantId && state === 'ended') {
+			if (grantId === this.#ownId) this.#own = this.#ownId = null;
+			this.emit('grantEnded', { grantId, code: code as GrantNews['code'] });
+		}
 	}
 
 	setPresence(presence: PresenceOptions): void {
@@ -447,9 +569,11 @@ export class Client extends EventEmitter<ClientEvents> {
 				);
 			}
 			case 'reactionAdd':
-				return this.#reaction(frame.reactionAdd!, 1);
+				return this.#reaction(frame.reactionAdd!, 1, frame.viaBot);
 			case 'reactionRemove':
-				return this.#reaction(frame.reactionRemove!, -1);
+				return this.#reaction(frame.reactionRemove!, -1, frame.viaBot);
+			case 'grantUpdate':
+				return this.#grantNews(frame.grantUpdate!);
 			case 'pinAdd':
 			case 'pinRemove': {
 				const pinned = name === 'pinAdd';
@@ -461,7 +585,8 @@ export class Client extends EventEmitter<ClientEvents> {
 						messageId,
 						channel,
 						message,
-						pinnedBy
+						pinnedBy,
+						viaBot: frame.viaBot ?? null
 					})
 				);
 			}
@@ -660,7 +785,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		return { channel, message: channel.messages.cache.get(messageId) ?? null };
 	}
 
-	#reaction(data: wire.ReactionEvent, change: 1 | -1): void {
+	#reaction(data: wire.ReactionEvent, change: 1 | -1, viaBot: string | null = null): void {
 		const { channelId, messageId, userId, value, kind, imageUrl } = data;
 		const { channel, message } = this.#messageAt(channelId, messageId);
 		if (message) {
@@ -674,7 +799,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#inOrder(channelId, null, () =>
 			this.emit(
 				change === 1 ? 'messageReactionAdd' : 'messageReactionRemove',
-				{ messageId, channel, message, value, kind, imageUrl },
+				{ messageId, channel, message, value, kind, imageUrl, viaBot },
 				this._user(userId)
 			)
 		);

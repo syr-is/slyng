@@ -24,6 +24,7 @@ import {
 	type ReactionSummary
 } from '@slyng/types';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
+import { signedBy } from '../common/acting';
 import { MissingPermission } from '../auth/missing-permission';
 import { EncryptionService } from '../encryption/encryption.service';
 import { ThreadService } from '../thread/thread.service';
@@ -728,6 +729,7 @@ export class MessageService {
 			content,
 			attachments,
 			...extra,
+			...(fromWebhook ? {} : signedBy()),
 			embeds: extra.embeds ?? [],
 			mentions,
 			pinned: false,
@@ -879,6 +881,8 @@ export class MessageService {
 				};
 		const updated = await this.messages.merge(messageId, {
 			...changes,
+			// Who signed the text before didn't sign this one.
+			action_id: signedBy().action_id,
 			...(await this.marks.of({ ...existing, ...changes })),
 			// A bot switching off its buttons is nothing to point out.
 			...(content === undefined && !encrypted ? {} : { edited_at: new Date() }),
@@ -1051,6 +1055,7 @@ export class MessageService {
 			this.pins.deleteWhere({ message_id: msgRef })
 		]);
 		await this.messages.delete(messageId);
+		await this.messages.forgetSalts(messageId);
 
 		if (this.gateway) {
 			this.gateway.emitToChannel(chId, {

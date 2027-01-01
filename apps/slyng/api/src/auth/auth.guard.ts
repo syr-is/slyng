@@ -1,6 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { BOT_TOKEN_PREFIX } from '@slyng/types';
+import { ActingGate } from './acting-gate';
 import { AuthService } from './auth.service';
 import { IS_PUBLIC_KEY } from './public.decorator';
 import type { AuthedRequest } from './authed-request';
@@ -11,7 +12,8 @@ export class AuthGuard implements CanActivate {
 
 	constructor(
 		private readonly authService: AuthService,
-		private readonly reflector: Reflector
+		private readonly reflector: Reflector,
+		private readonly acting: ActingGate
 	) {}
 
 	async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +39,11 @@ export class AuthGuard implements CanActivate {
 		if (auth?.startsWith(BOT_TOKEN_PREFIX)) {
 			const bot = await this.authService.findBot(auth);
 			if (!bot) return false;
-			request.user = { id: bot.did, did: bot.did, bot: true };
+			const action = request.headers['syr-action'];
+			request.user =
+				action === undefined
+					? { id: bot.did, did: bot.did, bot: true }
+					: await this.acting.admit(context, bot.did, String(action));
 			return true;
 		}
 

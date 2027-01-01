@@ -16,7 +16,7 @@ export const TIMING = {
 const LOGIN_ATTEMPTS = 5;
 const GOODBYE_MS = 1_000;
 
-export type EventName = Exclude<keyof ServerFrame, 'sequence'>;
+export type EventName = Exclude<keyof ServerFrame, 'sequence' | 'viaBot'>;
 
 interface Handlers {
 	event(name: EventName, frame: ServerFrame): void;
@@ -117,7 +117,7 @@ export class Connection {
 			stream.on('data', (frame: ServerFrame) => {
 				if (finished || signal.aborted) return;
 				lastHeard = Date.now();
-				const { sequence, ...events } = frame;
+				const { sequence, viaBot: _, ...events } = frame;
 				// Only the one that happened is there.
 				const event = Object.keys(events)[0] as EventName | undefined;
 				if (event === 'disconnected') {

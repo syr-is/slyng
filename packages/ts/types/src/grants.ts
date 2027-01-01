@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ABILITY_IDS, IDENTITIES, type AbilityId, type GrantIdentity } from '@slyng/key-trees';
-import { PublicKeySchema, StatementIdSchema } from '@slyng/key-trees/verify';
+import { PublicKeySchema, SignedKeyProofSchema, StatementIdSchema } from '@slyng/key-trees/verify';
 
 // Statements and abilities are in `@slyng/key-trees`, as bots need them too.
 export {
@@ -23,6 +23,7 @@ export type {
 	GrantErrorCode,
 	GrantIdentity,
 	GrantRequest,
+	KeyProof,
 	Receipt,
 	Revocation,
 	SignedCall
@@ -63,6 +64,41 @@ export interface PermissionAsk {
 	abilities: { id: AbilityId; why: string; required: boolean }[];
 	/** The servers to choose from: where the person and the bot both are. */
 	servers: NamedServer[];
+	/** It only asked for these servers, so the answer can't be all of them. */
+	limited?: boolean;
+}
+
+/** After an answer: where the bot's website waits, if it has one. Says nothing of the answer. */
+export interface PermissionAnswered {
+	return_to: string | null;
+}
+
+/** The key a bot signs with as itself, and never its private half. */
+export interface BotKeyView {
+	key: string;
+	/** What an action signed with it names as its grant. */
+	grant_id: string;
+	created_at: string;
+	last_used_at: string | null;
+}
+
+const since = z.iso.datetime().optional();
+/** Shows that whoever registers a key has its private half. */
+export const RegisterBotKeySchema = z.object({
+	proof: SignedKeyProofSchema,
+	/** The one there is now ends. */
+	replace: z.boolean().optional(),
+	/** When somebody else got hold of the one before. From then on nothing it signed counts. */
+	compromised_since: since
+});
+export type RegisterBotKey = z.infer<typeof RegisterBotKeySchema>;
+export const EndBotKeySchema = z.object({ compromised_since: since });
+export type EndBotKey = z.infer<typeof EndBotKeySchema>;
+
+/** Someone in a direct message lets this bot read along. */
+export interface ConversationBot {
+	did: string;
+	bot_did: string;
 }
 
 /** What the person chose. The grant is made from this, not from what was asked. */

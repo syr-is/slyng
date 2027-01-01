@@ -135,7 +135,10 @@ import {
 	PollVoteSchema,
 	ReportCloseSchema,
 	ReportCreateSchema,
-	TimeoutMemberSchema
+	TimeoutMemberSchema,
+	EndBotKeySchema,
+	PermissionAnswerSchema,
+	RegisterBotKeySchema
 } from '@slyng/types';
 
 export function dto<S extends z.ZodTypeAny>(schema: S): new () => z.infer<S> {
@@ -332,6 +335,12 @@ export class MessageSearchDto extends dto(MessageSearchQuerySchema) {}
 export class PollCreateDto extends dto(PollCreateSchema) {}
 export class PollVoteDto extends dto(PollVoteSchema) {}
 export class PinMessageDto extends dto(PinMessageInputSchema) {}
+
+// ── Bots that act for people ────────────────────────────────────────
+
+export class PermissionAnswerDto extends dto(PermissionAnswerSchema) {}
+export class RegisterBotKeyDto extends dto(RegisterBotKeySchema) {}
+export class EndBotKeyDto extends dto(EndBotKeySchema) {}
 
 // ── Permission overrides ────────────────────────────────────────────
 

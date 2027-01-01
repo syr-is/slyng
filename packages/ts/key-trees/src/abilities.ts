@@ -13,7 +13,6 @@ export interface AbilityText {
  * https://docs.slyng.gg/specs/bot-grants#abilities
  */
 export const ABILITIES = {
-	'profile.read': { title: 'See your profile and status' },
 	'servers.read': { title: 'See which servers you are in, where the bot is too' },
 	'messages.send': {
 		title: 'Send messages as you in servers, and edit and delete the ones it sent',
@@ -34,10 +33,6 @@ export const ABILITIES = {
 		title: 'Write direct messages as you',
 		warning: 'People will get messages in your name that you may not have seen.'
 	},
-	'friends.manage': {
-		title: 'Send and answer friend requests',
-		warning: 'It can add and remove friends without asking you each time.'
-	},
 	'messages.moderate': {
 		title: "Remove and pin other people's messages",
 		warning: 'It can do this wherever you can.',
@@ -52,14 +47,6 @@ export const ABILITIES = {
 		title: 'Change channels, roles and settings',
 		warning: 'It can change how your servers work, and lock people out of channels.',
 		inServers: true
-	},
-	'profile.write': {
-		title: 'Change your profile',
-		warning: 'Everyone sees the change as yours.'
-	},
-	'posts.write': {
-		title: 'Publish posts and stories',
-		warning: 'They appear under your name, also on other sites.'
 	}
 } as const satisfies Record<string, AbilityText>;
 

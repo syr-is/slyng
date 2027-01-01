@@ -35,6 +35,7 @@ import { UserRepository } from '../auth/user.repository';
 import { MemberAccessService } from '../auth/member-access.service';
 import { ProfileWatcherService } from '../profile-watcher/profile-watcher.service';
 import { serializeForWire } from '../common/serialize';
+import { signedBy } from '../common/acting';
 import { describeError } from '../common/describe-error';
 import { isChannelTopic } from '../common/channel-topics';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
@@ -1060,7 +1061,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 	}
 
-	private send(client: GatewayClient, data: { op: number; d: unknown }) {
+	private send(client: GatewayClient, event: { op: number; d: unknown }) {
+		const via_bot = signedBy().via_bot;
+		// Next to the event, as what is in it may be about somebody else's message. Who
+		// removed a message is for moderators alone, and they get an update instead.
+		const data = via_bot && event.op !== WsOp.MESSAGE_DELETE ? { ...event, via_bot } : event;
 		if ('deliver' in client) {
 			if (client.open) client.deliver(serializeForWire(data) as { op: number; d: unknown });
 			return;

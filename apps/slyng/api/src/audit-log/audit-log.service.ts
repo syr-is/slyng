@@ -7,6 +7,7 @@ import {
 	type AuditAction,
 	type AuditTargetKind
 } from '@slyng/types';
+import { acting } from '../common/acting';
 import { AuditLogRepository } from './audit-log.repository';
 import { MessageRepository } from '../message/message.repository';
 import { RoleService } from '../role/role.service';
@@ -53,7 +54,8 @@ export class AuditLogService {
 				target_id: params.targetId ?? null,
 				target_user_id: params.targetUserId ?? null,
 				channel_id: params.channelId ?? null,
-				metadata: params.metadata ?? {},
+				// Through which bot and with which key, if it was signed.
+				metadata: { ...params.metadata, ...acting.getStore() },
 				reason: params.reason ?? null,
 				batch_id: params.batchId ?? null,
 				created_at: now,

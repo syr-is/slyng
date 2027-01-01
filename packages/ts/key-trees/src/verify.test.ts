@@ -171,7 +171,7 @@ describe('a first level from signing in', () => {
 it('limits servers only for what happens in servers', () => {
 	const inServers = ['messages.send', 'reactions.add', 'servers.manage', 'something.new'];
 	expect(inServers.filter((id) => !isInServers(id))).toEqual([]);
-	expect(['dms.send', 'servers.read', 'profile.write'].filter(isInServers)).toEqual([]);
+	expect(['dms.send', 'servers.read', 'dms.read'].filter(isInServers)).toEqual([]);
 });
 
 describe('canonical JSON', () => {
