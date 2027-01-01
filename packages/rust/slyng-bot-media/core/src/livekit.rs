@@ -481,10 +481,6 @@ impl LiveKit {
         &self.people
     }
 
-    pub fn is_closed(&self) -> bool {
-        self.closed
-    }
-
     /// What happened, once `handle` is through.
     pub fn next(&mut self) -> Option<Heard> {
         self.heard.pop_front()

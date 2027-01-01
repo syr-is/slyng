@@ -8,7 +8,6 @@ use aws_lc_rs::rand;
 
 use crate::keys::{frame_key, MediaKey, KEYRING};
 
-const START_CODE: &[u8] = &[0, 0, 0, 1];
 /// Payload bytes per packet. Leaves room for RTP, SRTP, UDP and TURN around it.
 const MAX_PAYLOAD: usize = 1150;
 
@@ -98,7 +97,7 @@ impl Frame {
 }
 
 /// Where each H.264 unit starts and ends, without its start code.
-fn units(data: &[u8]) -> impl Iterator<Item = (usize, usize)> + '_ {
+pub fn units(data: &[u8]) -> impl Iterator<Item = (usize, usize)> + '_ {
     let mut next = find_start(data, 0);
     std::iter::from_fn(move || loop {
         let (_, from) = next?;
@@ -309,25 +308,6 @@ impl Packetizer {
             }
         }
     }
-}
-
-/// Units with a length in front, as Matroska has them, to ones with start codes.
-pub fn with_start_codes(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len() + 16);
-    let mut rest = data;
-    while rest.len() > 4 {
-        let length = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
-        let Some(unit) = rest.get(4..4 + length).filter(|unit| !unit.is_empty()) else {
-            break;
-        };
-        // Without marks between pictures and notes, as the TypeScript does it.
-        if !matches!(unit[0] & 0x1f, 6 | 9) {
-            out.extend_from_slice(START_CODE);
-            out.extend_from_slice(unit);
-        }
-        rest = &rest[4 + length..];
-    }
-    out
 }
 
 #[cfg(test)]

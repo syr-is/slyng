@@ -19,6 +19,7 @@ use crate::frame::{vp8_clear, Codec, Frame, Opener, Sealer};
 use crate::keys::{KeyPair, StreamBox};
 use crate::livekit::{Access, GetAccess, Heard, Listen, LiveKit, Refusal, Remote, Track, Woken};
 use crate::peer::Travel;
+use crate::player::Slot;
 use crate::stats::Stats;
 use crate::vp8::Assembler;
 
@@ -117,6 +118,7 @@ struct Shared {
     known: Mutex<Known>,
     on_event: OnEvent,
     notes: Mutex<Vec<(u64, OnNote)>>,
+    slot: Mutex<Slot>,
     counter: AtomicU64,
 }
 
@@ -231,6 +233,7 @@ impl Call {
             }),
             on_event: options.on_event,
             notes: Mutex::new(Vec::new()),
+            slot: Mutex::default(),
             counter: AtomicU64::new(0),
         });
         let (ask, keys) = (options.access, pair.clone());
@@ -359,6 +362,10 @@ impl Call {
         let id = self.0.counter.fetch_add(1, Ordering::Relaxed);
         self.0.notes.lock().unwrap().push((id, run));
         id
+    }
+
+    pub(crate) fn slot_lock(&self) -> &Mutex<Slot> {
+        &self.0.slot
     }
 
     pub(crate) fn off_note(&self, id: u64) {
@@ -877,6 +884,127 @@ impl Task {
         }
         if let (true, Some(visit)) = (is_lost, &mut self.visit) {
             visit.livekit.ask_for_keyframe(&remote.sid);
+        }
+    }
+}
+
+/// A call that isn't connected to anything, and keeps what would have gone out.
+#[cfg(test)]
+pub(crate) mod fake {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Seen {
+        /// Every track there ever was, and what it sent.
+        pub tracks: Vec<FakeTrack>,
+        pub told: Vec<(Option<String>, &'static str, Value)>,
+    }
+
+    pub struct FakeTrack {
+        id: u64,
+        pub name: String,
+        pub codec: Codec,
+        pub size: (u32, u32),
+        pub is_open: bool,
+        /// With the time each came at.
+        pub frames: Vec<(Arc<Frame>, Instant)>,
+        on_watched: Option<OnWatched>,
+    }
+
+    pub struct FakeCall {
+        pub call: Call,
+        pub seen: Arc<Mutex<Seen>>,
+    }
+
+    impl FakeCall {
+        pub fn new() -> Self {
+            let (commands, mut receiver) = mpsc::unbounded_channel();
+            let (frames, mut outgoing) = mpsc::channel(MAX_LEAVING);
+            let call = Call(Arc::new(Shared {
+                channel_id: "channel".into(),
+                commands,
+                frames,
+                known: Mutex::new(Known {
+                    state: State::Connected,
+                    did: "did:bot".into(),
+                    members: Vec::new(),
+                    code: Vec::new(),
+                    undecryptable: 0,
+                    stats: Stats::default(),
+                }),
+                on_event: Arc::new(|_| {}),
+                notes: Mutex::new(Vec::new()),
+                slot: Mutex::default(),
+                counter: AtomicU64::new(0),
+            }));
+            let seen = Arc::new(Mutex::new(Seen::default()));
+            let (all, later) = (seen.clone(), seen.clone());
+            crate::runtime().spawn(async move {
+                while let Some(command) = receiver.recv().await {
+                    let mut seen = all.lock().unwrap();
+                    match command {
+                        Command::Publish(Outgoing { track, events, .. }, done) => {
+                            seen.tracks.push(FakeTrack {
+                                id: track.id,
+                                name: track.name,
+                                codec: track.codec,
+                                size: (track.width, track.height),
+                                is_open: true,
+                                frames: Vec::new(),
+                                on_watched: events.on_watched,
+                            });
+                            let _ = done.send(Ok(()));
+                        }
+                        Command::Unpublish(id, done) => {
+                            for track in seen.tracks.iter_mut().filter(|own| own.id == id) {
+                                track.is_open = false;
+                            }
+                            let _ = done.send(());
+                        }
+                        Command::Tell(to, topic, message) => seen.told.push((to, topic, message)),
+                        Command::Listen(_) | Command::Leave(..) => {}
+                    }
+                }
+            });
+            crate::runtime().spawn(async move {
+                while let Some((id, frame)) = outgoing.recv().await {
+                    let mut seen = later.lock().unwrap();
+                    for track in seen.tracks.iter_mut().filter(|own| own.id == id) {
+                        track.frames.push((frame.clone(), Instant::now()));
+                    }
+                }
+            });
+            Self { call, seen }
+        }
+
+        pub fn set_state(&self, is_connected: bool, note: Note) {
+            self.call.0.known.lock().unwrap().state = match note {
+                Note::Closed => State::Closed,
+                _ if is_connected => State::Connected,
+                _ => State::Reconnecting,
+            };
+            self.call.0.note(&note);
+        }
+
+        pub fn say(&self, from: &str, topic: &'static str, message: Value) {
+            self.call.0.note(&Note::Viewer {
+                from: from.into(),
+                topic,
+                message: Some(message),
+            });
+        }
+
+        /// The server says whether someone watches the picture with this number.
+        pub fn watch(&self, picture: usize, watched: bool) {
+            let run = {
+                let mut seen = self.seen.lock().unwrap();
+                let mut all = seen.tracks.iter_mut().filter(|own| own.codec.is_video());
+                all.nth(picture).unwrap().on_watched.take().unwrap()
+            };
+            run(watched);
+            let mut seen = self.seen.lock().unwrap();
+            let mut all = seen.tracks.iter_mut().filter(|own| own.codec.is_video());
+            all.nth(picture).unwrap().on_watched = Some(run);
         }
     }
 }
