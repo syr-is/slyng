@@ -8,7 +8,7 @@ members = ["core", "node", "python"]
 edition = "2021"
 license = "MIT"
 rust-version = "1.89"
-version = "1.4.1"
+version = "1.4.2"
 
 # The tests play videos by the clock. Codecs that aren't optimized can't keep up
 # with that on a small machine.

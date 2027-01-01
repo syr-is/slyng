@@ -47,7 +47,7 @@ Port 5178 is for the worker, inside the Docker network. Never publish it.
 ## 1. Get the files
 
 ```bash
-git clone --depth 1 --branch v1.4.1 https://github.com/syr-is/slyng
+git clone --depth 1 --branch v1.4.2 https://github.com/syr-is/slyng
 cd slyng
 ```
 
@@ -62,7 +62,7 @@ Follow [Storage](/hosting/storage) first, because the next step needs its addres
 Create a file called `.env` next to the Compose file. The `.env.example` in the repository is for development, so don't copy it.
 
 ```ini file=.env
-SLYNG_VERSION=1.4.1
+SLYNG_VERSION=1.4.2
 COMPOSE_FILE=docker-compose.prod.yml:docker-compose.local.yml
 
 PUBLIC_URL=https://chat.example.com
