@@ -664,8 +664,7 @@ class VoiceChannel(TextChannel):
     @property
     def voice_states(self) -> dict[str, VoiceState]:
         """Who is in the call."""
-        states = self._client.voice_states.items()
-        return {id: state for id, state in states if state.channel_id == self.id}
+        return self._client._voice_states_in(lambda state: state.channel_id == self.id)
 
 
 # ── Members ────────────────────────────────────────────────────────────────
@@ -1164,8 +1163,7 @@ class Server(Structure):
 
     @property
     def voice_states(self) -> dict[str, VoiceState]:
-        states = self._client.voice_states.items()
-        return {id: state for id, state in states if state.server_id == self.id}
+        return self._client._voice_states_in(lambda state: state.server_id == self.id)
 
     async def edit(
         self,

@@ -347,6 +347,38 @@
     }
   },
   {
+    "name": "says when there are too many calls",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 6,
+        "details": "Too many",
+        "errorCode": "too_many_calls"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "too_many_calls",
+      "message": "Too many"
+    }
+  },
+  {
+    "name": "leaves other codes alone",
+    "call": "calls.describe",
+    "args": [
+      {
+        "status": 6,
+        "details": "No",
+        "errorCode": "something_new"
+      },
+      "slyng_bot_secret"
+    ],
+    "gives": {
+      "code": "conflict",
+      "message": "No"
+    }
+  },
+  {
     "name": "knows a problem with a grant",
     "call": "calls.describe",
     "args": [

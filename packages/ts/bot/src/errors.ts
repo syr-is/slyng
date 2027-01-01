@@ -17,6 +17,7 @@ export type SlyngErrorCode =
 	| 'not_found'
 	| 'conflict'
 	| 'rate_limited'
+	| 'too_many_calls'
 	| 'unavailable'
 	| 'timeout'
 	| 'server_error'

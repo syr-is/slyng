@@ -30,6 +30,7 @@ from slyng import (
     Option,
     Permissions,
     SlyngError,
+    VoiceChannel,
 )
 
 from .conftest import Connected
@@ -138,6 +139,35 @@ async def test_someone_moves_or_changes(connect: Connected) -> None:
     change = await moved
     assert (change.old_id, change.user.name) == (ANN, "anna")
     assert ANN not in client.users.cache
+
+
+async def test_every_call_a_bot_is_in(connect: Connected) -> None:
+    fake, client = await connect()
+
+    async def say(action: str, channel_id: str | None = None) -> tuple[Any, Any]:
+        heard = asyncio.create_task(client.wait_for("voice_state_update", timeout=2))
+        await asyncio.sleep(0)
+        state = {"userId": ANN, "channelId": channel_id, "serverId": "server:1"}
+        fake.send(voiceStateUpdate={"action": action, "state": state})
+        return await heard
+
+    def channels() -> list[str | None]:
+        return [state.channel_id for state in client.voice_states_of(ANN)]
+
+    talk = client.channels.cache["channel:talk"]
+    assert isinstance(talk, VoiceChannel)
+    await say("join", talk.id)
+    assert (await say("join", "channel:other"))[0] is None
+    assert channels() == [talk.id, "channel:other"]
+    assert client.voice_states[ANN].channel_id == "channel:other"
+    assert list(talk.voice_states) == [ANN]
+    was, now = await say("leave", "channel:other")
+    assert (was.channel_id, now.channel_id) == ("channel:other", None)
+    assert client.voice_states[ANN].channel_id == talk.id
+    await say("join", "channel:other")
+    # A site from before 1.4 doesn't say which.
+    await say("leave")
+    assert channels() == [] and not client.voice_states
 
 
 async def test_one_odd_event_changes_nothing(connect: Connected) -> None:

@@ -303,6 +303,69 @@ describe('the stream', () => {
 		expect([...gateway.clients.values()][0]).not.toContain('channel:b');
 	});
 
+	it('tells which call someone left, as bots can be in several', async () => {
+		const other = { user_id: 'did:syr:other', server_id: 'server:a' };
+		sight.calls['server:a'] = [{ ...other, channel_id: 'channel:1' }];
+		const bot = connect();
+		expect((await bot.next('ready')).ready.voice_states).toHaveLength(1);
+		const say = (d: Fields) => gateway.emit('server:a', WsOp.VOICE_STATE_UPDATE_BROADCAST, d);
+		say({ action: 'state_update', joined: true, ...other, channel_id: 'channel:2' });
+		say({ action: 'state_update', ...other, channel_id: 'channel:hidden' });
+		say({ action: 'leave', ...other, channel_id: 'channel:1' });
+		say({ action: 'leave', ...other, channel_id: 'channel:hidden' });
+		say({ action: 'state_update', ...other, channel_id: 'channel:2' });
+		await bot.next('voice_state_update', 3);
+		expect(
+			bot
+				.of('voice_state_update')
+				.map(({ action, state }: { action: string; state: Fields }) => [action, state.channel_id])
+		).toEqual([
+			['join', 'channel:2'],
+			['leave', 'channel:1'],
+			['state_update', 'channel:2']
+		]);
+		bot.stream.write({ voice: { channel_id: 'channel:2', in_call: false } });
+		await vi.waitFor(() =>
+			expect(gateway.heard).toMatchObject([
+				{ op: WsOp.VOICE_STATE_UPDATE, d: { channel_id: 'channel:2', in_call: false } }
+			])
+		);
+	});
+
+	it('keeps its other calls when it hears who is in a new one', async () => {
+		const bot = connect();
+		await bot.next('ready');
+		const mine = { user_id: BOT };
+		for (const channel_id of ['channel:1', 'channel:2']) {
+			gateway.toBot(WsOp.VOICE_STATE_UPDATE_BROADCAST, {
+				action: 'channel_users',
+				channel_id,
+				users: [mine]
+			});
+		}
+		await bot.next('voice_state_update', 2);
+		const heard = bot.of('voice_state_update');
+		expect(heard.map((e: Fields) => [e.action, (e.state as Fields).channel_id])).toEqual([
+			['join', 'channel:1'],
+			['join', 'channel:2']
+		]);
+	});
+
+	it('says in a way programs can read that there are too many calls', async () => {
+		answer = () => ({ status: 409, body: { message: 'Too many', code: 'too_many_calls' } });
+		const metadata = new Metadata();
+		metadata.set('authorization', 'Bot good');
+		const error = await new Promise<{ code: number; metadata: Metadata }>((done) =>
+			(client as unknown as Record<string, CallableFunction>).GetVoiceToken(
+				{ channel_id: 'channel:1' },
+				metadata,
+				(err: { code: number; metadata: Metadata }) => done(err)
+			)
+		);
+		expect(error.code).toBe(status.ALREADY_EXISTS);
+		expect(error.metadata.get('error-code')).toEqual(['too_many_calls']);
+	});
+
 	it('closes rather than guess when it cannot tell what the bot may see', async () => {
 		const bot = connect();
 		await bot.next('ready');

@@ -22,6 +22,7 @@ interface types {
         slyng-error: option<string>,
         slyng-error-reason: option<string>,
         missing-permission: option<string>,
+        error-code: option<string>,
     }
 }
 

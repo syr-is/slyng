@@ -58,6 +58,7 @@ export function fromHttp({ status: http, data }: HttpReply): CallError {
 		if (body.reason) metadata.set('slyng-error-reason', body.reason);
 		return new CallError(status[GRANT_ERRORS[code].grpc], message, metadata);
 	}
+	if (body.code) metadata.set('error-code', body.code);
 	return new CallError(
 		CODES[http] ?? (http >= 500 ? status.INTERNAL : status.INVALID_ARGUMENT),
 		[message, issues.join('; ')].filter(Boolean).join(': ').slice(0, 1000),

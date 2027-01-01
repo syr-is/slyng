@@ -85,6 +85,7 @@ pub struct Refusal {
     pub details: String,
     /// The metadata of the same names, as text.
     pub retry_after_ms: Option<String>,
+    pub error_code: Option<String>,
     pub slyng_error: Option<String>,
     pub slyng_error_reason: Option<String>,
     pub missing_permission: Option<String>,
@@ -102,7 +103,11 @@ impl Refusal {
 
     /// In words that are safe to show: the token is taken out wherever it appears.
     pub fn failure(&self, token: &str) -> Failure {
-        let code = code_of(self.status);
+        // Said in so many words when the kind of refusal isn't enough to go by.
+        let code = match self.error_code.as_deref() {
+            Some("too_many_calls") => "too_many_calls",
+            _ => code_of(self.status),
+        };
         let mut said = match self.details.as_str() {
             "" => "The server had a problem".to_string(),
             details if token.is_empty() => details.to_string(),

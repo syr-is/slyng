@@ -26,6 +26,7 @@ import { CallError, fromHttp, tooMany } from './errors';
 import { callApi, type ReplyLimits } from './loopback';
 import { botService, decodeRequest, encodeFrame } from './proto';
 import { RateLimit } from '../common/rate-limit';
+import { maxBotCalls } from '../voice/too-many-calls';
 import { ROUTES, type Api, type Route } from './routes';
 import { BotSession, type BotStream } from './session';
 import { SightService } from './sight.service';
@@ -234,7 +235,8 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 		let session: BotSession | undefined;
 		let heard = Date.now();
 		let over = false;
-		const frames = new RateLimit(2, 60);
+		// Once back, it says again which calls it is in, and what it shows there.
+		const frames = new RateLimit(2, 60 + 2 * maxBotCalls(this.config));
 
 		const lost = () => {
 			over = true;

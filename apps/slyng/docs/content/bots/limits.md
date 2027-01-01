@@ -78,7 +78,11 @@ The first answer to an interaction has to come within 3 seconds. After deferring
 
 ## Calls
 
-A bot can be in one call at a time. It sends one picture in the format VP8 and stereo sound in the format Opus. The [player](/bots/voice-and-video#size-and-quality) uses 1280 by 720, 30 frames a second and 2.5 Mbit/s unless you change that.
+A bot can be in 25 calls at once, and once in each channel. The people who run a site can [change that number](/hosting/settings). One call more fails with `too_many_calls`, and the calls the bot is in go on. Calls that a second program with the same bot has joined count too. People can only be in one call at a time.
+
+In each call, a bot sends one picture in the format VP8 and stereo sound in the format Opus, unless you ask for [more](/bots/voice-and-video#several-versions-sound-tracks-and-subtitles). The [player](/bots/voice-and-video#size-and-quality) uses 1280 by 720, 30 frames a second and 2.5 Mbit/s unless you change that.
+
+Your computer and your connection may set a lower limit. Each player encodes its own picture. A [broadcast](/bots/voice-and-video#the-same-in-several-calls) encodes once for all its calls. The upload grows with every call in both cases.
 
 ## Accounts
 
@@ -125,6 +129,7 @@ When a permission is missing, `error.missing` has its name, such as `MANAGE_MESS
 | `forbidden`         | The bot isn't allowed to do this                               |
 | `not_found`         | It doesn't exist, or the bot can't see it                      |
 | `conflict`          | It exists already, or changed at the same moment               |
+| `too_many_calls`    | The bot is in as many calls as the site allows                 |
 | `rate_limited`      | Too much in a short time, and waiting didn't help              |
 | `unavailable`       | The site couldn't be reached                                   |
 | `timeout`           | The site didn't answer within 30 seconds                       |

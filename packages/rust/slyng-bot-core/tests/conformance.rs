@@ -33,6 +33,7 @@ fn refusal(value: &Value) -> Refusal {
         slyng_error: maybe(value, "slyngError"),
         slyng_error_reason: maybe(value, "slyngErrorReason"),
         missing_permission: maybe(value, "missingPermission"),
+        error_code: maybe(value, "errorCode"),
     }
 }
 fn identity(value: &Value) -> Identity {

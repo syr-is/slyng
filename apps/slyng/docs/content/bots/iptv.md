@@ -67,7 +67,9 @@ These settings are optional:
 
 The message with the channel's name has buttons for the same things. Only people in the voice channel can use them. The bot leaves half a minute after the last person did.
 
-A bot can be in one call at a time. If you want it in two channels at once, make a second bot account and run the program twice.
+The bot can play in many voice channels at once, also on different servers. Channels that pick the same thing watch it together through one [broadcast](/bots/voice-and-video#the-same-in-several-calls), and the others get something else. Pausing and stopping are for your own voice channel. The volume can only change while no other channel watches the same thing, because the sound is encoded once for all of them.
+
+What is on is opened and encoded once, however many channels watch it. The upload grows with every voice channel, by about 2.6 Mbit/s with the usual settings.
 
 ## How it is built
 
@@ -81,10 +83,11 @@ const channels = await parsePlaylist(await readFile('channels.m3u', 'utf8'));
 for (const { name, group, url } of channels) console.log(group, name, url);
 ```
 
-The rest is what the other pages describe. `/play` has an option with [suggestions](/bots/commands#suggestions-while-someone-types), the list is a [menu](/bots/interactions#menus) with buttons to turn the page, and a [player](/bots/voice-and-video) plays the address.
+The rest is what the other pages describe. `/play` has an option with [suggestions](/bots/commands#suggestions-while-someone-types), the list is a [menu](/bots/interactions#menus) with buttons to turn the page, and a [broadcast](/bots/voice-and-video#the-same-in-several-calls) for each address plays it in every channel that wants it.
 
-Three details are worth copying into your own bot:
+Four details are worth copying into your own bot:
 
 - **Defer before joining.** Joining and opening a stream can take longer than the 3 seconds you have for an answer.
 - **Check who presses.** `client.voiceStates` tells which channel someone is in, and only people who hear the stream may change it.
+- **Decide what happens without viewers.** The library keeps a broadcast running when no call is left. This bot has no use for that, so it listens to `detached` and stops it.
 - **Keep addresses private.** The streams in a list often have a password in their address. The bot shows names, groups and logos, and writes details of errors only to its own log.

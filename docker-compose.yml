@@ -114,6 +114,7 @@ services:
       - NODE_ENV=development
       - SLYNG_API_PORT=5175
       - BOT_GRPC_PORT=5179
+      - BOT_MAX_CALLS=${BOT_MAX_CALLS:-25}
       # Reach infra by compose service name (not localhost).
       - SURREALDB_URL=ws://surrealdb:8000/rpc
       - SURREALDB_NAMESPACE=${SURREALDB_NAMESPACE:-slyng}

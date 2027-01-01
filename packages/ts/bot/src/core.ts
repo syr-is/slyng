@@ -46,6 +46,7 @@ export function refusalOf({ code, details, metadata }: ServiceError): Refusal {
 		retryAfterMs: said('retry-after-ms'),
 		slyngError: said('slyng-error'),
 		slyngErrorReason: said('slyng-error-reason'),
-		missingPermission: said('missing-permission')
+		missingPermission: said('missing-permission'),
+		errorCode: said('error-code')
 	};
 }

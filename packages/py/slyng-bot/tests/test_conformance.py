@@ -59,7 +59,7 @@ def camel(name: str) -> str:
 
 
 RECORDS = {
-    "refusal": "retryAfterMs slyngError slyngErrorReason missingPermission",
+    "refusal": "retryAfterMs slyngError slyngErrorReason missingPermission errorCode",
     "place": "serverId action edits",
 }
 

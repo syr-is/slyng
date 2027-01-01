@@ -149,6 +149,10 @@ class Client(TypedEvents):
         """Commands that work in every server and in direct messages."""
         self.presences: dict[str, Presence] = {}
         self.voice_states: dict[str, VoiceState] = {}
+        """Who is in a call, by DID. A bot can be in several, and here it is the one it joined last.
+        ``voice_states_of()`` has all of them.
+        """
+        self._in_calls: dict[str, dict[str | None, VoiceState]] = {}
         """Who is in a call, by DID."""
         self.user: User | None = None
         """The bot. None until it is ready."""
@@ -597,8 +601,9 @@ class Client(TypedEvents):
         for presence in data.presences:
             self.presences[presence.user_id] = read(Presence, presence)
         self.voice_states.clear()
+        self._in_calls.clear()
         for state in data.voice_states:
-            self.voice_states[state.user_id] = VoiceState(self, state)
+            self._joined_call(VoiceState(self, state))
 
         self._send_presence()
 
@@ -799,7 +804,7 @@ class Client(TypedEvents):
         for id in server.channels.cache:
             del self.channels.cache[id]
         for id in server.voice_states:
-            del self.voice_states[id]
+            self._left_calls(id, lambda state: state.server_id == server.id)
         del self.servers.cache[server.id]
         self._emit("server_delete", server)
 
@@ -824,9 +829,9 @@ class Client(TypedEvents):
 
     def _user_id_change(self, frame: pb.ServerFrame) -> None:
         old, new = getattr(frame.user_id_change, "from"), frame.user_id_change.to
-        caches: tuple[dict[str, Any], ...] = (self.users.cache, self.presences, self.voice_states)
-        for cache in caches:
-            cache.pop(old, None)
+        self.users.cache.pop(old, None)
+        self.presences.pop(old, None)
+        self._left_calls(old)
         again: list[Awaitable[object]] = [
             server.members.fetch(new)
             for server in self.servers.cache.values()
@@ -840,15 +845,43 @@ class Client(TypedEvents):
 
         self._spawn("user_id_change", tell())
 
+    def voice_states_of(self, user: Ref) -> list[VoiceState]:
+        """Every call someone is in. More than one only for bots."""
+        return list(self._in_calls.get(id_of(user), {}).values())
+
+    def _voice_states_in(self, matches: Callable[[VoiceState], bool]) -> dict[str, VoiceState]:
+        """By DID, for a channel or server."""
+        every = [state for calls in self._in_calls.values() for state in calls.values()]
+        return {state.user_id: state for state in every if matches(state)}
+
+    def _joined_call(self, state: VoiceState) -> None:
+        self._in_calls.setdefault(state.user_id, {})[state.channel_id] = state
+        self.voice_states[state.user_id] = state
+
+    def _left_calls(
+        self, user_id: str, matches: Callable[[VoiceState], bool] = lambda _: True
+    ) -> None:
+        """Out of this call, or all of them."""
+        calls = self._in_calls.pop(user_id, {})
+        self.voice_states.pop(user_id, None)
+        for state in calls.values():
+            if not matches(state):
+                self._joined_call(state)
+
     def _voice_state_update(self, frame: pb.ServerFrame) -> None:
         if not frame.voice_state_update.HasField("state"):
             return
         state = frame.voice_state_update.state
         left = frame.voice_state_update.action == "leave" or not state.channel_id
-        before = self.voice_states.pop(state.user_id, None)
+        user_id, channel_id = state.user_id, state.channel_id
+        # Sites from before 1.4 don't say which one someone left.
+        known = self._in_calls.get(user_id, {}) if channel_id else self.voice_states
+        before = known.get(channel_id or user_id)
         after = VoiceState(self, state, left=left)
-        if not left:
-            self.voice_states[state.user_id] = after
+        if left:
+            self._left_calls(user_id, lambda s: not channel_id or s.channel_id == channel_id)
+        else:
+            self._joined_call(after)
         self._emit("voice_state_update", before, after)
 
     # ── What only makes sense in a server the bot knows ────────────────────

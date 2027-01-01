@@ -53,18 +53,20 @@ class StartTyping(_message.Message):
     def __init__(self, channel_id: _Optional[str] = ...) -> None: ...
 
 class SetVoiceState(_message.Message):
-    __slots__ = ("channel_id", "self_mute", "self_deaf", "has_camera", "has_screen")
+    __slots__ = ("channel_id", "self_mute", "self_deaf", "has_camera", "has_screen", "in_call")
     CHANNEL_ID_FIELD_NUMBER: _ClassVar[int]
     SELF_MUTE_FIELD_NUMBER: _ClassVar[int]
     SELF_DEAF_FIELD_NUMBER: _ClassVar[int]
     HAS_CAMERA_FIELD_NUMBER: _ClassVar[int]
     HAS_SCREEN_FIELD_NUMBER: _ClassVar[int]
+    IN_CALL_FIELD_NUMBER: _ClassVar[int]
     channel_id: str
     self_mute: bool
     self_deaf: bool
     has_camera: bool
     has_screen: bool
-    def __init__(self, channel_id: _Optional[str] = ..., self_mute: _Optional[bool] = ..., self_deaf: _Optional[bool] = ..., has_camera: _Optional[bool] = ..., has_screen: _Optional[bool] = ...) -> None: ...
+    in_call: bool
+    def __init__(self, channel_id: _Optional[str] = ..., self_mute: _Optional[bool] = ..., self_deaf: _Optional[bool] = ..., has_camera: _Optional[bool] = ..., has_screen: _Optional[bool] = ..., in_call: _Optional[bool] = ...) -> None: ...
 
 class ServerFrame(_message.Message):
     __slots__ = ("sequence", "ready", "heartbeat", "resumed", "disconnected", "message_create", "message_update", "message_delete", "reaction_add", "reaction_remove", "pin_add", "pin_remove", "poll_update", "typing_start", "thread_update", "channel_create", "channel_update", "channel_delete", "category_create", "category_update", "category_delete", "role_create", "role_update", "role_delete", "member_update", "member_remove", "presence_update", "user_update", "server_create", "server_update", "server_delete", "invites_update", "emojis_update", "overrides_update", "voice_state_update", "user_id_change", "interaction_create", "grant_update", "via_bot")

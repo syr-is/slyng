@@ -11,6 +11,7 @@ export {
 	type VideoOptions
 } from './call';
 export {
+	Broadcast,
 	Player,
 	type PlayerEvents,
 	type PlayerState,

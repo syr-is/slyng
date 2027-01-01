@@ -160,6 +160,7 @@ class Refusal:
             slyng_error=self.metadata.get("slyng-error"),
             slyng_error_reason=self.metadata.get("slyng-error-reason"),
             missing_permission=self.metadata.get("missing-permission"),
+            error_code=self.metadata.get("error-code"),
         )
 
 

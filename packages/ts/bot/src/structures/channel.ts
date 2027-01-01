@@ -303,14 +303,34 @@ export class ThreadChannel extends TextChannel {
 export class VoiceChannel extends TextChannel {
 	/** Who is in the call. */
 	get voiceStates(): Collection<string, VoiceState> {
-		return this.client.voiceStates.filter((state) => state.channelId === this.id);
+		return this.client._voiceStatesIn((state) => state.channelId === this.id);
+	}
+
+	/** The bot's own call here, if it is in it. */
+	get call(): VoiceConnection | null {
+		return this.client.calls.get(this.id) ?? null;
 	}
 
 	/**
-	 * Joins the call. The bot leaves with `connection.leave()`. Give the
-	 * connection to a `Player` from `@slyng/bot/voice` to play something.
+	 * Joins the call, and stays in any others. The bot leaves this one with
+	 * `connection.leave()`. `connection.play()` plays something in it. Throws
+	 * `too_many_calls` when the site doesn't allow the bot any more at once.
 	 */
-	async join(): Promise<VoiceConnection> {
+	join(): Promise<VoiceConnection> {
+		const { client, id } = this;
+		// One after the other, as the bot is in each channel once.
+		const before = client._joining.get(id) ?? Promise.resolve();
+		const joined = before.then(() => this.#join());
+		const settled = joined.then(
+			() => {},
+			() => {}
+		);
+		client._joining.set(id, settled);
+		void settled.then(() => client._joining.get(id) === settled && client._joining.delete(id));
+		return joined;
+	}
+
+	async #join(): Promise<VoiceConnection> {
 		const { client, id: channelId } = this;
 		// Only now, so a bot that never joins a call doesn't load any of it.
 		const { Call } = await import('../voice').catch((error: Error) => {
@@ -318,6 +338,7 @@ export class VoiceChannel extends TextChannel {
 		});
 		let over = false;
 		const stopWaiting = client._onDestroy(() => (over = true));
+		await client.calls.get(channelId)?._makeWay();
 		const connection = await Call.join({
 			channelId,
 			// Asked again on every way back in, since these tokens last a minute.
@@ -328,11 +349,14 @@ export class VoiceChannel extends TextChannel {
 			connection.leave('the bot disconnected');
 			throw new SlyngError('destroyed', 'The bot disconnected before it was in the call');
 		}
+		if (connection.isClosed) throw new SlyngError('conflict', 'The call ended at once');
+		client.calls.set(channelId, connection);
 		client.setVoiceState({ channelId });
 		const forget = client._onDestroy(() => connection.leave('the bot disconnected'));
 		connection.once('closed', () => {
 			forget();
-			if (client.voiceState?.channelId === channelId) client.setVoiceState(null);
+			client.calls.delete(channelId);
+			client._leftCall(channelId);
 		});
 		return connection;
 	}

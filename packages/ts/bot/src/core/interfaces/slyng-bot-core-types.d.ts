@@ -14,4 +14,5 @@ export interface Refusal {
   slyngError?: string,
   slyngErrorReason?: string,
   missingPermission?: string,
+  errorCode?: string,
 }

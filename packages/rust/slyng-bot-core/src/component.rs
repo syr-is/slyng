@@ -29,6 +29,7 @@ fn refusal(r: types::Refusal) -> errors::Refusal {
         slyng_error: r.slyng_error,
         slyng_error_reason: r.slyng_error_reason,
         missing_permission: r.missing_permission,
+        error_code: r.error_code,
     }
 }
 fn random<const N: usize>(bytes: Vec<u8>) -> [u8; N] {
