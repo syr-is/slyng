@@ -1,7 +1,7 @@
 import { changeOwner } from '../encryption/key-store';
 
 /** What this browser keeps for each person, by the start of its name. */
-const KEPT = ['slyng:push:', 'slyng:first-run:'];
+const KEPT = ['slyng:push:', 'slyng:first-run:', 'slyng:command-uses:'];
 
 /**
  * What this browser keeps under our older ID goes on under the new one. Has to

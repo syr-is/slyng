@@ -1,6 +1,6 @@
 ---
 title: Messages
-description: Reply, react, pin, start threads and polls, search a server, message people directly, and choose which messages notify you.
+description: Use bot commands, reply, react, pin, start threads and polls, search a server, message people directly, and choose which messages notify you.
 status: available
 since: '1.0'
 order: 3
@@ -13,6 +13,16 @@ Type and press Enter. To send files, drop them on the window, paste them, or use
 Links get a preview by themselves. Your site fetches it, so the other website doesn't see your address.
 
 A link to another website shows you the address and asks before it opens. Links to your own site, such as invites, open in the app.
+
+## Use a command
+
+Type `/` to see the commands of the bots in a channel, and keep typing to narrow them down. The up and down arrows move through the list, Enter or Tab picks one, and Escape closes it.
+
+When several bots have commands there, their pictures are beside the list, or above it where there's little room. Choose one to see only its commands, or **All** for everyone's. On a keyboard, hold Alt (Option on a Mac) and press up or down to switch between bots. If the bot you chose has no such command but another one does, the list offers to switch.
+
+Under **All**, the commands you use most come first. They are counted on this device only, so another browser has its own order, and nothing about it is sent to the site.
+
+If no bot has commands for you in the channel, the list says so. A message that starts with a slash but isn't a command is sent like any other. There are no commands in encrypted conversations.
 
 ## Do something with a message
 

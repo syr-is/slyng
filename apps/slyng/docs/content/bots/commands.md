@@ -8,6 +8,8 @@ order: 4
 
 When someone types `/` in a channel, Slyng shows the commands of the bots there. You say once which commands your bot has, and get an event each time someone uses one.
 
+When several bots have commands in a channel, people can [choose a bot](/using/messages#use-a-command) by its picture and search only its commands. Under **All**, each command stands next to the name and picture of its bot, and the ones a person uses most come first. Give your bot a name and a picture that people recognize, under **Profile** on its page in `/developers`, and start descriptions with what the command does: on a narrow screen, long ones are cut off.
+
 ## A command with an option
 
 ```typescript file=index.ts
