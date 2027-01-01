@@ -13,6 +13,8 @@ test('a thread is started from a message and lives beside the channel', async ({
 	const mine = await maren.open(browser, space.url('lounge'));
 	const theirs = await teo.open(browser, space.url('lounge'));
 	const question = row(mine, 'which drill should I buy?');
+	// The box to write in moves the messages up once it is there.
+	await expect(mine.getByRole('textbox', { name: /^Message / })).toBeVisible();
 	await question.hover();
 	await question.getByTitle('Start a thread').click();
 	await mine.getByRole('textbox', { name: 'Name' }).fill('Drill advice');

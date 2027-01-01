@@ -97,11 +97,13 @@ export function watchDashboards(channelId: () => string, botDid: () => string | 
 	let loaded = $state(false);
 	let failed = $state(false);
 	let latest = 0;
+	// The same channel with other settings must not close what is open.
+	const channel = $derived(channelId());
 
 	async function reload() {
 		const turn = ++latest;
 		try {
-			const found = await listDashboards(channelId());
+			const found = await listDashboards(channel);
 			if (turn !== latest) return;
 			list = found;
 			failed = false;
@@ -121,7 +123,7 @@ export function watchDashboards(channelId: () => string, botDid: () => string | 
 	};
 
 	$effect(() => {
-		channelId();
+		void channel;
 		list = [];
 		loaded = false;
 		void untrack(reload);
@@ -139,7 +141,7 @@ export function watchDashboards(channelId: () => string, botDid: () => string | 
 				};
 				// A bot that is in other calls too joins with an update.
 				if (action === 'state_update' && !joined) return;
-				if (!channel_id || channel_id === channelId()) void reload();
+				if (!channel_id || channel_id === channel) void reload();
 			})
 		];
 		return () => {

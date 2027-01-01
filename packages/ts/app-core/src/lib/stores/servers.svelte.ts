@@ -119,7 +119,10 @@ export function setActiveServerOwner(ownerId: string | null) {
 }
 
 export function setServerChannels(channels: Channel[]) {
-  serverChannels = channels.map(normalizeChannel);
+  const next = channels.map(normalizeChannel);
+  // Loaded again and nothing is different: whatever is open stays as it is.
+  if (JSON.stringify(next) !== JSON.stringify(serverChannels))
+    serverChannels = next;
   channelsLoaded = true;
 }
 
