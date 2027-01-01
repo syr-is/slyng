@@ -192,8 +192,8 @@ fn code(result: Result<(), PlayerError>) -> &'static str {
     result.unwrap_err().code
 }
 
-/// They go by the clock, so only a few at once.
-static BUSY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+/// They go by the clock, so only one at a time.
+static BUSY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 #[tokio::test]
 async fn plays_a_file_in_real_time_and_tells_where_it_is() {
