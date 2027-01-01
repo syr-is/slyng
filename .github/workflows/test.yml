@@ -9,13 +9,38 @@ on:
 
 permissions:
   contents: read
+  actions: read # to find out what has passed already
 
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # A merge often has exactly the files that just passed in its pull request.
+  # Every run that passes leaves an artifact named after them (git's tree).
+  passed:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      already: ${{ steps.look.outputs.already }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          # A fork could have changed what its run does.
+          OURS: ${{ github.repository_id }}
+        run: |
+          tree=$(gh api "repos/$REPO/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          already=$(gh api "repos/$REPO/actions/artifacts?name=passed-$tree" \
+            --jq "any(.artifacts[]; (.expired | not) and .workflow_run.head_repository_id == $OURS)")
+          echo "already=$already" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: passed
+    # Also if looking failed, or for a pull request, where it is skipped.
+    if: ${{ !cancelled() && needs.passed.outputs.already != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -130,3 +155,11 @@ jobs:
           name: playwright-report
           path: apps/slyng/e2e/playwright-report
           retention-days: 7
+
+      - name: Note which files passed
+        run: git rev-parse 'HEAD^{tree}' | tee "$RUNNER_TEMP/passed" | sed 's/^/tree=passed-/' >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.tree }}
+          path: ${{ runner.temp }}/passed
+          retention-days: 30
