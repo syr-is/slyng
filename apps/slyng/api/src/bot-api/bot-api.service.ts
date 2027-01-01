@@ -16,6 +16,7 @@ import {
 	type UntypedServiceImplementation,
 	type sendUnaryData
 } from '@grpc/grpc-js';
+import { ACTION_METADATA, CALLS, toBase64Url } from '@slyng/key-trees';
 import { BOT_TOKEN_PREFIX, WsOp } from '@slyng/types';
 import type { Subscription } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
@@ -33,6 +34,7 @@ import type { Fields } from './wire';
 const MAX_REQUEST = 512 * 1024;
 /** Calls one bot can have under way. */
 const MAX_CALLS = 30;
+const MAX_ACTION = 6000;
 const MAX_STREAMS = 5;
 const HELLO_MS = 10_000;
 const SILENCE_MS = 90_000;
@@ -41,6 +43,8 @@ interface Caller {
 	did: string;
 	tokenId: string;
 	authorization: string;
+	/** What it signed, for someone or as itself. */
+	action?: string;
 }
 
 /** A few bytes can unpack into megabytes, before anyone has shown a token. */
@@ -137,6 +141,19 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 		return { did: bot.did, tokenId: bot.token_id, authorization: authorization as string };
 	}
 
+	/** Checked where the call is carried out, so that bots on HTTP pass the same checks. */
+	private actionIn(metadata: Metadata, name: string): string | undefined {
+		const [bytes] = metadata.get(ACTION_METADATA);
+		if (bytes === undefined) return undefined;
+		if (!Object.hasOwn(CALLS, name) || !Buffer.isBuffer(bytes) || bytes.length > MAX_ACTION) {
+			throw fromHttp({
+				status: 403,
+				data: { code: 'ability_missing', message: `${name} can't be signed`, reason: 'not_offered' }
+			});
+		}
+		return toBase64Url(new Uint8Array(bytes));
+	}
+
 	private readonly onError = (err: unknown) =>
 		this.logger.error(`Bot session: ${describeError(err)}`);
 
@@ -155,6 +172,7 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 			try {
 				const caller = await this.caller(call.metadata);
 				// Counted per bot: over the loopback they all share one address.
+				caller.action = this.actionIn(call.metadata, name);
 				const wait = this.calls.take(caller.did);
 				if (wait) throw tooMany(wait);
 				const busy = this.underWay.get(caller.did) ?? 0;
@@ -185,14 +203,14 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 		}
 	}
 
-	private api({ did, authorization }: Caller, signal?: AbortSignal): Api {
+	private api({ did, authorization, action }: Caller, signal?: AbortSignal): Api {
 		const port = Number(this.config.get('SLYNG_API_PORT', 5175));
 		const attempt = (call: string, body?: unknown, limits?: ReplyLimits) => {
 			const space = call.indexOf(' ');
 			return callApi(
 				port,
 				authorization,
-				{ method: call.slice(0, space), path: call.slice(space + 1), body, ...limits },
+				{ method: call.slice(0, space), path: call.slice(space + 1), body, action, ...limits },
 				signal
 			);
 		};

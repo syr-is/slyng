@@ -50,8 +50,10 @@
 	const chosen = $derived(ask.abilities.map((a) => a.id).filter(isOn));
 	const missing = $derived(ask.abilities.some((a) => a.required && !isOn(a.id)));
 
-	let everywhere = $state(true);
-	const picked = new SvelteSet<string>();
+	// svelte-ignore state_referenced_locally
+	let everywhere = $state(!ask.limited);
+	// svelte-ignore state_referenced_locally
+	const picked = new SvelteSet<string>(ask.limited ? ask.servers.map((s) => s.id) : []);
 	let server = $state('');
 	let days = $state<GrantDays>(DEFAULT_GRANT_DAYS);
 	let ready = $state(false);
@@ -174,12 +176,14 @@
 			<section class="space-y-2">
 				<h2 class="text-sm font-medium">Where</h2>
 				<div class="divide-y divide-border rounded-lg border border-border bg-card px-3">
-					<SwitchRow
-						label="Every server where you both are"
-						hint="Also ones you join later"
-						checked={everywhere}
-						onChange={(on) => (everywhere = on)}
-					/>
+					{#if !ask.limited}
+						<SwitchRow
+							label="Every server where you both are"
+							hint="Also ones you join later"
+							checked={everywhere}
+							onChange={(on) => (everywhere = on)}
+						/>
+					{/if}
 					{#if !everywhere}
 						{#each ask.servers as s (s.id)}
 							<SwitchRow

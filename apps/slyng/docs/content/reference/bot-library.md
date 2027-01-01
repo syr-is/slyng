@@ -23,67 +23,72 @@ client.on('error', console.error);
 await client.login(process.env.SLYNG_TOKEN!);
 ```
 
-| Option          | What it is                                                                          |
-| --------------- | ----------------------------------------------------------------------------------- |
-| `url`           | The address of the Slyng site                                                       |
-| `presence`      | `status` (`online`, `idle`, `dnd` or `invisible`), `customStatus` and `customEmoji` |
-| `allowInsecure` | Allows `http://` to another computer. Anyone on the way can then read the token     |
+| Option          | What it is                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| `url`           | The address of the Slyng site                                                                               |
+| `presence`      | `status` (`online`, `idle`, `dnd` or `invisible`), `customStatus` and `customEmoji`                         |
+| `key`           | The bot's own key, from `newBotKey()` or `/developers`. Needed to [act for people](/bots/acting-for-people) |
+| `allowInsecure` | Allows `http://` to another computer. Anyone on the way can then read the token                             |
 
-| Method or property                            | What it does                                       |
-| --------------------------------------------- | -------------------------------------------------- |
-| `login(token)`                                | Connects, and stays connected                      |
-| `destroy()`                                   | Disconnects and leaves the call                    |
-| `isReady()`                                   | Whether it is connected                            |
-| `user`                                        | The bot itself, or `null` until it is ready        |
-| `servers.cache`                               | The servers the bot is in                          |
-| `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages      |
-| `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID               |
-| `users.send(user, message)`                   | Writes a direct message                            |
-| `commands.set(list)`, `commands.fetch()`      | Commands that work everywhere                      |
-| `presences`, `voiceStates`                    | Who is online, and who is in a call, by DID        |
-| `setPresence(presence)`                       | Changes the bot's status                           |
-| `voiceState`, `setVoiceState(state)`          | The call the bot is in. `join()` sets it by itself |
+| Method or property                            | What it does                                          |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `login(token)`                                | Connects, and stays connected                         |
+| `destroy()`                                   | Disconnects and leaves the call                       |
+| `isReady()`                                   | Whether it is connected                               |
+| `user`                                        | The bot itself, or `null` until it is ready           |
+| `servers.cache`                               | The servers the bot is in                             |
+| `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages         |
+| `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID                  |
+| `users.send(user, message)`                   | Writes a direct message                               |
+| `commands.set(list)`, `commands.fetch()`      | Commands that work everywhere                         |
+| `presences`, `voiceStates`                    | Who is online, and who is in a call, by DID           |
+| `setPresence(presence)`                       | Changes the bot's status                              |
+| `requestGrant(options)`                       | Asks someone to let the bot know them or act for them |
+| `as(grant)`                                   | Does things for someone who allowed it                |
+| `voiceState`, `setVoiceState(state)`          | The call the bot is in. `join()` sets it by itself    |
 
 ## Events
 
 Listen with `client.on(name, listener)`. An update gives the object before and after the change. The one before is `null` if the bot didn't know it.
 
-| Event                                                | Gives                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| `ready`                                              | The client. Once, when it is connected for the first time                 |
-| `reconnecting`                                       | `{ attempt, delayMs }`                                                    |
-| `resumed`                                            | `{ missed }`, which is true if events were lost                           |
-| `error`                                              | An error. A program without a listener for it ends                        |
-| `messageCreate`                                      | A message, also the bot's own                                             |
-| `messageUpdate`                                      | The message before and after                                              |
-| `messageDelete`                                      | `{ id, channel, message }`. `message` is `null` if the bot didn't know it |
-| `messageReactionAdd`, `messageReactionRemove`        | `{ messageId, channel, message, value, kind, imageUrl }`, and the user    |
-| `messagePin`, `messageUnpin`                         | `{ messageId, channel, message, pinnedBy }`                               |
-| `pollUpdate`                                         | `{ messageId, channel, message, results, endsAt }`                        |
-| `typingStart`                                        | `{ channel, user }`                                                       |
-| `threadUpdate`                                       | The thread before and after. Also when it starts or gets a message        |
-| `interactionCreate`                                  | An [interaction](#interactions)                                           |
-| `channelCreate`, `channelUpdate`, `channelDelete`    | The channel                                                               |
-| `categoryCreate`, `categoryUpdate`, `categoryDelete` | The category. For the last one `{ id, server }`                           |
-| `roleCreate`, `roleUpdate`, `roleDelete`             | The role                                                                  |
-| `memberJoin`, `memberUpdate`, `memberLeave`          | The member                                                                |
-| `presenceUpdate`, `userUpdate`, `voiceStateUpdate`   | The status, person or place in a call, before and after                   |
-| `serverCreate`, `serverUpdate`, `serverDelete`       | The server. The first and last also when the bot was added or removed     |
-| `invitesUpdate`, `emojisUpdate`, `overridesUpdate`   | The server. Fetch them again if you need them                             |
+| Event                                                | Gives                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `ready`                                              | The client. Once, when it is connected for the first time                       |
+| `reconnecting`                                       | `{ attempt, delayMs }`                                                          |
+| `resumed`                                            | `{ missed }`, which is true if events were lost                                 |
+| `error`                                              | An error. A program without a listener for it ends                              |
+| `messageCreate`                                      | A message, also the bot's own                                                   |
+| `messageUpdate`                                      | The message before and after                                                    |
+| `messageDelete`                                      | `{ id, channel, message }`. `message` is `null` if the bot didn't know it       |
+| `messageReactionAdd`, `messageReactionRemove`        | `{ messageId, channel, message, value, kind, imageUrl, viaBot }`, and the user  |
+| `messagePin`, `messageUnpin`                         | `{ messageId, channel, message, pinnedBy, viaBot }`                             |
+| `pollUpdate`                                         | `{ messageId, channel, message, results, endsAt }`                              |
+| `typingStart`                                        | `{ channel, user }`                                                             |
+| `threadUpdate`                                       | The thread before and after. Also when it starts or gets a message              |
+| `interactionCreate`                                  | An [interaction](#interactions)                                                 |
+| `grantEnding`, `grantEnded`                          | `{ grantId, expiresAt }` 3 days before, and `{ grantId, code }` when it is over |
+| `channelCreate`, `channelUpdate`, `channelDelete`    | The channel                                                                     |
+| `categoryCreate`, `categoryUpdate`, `categoryDelete` | The category. For the last one `{ id, server }`                                 |
+| `roleCreate`, `roleUpdate`, `roleDelete`             | The role                                                                        |
+| `memberJoin`, `memberUpdate`, `memberLeave`          | The member                                                                      |
+| `presenceUpdate`, `userUpdate`, `voiceStateUpdate`   | The status, person or place in a call, before and after                         |
+| `serverCreate`, `serverUpdate`, `serverDelete`       | The server. The first and last also when the bot was added or removed           |
+| `invitesUpdate`, `emojisUpdate`, `overridesUpdate`   | The server. Fetch them again if you need them                                   |
 
 `userIdChange` tells you that someone's account has a [new ID](/roadmap/post-quantum-migration), with `from` and their `user`. Rename whatever you keep about them.
 
 ## Message
 
-| Properties                                                    | What they are                                    |
-| ------------------------------------------------------------- | ------------------------------------------------ |
-| `id`, `channelId`, `authorId`                                 | IDs                                              |
-| `author`, `member`, `channel`, `server`, `thread`             | The objects they belong to. Some can be `null`   |
-| `content`, `embeds`, `components`, `attachments`, `reactions` | What is in it                                    |
-| `poll`, `pollResults`                                         | The poll in it, or `null`                        |
-| `replyTo`, `mentions`                                         | IDs of messages it answers, and DIDs it mentions |
-| `interaction`, `threadId`, `type`                             | Where it came from, and what started from it     |
-| `createdAt`, `editedAt`, `pinned`, `deleted`, `ephemeral`     | Its state                                        |
+| Properties                                                    | What they are                                                        |
+| ------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `id`, `channelId`, `authorId`                                 | IDs                                                                  |
+| `author`, `member`, `channel`, `server`, `thread`             | The objects they belong to. Some can be `null`                       |
+| `content`, `embeds`, `components`, `attachments`, `reactions` | What is in it                                                        |
+| `poll`, `pollResults`                                         | The poll in it, or `null`                                            |
+| `replyTo`, `mentions`                                         | IDs of messages it answers, and DIDs it mentions                     |
+| `interaction`, `threadId`, `type`                             | Where it came from, and what started from it                         |
+| `viaBot`, `actionId`                                          | The bot that sent it for its author, and the signed action behind it |
+| `createdAt`, `editedAt`, `pinned`, `deleted`, `ephemeral`     | Its state                                                            |
 
 | Methods                                                        | What they do                              |
 | -------------------------------------------------------------- | ----------------------------------------- |
@@ -241,6 +246,10 @@ Each permission is one bit. The number is what the HTTP API and the bot API use.
 It has a `code`, a `message`, and in `call` the request that failed. The codes are listed under [errors](/bots/limits#errors).
 
 `missing` names the permission that would have allowed it, when it is about one.
+
+## GrantError
+
+A `SlyngError` for what a person, a server or the site didn't allow. `grantCode` has the [code](/specs/bot-grants#errors) and `reason` sometimes has more. [Act for people](/bots/acting-for-people) explains `requestGrant()`, `as()` and grants.
 
 ## Calls
 

@@ -1,4 +1,5 @@
 import { status, type ServiceError } from '@grpc/grpc-js';
+import { GRANT_ERRORS, type GrantErrorCode } from '@slyng/key-trees';
 import type { PermissionName } from './permissions';
 
 /** What went wrong, for telling errors apart in code. */
@@ -23,7 +24,9 @@ export type SlyngErrorCode =
 	| 'already_answered'
 	| 'not_answered'
 	| 'upload_failed'
-	| 'voice_unavailable';
+	| 'voice_unavailable'
+	| 'no_key'
+	| 'bad_key';
 
 const CODES: Partial<Record<status, SlyngErrorCode>> = {
 	[status.CANCELLED]: 'destroyed',
@@ -49,7 +52,7 @@ const MESSAGES: Partial<Record<SlyngErrorCode, string>> = {
 };
 
 export class SlyngError extends Error {
-	override readonly name = 'SlyngError';
+	override readonly name: string = 'SlyngError';
 	/** The API call that failed, such as `SendMessage`. */
 	readonly call?: string;
 	/** For `forbidden`: the permission that would have allowed it, when it is about one. */
@@ -67,6 +70,24 @@ export class SlyngError extends Error {
 	}
 }
 
+/**
+ * Something that couldn't be done for a person, or a request they refused. After
+ * `grant_revoked` and `grant_expired` the grant is of no use anymore.
+ */
+export class GrantError extends SlyngError {
+	override readonly name = 'GrantError';
+	constructor(
+		readonly grantCode: GrantErrorCode,
+		code: SlyngErrorCode = 'forbidden',
+		message: string = GRANT_ERRORS[grantCode].message,
+		call?: string,
+		/** More about what was wrong, for finding the mistake. */
+		readonly reason?: string
+	) {
+		super(code, message, call);
+	}
+}
+
 /** Never carries the original along: that one knows about the request. */
 export function toSlyngError(error: ServiceError, token: string, call?: string): SlyngError {
 	const code = CODES[error.code] ?? 'server_error';
@@ -75,6 +96,11 @@ export function toSlyngError(error: ServiceError, token: string, call?: string):
 	if (said.startsWith('No connection established')) {
 		const why = /Last error: (?:Error: )?(.*?)\.? *(?:Resolution note:|$)/.exec(said)?.[1];
 		said = `The server can't be reached${why ? `: ${why}` : ''}`;
+	}
+	const about = error.metadata?.get('slyng-error')[0] as GrantErrorCode | undefined;
+	if (about && Object.hasOwn(GRANT_ERRORS, about)) {
+		const reason = error.metadata.get('slyng-error-reason')[0] as string | undefined;
+		return new GrantError(about, code === 'bad_token' ? 'forbidden' : code, said, call, reason);
 	}
 	const missing = error.metadata?.get('missing-permission')[0] as PermissionName | undefined;
 	return new SlyngError(code, MESSAGES[code] ?? said, call, missing);

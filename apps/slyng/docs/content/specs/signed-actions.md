@@ -39,14 +39,15 @@ The signature covers a hash and not the content. So a message can be deleted whi
 
 ### What the body is
 
-| Action             | Body                                                                                                                              |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `messages.send`    | `kind` (`send`), `content`, `attachments` (hash and size of each), `embeds`, `components`, `reply_to`, in the form they were sent |
-| Editing a message  | The same, with `kind` set to `edit` and `edits` set to the ID of the action before it                                             |
-| Encrypted message  | The encrypted text as it was sent. The site can't read it, and neither can someone who checks the signature                       |
-| `members.moderate` | `kind`, such as `ban`, `reason`, `until`                                                                                          |
+| Action            | Body                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `messages.send`   | `kind` (`send`), `content`, `attachments` (hash and size of each), `embeds`, `components`, `reply_to`, in the form they were sent |
+| Editing a message | The same, with `kind` set to `edit` and `edits` set to the ID of the action before it                                             |
+| Encrypted message | The encrypted text as it was sent. The site can't read it, and neither can someone who checks the signature                       |
+| Everything else   | `kind`, such as `ban`, and the fields of the [bot API](/reference/bot-api) request that aren't in `target`, such as `reason`      |
 
 - If an ability covers several things, such as adding and removing a reaction, the body MUST have a `kind` that says which one it is, and `body_hash` MUST NOT be `null`.
+- Fields keep their names from [`bot.proto`](/bot.proto). Two differ: the `kind` of a reaction is signed as `type`, and `limit` is signed as text. Fields that weren't sent are left out. `@slyng/key-trees` has the full list under `CALLS`.
 - Every body has a `salt` with at least 16 random characters. Without it, anyone could find out a short text by trying hashes. The salt is stored with the content, shown only to people who may read it, and deleted with it.
 
 ## What a site does
@@ -80,6 +81,7 @@ Messages from before this have no signature that others can check, except [encry
 The **site** decides whether something was automated, by who holds the key. A bot can't leave it out or fake it. Every key below a bot's key counts as that bot, whatever `holder` in its grant says.
 
 - A message that a bot sent for someone has that person as its `sender_id` and the bot's DID as `via_bot`. Without `via_bot`, the person or bot in `sender_id` sent it themselves.
+- Events that a bot caused for someone have `via_bot` too, next to the event itself. The event for a deleted message leaves it out, as it doesn't say who deleted it either.
 - `action_id` on a message is the ID of the signed action behind it. Messages without one aren't signed.
 - Apps MUST show it next to the name, such as "Ines, through Scorekeeper", and not only behind a menu.
 - The audit log has the person, the bot and the key.

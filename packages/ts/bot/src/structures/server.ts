@@ -243,7 +243,8 @@ export interface RoleOptions {
 	allow?: PermissionInput;
 	deny?: PermissionInput;
 }
-const roleToWire = ({ name, color, allow, deny }: RoleOptions) => ({
+/** @internal */
+export const roleToWire = ({ name, color, allow, deny }: RoleOptions) => ({
 	name,
 	color,
 	permissionsAllow: mask(allow),

@@ -20,7 +20,7 @@ These pages are for building something that works with Slyng, or for checking th
 | [Account exports](/specs/exports)                      | Works today          |
 | [Key trees](/specs/key-trees)                          | Draft, not scheduled |
 | [Key status and verification](/specs/key-status)       | Draft, not scheduled |
-| [Bot grants](/specs/bot-grants)                        | Draft, not scheduled |
+| [Bot grants](/specs/bot-grants)                        | Works today          |
 | [Signed actions](/specs/signed-actions)                | Draft, not scheduled |
 | [Dashboards](/specs/dashboards)                        | Works today          |
 | [Sign in with Slyng](/specs/sign-in-with-slyng)        | Works today          |
@@ -38,7 +38,7 @@ flowchart TD
     DID --> SI["Sign-in between sites"]
     PQ --> CK["Call keys and encrypted messages"]
     SI --> KT["Key trees and key status<br/>draft"]
-    KT --> BG["Bot grants<br/>draft"]
+    KT --> BG["Bot grants"]
     KT --> SA["Signed actions<br/>draft"]
     BG --> SA
     SI --> SW["Sign in with Slyng"]

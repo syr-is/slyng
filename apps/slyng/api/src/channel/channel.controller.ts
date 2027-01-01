@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Query, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Signable } from '../auth/acting-gate';
 import { ChannelService } from './channel.service';
 import { DmRequestService } from '../relation/dm-request.service';
 import { DashboardService } from '../dashboard/dashboard.service';
@@ -37,6 +38,7 @@ export class ChannelController {
 	}
 
 	@Post('servers/:serverId/channels')
+	@Signable('CreateChannel')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Create a channel in a server' })
 	async create(
@@ -79,6 +81,7 @@ export class ChannelController {
 	}
 
 	@Patch('channels/:channelId')
+	@Signable('UpdateChannel')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Update a channel' })
 	async update(
@@ -96,6 +99,7 @@ export class ChannelController {
 	}
 
 	@Post('servers/:serverId/channels/reorder')
+	@Signable('ReorderChannels')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Bulk reorder channels by position (drag-and-drop)' })
 	async reorder(
@@ -117,6 +121,7 @@ export class ChannelController {
 	}
 
 	@Delete('channels/:channelId')
+	@Signable('DeleteChannel')
 	@RequirePermission('MANAGE_CHANNELS')
 	@ApiOperation({ summary: 'Soft-delete a channel (move to trash)' })
 	async remove(@Param('channelId') channelId: string, @Req() req: AuthedRequest) {
@@ -207,6 +212,7 @@ export class ChannelController {
 	}
 
 	@Get('users/@me/channels')
+	@Signable('ListDirectMessages')
 	@SkipServerAccess()
 	@AllowBots()
 	@ApiOperation({ summary: 'List DM channels for current user' })
@@ -217,6 +223,7 @@ export class ChannelController {
 	}
 
 	@Post('users/@me/channels')
+	@Signable('OpenDirectMessage')
 	@SkipServerAccess()
 	@AllowBots()
 	@ApiOperation({ summary: 'Create or get DM channel' })

@@ -52,7 +52,7 @@ test('settings list what bots may do, and removing one ends it at once', async (
 	await expect(page.getByText('None. When you let a bot act for you')).toBeVisible();
 
 	await give(maren, bot.did, ['messages.send', 'members.moderate'], [space.id]);
-	const second = await give(maren, bot.did, ['profile.read'], null);
+	const second = await give(maren, bot.did, ['servers.read'], null);
 	await page.reload();
 	await page.getByRole('button', { name: 'Connections' }).click();
 	const entry = page.getByTestId('connection');
@@ -88,9 +88,9 @@ test('grants end with the server they are for, with the bot, and with a new ID',
 	const [admin, maren] = await Promise.all([signUp('Ada'), signUpBefore('Maren')]);
 	const [bot, other] = [await makeGrpcBot(admin), await makeGrpcBot(admin, 'Other')];
 	const space = await makeServer(maren);
-	await give(maren, other.did, ['profile.read'], null);
+	await give(maren, other.did, ['servers.read'], null);
 	const server = await give(maren, bot.did, ['messages.send'], [space.id]);
-	await give(maren, bot.did, ['profile.read'], null);
+	await give(maren, bot.did, ['servers.read'], null);
 	const reasons = async (did = maren.did) =>
 		(await grantsOf(did)).map((g: any) => g.end_reason ?? null);
 
@@ -113,7 +113,7 @@ test('grants end with the server they are for, with the bot, and with a new ID',
 test('an export has them, and deleting the account leaves nothing', async () => {
 	const maren = await signUp('Maren');
 	const bot = await makeGrpcBot(await signUp('Ada'));
-	await give(maren, bot.did, ['profile.read'], null);
+	await give(maren, bot.did, ['servers.read'], null);
 	await makeExport(maren);
 	const file = test.info().outputPath('export.zip');
 	await saveExport(maren, file);

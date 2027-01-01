@@ -232,6 +232,10 @@ export const ROUTES: Record<string, Route> = {
 		})
 	),
 	EndPoll: nothing((r) => `POST /channels/${channel(r)}/polls/${message(r)}/end`),
+	VotePoll: nothing(
+		(r) => `PUT /channels/${channel(r)}/polls/${message(r)}/vote`,
+		(r) => ({ options: r.options })
+	),
 	ListPollVoters: many(
 		(r) =>
 			`GET /channels/${channel(r)}/polls/${message(r)}/voters${query({ option: r.option ?? '', ...page(r) })}`
@@ -375,8 +379,37 @@ export const ROUTES: Record<string, Route> = {
 	ListVoiceStates: async (r, api) => {
 		const calls = (await api.send(`GET /servers/${server(r)}/voice-states`)) as Fields;
 		return { items: Object.values(calls ?? {}).flatMap(list) };
-	}
+	},
+
+	GetKey: one(() => 'GET /bots/@me/key', undefined, toKey),
+	StartKey: one(() => 'POST /bots/@me/key/challenge'),
+	RegisterKey: one(
+		() => 'POST /bots/@me/key',
+		(r) => ({ proof: json('proof', r.proof) }),
+		toKey
+	),
+	RequestGrant: one(
+		() => 'POST /grant-requests',
+		(r) => json('request', r.request)
+	),
+	GetGrantAnswer: one(
+		(r) =>
+			`GET /grant-requests/${checked('id', r.id, (text) => /^sha256-[\w-]{43}$/.test(text))}/answer`
+	)
 };
+
+function toKey({ key, site }: Fields): Fields {
+	return { ...(key as Fields | null), site };
+}
+
+/** Something signed comes as text, so that it gets here exactly as it was signed. */
+function json(field: string, value: unknown): unknown {
+	try {
+		return JSON.parse(String(value));
+	} catch {
+		throw new CallError(status.INVALID_ARGUMENT, `${field} is not valid`);
+	}
+}
 
 function commands(r: Fields): string {
 	return r.server_id === undefined ? '/commands' : `/servers/${server(r)}/commands`;

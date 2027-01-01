@@ -57,6 +57,8 @@ export type IdpAuditAction =
 	| 'bot_list_allow'
 	| 'dashboard_share'
 	| 'dashboard_unshare'
+	| 'bot_key'
+	| 'grant_refuse'
 	| 'grant_create'
 	| 'grant_end'
 	| 'connection_create'

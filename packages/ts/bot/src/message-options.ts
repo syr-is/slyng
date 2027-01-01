@@ -45,7 +45,8 @@ export function editToWire(input: string | EditOptions) {
 
 export async function bodyToWire(
 	rpc: Rpc,
-	channelId: string,
+	/** Where its files are for. Left out if the bot can't see that place itself. */
+	channelId: string | undefined,
 	input: string | MessageOptions
 ): Promise<Request<wire.MessageBody>> {
 	const { replyTo, files = [], attachments = [] } = typeof input === 'string' ? {} : input;

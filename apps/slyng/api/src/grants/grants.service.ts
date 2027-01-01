@@ -106,6 +106,8 @@ export interface Accepted {
 	holder_kind: SignedActionRow['holder_kind'];
 	salt: string | null;
 	approval?: Approval;
+	/** The only ones the grant covers, if it is limited to some. */
+	servers?: string[];
 }
 
 export interface EndOptions {
@@ -346,10 +348,18 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		};
 	}
 
+	/** Whether nobody has used it for anything here. */
+	async isNewKey(key: string): Promise<boolean> {
+		return (
+			!(await this.grants.findOne({ key })) &&
+			!(await this.delegatedKeys.findByPublicKey(key)) &&
+			!(await this.siteKey.publicKeys()).includes(key)
+		);
+	}
+
 	private async store(statement: Signed<Grant>, more: Partial<KeyGrantRow>): Promise<KeyGrantRow> {
 		const used = () => new ConflictException('This key was used before. Make a new one.');
-		if (await this.delegatedKeys.findByPublicKey(statement.key)) throw used();
-		if ((await this.siteKey.publicKeys()).includes(statement.key)) throw used();
+		if (!(await this.isNewKey(statement.key))) throw used();
 		try {
 			return await this.grants.create({
 				...more,
@@ -448,13 +458,25 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		for (const row of ended) await this.afterEnd(row, now, options);
 	}
 
-	private async afterEnd(row: KeyGrantRow, now: Date, options: EndOptions): Promise<void> {
+	/** Its time was up. It stays as it is, as what it allowed until then still holds. */
+	async ranOut(row: KeyGrantRow): Promise<void> {
+		await this.announceEnd(row, 'grant_expired');
+		void this.audit.record({
+			actorDid: row.did,
+			action: 'grant_end',
+			targetKind: 'identity',
+			targetId: row.bot_did,
+			metadata: { grant: row.grant_id, reason: 'expired' }
+		});
+	}
+
+	private async announceEnd(
+		row: KeyGrantRow,
+		code: 'grant_revoked' | 'grant_expired'
+	): Promise<void> {
 		const { did, bot_did, grant_id } = row;
-		await this.signRevocation(row, now, options).catch((err) =>
-			this.logger.warn(`Grant ended without a signature: ${describeError(err)}`)
-		);
 		if (bot_did) {
-			const news: GrantUpdate = { state: 'ended', grant_id, code: 'grant_revoked' };
+			const news: GrantUpdate = { state: 'ended', grant_id, code };
 			this.gateway.emitToUser(bot_did, { op: WsOp.GRANT_UPDATE, d: news });
 			if (!(await this.grants.findLive({ did, bot_did })).length) {
 				await this.connections.dropEmpty(did, bot_did);
@@ -462,6 +484,14 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		}
 		this.changed(did);
 		this.ended.next(row);
+	}
+
+	private async afterEnd(row: KeyGrantRow, now: Date, options: EndOptions): Promise<void> {
+		const { did, bot_did, grant_id } = row;
+		await this.signRevocation(row, now, options).catch((err) =>
+			this.logger.warn(`Grant ended without a signature: ${describeError(err)}`)
+		);
+		await this.announceEnd(row, 'grant_revoked');
 		void this.audit.record({
 			actorDid: did,
 			action: 'grant_end',
@@ -542,7 +572,8 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 			did: row.did,
 			...(row.bot_did && { bot_did: row.bot_did }),
 			holder_kind: row.holder_kind,
-			salt
+			salt,
+			...(row.statement.servers && { servers: row.statement.servers })
 		};
 	}
 

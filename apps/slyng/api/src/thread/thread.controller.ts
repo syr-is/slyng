@@ -12,6 +12,7 @@ import {
 	Req
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Signable } from '../auth/acting-gate';
 import type { AuthedRequest } from '../auth/authed-request';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
@@ -46,6 +47,7 @@ export class ThreadController {
 	}
 
 	@Post('channels/:channelId/threads')
+	@Signable('CreateThread')
 	@RequirePermission('SEND_MESSAGES')
 	@ApiOperation({ summary: 'Start a thread from a message' })
 	create(
@@ -64,6 +66,7 @@ export class ThreadController {
 	}
 
 	@Patch('channels/:channelId/thread')
+	@Signable('UpdateThread')
 	@RequirePermission('SEND_MESSAGES')
 	@ApiOperation({ summary: 'Rename, archive or reopen a thread' })
 	update(

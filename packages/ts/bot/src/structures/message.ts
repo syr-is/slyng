@@ -66,6 +66,10 @@ export class Message extends Structure {
 	/** Only one person sees it, and it isn't stored. */
 	ephemeral = false;
 	editedAt: Date | null = null;
+	/** The DID of the bot that sent it for the author, if it was one. The site says so. */
+	viaBot: string | null = null;
+	/** The signed action behind it. */
+	actionId: string | null = null;
 	/**
 	 * Only on a message you just sent: the permission without which part of it
 	 * had no effect. `MENTION_EVERYONE` when `@everyone` told nobody.
@@ -102,6 +106,8 @@ export class Message extends Structure {
 		this.deleted = data.deleted;
 		this.ephemeral = data.ephemeral;
 		this.editedAt = date(data.editedAt);
+		this.viaBot = data.viaBot ?? null;
+		this.actionId = data.actionId ?? null;
 		if (data.missing) this.missing = data.missing as PermissionName;
 		return this;
 	}

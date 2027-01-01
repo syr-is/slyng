@@ -65,6 +65,8 @@ export interface ServerFrame {
 	voiceStateUpdate?: VoiceStateEvent;
 	userIdChange?: UserIdChange;
 	interactionCreate?: Interaction;
+	grantUpdate?: GrantUpdate;
+	viaBot?: string;
 }
 export interface Ready {
 	sessionId: string;
@@ -333,6 +335,8 @@ export interface Message {
 	createdAt: string;
 	mentions: string[];
 	missing?: string;
+	viaBot?: string;
+	actionId?: string;
 }
 export interface MessageList {
 	items: Message[];
@@ -467,6 +471,11 @@ export interface ListPollVotersRequest {
 	option: string;
 	limit?: number;
 	offset?: number;
+}
+export interface VotePollRequest {
+	channelId: string;
+	messageId: string;
+	options: string[];
 }
 export interface PollVoter {
 	userId: string;
@@ -738,6 +747,37 @@ export interface VoiceTokenResponse {
 	token: string;
 	url: string;
 }
+export interface BotKey {
+	key?: string;
+	site: string;
+	grantId?: string;
+}
+export interface KeyChallenge {
+	challenge: string;
+	site: string;
+}
+export interface RegisterKeyRequest {
+	proof: string;
+}
+export interface GrantRequest {
+	request: string;
+}
+export interface GrantRequestRef {
+	id: string;
+	url: string;
+}
+export interface GrantAnswer {
+	answer?: GrantUpdate;
+}
+export interface GrantUpdate {
+	state: string;
+	request?: string;
+	grant?: string;
+	statement?: string;
+	grantId?: string;
+	expiresAt?: string;
+	code?: string;
+}
 export interface Methods {
 	GetMe: [Empty, User];
 	GetUser: [UserRef, User];
@@ -771,6 +811,7 @@ export interface Methods {
 	CreatePoll: [CreatePollRequest, Message];
 	EndPoll: [MessageRef, Empty];
 	ListPollVoters: [ListPollVotersRequest, PollVoterList];
+	VotePoll: [VotePollRequest, Empty];
 	ListThreads: [ChannelRef, ThreadList];
 	CreateThread: [CreateThreadRequest, Thread];
 	UpdateThread: [UpdateThreadRequest, Thread];
@@ -807,4 +848,9 @@ export interface Methods {
 	DeleteInteractionMessage: [InteractionMessageRef, Empty];
 	GetVoiceToken: [VoiceTokenRequest, VoiceTokenResponse];
 	ListVoiceStates: [ServerRef, VoiceStateList];
+	GetKey: [Empty, BotKey];
+	StartKey: [Empty, KeyChallenge];
+	RegisterKey: [RegisterKeyRequest, BotKey];
+	RequestGrant: [GrantRequest, GrantRequestRef];
+	GetGrantAnswer: [GrantRequestRef, GrantAnswer];
 }

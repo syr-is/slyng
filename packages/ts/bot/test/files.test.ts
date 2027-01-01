@@ -14,7 +14,9 @@ it('gives up when storage takes a file and hangs up', async () => {
 	});
 	await new Promise<void>((done) => storage.listen(0, '127.0.0.1', done));
 	const { port } = storage.address() as AddressInfo;
-	const rpc = { call: async () => ({ uploadId: 'upload:1', signedUrl: `http://127.0.0.1:${port}/` }) };
+	const rpc = {
+		call: async () => ({ uploadId: 'upload:1', signedUrl: `http://127.0.0.1:${port}/` })
+	};
 	const sent = upload(rpc as unknown as Rpc, { data: Buffer.from('hello'), name: 'a.txt' });
 	await expect(sent).rejects.toMatchObject({ code: 'upload_failed' });
 	storage.close();

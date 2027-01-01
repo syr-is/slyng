@@ -35,6 +35,7 @@
 	import { WsOp, type IdentityChanged } from '@slyng/types';
 	import { displayName, getProfile } from '@slyng/app-core/stores/profiles.svelte';
 	import { loadNotifications, onNotificationClick } from '@slyng/app-core/stores/notifications.svelte';
+	import { onNewBotKey } from '@slyng/app-core/stores/integrations.svelte';
 	import { followTransfers, onTransferSettled } from '@slyng/app-core/stores/transfers.svelte';
 	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
 	import { getDevices, startDevices } from '@slyng/app-core/encryption/devices.svelte';
@@ -195,6 +196,13 @@
 			else if (kind === 'export') toast.success('Your export is ready to download', options);
 			else toast.success('Everything from your file has been added', options);
 		})
+	);
+	onMount(() =>
+		onNewBotKey((name) =>
+			toast.info(`${name} has a new key. If that wasn't you, end it on the page for developers.`, {
+				duration: 20_000
+			})
+		)
 	);
 	onMount(() => onNotificationClick((path) => void goto(path)));
 	onMount(() => {

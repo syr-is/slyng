@@ -16,7 +16,8 @@ export const COLUMNS: Record<string, string[]> = {
 		'metadata.to_user_id',
 		'metadata.sender_id',
 		'metadata.target_value',
-		'metadata.bot_did'
+		'metadata.bot_did',
+		'metadata.via_bot'
 	],
 	bot: ['did', 'owner_id'],
 	bot_command: ['bot_did'],

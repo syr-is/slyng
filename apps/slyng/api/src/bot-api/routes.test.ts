@@ -23,6 +23,9 @@ const FULL: Fields = {
 	interaction_id: 'interaction:i1',
 	user_id: DID,
 	code: 'Ab12Cd34',
+	id: `sha256-${'a'.repeat(43)}`,
+	proof: '{}',
+	request: '{}',
 	name: 'x'
 };
 

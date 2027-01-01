@@ -8,7 +8,7 @@ import type { SightService } from './sight.service';
 import { list, toInteraction, toRole, type Fields } from './wire';
 
 export type BotStream = ServerDuplexStream<Fields, Buffer>;
-type GatewayEvent = { op: number; d: unknown };
+type GatewayEvent = { op: number; d: unknown; via_bot?: string };
 
 /** How long a dropped connection can still be picked up again. */
 export const RESUME_MS = 2 * 60_000;
@@ -67,7 +67,8 @@ const HANDLED: ReadonlySet<number> = new Set([
 	WsOp.PROFILE_UPDATE,
 	WsOp.VOICE_STATE_UPDATE_BROADCAST,
 	WsOp.INTERACTION_CREATE,
-	WsOp.IDENTITY_CHANGED
+	WsOp.IDENTITY_CHANGED,
+	WsOp.GRANT_UPDATE
 ]);
 const CONVERSATIONS = 'conversations';
 
@@ -113,6 +114,8 @@ export class BotSession implements EventStream {
 	// Received, and not yet looked at.
 	private readonly queue: { event: GatewayEvent; at: number }[] = [];
 	private received = 0;
+	/** The bot that caused the event being handled for someone. */
+	private via?: string;
 	private working = false;
 	/** Server → how far `received` was when its channels were last read. */
 	private readonly fresh = new Map<string, number>();
@@ -298,7 +301,7 @@ export class BotSession implements EventStream {
 		const sequence = this.sequence + 1;
 		let bytes: Buffer;
 		try {
-			bytes = this.options.encode({ sequence, ...event });
+			bytes = this.options.encode({ sequence, ...event, ...(this.via && { via_bot: this.via }) });
 		} catch (err) {
 			// One odd record shouldn't cost the bot its connection, over and over.
 			this.options.onError(err);
@@ -373,7 +376,9 @@ export class BotSession implements EventStream {
 		this.working = true;
 		try {
 			for (let next = this.queue.shift(); next && !this.closed; next = this.queue.shift()) {
+				this.via = next.event.via_bot;
 				await this.handle(next.event, next.at);
+				this.via = undefined;
 			}
 		} catch (err) {
 			// Not knowing what the bot may see is no reason to show it.
@@ -454,6 +459,8 @@ export class BotSession implements EventStream {
 				return this.identityChanged(d.from as string, d.to as string);
 			case WsOp.VOICE_STATE_UPDATE_BROADCAST:
 				return this.callChanged(d);
+			case WsOp.GRANT_UPDATE:
+				return this.emit({ grant_update: d });
 			case WsOp.INTERACTION_CREATE:
 				this.emit({ interaction_create: toInteraction(d) });
 		}

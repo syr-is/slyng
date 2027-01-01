@@ -8,6 +8,7 @@ import {
 	type Approval,
 	type Grant,
 	type GrantRequest,
+	type KeyProof,
 	type Receipt,
 	type Revocation,
 	type Signed
@@ -135,6 +136,15 @@ export const SignedGrantRequestSchema = z
 		path: ['identity'],
 		error: 'Abilities need the site identity'
 	}) satisfies z.ZodType<Signed<GrantRequest>>;
+
+export const SignedKeyProofSchema = z.strictObject({
+	type: z.literal('syr.key-proof/0.1'),
+	bot: did,
+	site: origin,
+	key: PublicKeySchema,
+	challenge: nonce,
+	signature
+}) satisfies z.ZodType<Signed<KeyProof>>;
 
 export const ApprovalSchema = z.object({
 	text: z.string().max(4000),

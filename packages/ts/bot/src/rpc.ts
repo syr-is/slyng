@@ -9,6 +9,7 @@ import {
 	type ServiceError
 } from '@grpc/grpc-js';
 import { fromJSON } from '@grpc/proto-loader';
+import { ACTION_METADATA } from '@slyng/key-trees';
 import { BOT_PROTO } from './bot-proto';
 import { SlyngError, toSlyngError } from './errors';
 import { sleep } from './sleep';
@@ -113,6 +114,8 @@ export class Rpc {
 	readonly #token: string;
 	readonly #client: GrpcClient;
 	readonly #closed = new AbortController();
+	/** Signs what the bot does as itself, once it has a key. */
+	sign?: (method: string, request: unknown) => Promise<Uint8Array | undefined> | undefined;
 
 	constructor(url: string, token: string, allowInsecure?: boolean) {
 		const { address, secure } = parseUrl(url, allowInsecure);
@@ -139,14 +142,16 @@ export class Rpc {
 	 */
 	async call<M extends keyof Methods>(
 		method: M,
-		request: Request<Methods[M][0]> = {} as Request<Methods[M][0]>
+		request: Request<Methods[M][0]> = {} as Request<Methods[M][0]>,
+		/** Signs it for someone. Asked each time, as a signature only works once. */
+		sign = () => this.sign?.(method, request)
 	): Promise<Methods[M][1]> {
 		const isRead = /^(Get|List|Search)/.test(method);
 		for (let attempt = 1; ; attempt++) {
 			if (this.#closed.signal.aborted)
 				throw new SlyngError('destroyed', 'The client was destroyed');
 			try {
-				return await this.#once(method, request);
+				return await this.#once(method, request, await sign());
 			} catch (e) {
 				const error = e as ServiceError;
 				let wait = retryAfter(error);
@@ -159,13 +164,19 @@ export class Rpc {
 		}
 	}
 
-	#once<M extends keyof Methods>(method: M, request: unknown): Promise<Methods[M][1]> {
+	#once<M extends keyof Methods>(
+		method: M,
+		request: unknown,
+		action?: Uint8Array
+	): Promise<Methods[M][1]> {
+		const metadata = this.#metadata(true);
+		if (action) metadata.set(ACTION_METADATA, Buffer.from(action));
 		return new Promise((resolve, reject) => {
 			const call = (this.#client as unknown as Record<string, Unary>)[method];
 			call.call(
 				this.#client,
 				request,
-				this.#metadata(true),
+				metadata,
 				{ deadline: Date.now() + DEADLINE_MS },
 				(error, answer) => (error ? reject(error) : resolve(answer as Methods[M][1]))
 			);

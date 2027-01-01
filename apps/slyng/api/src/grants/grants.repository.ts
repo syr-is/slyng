@@ -41,7 +41,12 @@ export interface KeyGrantRow extends Record<string, unknown> {
 	ended_at?: Date;
 	end_reason?: EndReason;
 	last_used_at?: Date;
+	/** When its bot was told that it ends soon, and everyone that it ran out. */
+	told_ending_at?: Date;
+	told_expired_at?: Date;
 }
+/** Of a bot, for a person. */
+export type BotGrantRow = KeyGrantRow & { bot_did: string };
 
 @Injectable()
 export class KeyGrantRepository extends BaseRepository<KeyGrantRow> {
@@ -59,6 +64,36 @@ export class KeyGrantRepository extends BaseRepository<KeyGrantRow> {
 			bindings
 		);
 		return rows ?? [];
+	}
+
+	/** Of bots, with 3 days left. Those that were never longer than that go without a warning. */
+	async findEnding(): Promise<BotGrantRow[]> {
+		const [rows] = await this.db.query<[BotGrantRow[]]>(
+			`SELECT * FROM key_grant WHERE holder_kind = 'bot' AND ended_at IS NONE
+				AND told_ending_at IS NONE AND expires_at IS NOT NONE AND expires_at > time::now()
+				AND expires_at < time::now() + 3d AND expires_at - created_at > 3d`
+		);
+		return rows ?? [];
+	}
+
+	/** Of bots, over by now, and nobody was told. */
+	async findRunOut(): Promise<BotGrantRow[]> {
+		const [rows] = await this.db.query<[BotGrantRow[]]>(
+			`SELECT * FROM key_grant WHERE holder_kind = 'bot' AND ended_at IS NONE
+				AND told_expired_at IS NONE AND expires_at IS NOT NONE AND expires_at <= time::now()`
+		);
+		return rows ?? [];
+	}
+
+	/** False if that was done already, by another copy of the server. */
+	async tell(grant_id: string, what: 'ending' | 'expired'): Promise<boolean> {
+		const field = what === 'ending' ? 'told_ending_at' : 'told_expired_at';
+		const [rows] = await this.db.query<[unknown[]]>(
+			`UPDATE key_grant SET ${field} = time::now()
+				WHERE grant_id = $grant_id AND ${field} IS NONE RETURN AFTER`,
+			{ grant_id }
+		);
+		return !!rows?.length;
 	}
 
 	/** Ends them, and says which ones this was news for. */

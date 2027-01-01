@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Patch, Delete, Param, Body, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { RoleService } from './role.service';
+import { Signable } from '../auth/acting-gate';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { CreateRoleDto, RoleReorderDto, UpdateRoleDto } from '../dto';
 import type { AuthedRequest } from '../auth/authed-request';
@@ -17,6 +18,7 @@ export class RoleController {
 	}
 
 	@Post('servers/:serverId/roles')
+	@Signable('CreateRole')
 	@RequirePermission('MANAGE_ROLES')
 	@ApiOperation({ summary: 'Create a role' })
 	async create(
@@ -34,6 +36,7 @@ export class RoleController {
 	}
 
 	@Patch('roles/:roleId')
+	@Signable('UpdateRole')
 	@RequirePermission('MANAGE_ROLES')
 	@ApiOperation({ summary: 'Update a role' })
 	async update(
@@ -87,6 +90,7 @@ export class RoleController {
 	}
 
 	@Delete('roles/:roleId')
+	@Signable('DeleteRole')
 	@RequirePermission('MANAGE_ROLES')
 	@ApiOperation({ summary: 'Soft-delete a role (move to trash)' })
 	async remove(@Param('roleId') roleId: string, @Req() req: AuthedRequest) {

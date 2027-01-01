@@ -24,9 +24,20 @@ export const BotClient = (
 /** Turns an event into bytes once, however often it is sent or kept. */
 export const encodeFrame = BotClient.service.Connect.responseSerialize as (frame: object) => Buffer;
 
+/** Without the notes the decoder makes about fields that can be left out, such as `_title`. */
+function sent(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(sent);
+	if (typeof value !== 'object' || value === null || Buffer.isBuffer(value)) return value;
+	return Object.fromEntries(
+		Object.entries(value).flatMap(([name, item]) =>
+			name.startsWith('_') ? [] : [[name, sent(item)]]
+		)
+	);
+}
+
 /** Reads a request. A small one can unfold into very many objects, so only once its sender is known. */
 export const decodeRequest = (name: string, bytes: Buffer): Fields =>
-	BotClient.service[name].requestDeserialize(bytes) as Fields;
+	sent(BotClient.service[name].requestDeserialize(bytes)) as Fields;
 
 /**
  * The same service, with a stream that takes those bytes as they are, and

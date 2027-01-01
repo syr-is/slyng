@@ -12,6 +12,7 @@ import {
 	UpdateInviteDto,
 	UpdateServerDto
 } from '../dto';
+import { Signable } from '../auth/acting-gate';
 import type { AuthedRequest } from '../auth/authed-request';
 
 @ApiTags('servers')
@@ -20,6 +21,7 @@ export class ServerController {
 	constructor(private readonly serverService: ServerService) {}
 
 	@Get('@me')
+	@Signable('ListServers')
 	@SkipServerAccess()
 	@AllowBots()
 	@ApiOperation({ summary: 'List servers for current user' })
@@ -55,6 +57,7 @@ export class ServerController {
 	}
 
 	@Patch(':serverId')
+	@Signable('UpdateServer')
 	@RequirePermission('MANAGE_SERVER')
 	@ApiOperation({ summary: 'Update server' })
 	async update(

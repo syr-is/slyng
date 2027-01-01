@@ -5,6 +5,8 @@ export interface ReplyLimits {
 	maxReply?: number;
 	/** Who the media proxy should count this against, as it can't tell by itself. */
 	countFor?: string;
+	/** A signed action, as base64url. */
+	action?: string;
 }
 
 export interface HttpCall extends ReplyLimits {
@@ -24,13 +26,14 @@ const agent = new Agent({ keepAlive: true, maxSockets: 256 });
 
 /**
  * Calls this same process over HTTP, so that a bot on gRPC passes exactly the
- * guards, checks and handlers it would pass otherwise. Only its credentials
- * and its own DID go along: nothing else a bot sends may end up in a header.
+ * guards, checks and handlers it would pass otherwise. Only its credentials, its
+ * own DID and a signed action, encoded, go along: nothing else a bot sends may end
+ * up in a header.
  */
 export function callApi(
 	port: number,
 	authorization: string,
-	{ method, path, body, maxReply = MAX_REPLY, countFor }: HttpCall,
+	{ method, path, body, maxReply = MAX_REPLY, countFor, action }: HttpCall,
 	signal?: AbortSignal
 ): Promise<HttpReply> {
 	const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
@@ -47,6 +50,7 @@ export function callApi(
 				headers: {
 					authorization,
 					accept: 'application/json',
+					...(action && { 'syr-action': action }),
 					...(countFor && { 'x-forwarded-for': countFor }),
 					...(payload && {
 						'content-type': 'application/json',

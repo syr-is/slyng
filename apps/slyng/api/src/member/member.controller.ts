@@ -13,6 +13,7 @@ import {
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { MemberService } from './member.service';
 import { MessageService } from '../message/message.service';
+import { Signable } from '../auth/acting-gate';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { PaginatedQuery, type PaginationOptions } from '../common/pagination';
 import { BanMemberDto, MarkChannelReadDto, PurgeMessagesDto, TimeoutMemberDto } from '../dto';
@@ -65,6 +66,7 @@ export class MemberController {
 	}
 
 	@Delete('servers/:serverId/members/:userId')
+	@Signable('KickMember')
 	@RequirePermission('KICK_MEMBERS')
 	@ApiOperation({ summary: 'Kick a member (with optional message purge)' })
 	async kick(
@@ -89,6 +91,7 @@ export class MemberController {
 	}
 
 	@Post('servers/:serverId/bans')
+	@Signable('BanMember')
 	@RequirePermission('BAN_MEMBERS')
 	@ApiOperation({ summary: 'Ban a user (with optional message purge)' })
 	async ban(
@@ -110,6 +113,7 @@ export class MemberController {
 	}
 
 	@Delete('servers/:serverId/bans/:userId')
+	@Signable('UnbanMember')
 	@RequirePermission('BAN_MEMBERS')
 	@ApiOperation({ summary: 'Unban a user' })
 	async unban(
@@ -128,6 +132,7 @@ export class MemberController {
 	}
 
 	@Put('servers/:serverId/members/:userId/timeout')
+	@Signable('TimeoutMember')
 	@RequirePermission('TIMEOUT_MEMBERS')
 	@ApiOperation({ summary: 'Time a member out, or change how long is left' })
 	async timeout(
@@ -146,6 +151,7 @@ export class MemberController {
 	}
 
 	@Delete('servers/:serverId/members/:userId/timeout')
+	@Signable('RemoveTimeout')
 	@RequirePermission('TIMEOUT_MEMBERS')
 	@ApiOperation({ summary: 'End a timeout early' })
 	async endTimeout(

@@ -2,6 +2,7 @@ import { Controller, Get, Post, Patch, Delete, Param, Body, Query, Req, HttpExce
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { MessageService } from './message.service';
 import { toMessageSearch } from './message-search';
+import { Signable } from '../auth/acting-gate';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import {
 	AddReactionDto,
@@ -27,6 +28,7 @@ export class MessageController {
 	constructor(private readonly messageService: MessageService) {}
 
 	@Get('messages')
+	@Signable('ListMessages')
 	@RequirePermission('READ_MESSAGES')
 	@ApiOperation({ summary: 'Get messages in a channel' })
 	async list(
@@ -68,6 +70,7 @@ export class MessageController {
 	}
 
 	@Get('messages/:messageId')
+	@Signable('GetMessage')
 	@RequirePermission('READ_MESSAGES')
 	@ApiOperation({ summary: 'One message' })
 	async findOne(
@@ -80,6 +83,7 @@ export class MessageController {
 	}
 
 	@Post('messages')
+	@Signable('SendMessage')
 	@RequirePermission('SEND_MESSAGES')
 	@ApiOperation({ summary: 'Send a message' })
 	async create(
@@ -119,6 +123,7 @@ export class MessageController {
 	}
 
 	@Patch('messages/:messageId')
+	@Signable('EditMessage')
 	@RequirePermission('SEND_MESSAGES')
 	@ApiOperation({ summary: 'Edit a message' })
 	async update(
@@ -138,6 +143,7 @@ export class MessageController {
 	}
 
 	@Delete('messages/:messageId')
+	@Signable('DeleteMessage')
 	@ApiOperation({ summary: 'Soft-delete a message' })
 	async delete(@Param('messageId') messageId: string, @Req() req: AuthedRequest) {
 		const userId = req.user?.id;
@@ -191,6 +197,7 @@ export class MessageController {
 	}
 
 	@Post('messages/:messageId/reactions')
+	@Signable('AddReaction')
 	@RequirePermission('ADD_REACTIONS')
 	@ApiOperation({ summary: 'Add reaction to a message' })
 	async addReaction(
@@ -206,6 +213,7 @@ export class MessageController {
 	}
 
 	@Delete('messages/:messageId/reactions')
+	@Signable('RemoveReaction')
 	@RequirePermission('ADD_REACTIONS')
 	@ApiOperation({ summary: 'Remove reaction from a message' })
 	async removeReaction(
@@ -221,6 +229,7 @@ export class MessageController {
 	}
 
 	@Get('pins')
+	@Signable('ListPins')
 	@RequirePermission('READ_MESSAGES')
 	@ApiOperation({ summary: 'Get pinned messages' })
 	async listPins(
@@ -236,6 +245,7 @@ export class MessageController {
 	}
 
 	@Post('pins')
+	@Signable('PinMessage')
 	@RequirePermission('MANAGE_MESSAGES')
 	@ApiOperation({ summary: 'Pin a message' })
 	async pin(
@@ -255,6 +265,7 @@ export class MessageController {
 	}
 
 	@Delete('pins/:messageId')
+	@Signable('UnpinMessage')
 	@RequirePermission('MANAGE_MESSAGES')
 	@ApiOperation({ summary: 'Unpin a message' })
 	async unpin(

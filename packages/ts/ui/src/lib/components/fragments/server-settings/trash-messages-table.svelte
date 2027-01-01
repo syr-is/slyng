@@ -7,6 +7,7 @@
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getPerms } from '@slyng/app-core/stores/perms.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
+	import ThroughBot from '../through-bot.svelte';
 	import PaginatedTable from '../paginated-table.svelte';
 	import HardDeleteConfirmDialog from './hard-delete-confirm-dialog.svelte';
 
@@ -16,6 +17,7 @@
 		channel_name: string | null;
 		sender_id: string;
 		sender_instance_url?: string;
+		via_bot?: string;
 		content: string;
 		attachments?: any[];
 		created_at: string;
@@ -137,6 +139,7 @@
 					</Avatar.Fallback>
 				</Avatar.Root>
 				<span class="truncate text-xs">{displayName(sprofile, row.sender_id)}</span>
+				<ThroughBot bot={row.via_bot} />
 			</div>
 		{:else if key === 'content'}
 			<span

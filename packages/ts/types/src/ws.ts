@@ -137,5 +137,8 @@ export const WsOp = {
 	CONNECTIONS_UPDATE: 83,
 
 	/** News of a grant or a request, a `GrantUpdate`. Only to the bot it is about. */
-	GRANT_UPDATE: 84
+	GRANT_UPDATE: 84,
+
+	/** Which bots read along in a direct message or group changed: `{ channel_id }`, to its people. */
+	CONVERSATION_BOTS: 88
 } as const;

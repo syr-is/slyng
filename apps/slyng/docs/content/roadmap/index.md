@@ -17,6 +17,7 @@ The current release has two halves: keys made to hold up against quantum compute
 - **[Streams](/specs/streams)** come in several qualities and formats, with sound tracks and subtitles, and each viewer picks.
 - **[Dashboards](/bots/dashboards)** are a bot's own website, opened from Slyng.
 - **[Sign in with Slyng](/bots/sign-in)** lets people sign in to other websites with their account on a Slyng site.
+- **[Bots that act for you](/using/servers#let-a-bot-act-for-you)** ask first, on a clear screen, and everyone sees what they did.
 - **[A list of public bots](/bots/sharing#finding-public-bots)** on every site, for bots whose owners want to be found.
 - **[Permissions](/using/roles)** for embeds, files and speaking now count, moderators can mute and deafen people in calls, and errors say which permission is missing.
 
@@ -32,7 +33,6 @@ These are ideas about **who may do what for whom**. They aren't scheduled, becau
 | --------------------------------------- | ------------------------------------------------------------------------------- |
 | [Key trees](/specs/key-trees)           | Your root key gives limited powers to other keys, and can stay out of daily use |
 | [Key status](/specs/key-status)         | Ending a key, and checking a signature up to the root                           |
-| [Bot grants](/specs/bot-grants)         | A bot asks to know who you are or to act for you, on a clear permission screen  |
 | [Signed actions](/specs/signed-actions) | Every message shows who signed it                                               |
 | [Credentials](/specs/credentials)       | Proofs about you that you can show elsewhere                                    |
 
