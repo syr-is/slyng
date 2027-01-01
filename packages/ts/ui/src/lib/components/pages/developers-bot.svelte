@@ -4,6 +4,7 @@
 	import { getBot, onIntegrationsChange } from '@slyng/app-core/stores/integrations.svelte';
 	import type { BotView } from '@slyng/types';
 	import {
+		Activity,
 		Download,
 		FileKey,
 		FlaskConical,
@@ -23,6 +24,7 @@
 	import BotKey from '../fragments/developers/bot-key.svelte';
 	import BotProfile from '../fragments/developers/bot-profile.svelte';
 	import BotSandbox from '../fragments/developers/bot-sandbox.svelte';
+	import BotStatus from '../fragments/developers/bot-status.svelte';
 	import BotSwitcher from '../fragments/developers/bot-switcher.svelte';
 	import BotQuickStart from '../fragments/developers/bot-quick-start.svelte';
 	import BotServers from '../fragments/developers/bot-servers.svelte';
@@ -32,6 +34,7 @@
 
 	const all = [
 		{ id: 'sandbox', label: 'Sandbox', icon: FlaskConical },
+		{ id: 'status', label: 'Status', icon: Activity },
 		{ id: 'profile', label: 'Profile', icon: User },
 		{ id: 'tokens', label: 'Tokens', icon: KeyRound },
 		{ id: 'key', label: 'Key', icon: FileKey },
@@ -48,7 +51,13 @@
 	let loaded = $state<BotView | null>();
 	// While another one loads, this one isn't shown in its place.
 	const bot = $derived(loaded?.did === did ? loaded : null);
-	const tabs = $derived(all.filter(({ id }) => id !== 'sandbox' || bot?.sandbox));
+	const tabs = $derived(
+		all.filter(({ id }) => {
+			if (id === 'sandbox') return !!bot?.sandbox;
+			// Sites from before 1.4.1 don't count anything.
+			return id !== 'status' || !!bot?.can;
+		})
+	);
 	const active = $derived(
 		tabs.find((t) => t.id === page.url.searchParams.get('tab'))?.id ??
 			(bot?.sandbox ? 'sandbox' : 'profile')
@@ -84,6 +93,8 @@
 		{#key bot.did}
 			{#if active === 'sandbox' && bot.sandbox}
 				<BotSandbox {bot} sandbox={bot.sandbox} />
+			{:else if active === 'status'}
+				<BotStatus {bot} />
 			{:else if active === 'profile'}
 				<BotProfile {bot} />
 			{:else if active === 'tokens'}

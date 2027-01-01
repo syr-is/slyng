@@ -111,6 +111,8 @@ const BOT_ROUTES: Record<string, [BotRole | null, BotRole | null, 'password'?]> 
 	'GET bots/:did/tokens': ['viewer', 'viewer'],
 	'POST bots/:did/tokens': ['admin', 'developer', 'password'],
 	'DELETE bots/:did/tokens/:tokenId': ['admin', 'developer'],
+	'POST bots/:did/tokens/:tokenId/replace': ['admin', 'developer', 'password'],
+	'GET bots/:did/status': ['viewer', 'viewer'],
 	'GET bots/:did/commands': ['viewer', 'viewer'],
 	'GET bots/:did/servers': ['viewer', 'viewer'],
 	'DELETE bots/:did/servers/:serverId': ['admin', 'developer'],

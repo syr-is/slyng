@@ -205,6 +205,11 @@ export class ServerService {
 		const ref = stringToRecordId.decode(serverId);
 		const targetMember = await this.members.findOne({ server_id: ref, user_id: newOwnerId });
 		if (!targetMember) throw new Error('Target must be an existing member');
+		if (await this.botAccess.hasSandbox(ref)) {
+			throw new Error(
+				'Remove the sandbox bots from this server first. They only stay with their makers'
+			);
+		}
 
 		// Step 1 — Former Owner role at top of hierarchy with ADMINISTRATOR.
 		const allRoles = await this.roles.findMany({ server_id: ref });

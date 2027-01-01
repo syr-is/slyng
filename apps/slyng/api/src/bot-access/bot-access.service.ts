@@ -108,6 +108,11 @@ export class BotAccessService {
 		return !isOff(bot) && (await this.isAmong(did, bot));
 	}
 
+	/** Any sandbox in this server, which only its makers may keep one in. */
+	async hasSandbox(server_id: RecordId): Promise<boolean> {
+		return (await this.bots.sandboxesIn(server_id)).length > 0;
+	}
+
 	/** Makes a sandbox or tests it, whether it is on or not. */
 	async isAmong(did: string, bot: BotRow): Promise<boolean> {
 		if (await this.may(did, bot, 'write')) return true;

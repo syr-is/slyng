@@ -132,6 +132,16 @@ export class BotRepository extends BaseRepository<BotRow> {
 		return rows ?? [];
 	}
 
+	/** Sandboxes that are in a server. */
+	async sandboxesIn(server_id: RecordId): Promise<BotRow[]> {
+		const [rows] = await this.db.query<[BotRow[]]>(
+			`SELECT * FROM bot WHERE production_did != NONE AND production_did != NULL
+			   AND did IN (SELECT VALUE user_id FROM server_member WHERE server_id = $server_id)`,
+			{ server_id }
+		);
+		return rows ?? [];
+	}
+
 	async withDashboard(dids: string[]): Promise<BotWithDashboard[]> {
 		const [rows] = await this.db.query<[BotWithDashboard[]]>(
 			`SELECT * FROM bot WHERE did IN $dids AND type::is::object(dashboard)`,
@@ -169,6 +179,15 @@ export class BotTokenRepository extends BaseRepository<BotTokenRow> {
 	protected tableName = 'bot_token';
 	constructor(db: DbService) {
 		super(db);
+	}
+
+	/** False if it was replaced or revoked in the meantime. */
+	async endAt(id: RecordId, ends_at: Date): Promise<boolean> {
+		const [rows] = await this.db.query<[BotTokenRow[]]>(
+			`UPDATE $id SET ends_at = $ends_at WHERE bot_did != NONE AND !ends_at`,
+			{ id, ends_at }
+		);
+		return !!rows?.length;
 	}
 
 	/** Replaced ones whose time is over. */

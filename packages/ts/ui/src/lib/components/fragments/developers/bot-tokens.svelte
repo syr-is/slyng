@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '@slyng/ui/button';
+	import * as Dialog from '@slyng/ui/dialog';
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
 	import {
@@ -7,11 +8,13 @@
 		listBotTokens,
 		mayWith,
 		onIntegrationsChange,
+		replaceBotToken,
 		revokeBotToken
 	} from '@slyng/app-core/stores/integrations.svelte';
 	import { formatAgo } from '@slyng/app-core/utils/date';
 	import {
 		CreateBotTokenSchema,
+		TOKEN_OVERLAPS,
 		TOKENS_PER_BOT,
 		type BotTokenView,
 		type BotView
@@ -31,6 +34,33 @@
 	let tokens = $state<BotTokenView[] | null>(null);
 	let secret = $state<{ name: string; token: string } | null>(null);
 	let revoking = $state<BotTokenView | null>(null);
+	let replacing = $state<BotTokenView | null>(null);
+	let overlap = $state<number>(24);
+	let busy = $state(false);
+	/** Replaced ones go by themselves. */
+	const lasting = $derived(tokens?.filter((token) => !token.ends_at) ?? []);
+	const OVERLAPS: Record<number, string> = {
+		0: 'Stops at once',
+		1: 'Works for another hour',
+		24: 'Works for another day',
+		168: 'Works for another week'
+	};
+	const until = (iso: string) =>
+		new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+	async function replace() {
+		if (!replacing) return;
+		busy = true;
+		try {
+			const { info, token } = await replaceBotToken(bot.did, replacing.id, overlap);
+			replacing = null;
+			secret = { name: info.name, token };
+			await load();
+		} catch (err) {
+			tellProblem(err, "Couldn't replace the token");
+		}
+		busy = false;
+	}
 
 	async function load() {
 		try {
@@ -70,24 +100,44 @@
 {#if tokens?.length}
 	<ul class="mb-4 divide-y divide-border rounded-lg border border-border bg-card">
 		{#each tokens as token (token.id)}
-			<li class="flex items-center gap-3 p-3">
-				<div class="min-w-0 flex-1">
+			<li class="flex flex-wrap items-center gap-3 p-3">
+				<div class="min-w-48 flex-1">
 					<p class="truncate text-sm font-medium">{token.name}</p>
 					<p class="text-xs text-muted-foreground">
 						Created {formatAgo(token.created_at)} ·
 						{token.last_used_at ? `Last used ${formatAgo(token.last_used_at)}` : 'Never used'}
 					</p>
+					{#if token.ends_at}
+						<p class="text-xs text-muted-foreground">
+							Replaced. Works until {until(token.ends_at)}
+						</p>
+					{/if}
 					<MadeBy {bot} of={token} />
 				</div>
 				{#if mayChange}
-					<Button
-						variant="destructive"
-						class="h-9"
-						aria-label="Revoke {token.name}"
-						onclick={() => (revoking = token)}
-					>
-						Revoke
-					</Button>
+					<div class="ml-auto flex gap-2">
+						{#if !token.ends_at}
+							<Button
+								variant="outline"
+								class="h-9"
+								aria-label="Replace {token.name}"
+								onclick={() => {
+									overlap = token.replace_now ? 0 : 24;
+									replacing = token;
+								}}
+							>
+								Replace
+							</Button>
+						{/if}
+						<Button
+							variant="destructive"
+							class="h-9"
+							aria-label="Revoke {token.name}"
+							onclick={() => (revoking = token)}
+						>
+							Revoke
+						</Button>
+					</div>
 				{/if}
 			</li>
 		{/each}
@@ -98,7 +148,7 @@
 	</p>
 {/if}
 
-{#if mayChange && tokens && tokens.length < TOKENS_PER_BOT}
+{#if mayChange && tokens && lasting.length < TOKENS_PER_BOT}
 	<form method="POST" use:enhance>
 		<Form.Field {form} name="name">
 			<Form.Control>
@@ -118,6 +168,34 @@
 			<Form.FieldErrors />
 		</Form.Field>
 	</form>
+{/if}
+
+{#if replacing}
+	<Dialog.Root open onOpenChange={(open) => !open && (replacing = null)}>
+		<Dialog.Content class="sm:max-w-md">
+			<Dialog.Header>
+				<Dialog.Title>Replace {replacing.name}?</Dialog.Title>
+				<Dialog.Description>
+					You get a new token. Put it where the old one is before that one stops.
+				</Dialog.Description>
+			</Dialog.Header>
+			<label class="space-y-2">
+				<span class="block text-sm font-medium">The old one</span>
+				<select
+					bind:value={overlap}
+					class="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs md:text-sm"
+				>
+					{#each TOKEN_OVERLAPS as hours (hours)}
+						<option value={hours}>{OVERLAPS[hours]}</option>
+					{/each}
+				</select>
+			</label>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={() => (replacing = null)}>Cancel</Button>
+				<Button disabled={busy} onclick={replace}>Replace token</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}
 
 {#if revoking}

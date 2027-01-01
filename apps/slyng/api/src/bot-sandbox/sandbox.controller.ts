@@ -19,6 +19,7 @@ import { BotTesterService } from '../bot-team/bot-tester.service';
 import { dto } from '../dto';
 import { BotService } from '../integration/bot.service';
 import { SandboxService } from './sandbox.service';
+import { StatusService } from './status.service';
 import { TestServerService } from './test-server.service';
 
 class CreateSandboxDto extends dto(CreateSandboxSchema) {}
@@ -38,7 +39,8 @@ export class SandboxController {
 		private readonly bots: BotService,
 		private readonly sandboxes: SandboxService,
 		private readonly testers: BotTesterService,
-		private readonly servers: TestServerService
+		private readonly servers: TestServerService,
+		private readonly statuses: StatusService
 	) {}
 
 	@Get('@me/environment')
@@ -47,6 +49,13 @@ export class SandboxController {
 	environment(@Req() req: AuthedRequest) {
 		if (!req.user?.bot) throw new ForbiddenException('Only a bot can ask this, with its token');
 		return this.sandboxes.environment(req.user.did);
+	}
+
+	@Get(':did/status')
+	@BotRoute('read')
+	@ApiOperation({ summary: 'Whether a bot runs, and how much it is used. Only counts' })
+	status(@Param('did') did: string) {
+		return this.statuses.of(did);
 	}
 
 	@Post(':did/sandboxes')

@@ -4,6 +4,7 @@ import { GrpcBot } from '../lib/bot';
 import { looks, shots } from '../lib/looks';
 import { makeServer, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
+import { confirmPassword } from '../lib/ui';
 
 const enc = encodeURIComponent;
 const at = (did: string, more = '') => `/bots/${enc(did)}${more}`;
@@ -219,4 +220,82 @@ test('a sandbox is out of reach for strangers, and reaches nothing else', async 
 		 SELECT id FROM server WHERE sandbox_did IN ${dids};`
 	);
 	expect(left).toEqual([[], [], [], [], []]);
+});
+
+test('status of the live bot, and replacing a token while the old one goes on', async ({
+	browser
+}) => {
+	const maren = await signUp('Maren');
+	const live = await makeBot(maren);
+	const space = await makeServer(maren);
+	await maren.ok('POST', `/servers/${space.id}/bots`, { did: live.did, permissions: '0' });
+	await asBot(live.token, 'PUT', '/commands', {
+		commands: [{ name: 'score', description: 'Shows it' }]
+	});
+	const lounge = space.channels.lounge;
+	const [command] = await maren.ok('GET', `/channels/${lounge}/commands`);
+	const use = () =>
+		maren.call('POST', `/channels/${lounge}/interactions`, {
+			type: 'command',
+			command_id: command.id,
+			options: []
+		});
+	// Offline: nobody answers.
+	expect((await use()).status).toBe(503);
+	const program = new GrpcBot(live.did, live.token);
+	await program.connect();
+	await program.next('ready');
+	expect((await use()).status).toBeLessThan(300);
+
+	const page = await maren.open(browser, `/developers/${enc(live.did)}?tab=status`);
+	await expect(page.getByText('Connected since')).toBeVisible();
+	const fact = (label: string) =>
+		page.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) });
+	await expect(fact('Commands')).toContainText('2');
+	await expect(fact('Servers')).toContainText('1');
+
+	await page.getByRole('button', { name: 'Tokens', exact: true }).click();
+	await page.getByRole('button', { name: 'Replace First token' }).click();
+	await looks(page, 'replace');
+	await page.getByRole('button', { name: 'Replace token' }).click();
+	await confirmPassword(page, maren.password);
+	const shown = page.getByRole('dialog', { name: 'Token: First token' });
+	const fresh = (await shown.getByText(/^slyng_live_/).textContent())?.trim() as string;
+	await shown.getByRole('checkbox').check();
+	await shown.getByRole('button', { name: 'Continue' }).click();
+	await expect(page.getByText('Replaced. Works until')).toBeVisible();
+	await shots(page, 'tokens');
+
+	// Both work, until the time of the old one is over. Then also what is connected ends.
+	const me = (token: string) => asBot(token, 'GET', '/bots/@me/environment');
+	expect((await me(live.token)).status).toBe(200);
+	expect((await me(fresh)).status).toBe(200);
+	const at1 = at(live.did, '/tokens');
+	const [old] = await maren.ok('GET', at1);
+	const again = { overlap_hours: 1, ...maren.sure };
+	const replace = (id: string) => maren.call('POST', `${at1}/${enc(id)}/replace`, again);
+	expect((await replace(old.id)).status).toBe(409);
+	const cutOff = new Promise((done) => program.stream.on('end', done).on('error', done));
+	await sql(`UPDATE ${old.id} SET ends_at = time::now() - 1s`);
+	expect((await me(live.token)).status).toBe(403);
+	await cutOff;
+	program.close();
+	expect((await me(fresh)).status).toBe(200);
+	const tokens = await maren.ok('GET', at1);
+	expect(tokens).toHaveLength(1);
+
+	// Only one of two at the same moment.
+	const both = await Promise.all([replace(tokens[0].id), replace(tokens[0].id)]);
+	expect(both.map(({ status }) => status).sort()).toEqual([201, 409]);
+	const without = await maren.call('POST', `${at1}/${enc(tokens[0].id)}/replace`, {
+		overlap_hours: 1
+	});
+	expect(without.status).toBe(403);
+
+	await page.getByRole('button', { name: 'Status', exact: true }).click();
+	await expect(page.getByText('Not connected')).toBeVisible();
+	await expect(page.getByText(/Replaced First token/).first()).toBeVisible();
+	await shots(page, 'status');
+	const kept = (await sql(`SELECT * OMIT id FROM bot_day WHERE bot_did = '${live.did}'`))[0];
+	expect(Object.keys(kept[0]).sort()).toEqual(['bot_did', 'commands', 'day', 'errors']);
 });

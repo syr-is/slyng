@@ -22,6 +22,7 @@ import {
 	ConfirmDto,
 	CreateBotDto,
 	CreateBotTokenDto,
+	ReplaceBotTokenDto,
 	MoveBotDto,
 	UpdateBotDto
 } from '../dto';
@@ -117,6 +118,19 @@ export class BotController {
 		@Req() req: AuthedRequest
 	) {
 		return this.bots.createToken(this.did(req), did, body.name);
+	}
+
+	@Post('bots/:did/tokens/:tokenId/replace')
+	@SkipServerAccess()
+	@BotRoute('secrets', { confirm: true })
+	@ApiOperation({ summary: 'Make a new token for one, which goes on working for a while' })
+	replaceToken(
+		@Param('did') did: string,
+		@Param('tokenId') tokenId: string,
+		@Body() body: ReplaceBotTokenDto,
+		@Req() req: AuthedRequest
+	) {
+		return this.bots.replaceToken(this.did(req), did, tokenId, body.overlap_hours);
 	}
 
 	@Delete('bots/:did/tokens/:tokenId')

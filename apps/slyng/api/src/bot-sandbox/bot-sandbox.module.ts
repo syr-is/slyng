@@ -5,9 +5,11 @@ import { BotTeamModule } from '../bot-team/bot-team.module';
 import { IdpModule } from '../idp/idp.module';
 import { IntegrationModule } from '../integration/integration.module';
 import { ServerModule } from '../server/server.module';
+import { VoiceModule } from '../voice/voice.module';
 import { BotClockService } from './bot-clock.service';
 import { SandboxController } from './sandbox.controller';
 import { SandboxService } from './sandbox.service';
+import { StatusService } from './status.service';
 import { TestServerService } from './test-server.service';
 
 /** Sandboxes of bots, and what goes from one of them to another or to the live bot. */
@@ -18,9 +20,10 @@ import { TestServerService } from './test-server.service';
 		AccountDeletionModule,
 		BotTeamModule,
 		IntegrationModule,
-		ServerModule
+		ServerModule,
+		VoiceModule
 	],
 	controllers: [SandboxController],
-	providers: [SandboxService, TestServerService, BotClockService]
+	providers: [SandboxService, TestServerService, StatusService, BotClockService]
 })
 export class BotSandboxModule {}

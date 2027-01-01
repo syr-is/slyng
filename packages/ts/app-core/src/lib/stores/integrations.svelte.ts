@@ -7,6 +7,7 @@ import {
   type BotInstallView,
   type BotKeyView,
   type BotServerView,
+  type BotStatus,
   type BotTokenView,
   type BotView,
   type ConversationBot,
@@ -77,6 +78,21 @@ export const createBotToken = (did: string, name: string) =>
       post({ name, ...confirm }),
     ),
   );
+/** A new one of the same name. The old one goes on for this many hours. */
+export const replaceBotToken = (
+  did: string,
+  id: string,
+  overlap_hours: number,
+) =>
+  withConfirm((confirm) =>
+    idpJson<{ info: BotTokenView; token: string }>(
+      `${bot(did)}/tokens/${encodeURIComponent(id)}/replace`,
+      post({ overlap_hours, ...confirm }),
+    ),
+  );
+/** Whether it runs, and how much it is used. */
+export const getBotStatus = (did: string) =>
+  idpJson<BotStatus>(`${bot(did)}/status`);
 export const revokeBotToken = (did: string, id: string) =>
   idpJson(`${bot(did)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
 

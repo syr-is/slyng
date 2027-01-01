@@ -327,10 +327,9 @@ export class BotService {
 
 	async listTokens(did: string): Promise<BotTokenView[]> {
 		const bot = await this.bot(did);
-		const rows = await this.tokens.findMany(
-			{ bot_did: did },
-			{ sort: { field: 'created_at', order: 'asc' } }
-		);
+		const rows = (
+			await this.tokens.findMany({ bot_did: did }, { sort: { field: 'created_at', order: 'asc' } })
+		).filter((row) => !row.ends_at || new Date(row.ends_at) > new Date());
 		return Promise.all(rows.map((row) => this.tokenView(row, bot)));
 	}
 
@@ -340,18 +339,58 @@ export class BotService {
 		name: string
 	): Promise<{ info: BotTokenView; token: string }> {
 		const bot = await this.bot(did);
-		if ((await this.tokens.count({ bot_did: did })) >= TOKENS_PER_BOT) {
+		// Those that were replaced go by themselves.
+		const lasting = (await this.tokens.findMany({ bot_did: did })).filter((row) => !row.ends_at);
+		if (lasting.length >= TOKENS_PER_BOT) {
 			throw new ConflictException(`A bot can have up to ${TOKENS_PER_BOT} tokens`);
 		}
+		const made = await this.makeToken(actor, bot, name);
+		await this.news.about(bot, { by: actor, action: 'bot_token', details: `Made ${name}` });
+		return made;
+	}
+
+	/** A new one of the same name. The one before goes on for a while, to swap them in peace. */
+	async replaceToken(
+		actor: string,
+		did: string,
+		tokenId: string,
+		overlapHours: number
+	): Promise<{ info: BotTokenView; token: string }> {
+		const bot = await this.bot(did);
+		const old = await this.token(did, tokenId);
+		if (overlapHours && (await this.tokens.count({ bot_did: did })) >= 3 * TOKENS_PER_BOT) {
+			throw new ConflictException('Too many replaced tokens still work. Revoke some of them first');
+		}
+		const ends = new Date(Date.now() + overlapHours * 3_600_000);
+		if (old.ends_at || !(await this.tokens.endAt(old.id, ends))) {
+			throw new ConflictException('This token was replaced already');
+		}
+		if (!overlapHours) {
+			await this.tokens.delete(old.id);
+			await this.gateway.endBotToken(did, tokenId, 'This token was replaced.');
+		}
+		const made = await this.makeToken(actor, bot, old.name);
+		await this.news.about(bot, {
+			by: actor,
+			action: 'bot_token',
+			details: `Replaced ${old.name}${overlapHours ? `, the old one works for ${overlapHours} h` : ''}`
+		});
+		return made;
+	}
+
+	private async makeToken(
+		actor: string,
+		bot: BotRow,
+		name: string
+	): Promise<{ info: BotTokenView; token: string }> {
 		const { token, token_hash } = newToken(TOKEN_PREFIXES[kindOf(bot)]);
 		const row = await this.tokens.create({
-			bot_did: did,
+			bot_did: bot.did,
 			name,
 			token_hash,
 			made_by: actor,
 			created_at: new Date()
 		});
-		await this.news.about(bot, { by: actor, action: 'bot_token', details: `Made ${name}` });
 		return { info: await this.tokenView(row, bot), token };
 	}
 
@@ -654,6 +693,7 @@ export class BotService {
 			name: row.name,
 			created_at: new Date(row.created_at).toISOString(),
 			last_used_at: row.last_used_at ? new Date(row.last_used_at).toISOString() : null,
+			...(row.ends_at && { ends_at: new Date(row.ends_at).toISOString() }),
 			...(await this.news.madeBy(row.made_by, bot))
 		};
 	}

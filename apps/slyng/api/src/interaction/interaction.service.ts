@@ -5,6 +5,7 @@ import {
 	ForbiddenException,
 	HttpException,
 	Injectable,
+	Logger,
 	NotFoundException,
 	ServiceUnavailableException
 } from '@nestjs/common';
@@ -31,6 +32,8 @@ import {
 import { MemberAccessService } from '../auth/member-access.service';
 import { MissingPermission } from '../auth/missing-permission';
 import { UserRepository } from '../auth/user.repository';
+import { BotDayRepository } from '../bot-access/bot-access.repository';
+import { describeError } from '../common/describe-error';
 import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { RateLimit } from '../common/rate-limit';
 import {
@@ -104,6 +107,7 @@ const FOLLOW_UPS = 50;
 
 @Injectable()
 export class InteractionService {
+	private readonly logger = new Logger(InteractionService.name);
 	private readonly live = new Map<string, Live>();
 	private readonly privates = new PrivateMessages();
 	private readonly uses = new RateLimit(2, 10);
@@ -122,7 +126,8 @@ export class InteractionService {
 		private readonly relations: RelationService,
 		private readonly requests: DmRequestService,
 		private readonly gateway: ChatGateway,
-		private readonly botAccess: BotAccessService
+		private readonly botAccess: BotAccessService,
+		private readonly days: BotDayRepository
 	) {}
 
 	// ── From a person ───────────────────────────────────────────────────────
@@ -161,6 +166,7 @@ export class InteractionService {
 			}
 		}
 		if (!this.gateway.isOnline(used.bot)) {
+			if (input.type === 'command') this.count(used.bot, 1, 1);
 			throw new ServiceUnavailableException('This bot is offline');
 		}
 		return { id: await this.open(channel, channelId, user, input.type, used) };
@@ -403,6 +409,7 @@ export class InteractionService {
 			...details
 		};
 		this.gateway.emitToUser(bot, { op: WsOp.INTERACTION_CREATE, d: interaction });
+		if (type === 'command') this.count(bot, 1, 0);
 		return id;
 	}
 
@@ -422,7 +429,20 @@ export class InteractionService {
 		// So that what was typed can be sent again.
 		if (live.parent) live.parent.formSent = false;
 		this.forget(live);
+		this.missed(live);
+	}
+
+	private missed(live: Live): void {
+		if (live.type === 'command') this.count(live.bot, 0, 1);
 		this.tell(live, { status: 'failed' });
+	}
+
+	/** For the status page of its makers. Nothing of who it was, or what. */
+	private count(bot: string, commands: number, errors: number): void {
+		const day = new Date().toISOString().slice(0, 10);
+		this.days
+			.add(bot, day, commands, errors)
+			.catch((err) => this.logger.warn(`Could not count a command: ${describeError(err)}`));
 	}
 
 	private forget(live: Live): void {
@@ -471,7 +491,7 @@ export class InteractionService {
 
 	private runOut(live: Live): void {
 		this.forget(live);
-		if (live.state === 'deferred') this.tell(live, { status: 'failed' });
+		if (live.state === 'deferred') this.missed(live);
 	}
 
 	private async answer(live: Live, response: InteractionResponse): Promise<unknown> {

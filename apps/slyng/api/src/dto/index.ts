@@ -40,6 +40,7 @@ import {
 	ConfirmField,
 	ConfirmSchema,
 	CreateBotTokenSchema,
+	ReplaceBotTokenSchema,
 	MoveBotSchema,
 	DeviceApproveSchema,
 	DeviceGrantSchema,
@@ -257,6 +258,7 @@ export class DmRequestAnswerDto extends dto(DmRequestAnswerSchema) {}
 export class AddBotDto extends dto(AddBotSchema) {}
 export class CreateBotDto extends dto(CreateBotSchema) {}
 export class CreateBotTokenDto extends dto(CreateBotTokenSchema.extend(ConfirmField)) {}
+export class ReplaceBotTokenDto extends dto(ReplaceBotTokenSchema) {}
 export class MoveBotDto extends dto(MoveBotSchema) {}
 export class ConfirmDto extends dto(ConfirmSchema) {}
 export class UpdateBotDto extends dto(UpdateBotSchema) {}

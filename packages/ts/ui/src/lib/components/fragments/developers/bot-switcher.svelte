@@ -21,7 +21,7 @@
 	/** On the same page of it, if it has one. */
 	function open(did: string) {
 		const tab = page.url.searchParams.get('tab');
-		const stays = tab && !['status', 'sandbox'].includes(tab);
+		const stays = tab && tab !== 'sandbox';
 		void goto(`/developers/${encodeURIComponent(did)}${stays ? `?tab=${tab}` : ''}`);
 	}
 </script>
