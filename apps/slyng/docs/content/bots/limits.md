@@ -86,7 +86,17 @@ Your computer and your connection may set a lower limit. Each player encodes its
 
 ## Accounts
 
-One person can have 25 bots, and a bot can have 5 tokens.
+One person can have 25 bots, and a bot can have 5 tokens. Tokens that were replaced and still work for a while don't count.
+
+| What                       | How many                                  |
+| -------------------------- | ----------------------------------------- |
+| Sandboxes of a bot         | 10, unless the host set another number    |
+| Testers of a sandbox       | 25                                        |
+| Test servers of one person | 10                                        |
+| Teams of one person        | 10                                        |
+| People and bots in a team  | 50 people and 25 bots                     |
+
+A sandbox has rate limits of its own, apart from those of the live bot.
 
 ## Errors
 
@@ -120,6 +130,7 @@ When a permission is missing, `error.missing` has its name, such as `MANAGE_MESS
 | Code                | What it means                                                  |
 | ------------------- | -------------------------------------------------------------- |
 | `bad_token`         | The token is wrong or was revoked                              |
+| `wrong_environment` | The token is for the live bot and the program [expects](/bots/sandboxes#tell-your-program-which-one-it-is) a sandbox, or the other way round |
 | `bad_url`           | The `url` you gave the client isn't a web address              |
 | `insecure_url`      | The address starts with `http://` and isn't your own computer  |
 | `no_bot_api`        | The site has no bot API, or an older one without this request  |

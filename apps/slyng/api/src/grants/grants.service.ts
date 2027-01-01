@@ -278,7 +278,7 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 	 * The bot's own key, for what it does as itself. Whoever calls this has checked
 	 * that the bot holds the key, and ended the one before if there was one.
 	 */
-	async createBotKey(bot_did: string, key: string): Promise<Signed<Grant>> {
+	async createBotKey(bot_did: string, key: string, made_by?: string): Promise<Signed<Grant>> {
 		if (!(await this.bots.findOne({ did: bot_did }))) throw new NotFoundException('Bot not found');
 		if (await this.ownKeyOf(bot_did)) throw new ConflictException('This bot has a key already');
 		const [issuer] = await this.siteKey.publicKeys();
@@ -294,7 +294,8 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		const row = await this.store(await this.siteKey.sign(statement), {
 			did: bot_did,
 			bot_did,
-			holder_kind: 'bot'
+			holder_kind: 'bot',
+			...(made_by && { made_by })
 		});
 		return row.statement;
 	}

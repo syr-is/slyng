@@ -875,6 +875,7 @@ export class MessageService {
 		if (existing.poll) throw new Error('Polls cannot be edited');
 
 		const channel = await this.channels.findById(existing.channel_id);
+		if (channel?.type === 'direct') await this.requests.admitEdit(channel, senderId);
 		await this.encryption.checkMessage(channel, senderId, encrypted);
 		const original = existing.encrypted?.id;
 		if (encrypted && (encrypted.kind !== 'edit' || (original && original !== encrypted.id))) {

@@ -294,6 +294,8 @@ On a call these are `call.playerState`, `position`, `isLive`, `canSeek` and `can
 | `attached`, `detached`           | A call gets this now, or doesn't anymore. `detached` may come with an error |
 | `viewers`, `{ call, watching }`  | Someone in this call started to watch the picture, or the last one stopped  |
 
+For a queue, play the next one on `ended`. `sourceChange` also comes when the bot leaves the call or shows a broadcast there, and then `play()` is refused with `left` or `stopped`.
+
 A picture that nobody watches isn't encoded. Nothing else happens by itself then: the film goes on, and your bot can pause or stop it if you want that.
 
 ## Live streams
@@ -326,6 +328,26 @@ await client.login(process.env.SLYNG_TOKEN!);
 ```
 
 To let people pick from a list of channels, see the [IPTV bot](/bots/iptv).
+
+### Going back in a live stream
+
+Each viewer can go back in a live stream, for themselves, without your bot doing anything. Their app keeps the last minutes of what it received. By default that is five minutes, and the viewer can choose up to ten.
+
+`rewind` is the most minutes you allow, and `0` turns it off:
+
+```typescript
+import type { VoiceConnection } from '@slyng/bot';
+
+async function match(call: VoiceConnection) {
+	await call.play('https://media.example.com/match/live.m3u8', { rewind: 2 });
+}
+```
+
+It is a request to the viewers' apps, not a protection. Whoever can watch a stream can also record it.
+
+This is for live streams with a picture only. The library finds out by itself whether an address is live. Set `live: true` if you know better, for example for a camera that you read through a Node.js stream.
+
+A film or a playlist is different: everyone watches the same moment together, so viewers have no control of their own. If people should be able to jump in it, offer that in your bot, with a command, a button or a [dashboard](/bots/dashboards). Your bot decides who may, and calls `seek()`. That moves everyone in the call, or in all calls of a broadcast.
 
 ## Size and quality
 

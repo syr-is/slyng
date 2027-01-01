@@ -26,6 +26,9 @@ import { CategoryModule } from './category/category.module';
 import { EncryptionModule } from './encryption/encryption.module';
 import { GroupModule } from './group/group.module';
 import { NotificationModule } from './notification/notification.module';
+import { BotAccessModule } from './bot-access/bot-access.module';
+import { BotSandboxModule } from './bot-sandbox/bot-sandbox.module';
+import { BotTeamModule } from './bot-team/bot-team.module';
 import { BotApiModule } from './bot-api/bot-api.module';
 import { InteractionModule } from './interaction/interaction.module';
 import { IntegrationModule } from './integration/integration.module';
@@ -69,6 +72,9 @@ import { join } from 'node:path';
 		OverrideModule,
 		CategoryModule,
 		IdpModule,
+		BotAccessModule,
+		BotTeamModule,
+		BotSandboxModule,
 		AccountDeletionModule,
 		IntegrationModule,
 		ServerMediaModule,

@@ -312,12 +312,16 @@ export class BotApiService implements OnApplicationBootstrap, OnModuleDestroy {
 			for (const old of [...this.sessions.values()]) {
 				if (old.tokenId === caller.tokenId && old.waiting) old.end();
 			}
-			const me = await ROUTES.GetMe({}, this.api(caller));
+			const [me, environment] = await Promise.all([
+				ROUTES.GetMe({}, this.api(caller)),
+				ROUTES.GetEnvironment({}, this.api(caller))
+			]);
 			if (over) return;
 			session = new BotSession(stream, {
 				did: caller.did,
 				tokenId: caller.tokenId,
 				me,
+				environment,
 				gateway: this.gateway,
 				sight: this.sight,
 				encode: encodeFrame,

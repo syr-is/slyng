@@ -20,6 +20,7 @@ import {
 	SignedKeyProofSchema
 } from '@slyng/key-trees/verify';
 import { afterEach, expect, it } from 'vitest';
+import { TIMING } from '../src/connection';
 import { GrantError, newBotKey, type BotGrant } from '../src/index';
 import { cleanUp, connected, message, next, Refusal, type FakeServer } from './fake-server';
 
@@ -257,4 +258,24 @@ it('does it without a signature if its own did not fit, but never for someone el
 		acting.channels.send({ id: 'channel:general', serverId: 'server:1' }, 'hi')
 	).rejects.toBeInstanceOf(GrantError);
 	expect(fake.asked('SendMessage')).toHaveLength(3);
+});
+
+it('signs again once its key could be looked up after all', async () => {
+	const usual = TIMING.keyAgainMs;
+	TIMING.keyAgainMs = 20;
+	const { fake, client } = await connected({ key: newBotKey() });
+	site(fake);
+	const known = fake.on.GetKey!;
+	fake.on.SendMessage = () => message();
+	fake.on.GetKey = () => {
+		throw new Refusal(status.INTERNAL, 'Restarting');
+	};
+	const general = client.channels.cache.get('channel:general')!;
+	await general.send('one');
+	fake.on.GetKey = known;
+	await new Promise((done) => setTimeout(done, 100));
+	await general.send('two');
+	const sent = fake.calls.filter(({ method }) => method === 'SendMessage');
+	expect(sent.map(({ action }) => !!action)).toEqual([false, true]);
+	TIMING.keyAgainMs = usual;
 });

@@ -65,6 +65,13 @@ export interface StreamManifest {
 	/** The first one is for whoever hasn't chosen. */
 	audio: StreamSound[];
 	subtitles: StreamSubtitles[];
+	/** It happens now, so viewers may go back in it by themselves. */
+	live?: boolean;
+	/**
+	 * For live streams, how many minutes a viewer may go back at most. 0 is not
+	 * at all. Left out, it is up to them.
+	 */
+	rewind?: number;
 }
 
 export interface StreamEnd {
@@ -191,10 +198,14 @@ export function readManifest(raw: unknown): StreamManifest | StreamEnd | null {
 		language: isId(language) ? language : 'und',
 		label: label(name)
 	});
+	// Anything odd is a no, as it isn't a yes.
+	const rewind = typeof raw.rewind === 'number' && raw.rewind > 0 ? raw.rewind : 0;
 	return {
 		type: raw.type,
 		stream,
 		seq: raw.seq,
+		...(raw.live === true && { live: true }),
+		...(raw.rewind !== undefined && { rewind }),
 		video: video.map(({ track, mime, width, height, fps, bitrate }) => ({
 			track: track as string,
 			mime: mime as string,

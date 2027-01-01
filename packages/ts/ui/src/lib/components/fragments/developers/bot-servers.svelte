@@ -3,6 +3,7 @@
 	import { Button } from '@slyng/ui/button';
 	import {
 		listBotServers,
+		mayWith,
 		onIntegrationsChange,
 		removeBotFromServer,
 		type PageParams
@@ -16,6 +17,7 @@
 	import PaginatedTable from '../paginated-table.svelte';
 
 	const { bot }: { bot: BotView } = $props();
+	const mayChange = $derived(mayWith(bot, 'write'));
 	let refreshSignal = $state(0);
 	let removing = $state<BotServerView | null>(null);
 	onMount(() => onIntegrationsChange(() => refreshSignal++));
@@ -32,7 +34,9 @@
 
 <div class="mb-4 flex items-center justify-between gap-4">
 	<h1 class="text-xl font-semibold">Servers</h1>
-	<Button href="/bots/{encodeURIComponent(bot.did)}/install" class="h-9">Add to a server</Button>
+	{#if mayChange}
+		<Button href="/bots/{encodeURIComponent(bot.did)}/install" class="h-9">Add to a server</Button>
+	{/if}
 </div>
 <PaginatedTable
 	columns={[{ key: 'name', label: 'Server', sortable: true }]}
@@ -50,20 +54,25 @@
 				<Avatar.Fallback class="text-xs">{server.name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
 			</Avatar.Root>
 			<div class="min-w-0">
-				<p class="text-sm font-medium break-words">{server.name}</p>
+				<p class="text-sm font-medium break-words">
+					{server.name}
+					{#if server.test}<span class="font-normal text-muted-foreground">· test server</span>{/if}
+				</p>
 				<p class="text-xs text-muted-foreground">Joined {formatAgo(server.joined_at)}</p>
 			</div>
 		</div>
 	{/snippet}
 	{#snippet actions(server: BotServerView)}
-		<Button
-			variant="destructive"
-			class="h-9"
-			aria-label="Remove from {server.name}"
-			onclick={() => (removing = server)}
-		>
-			Remove
-		</Button>
+		{#if mayChange}
+			<Button
+				variant="destructive"
+				class="h-9"
+				aria-label="Remove from {server.name}"
+				onclick={() => (removing = server)}
+			>
+				Remove
+			</Button>
+		{/if}
 	{/snippet}
 </PaginatedTable>
 
@@ -71,7 +80,9 @@
 	{@const { id, name } = removing}
 	<ConfirmDialog
 		title="Remove {bot.display_name} from {name}?"
-		text="Someone who manages the server can add it again."
+		text={bot.sandbox
+			? 'Whoever owns the server can add it again.'
+			: 'Someone who manages the server can add it again.'}
 		action="Remove"
 		run={() => removeBotFromServer(bot.did, id)}
 		onClose={() => (removing = null)}

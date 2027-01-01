@@ -33,6 +33,18 @@ The others see and hear a shared file while it plays, and you can pause it and j
 
 When somebody shares something, **Picture and sound** on their picture has the volume and how the picture fits. When a bot plays something, you can also choose the quality, the format, the sound track and the subtitles, if it offers them. Your choices count until you leave the call.
 
+## Rewind a live stream
+
+You can go back in a live stream that a bot shows, for example if you were away for a moment. Move the mouse over the picture, or look below it on a phone. The round arrow goes back 10 seconds, the bar goes to any point, and **Live** brings you back to the present. Only you go back. The others, and the bot, don't notice.
+
+- You can go back to when you started to watch, and five minutes at most. Under **Settings**, **Video**, **Rewind live streams** makes that two or ten minutes, or turns it off. A bot can allow less.
+- While you watch, your app keeps these minutes in memory, never on your disk. They are gone when the stream ends or you leave the call. A usual stream takes about 20 MB a minute. At 250 MB, or 80 MB on a phone, the oldest part goes first, and the bar gets shorter.
+- It works in Chrome, Edge and other browsers of that family, and in Safari and the Mac and iPhone apps where the system is new enough. Elsewhere the control isn't there.
+
+Films and playlists are not live, and everyone in the call sees the same moment of them. To jump in those, ask the bot, if it has a command or a button for that.
+
+When you share your screen, others can't go back in it unless you turn on **Let viewers rewind your screen** before you start. A shared video file can't be rewound by viewers.
+
 ## Push to talk
 
 Open **Settings**, then **Audio**, and turn on push to talk. Choose a key and, if your last words get cut off, raise **Keep listening after you let go**.

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Button } from '@slyng/ui/button';
 	import * as Dialog from '@slyng/ui/dialog';
-	import { toast } from 'svelte-sonner';
+	import { tellProblem } from './developers/problem';
 
 	const {
 		title,
@@ -25,7 +25,7 @@
 			await run();
 			onClose();
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : 'Something went wrong');
+			tellProblem(err, 'Something went wrong');
 		}
 		busy = false;
 	}

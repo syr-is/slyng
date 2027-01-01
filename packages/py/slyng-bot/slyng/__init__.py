@@ -40,6 +40,7 @@ from .data import (
 )
 from .errors import GrantError, SlyngError, SlyngErrorCode
 from .events import (
+    BotEnvironment,
     DeletedCategory,
     DeletedMessage,
     GrantNews,
@@ -144,6 +145,7 @@ __all__ = [
     "Ref",
     "RepliableInteraction",
     "Resumed",
+    "BotEnvironment",
     "Role",
     "RoleInfo",
     "Server",

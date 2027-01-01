@@ -22,6 +22,9 @@ export interface VoiceState {
 }
 
 type Moderated = Pick<VoiceState, 'server_mute' | 'server_deaf'>;
+/** How someone comes in. */
+type Entrance = Moderated &
+	Partial<Pick<VoiceState, 'self_mute' | 'self_deaf' | 'has_camera' | 'has_screen'>>;
 
 /** Only for accounts the server knows are bots. People are in one call at a time. */
 export interface BotJoin {
@@ -77,7 +80,7 @@ export class VoiceService {
 		userId: string,
 		channelId: string,
 		serverId: string,
-		moderated: Moderated,
+		entrance: Entrance,
 		bot?: BotJoin
 	): Promise<{ state: VoiceState; left: VoiceState[] }> {
 		if (!serverId) {
@@ -101,9 +104,9 @@ export class VoiceService {
 				server_id: serverId,
 				self_mute: false,
 				self_deaf: false,
-				...moderated,
 				has_camera: false,
 				has_screen: false,
+				...entrance,
 				joined_at: new Date()
 			};
 			// Nobody sees them in two calls, or in none, while this is saved.
@@ -140,6 +143,10 @@ export class VoiceService {
 			for (const state of left) await this.deleteRow(userId, state);
 			return left;
 		});
+	}
+
+	handOver(state: VoiceState, by: object): void {
+		this.owners.set(state, by);
 	}
 
 	/** Those from before a restart belong to whoever asks first. */

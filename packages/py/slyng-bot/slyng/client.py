@@ -14,7 +14,7 @@ from typing import Any, Literal, Self, TypeVar, Unpack, cast
 from google.protobuf.message import Message as Wire
 
 from . import _core as core
-from ._connection import Connection
+from ._connection import Connection, Timing
 from ._events import EVENTS, TypedEvents
 from ._messages import MessageOptions, Ref, id_of
 from ._methods import SIGNED_AS_BOT
@@ -26,6 +26,7 @@ from .acting import Acting
 from .data import Presence, PresenceOptions, Reaction, Status
 from .errors import SlyngError
 from .events import (
+    BotEnvironment,
     DeletedCategory,
     DeletedMessage,
     GrantNews,
@@ -129,6 +130,8 @@ class Client(TypedEvents):
     :param url: The address of the Slyng site, such as ``https://app.slyng.gg``.
     :param key: The bot's own key, from ``new_bot_key()`` or the page for developers. With it the
         bot can ask people to act for them, and signs what it does. Keep it where the token is.
+    :param expect: ``"production"`` or ``"sandbox"``. With a token of the other kind, logging in
+        fails with ``wrong_environment``, before the bot has seen anything.
     :param allow_insecure: Allow plain http:// to another computer. Anyone in between can then
         read the token.
     """
@@ -139,6 +142,7 @@ class Client(TypedEvents):
         *,
         key: str | None = None,
         presence: PresenceOptions | None = None,
+        expect: Literal["production", "sandbox"] | None = None,
         allow_insecure: bool = False,
     ) -> None:
         self.url = url
@@ -156,9 +160,13 @@ class Client(TypedEvents):
         """Who is in a call, by DID."""
         self.user: User | None = None
         """The bot. None until it is ready."""
+        self.environment: BotEnvironment | None = None
+        """Whether it is the live one. None until it is ready."""
 
         self._key = key
         self._presence = presence
+        self._expect = expect
+        self._refused: SlyngError | None = None
         self._allow_insecure = allow_insecure
         self._listeners: dict[str, list[Callable[..., object]]] = {}
         self._tasks: set[asyncio.Future[Any]] = set()
@@ -276,6 +284,12 @@ class Client(TypedEvents):
         if self._open_rpc:
             raise SlyngError("invalid", "This client is already logged in")
         secret = core.check_token(token if isinstance(token, str) else "")
+        # Tokens from before 1.4.1 don't say. The server does, once the bot is connected.
+        if secret.startswith("slyng_live_"):
+            self._check("production")
+        elif secret.startswith("slyng_sandbox_"):
+            self._check("sandbox")
+        self._refused = None
         rpc = self._open_rpc = Rpc(self.url, secret, self._allow_insecure)
         rpc.sign_own = self._signed
         self._connection = Connection(rpc, self)
@@ -294,7 +308,16 @@ class Client(TypedEvents):
         if not self._ready_now.is_set():
             error = None if running.cancelled() else running.exception()
             await self.close()
-            raise error or _closed()
+            raise self._refused or error or _closed()
+
+    def _check(self, kind: Literal["production", "sandbox"]) -> None:
+        if not self._expect or self._expect == kind:
+            return
+        names = {"production": "the live bot", "sandbox": "a sandbox"}
+        raise SlyngError(
+            "wrong_environment",
+            f"This is the token of {names[kind]}, and the program expects {names[self._expect]}",
+        )
 
     async def wait_closed(self) -> None:
         """Until the client is closed. Raises when the connection is gone for good."""
@@ -318,6 +341,7 @@ class Client(TypedEvents):
             return
         self._open_rpc = self._connection = None
         self._is_ready = False
+        self.environment = None
         if self._own:
             self._own.cancel()
         self._own = self._own_id = None
@@ -434,6 +458,7 @@ class Client(TypedEvents):
             raise SlyngError("not_ready", "The bot is not ready yet")
         if not self._own:
             self._own = asyncio.create_task(self._find_identity(self._key, self.user.id))
+            self._own.add_done_callback(self._forget_failed)
         try:
             return await asyncio.shield(self._own)
         except asyncio.CancelledError:
@@ -441,6 +466,17 @@ class Client(TypedEvents):
             if task and task.cancelling():
                 raise
         raise _closed()
+
+    def _forget_failed(self, asked: asyncio.Task[core.Identity]) -> None:
+        """It may have been the server that was restarting, so not for good."""
+        if asked.cancelled() or not asked.exception():
+            return
+
+        def forget() -> None:
+            if self._own is asked:
+                self._own = None
+
+        asyncio.get_running_loop().call_later(Timing.key_again_ms / 1000, forget)
 
     async def _find_identity(self, key: str, id: str) -> core.Identity:
         own = await own_identity(self._rpc, key, id)
@@ -569,6 +605,18 @@ class Client(TypedEvents):
                 if handle:
                     handle(self, frame)
                 return
+            told = frame.ready.environment
+            kind: Literal["production", "sandbox"] = (
+                "sandbox" if told.kind == "sandbox" else "production"
+            )
+            try:
+                self._check(kind)
+            except SlyngError as error:
+                self._refused = error
+                if self._connection:
+                    self._connection.close()
+                return
+            self.environment = BotEnvironment(kind, told.sandbox_name or None)
             self._start(frame.ready)
             if not self._is_ready:
                 self._is_ready = True
@@ -629,11 +677,16 @@ class Client(TypedEvents):
         if queue is None and first is None:
             return emit()
         rpc = self._open_rpc
+        # It goes on when the message doesn't wait for it any longer, and fills the cache.
+        found = None if first is None else asyncio.ensure_future(first)
+        if found:
+            self._tasks.add(found)
+            found.add_done_callback(self._tasks.discard)
 
         async def turn() -> None:
             waiting: list[Awaitable[object]] = [queue] if queue else []
-            if first is not None:
-                waiting.append(asyncio.wait_for(first, AUTHOR_WAIT_MS / 1000))
+            if found:
+                waiting.append(asyncio.wait({found}, timeout=AUTHOR_WAIT_MS / 1000))
             await asyncio.gather(*waiting, return_exceptions=True)
             if self._queues.get(channel_id) is asyncio.current_task():
                 del self._queues[channel_id]

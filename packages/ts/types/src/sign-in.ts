@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MadeBy } from './integrations.js';
 import { PermissionAnswerSchema, type PermissionAsk } from './grants.js';
 
 /** How many addresses a website can have, and how many secrets at a time. */
@@ -21,7 +22,7 @@ export const BotWebsiteSchema = z.object({
 export type BotWebsite = z.infer<typeof BotWebsiteSchema>;
 
 /** Without the secret itself, which is only shown once. */
-export interface WebsiteSecretView {
+export interface WebsiteSecretView extends MadeBy {
 	id: string;
 	created_at: string;
 }

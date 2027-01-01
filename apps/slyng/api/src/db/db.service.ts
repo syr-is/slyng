@@ -33,6 +33,7 @@ export class DbService implements OnModuleDestroy {
 		await this.db.query(`
 			DEFINE TABLE IF NOT EXISTS server SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_server_owner ON TABLE server COLUMNS owner_id;
+			DEFINE INDEX IF NOT EXISTS idx_server_sandbox ON TABLE server COLUMNS sandbox_did;
 
 			DEFINE TABLE IF NOT EXISTS server_member SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_member_server ON TABLE server_member COLUMNS server_id;
@@ -64,6 +65,19 @@ export class DbService implements OnModuleDestroy {
 			DEFINE INDEX IF NOT EXISTS idx_bot_owner ON TABLE bot COLUMNS owner_id;
 			-- It was on the bot itself while a bot had one token.
 			REMOVE INDEX IF EXISTS idx_bot_token ON TABLE bot;
+			DEFINE INDEX IF NOT EXISTS idx_bot_team ON TABLE bot COLUMNS team_id;
+			DEFINE INDEX IF NOT EXISTS idx_bot_production ON TABLE bot COLUMNS production_did;
+			DEFINE TABLE IF NOT EXISTS bot_team SCHEMALESS;
+			DEFINE TABLE IF NOT EXISTS bot_team_member SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_bot_team_member ON TABLE bot_team_member COLUMNS team_id, user_id UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_bot_team_member_user ON TABLE bot_team_member COLUMNS user_id;
+			DEFINE TABLE IF NOT EXISTS bot_tester SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_bot_tester ON TABLE bot_tester COLUMNS bot_did, user_id UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_bot_tester_user ON TABLE bot_tester COLUMNS user_id;
+			DEFINE TABLE IF NOT EXISTS bot_proposal SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_bot_proposal ON TABLE bot_proposal COLUMNS production_did;
+			DEFINE TABLE IF NOT EXISTS bot_day SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_bot_day ON TABLE bot_day COLUMNS bot_did, day UNIQUE;
 			DEFINE TABLE IF NOT EXISTS bot_token SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_bot_token_hash ON TABLE bot_token COLUMNS token_hash UNIQUE;
 			DEFINE INDEX IF NOT EXISTS idx_bot_token_bot ON TABLE bot_token COLUMNS bot_did;
@@ -305,6 +319,8 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS idp_audit_log SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_idp_audit_actor ON TABLE idp_audit_log COLUMNS actor_did, created_at;
 			DEFINE INDEX IF NOT EXISTS idx_idp_audit_action ON TABLE idp_audit_log COLUMNS action;
+			DEFINE INDEX IF NOT EXISTS idx_idp_audit_team ON TABLE idp_audit_log COLUMNS team_id;
+			DEFINE INDEX IF NOT EXISTS idx_idp_audit_target ON TABLE idp_audit_log COLUMNS target_id;
 		`);
 
 		// Composite-id (id.created_by) indexes speed the DID-scoped story /

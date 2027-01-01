@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from ._tables import GrantErrorCode
 from .data import PollResults
@@ -15,6 +16,15 @@ class Reconnecting:
     attempt: int
     delay: float
     """Seconds until then."""
+
+
+@dataclass(frozen=True, slots=True)
+class BotEnvironment:
+    """Which side of a bot the token is for."""
+
+    kind: Literal["production", "sandbox"]
+    name: str | None
+    """The name of the sandbox."""
 
 
 @dataclass(frozen=True, slots=True)

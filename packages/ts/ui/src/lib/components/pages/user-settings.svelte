@@ -50,6 +50,8 @@
 		setEchoCancellation,
 		setNoiseSuppression,
 		setAutoGainControl,
+		setRewindMinutes,
+		REWIND_MINUTES,
 		audioConstraints,
 		videoConstraints
 	} from '@slyng/app-core/stores/media-settings.svelte';
@@ -602,6 +604,27 @@
 				This preview is local. Turn the camera on in a voice channel to share it.
 			</p>
 		</section>
+
+		<Separator class="my-6" />
+
+		<label class="flex items-center justify-between gap-4">
+			<span>
+				<span class="block text-sm font-medium">Rewind live streams</span>
+				<span class="block text-xs text-muted-foreground">
+					While you watch, the last minutes stay in memory so that you can go back. More minutes
+					need more memory.
+				</span>
+			</span>
+			<select
+				value={settings.rewindMinutes}
+				onchange={(e) => setRewindMinutes(Number(e.currentTarget.value))}
+				class="h-8 rounded-md border border-input bg-background px-2 text-sm"
+			>
+				{#each REWIND_MINUTES as minutes (minutes)}
+					<option value={minutes}>{minutes ? `${minutes} minutes` : 'Off'}</option>
+				{/each}
+			</select>
+		</label>
 	{/if}
 
 	{#if activeTab === 'notifications'}

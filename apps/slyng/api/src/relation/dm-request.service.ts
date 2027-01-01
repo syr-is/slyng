@@ -22,6 +22,7 @@ import {
 	type ChannelParticipantRow,
 	type ChannelRow
 } from '../channel/channel.repository';
+import { SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { BotRepository } from '../integration/integration.repository';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
@@ -54,6 +55,7 @@ export class DmRequestService {
 
 	/** The conversation between these two, made if there is none yet. */
 	async open(from: string, to: string): Promise<ChannelRow> {
+		await this.assertMayMeet(from, to);
 		const existing = await this.reopen(from, to);
 		if (existing) return existing;
 		await this.assertBotMayWrite(from, to);
@@ -98,6 +100,12 @@ export class DmRequestService {
 				this.claim(sender, other.id, bot ? BOT_REQUESTS_PER_HOUR : REQUESTS_PER_HOUR)
 			);
 		}
+	}
+
+	/** An edit reaches them too. */
+	async admitEdit(channel: ChannelRow, sender: string): Promise<void> {
+		const { other } = await this.sides(channel.id, sender);
+		if (other) await this.assertMayMeet(sender, other.user_id);
 	}
 
 	/** Call once a message is stored, with the channel as it was before. */
@@ -163,13 +171,17 @@ export class DmRequestService {
 		}
 	}
 
+	private async assertMayMeet(a: string, b: string): Promise<void> {
+		if (!(await this.policy.mayMeet(a, b))) {
+			throw new ForbiddenException(SANDBOX_ONLY);
+		}
+	}
+
 	/** Bots can't go looking for people. Says whether the sender is one. */
 	private async assertBotMayWrite(from: string, to: string): Promise<boolean> {
 		if (!(await this.isBot(from))) return false;
 		if (!(await this.serversInCommon(from, to)).length) {
-			throw new ForbiddenException(
-				'Bots can only write first to people they share a server with'
-			);
+			throw new ForbiddenException('Bots can only write first to people they share a server with');
 		}
 		return true;
 	}

@@ -31,6 +31,7 @@ import { audioConstraints, getMediaSettings, videoConstraints } from '../stores/
 import { getAuth } from '../stores/auth.svelte';
 import { api } from '../api';
 import { CallEncryption, getCallSecurity } from './call-encryption.svelte';
+import { getRewind, REWINDABLE_SHARE, stopRewind, stopRewinds, syncShare, watchRewinds } from './rewind.svelte';
 import { forgetStream, forgetStreams, isStreamTrack, receiveForStream, syncStream, watchStreams } from './stream-viewer.svelte';
 
 // ── State ──
@@ -94,6 +95,11 @@ export async function joinVoiceChannel(channelId: string): Promise<void> {
 	await encryption.attach(room);
 
 	wireRoomEvents(room);
+	watchRewinds({
+		tap: securing.tap,
+		loudness: (did) => (deafened ? 0 : getSharedVolume(did)),
+		silence: setLoudness
+	});
 	watchStreams({
 		room,
 		box: securing.box,
@@ -184,6 +190,7 @@ export async function leaveVoiceChannel(): Promise<void> {
 	for (const [, el] of audioElements) { el.pause(); el.remove(); }
 	audioElements.clear();
 	forgetStreams();
+	stopRewinds();
 	speakingMap.clear();
 	for (const key of [...activeRemoteVideos.keys()]) {
 		const [uid, src] = key.split(':') as [string, VideoSource];
@@ -222,6 +229,7 @@ export function applyMic() {
 function setDeafened(next: boolean) {
 	deafened = next;
 	for (const [, el] of audioElements) el.muted = next;
+	for (const did of room?.remoteParticipants.keys() ?? []) setLoudness(did);
 }
 
 /** How loud someone's shared screen, file or stream is, from 0 to 1. Not their voice. */
@@ -233,9 +241,16 @@ export function getSharedVolume(did: string): number {
 
 export function setSharedVolume(did: string, volume: number) {
 	sharedVolumes.set(did, volume);
+	setLoudness(did);
+}
+
+/** Of what someone shares. Quiet while you watch something from before. */
+function setLoudness(did: string, silent = !!getRewind(did)?.behind) {
 	for (const pub of room?.remoteParticipants.get(did)?.trackPublications.values() ?? []) {
 		const el = audioElements.get(pub.trackSid);
-		if (el && pub.source === Track.Source.ScreenShareAudio) el.volume = volume;
+		if (!el || pub.source !== Track.Source.ScreenShareAudio) continue;
+		el.volume = getSharedVolume(did);
+		el.muted = deafened || silent;
 	}
 }
 
@@ -330,7 +345,26 @@ function fileStopped() {
 	file?.onStop();
 }
 
-export async function startScreenShare(quality: ShareQuality): Promise<void> {
+/**
+ * One can only go back to a whole picture. Browsers send those when someone
+ * new watches, which may be never.
+ */
+const WHOLE_PICTURE_MS = 4000;
+let wholePictures: ReturnType<typeof setInterval> | undefined;
+
+function sendWholePicture(): void {
+	const { track } = room?.localParticipant.getTrackPublication(Track.Source.ScreenShare) ?? {};
+	if (!track?.sender) return clearInterval(wholePictures);
+	if (track.sender.transform) return encryption?.sendWholePicture(track.mediaStreamID);
+	const parameters = track.sender.getParameters();
+	const encodingOptions = parameters.encodings.map(() => ({ keyFrame: true }));
+	track.sender
+		.setParameters(parameters, { encodingOptions } as RTCSetParameterOptions)
+		.catch(() => {});
+}
+
+/** `rewindable` lets viewers go back in it, each for themselves. */
+export async function startScreenShare(quality: ShareQuality, rewindable = false): Promise<void> {
 	if (!room || !currentChannelId) throw new Error('Not in a voice channel');
 	if (isScreenSharing()) return;
 	const resolution = {
@@ -342,13 +376,18 @@ export async function startScreenShare(quality: ShareQuality): Promise<void> {
 		await room.localParticipant.setScreenShareEnabled(
 			true,
 			{ audio: true, resolution },
-			{ screenShareEncoding: shareEncoding(quality) }
+			{
+				screenShareEncoding: shareEncoding(quality),
+				...(rewindable && { name: REWINDABLE_SHARE })
+			}
 		);
 	} catch (err) {
 		const e = err as DOMException;
 		if (e.name === 'NotAllowedError') throw new ScreenSharePermissionError('denied', 'Permission denied');
 		throw new ScreenSharePermissionError('unknown', e.message || 'Capture failed');
 	}
+	clearInterval(wholePictures);
+	if (rewindable) wholePictures = setInterval(sendWholePicture, WHOLE_PICTURE_MS);
 	notifyVideoState();
 	dispatchLocalVideo();
 }
@@ -541,7 +580,10 @@ function take(participant: RemoteParticipant) {
 function wireRoomEvents(r: Room) {
 	r.on(RoomEvent.TrackPublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => take(participant));
 	r.on(RoomEvent.Reconnected, () => r.remoteParticipants.forEach(take));
-	r.on(RoomEvent.TrackUnpublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => syncStream(participant));
+	r.on(RoomEvent.TrackUnpublished, (_pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+		syncStream(participant);
+		syncShare(participant);
+	});
 	r.on(RoomEvent.DataReceived, (data: Uint8Array, participant?: RemoteParticipant, _kind?: unknown, topic?: string) => {
 		if (participant) receiveForStream(participant.identity, topic, data);
 	});
@@ -558,11 +600,14 @@ function wireRoomEvents(r: Room) {
 			document.body.appendChild(el);
 			audioElements.set(pub.trackSid, el);
 			if (deafened) el.muted = true;
-			if (pub.source === Track.Source.ScreenShareAudio) el.volume = getSharedVolume(uid);
+			setLoudness(uid);
 		} else if (track.kind === Track.Kind.Video && !isStreamTrack(pub)) {
 			const source: VideoSource = pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, track.mediaStream ?? null);
 		}
+		// What is kept to go back to begins with the first picture.
+		syncStream(participant);
+		syncShare(participant);
 	});
 
 	r.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
@@ -574,11 +619,13 @@ function wireRoomEvents(r: Room) {
 			const source: VideoSource = _pub.source === Track.Source.ScreenShare ? 'screen' : 'camera';
 			dispatchRemoteVideo(uid, source, null);
 		}
+		syncShare(participant);
 	});
 
 	r.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
 		const uid = participant.identity;
 		forgetStream(uid);
+		stopRewind(uid);
 		dispatchRemoteVideo(uid, 'camera', null);
 		dispatchRemoteVideo(uid, 'screen', null);
 	});

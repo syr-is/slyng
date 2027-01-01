@@ -49,6 +49,7 @@
 		filters = [],
 		filterSlot,
 		searchPlaceholder = 'Search',
+		searchable = true,
 		initialSort,
 		pageSize = 25,
 		refreshSignal,
@@ -71,6 +72,8 @@
 		/** Invoked for every filter whose `kind === 'custom'`. */
 		filterSlot?: Snippet<[filter: FilterDef, value: unknown, setValue: (v: unknown) => void]>;
 		searchPlaceholder?: string;
+		/** False if `load` can't search. */
+		searchable?: boolean;
 		initialSort?: { field: string; order: 'asc' | 'desc' };
 		pageSize?: number;
 		refreshSignal?: unknown;
@@ -218,7 +221,9 @@
 
 <div class="space-y-3">
 	{#if filters.length > 0}
-		<div class="grid grid-cols-1 gap-2 rounded-md border border-border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
+		<div
+			class="grid grid-cols-1 gap-2 rounded-md border border-border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4"
+		>
 			{#each filters as f (f.key)}
 				<div class="space-y-1">
 					<label
@@ -232,8 +237,7 @@
 						<Input
 							id="filter-{f.key}"
 							value={(filterValues[f.key] as string) ?? ''}
-							oninput={(e) =>
-								setFilter(f.key, (e.currentTarget as HTMLInputElement).value)}
+							oninput={(e) => setFilter(f.key, (e.currentTarget as HTMLInputElement).value)}
 							placeholder={f.placeholder ?? ''}
 							class={'h-8 text-xs ' + (f.mono ? 'font-mono' : '')}
 						/>
@@ -242,16 +246,14 @@
 							id="filter-{f.key}"
 							type="datetime-local"
 							value={(filterValues[f.key] as string) ?? ''}
-							oninput={(e) =>
-								setFilter(f.key, (e.currentTarget as HTMLInputElement).value)}
+							oninput={(e) => setFilter(f.key, (e.currentTarget as HTMLInputElement).value)}
 							class="h-8 text-xs"
 						/>
 					{:else if f.kind === 'select'}
 						<select
 							id="filter-{f.key}"
 							value={(filterValues[f.key] as string) ?? ''}
-							onchange={(e) =>
-								setFilter(f.key, (e.currentTarget as HTMLSelectElement).value)}
+							onchange={(e) => setFilter(f.key, (e.currentTarget as HTMLSelectElement).value)}
 							class="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs shadow-xs"
 						>
 							<option value="">{f.placeholder ?? 'Any'}</option>
@@ -276,10 +278,14 @@
 	{/if}
 
 	<div class="flex items-center justify-between gap-2">
-		<div class="relative max-w-xs flex-1">
-			<Search class="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-			<Input bind:value={q} placeholder={searchPlaceholder} class="pl-8" />
-		</div>
+		{#if searchable}
+			<div class="relative max-w-xs flex-1">
+				<Search
+					class="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input bind:value={q} placeholder={searchPlaceholder} class="pl-8" />
+			</div>
+		{/if}
 		<div class="flex items-center gap-2 text-xs text-muted-foreground">
 			<span>{total} result{total === 1 ? '' : 's'}</span>
 			<select
@@ -334,7 +340,10 @@
 					</tr>
 				{:else if items.length === 0}
 					<tr>
-						<td colspan={columns.length + (actions ? 1 : 0)} class="px-3 py-8 text-center text-sm text-muted-foreground">
+						<td
+							colspan={columns.length + (actions ? 1 : 0)}
+							class="px-3 py-8 text-center text-sm text-muted-foreground"
+						>
 							{emptyLabel}
 						</td>
 					</tr>
@@ -360,16 +369,40 @@
 
 	<div class="flex items-center justify-end gap-1 text-xs">
 		<span class="mr-2 text-muted-foreground">Page {currentPage} of {totalPages}</span>
-		<Button variant="outline" size="icon" disabled={currentPage === 1 || loading} onclick={() => goTo(1)} title="First">
+		<Button
+			variant="outline"
+			size="icon"
+			disabled={currentPage === 1 || loading}
+			onclick={() => goTo(1)}
+			title="First"
+		>
 			<ChevronsLeft class="h-4 w-4" />
 		</Button>
-		<Button variant="outline" size="icon" disabled={currentPage === 1 || loading} onclick={() => goTo(currentPage - 1)} title="Previous">
+		<Button
+			variant="outline"
+			size="icon"
+			disabled={currentPage === 1 || loading}
+			onclick={() => goTo(currentPage - 1)}
+			title="Previous"
+		>
 			<ChevronLeft class="h-4 w-4" />
 		</Button>
-		<Button variant="outline" size="icon" disabled={currentPage === totalPages || loading} onclick={() => goTo(currentPage + 1)} title="Next">
+		<Button
+			variant="outline"
+			size="icon"
+			disabled={currentPage === totalPages || loading}
+			onclick={() => goTo(currentPage + 1)}
+			title="Next"
+		>
 			<ChevronRight class="h-4 w-4" />
 		</Button>
-		<Button variant="outline" size="icon" disabled={currentPage === totalPages || loading} onclick={() => goTo(totalPages)} title="Last">
+		<Button
+			variant="outline"
+			size="icon"
+			disabled={currentPage === totalPages || loading}
+			onclick={() => goTo(totalPages)}
+			title="Last"
+		>
 			<ChevronsRight class="h-4 w-4" />
 		</Button>
 	</div>

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { WEB_URL } from '../lib/env';
 import { makeServer, signUp, type Person } from '../lib/people';
+import { confirmPassword } from '../lib/ui';
 
 const example = fileURLToPath(new URL('../../../../examples/sign-in/server.js', import.meta.url));
 
@@ -31,7 +32,7 @@ async function startWebsite(owner: Person, info: TestInfo, scope: string) {
 		client_type: 'confidential',
 		backchannel_logout_uri: `${origin}/signed-out`
 	});
-	const { secret } = await owner.ok('POST', `${path}/secrets`);
+	const { secret } = await owner.ok('POST', `${path}/secrets`, owner.sure);
 	// From in here it finds the packages of this repository.
 	const dir = info.outputPath('website');
 	mkdirSync(dir, { recursive: true });
@@ -211,9 +212,10 @@ test('the page of a bot registers a website', async ({ browser }, info) => {
 	await addresses.fill('http://shelf.example/back');
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByText('it has to start with https://')).toBeVisible();
-	await addresses.fill('https://shelf.example/back\nhttp://127.0.0.1/back');
+	await addresses.fill('https://shelf.example/back\nhttps://shelf.example/other');
 	await page.getByRole('button', { name: 'Save' }).click();
 	await page.getByRole('button', { name: 'Make a secret' }).click();
+	await confirmPassword(page, maren.password);
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Website secret');
 	await page.screenshot({ path: info.outputPath('secret.png') });

@@ -9,7 +9,7 @@ from typing import Any
 import grpc
 import pytest
 
-from slyng import Client, PresenceOptions, SlyngError
+from slyng import BotEnvironment, Client, PresenceOptions, SlyngError
 from slyng._connection import Timing
 from slyng._url import address_of
 
@@ -57,10 +57,32 @@ async def test_wrong_token(fake: FakeServer) -> None:
     everything = "".join(traceback.format_exception(caught.value, chain=True))
     assert "wrong-token" not in everything.replace('login("wrong-token")', "")
     assert caught.value.__context__ is None and caught.value.__cause__ is None
-    for token in ("", "sec\nret"):
+    for token in ("", "sec\nret", "sec\udc80ret"):
         with pytest.raises(SlyngError) as caught:
             await client.login(token)
         assert caught.value.code == "bad_token" and "sec" not in str(caught.value)
+
+
+async def test_expects_another_environment(fake: FakeServer) -> None:
+    client = Client(fake.url, expect="sandbox")
+    with pytest.raises(SlyngError, match="the live bot") as caught:
+        await client.login("slyng_live_x")
+    assert caught.value.code == "wrong_environment"
+    # An older token doesn't say, so the server has to.
+    started: list[object] = []
+    client.on("ready")(started.append)
+    with pytest.raises(SlyngError) as caught:
+        await client.login(TOKEN)
+    assert caught.value.code == "wrong_environment"
+    assert not started and client.user is None and client.environment is None
+
+
+async def test_knows_its_sandbox(fake: FakeServer) -> None:
+    told = {"kind": "sandbox", "sandbox_name": "Ana"}
+    fake.on_hello = lambda _, stream: fake.ready(stream, environment=told)
+    async with Client(fake.url, expect="sandbox") as client:
+        await client.login(TOKEN)
+        assert client.environment == BotEnvironment("sandbox", "Ana")
 
 
 async def test_token_is_never_shown(connect: Connected, caplog: Any) -> None:

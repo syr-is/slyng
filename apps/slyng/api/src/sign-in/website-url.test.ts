@@ -37,12 +37,37 @@ it.each([
 	'slyng://auth/callback'
 ])('refuses %s', (address) => expect(problem(address)).not.toBeNull());
 
+it("doesn't take the address of the apps for the site's own", () => {
+	const withApps = config({
+		NODE_ENV: 'production',
+		PUBLIC_URL: 'https://chat.example',
+		SLYNG_ALLOWED_ORIGINS: 'tauri://localhost'
+	});
+	const address = 'http://localhost:3000/signed-in';
+	expect(websiteProblem(address, withApps, 'redirect', 'websites')).toBeNull();
+	expect(websiteProblem(address, withApps, 'redirect', 'nothing')).not.toBeNull();
+});
+
 it('allows http on this computer only for developing, and never to tell about removals', () => {
 	const local = config({ PUBLIC_URL: 'http://localhost:5174' });
 	expect(problem('http://localhost:3000/a', 'redirect', local)).toBeNull();
 	expect(problem('http://localhost:5174/a', 'redirect', local)).not.toBeNull();
 	expect(problem('http://127.0.0.1:3000/a', 'logout', local)).toBeNull();
 	expect(problem('http://127.0.0.1:3000/a', 'logout')).not.toBeNull();
+});
+
+it('allows a website on this computer in a sandbox, and in Production only a program', () => {
+	const at = (
+		address: string,
+		own: 'nothing' | 'websites',
+		use: 'redirect' | 'logout' = 'redirect'
+	) => websiteProblem(address, live, use, own);
+	expect(at('http://localhost:3000/back', 'websites')).toBeNull();
+	expect(at('http://127.0.0.1:3000/back', 'websites')).toBeNull();
+	expect(at('http://bot.example/back', 'websites')).not.toBeNull();
+	expect(at('http://localhost.evil.example/back', 'websites')).not.toBeNull();
+	expect(at('http://localhost:3000/left', 'websites', 'logout')).not.toBeNull();
+	expect(at('http://127.0.0.1:3000/back', 'nothing')).not.toBeNull();
 });
 
 it('compares whole addresses, and leaves out the port only on this computer', () => {

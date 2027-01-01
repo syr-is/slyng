@@ -2,7 +2,9 @@
  * A bot in a call, run as a program of its own. It plays a test picture and a
  * tone, or SOURCE, and prints a line of JSON about what it sees and hears every
  * half second. With VERSIONS it offers those of the picture, and every sound
- * track and subtitle that SOURCE has. It takes `pause`, `resume` and
+ * track and subtitle that SOURCE has. With CLOCK the picture and the tone say
+ * how many seconds have passed, see `rewind.ts`. LIVE calls it live, and REWIND
+ * is how many minutes viewers may go back. It takes `pause`, `resume` and
  * `seek <ms>` on its input, and leaves when that is closed.
  */
 
@@ -10,6 +12,8 @@ import { spawn } from 'node:child_process';
 import { Call, createAudioDecoder, Player, probe } from '@slyng/bot/voice';
 
 const { API_URL, TOKEN, CHANNEL_ID, WRONG_KEY, SOURCE, VERSIONS, TONE = '440' } = process.env;
+const { CLOCK, LIVE, REWIND } = process.env;
+const live = { ...(LIVE && { live: true }), ...(REWIND && { rewind: Number(REWIND) }) };
 const authorization = `Bot ${TOKEN}`;
 const WIDTH = 64;
 const HEIGHT = 36;
@@ -115,10 +119,21 @@ const testCard = {
 		...['-f', 'lavfi', '-i', `sine=frequency=${TONE}:sample_rate=48000`]
 	]
 };
-if (VERSIONS) {
+const video = VERSIONS && JSON.parse(VERSIONS);
+if (CLOCK) {
+	// A square for each binary digit of the seconds, and a tone for the last four.
+	const bits = Array.from({ length: 9 }, (_, i) => {
+		const square = `drawbox=x=${100 + 120 * i}:y=300:w=100:h=100:t=fill:c`;
+		return `${square}=black,${square}=white:enable='mod(floor(t/${2 ** i}),2)'`;
+	});
+	const tone = 'aevalsrc=0.4*sin(2*PI*t*(600+200*mod(floor(t)\\,16))):s=48000';
+	const input = ['-re', '-f', 'lavfi', '-i', `${picture},${bits.join(',')}`];
+	input.push('-re', '-f', 'lavfi', '-i', tone);
+	await player.play({ input }, { allowLocal: true, video, ...live });
+} else if (VERSIONS) {
 	const files = { allowFiles: true };
 	const { audio, subtitles } = await probe(SOURCE, files);
-	await player.play(SOURCE, { ...files, video: JSON.parse(VERSIONS), audio, subtitles });
+	await player.play(SOURCE, { ...files, video, audio, subtitles, ...live });
 } else {
 	await player.play(SOURCE ?? testCard, { allowLocal: true });
 }

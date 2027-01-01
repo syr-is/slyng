@@ -7,6 +7,7 @@
 	import CallMemberMenu from './call-member-menu.svelte';
 	import CallMemberStatus from './call-member-status.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
+	import RewindBar from './rewind-bar.svelte';
 	import StreamMenu from './stream-menu.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
@@ -19,6 +20,7 @@
 		type VideoSource, type VideoStreamKey
 	} from '@slyng/app-core/voice/livekit-engine';
 	import { getFit, getStream, type ViewedStream } from '@slyng/app-core/voice/stream-viewer.svelte';
+	import { getRewind } from '@slyng/app-core/voice/rewind.svelte';
 	import { attachStream } from '@slyng/app-core/utils/attach-stream';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
@@ -101,6 +103,8 @@
 	});
 
 	const ON_HOVER = 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 tap:opacity-100';
+	/** In seconds. With less, there is nothing to go back to yet. */
+	const MIN_REWIND = 5;
 	const FITS = { contain: 'object-contain', cover: 'object-cover', fill: 'object-fill' };
 
 	/** Tells the stream how big it is shown, so that it doesn't send more. */
@@ -198,7 +202,7 @@
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div class="fixed inset-0 z-50 flex items-center justify-center bg-black" onclick={exitFullscreen}>
-						{@render video(ft)}
+						{@render video(ft, 'bottom-16', true)}
 						<button type="button" onclick={(e) => { e.stopPropagation(); exitFullscreen(); }} class="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80" title="Leave fullscreen">
 							<Minimize2 class="h-5 w-5" />
 						</button>
@@ -222,7 +226,7 @@
 				<div class="flex h-full gap-3">
 					<div class="group relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
 						{#if expandedTile.kind !== 'avatar'}
-							{@render video(expandedTile)}
+							{@render video(expandedTile, 'bottom-11')}
 						{:else}
 							<Avatar.Root class="h-24 w-24">
 								{#if expProfile.avatar_url}<Avatar.Image src={proxied(expProfile.avatar_url)} alt={expName} />{/if}
@@ -278,9 +282,12 @@
 	{/if}
 {/snippet}
 
-{#snippet video(tile: Tile)}
+{#snippet video(tile: Tile, barPlace: string, barStays = false)}
 	{@const stream = tile.kind === 'screen' && !tile.isSelf ? getStream(tile.userId) : null}
 	{@const fit = tile.kind === 'screen' && !tile.isSelf ? FITS[getFit()] : 'object-contain'}
+	{@const rewind = tile.kind === 'screen' && !tile.isSelf ? getRewind(tile.userId) : null}
+	{@const canRewind = !!rewind && (rewind.available >= MIN_REWIND || rewind.behind > 0)}
+	{@const text = rewind?.behind ? stream?.subtitles && rewind.text : stream?.text}
 	<div class="@container relative h-full w-full" use:measure={stream}>
 		{#if tile.stream}
 			<video autoplay playsinline muted={tile.isSelf} class="absolute inset-0 h-full w-full {fit}" use:attachStream={tile.stream}></video>
@@ -293,10 +300,16 @@
 				{/if}
 			</p>
 		{/if}
-		{#if stream?.text}
-			<p class="pointer-events-none absolute inset-x-2 bottom-9 text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
-				<span class="whitespace-pre-line rounded bg-black/75 box-decoration-clone px-2 py-0.5">{stream.text}</span>
+		{#if rewind?.show}
+			<canvas class="absolute inset-0 h-full w-full bg-black {fit}" data-testid="rewound" use:rewind.show></canvas>
+		{/if}
+		{#if text}
+			<p class="pointer-events-none absolute inset-x-2 {canRewind ? 'bottom-20' : 'bottom-9'} text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
+				<span class="whitespace-pre-line rounded bg-black/75 box-decoration-clone px-2 py-0.5">{text}</span>
 			</p>
+		{/if}
+		{#if rewind && canRewind}
+			<RewindBar {rewind} class="inset-x-2 mx-auto max-w-xl {barPlace} {barStays || rewind.behind ? '' : `${ON_HOVER} focus-within:opacity-100`}" />
 		{/if}
 	</div>
 {/snippet}
@@ -311,7 +324,7 @@
 			{speaking ? 'border-green-500 ring-2 ring-green-500/60' : 'border-border'}"
 	>
 		{#if tile.kind !== 'avatar'}
-			{@render video(tile)}
+			{@render video(tile, 'bottom-9')}
 			<button type="button" onclick={() => handleExpand(tile.id)} class="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100" title="Expand">
 				<Maximize2 class="h-3.5 w-3.5" />
 			</button>

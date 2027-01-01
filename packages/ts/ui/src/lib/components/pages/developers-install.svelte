@@ -89,6 +89,20 @@
 				</Avatar.Root>
 				<h1 class="max-w-full text-xl font-semibold break-words">{bot.display_name}</h1>
 				<p class="max-w-full truncate text-xs text-muted-foreground">Bot · {bot.username}</p>
+				{#if bot.sandbox}
+					<p
+						class="max-w-full rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs break-words"
+					>
+						Sandbox: {bot.sandbox}. Only for trying things out, on servers you own.
+					</p>
+				{/if}
+				{#if bot.maker}
+					<p class="max-w-full text-xs break-words text-muted-foreground">
+						Made by {bot.maker.name}{bot.maker.members.length
+							? `: ${bot.maker.members.join(', ')}`
+							: ''}
+					</p>
+				{/if}
 				{#if bot.description}
 					<p class="max-w-full text-sm break-words whitespace-pre-wrap">{bot.description}</p>
 				{/if}
@@ -101,7 +115,9 @@
 				</Button>
 			{:else if !bot.servers.length}
 				<p class="text-center text-sm text-muted-foreground">
-					You need to manage a server to add a bot to it.
+					{bot.sandbox
+						? 'You need a server of your own to add a sandbox to it. Its page can make one for testing.'
+						: 'You need to manage a server to add a bot to it.'}
 				</p>
 				<Button variant="outline" class="h-11" onclick={leave}>Back</Button>
 			{:else}

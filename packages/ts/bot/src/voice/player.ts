@@ -84,8 +84,16 @@ export interface PlayOptions extends SourceOptions {
 	audioOnly?: boolean;
 	/** Where to start, in milliseconds. Not for live streams. */
 	start?: number;
-	/** Whether to stay with the present after a stall. Found out by itself. */
+	/**
+	 * Whether this happens now: it stays with the present after a stall, and
+	 * viewers can go back in it by themselves. Found out by itself.
+	 */
 	live?: boolean;
+	/**
+	 * How many minutes each viewer may go back in a live stream, for themselves.
+	 * 0 is not at all. Without this, it is up to them. Nothing for anything else.
+	 */
+	rewind?: number;
 }
 
 export type PlayerState = 'idle' | 'buffering' | 'playing' | 'paused';
@@ -202,6 +210,8 @@ interface Session {
 	duration: number | null;
 	paused: boolean;
 	decoded?: Decoded;
+	/** The one whose first picture is there, which is never `decoded` right after a seek. */
+	ready?: Decoded;
 	playout?: Playout;
 	/** Readers waiting for room. */
 	waiting: (() => void)[];
@@ -228,6 +238,8 @@ function fitted(version: Version, { width, height }: RawSize): Version {
 
 /** What each call is showing. One thing at a time. */
 const sources = new WeakMap<Call, Playback>();
+/** Calls that are about to show something else. */
+const taken = new WeakSet<Call>();
 /** What isn't shared in a call anymore, or won't be in a moment. */
 const closings = new WeakMap<Call, Promise<unknown>>();
 
@@ -254,7 +266,14 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 	protected show(call: Call, withCurrent = true): void {
 		if (this.attached.has(call)) return;
 		if (call.isClosed) throw new PlayerError('left', 'The bot is not in the call anymore');
-		sources.get(call)?.release(call, null);
+		// Whoever hears that theirs is over can't take the call back before this is in it.
+		if (taken.has(call)) throw new PlayerError('stopped', 'Something else came on');
+		taken.add(call);
+		try {
+			sources.get(call)?.release(call, null);
+		} finally {
+			taken.delete(call);
+		}
 		sources.set(call, this);
 
 		const reconnecting = () => {
@@ -287,16 +306,17 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 	protected release(call: Call, error: PlayerError | null): void {
 		const attached = this.attached.get(call);
 		if (!attached) return;
-		// What only this call could show has no use without it.
-		if (this.isForOne && this.session) {
-			this.drop(this.session, error ?? new PlayerError('stopped', 'Something else came on'));
-		}
 		attached.stopListening();
 		this.attached.delete(call);
 		if (sources.get(call) === this) sources.delete(call);
 		const { session } = this;
 		const feed = session?.feeds.get(call);
-		if (session && feed) {
+		if (this.isForOne) {
+			// What only this call could show has no use without it. Last, since someone who
+			// hears of it may want to play the next thing.
+			const why = error ?? new PlayerError('stopped', 'Something else came on');
+			if (session) this.drop(session, why);
+		} else if (session && feed) {
 			session.feeds.delete(call);
 			this.unshare(feed);
 			this.encodeWatched(session);
@@ -377,6 +397,9 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			this.drop(this.session, new PlayerError('stopped', 'Something else came on'), true);
 		}
 		const { video, audio = [{}], subtitles = [], width = 1280, height = 720 } = options;
+		if (options.rewind !== undefined && !(options.rewind >= 0)) {
+			throw new RangeError('The minutes to go back can only be 0 or more');
+		}
 		const single = { codec: 'vp8' as const, width, height, fps: options.fps };
 		const versions = options.audioOnly
 			? []
@@ -607,6 +630,7 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		const size = await decoded.size;
 		if (session.decoded !== decoded || (session.picture && !size)) return;
 		session.size = size ?? undefined;
+		session.ready = decoded;
 		if (!session.shared) {
 			session.shared = true;
 			for (const call of this.attached.keys()) void this.offer(session, call);
@@ -692,15 +716,18 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			audio: await Promise.all(audio),
 			subtitles: subtitles.map(({ options }, i) => {
 				return { id: `s${i + 1}`, ...about(options), kind: options.kind ?? 'subtitles' };
-			})
+			}),
+			...(session.live && { live: true, rewind: session.options.rewind })
 		};
 		if (!this.isFed(session, feed)) return;
 		sender.start(offer);
 		feed.sharing = true;
-		this.later(session, WORD_MS, () => {
+		// Not one of the session's timers, which a seek clears.
+		const timer = setTimeout(() => {
 			for (const picture of feed.pictures) picture.watched ??= true;
 			if (this.isFed(session, feed)) this.encodeWatched(session);
-		});
+		}, WORD_MS);
+		timer.unref();
 	}
 
 	/** Unless it was taken out in the meantime. */
@@ -720,6 +747,8 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 	private encodeWatched(session: Session): void {
 		const { size, playout, versions, options } = session;
 		if (this.session !== session || !session.decoded || !size || !playout) return;
+		// After a seek, what is there until the first picture is from before.
+		if (session.ready !== session.decoded) return;
 		const feeds = this.activeFeeds(session);
 		versions.forEach((offered, i) => {
 			const isWanted = feeds.some(({ pictures }) => pictures[i].watched ?? !!offered.encoder);

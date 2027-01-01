@@ -2,6 +2,7 @@
 	import '../app.css';
 	import { Toaster } from '@slyng/ui/sonner';
 	import { ModeWatcher } from 'mode-watcher';
+	import PasswordDialog from '@slyng/ui/fragments/password-dialog.svelte';
 	import SecondFactorDialog from '@slyng/ui/fragments/second-factor-dialog.svelte';
 	import * as Tooltip from '@slyng/ui/tooltip';
 
@@ -43,6 +44,7 @@
 			{@render children?.()}
 		</div>
 	</div>
+	<PasswordDialog />
 	<SecondFactorDialog />
 	<UpdateDialog />
 </Tooltip.Provider>

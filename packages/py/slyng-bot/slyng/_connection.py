@@ -21,6 +21,8 @@ class Timing:
     silence_ms: float = SILENCE_MS
     backoff_ms: float = BACKOFF_MS
     max_backoff_ms: float = MAX_BACKOFF_MS
+    key_again_ms: float = 5_000
+    """After the bot's own key couldn't be looked up. Until then it signs nothing."""
 
 
 class Handlers(Protocol):

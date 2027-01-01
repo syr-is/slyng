@@ -151,20 +151,30 @@ class ServerFrame(_message.Message):
     def __init__(self, sequence: _Optional[int] = ..., ready: _Optional[_Union[Ready, _Mapping[str, object]]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping[str, object]]] = ..., resumed: _Optional[_Union[Resumed, _Mapping[str, object]]] = ..., disconnected: _Optional[_Union[Disconnected, _Mapping[str, object]]] = ..., message_create: _Optional[_Union[Message, _Mapping[str, object]]] = ..., message_update: _Optional[_Union[Message, _Mapping[str, object]]] = ..., message_delete: _Optional[_Union[MessageRef, _Mapping[str, object]]] = ..., reaction_add: _Optional[_Union[ReactionEvent, _Mapping[str, object]]] = ..., reaction_remove: _Optional[_Union[ReactionEvent, _Mapping[str, object]]] = ..., pin_add: _Optional[_Union[PinEvent, _Mapping[str, object]]] = ..., pin_remove: _Optional[_Union[PinEvent, _Mapping[str, object]]] = ..., poll_update: _Optional[_Union[PollEvent, _Mapping[str, object]]] = ..., typing_start: _Optional[_Union[TypingEvent, _Mapping[str, object]]] = ..., thread_update: _Optional[_Union[ThreadEvent, _Mapping[str, object]]] = ..., channel_create: _Optional[_Union[Channel, _Mapping[str, object]]] = ..., channel_update: _Optional[_Union[Channel, _Mapping[str, object]]] = ..., channel_delete: _Optional[_Union[DeletedEvent, _Mapping[str, object]]] = ..., category_create: _Optional[_Union[Category, _Mapping[str, object]]] = ..., category_update: _Optional[_Union[Category, _Mapping[str, object]]] = ..., category_delete: _Optional[_Union[DeletedEvent, _Mapping[str, object]]] = ..., role_create: _Optional[_Union[Role, _Mapping[str, object]]] = ..., role_update: _Optional[_Union[Role, _Mapping[str, object]]] = ..., role_delete: _Optional[_Union[DeletedEvent, _Mapping[str, object]]] = ..., member_update: _Optional[_Union[Member, _Mapping[str, object]]] = ..., member_remove: _Optional[_Union[MemberRef, _Mapping[str, object]]] = ..., presence_update: _Optional[_Union[Presence, _Mapping[str, object]]] = ..., user_update: _Optional[_Union[UserRef, _Mapping[str, object]]] = ..., server_create: _Optional[_Union[Server, _Mapping[str, object]]] = ..., server_update: _Optional[_Union[Server, _Mapping[str, object]]] = ..., server_delete: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., invites_update: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., emojis_update: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., overrides_update: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., voice_state_update: _Optional[_Union[VoiceStateEvent, _Mapping[str, object]]] = ..., user_id_change: _Optional[_Union[UserIdChange, _Mapping[str, object]]] = ..., interaction_create: _Optional[_Union[Interaction, _Mapping[str, object]]] = ..., grant_update: _Optional[_Union[GrantUpdate, _Mapping[str, object]]] = ..., via_bot: _Optional[str] = ...) -> None: ...
 
 class Ready(_message.Message):
-    __slots__ = ("session_id", "user", "servers", "channels", "presences", "voice_states")
+    __slots__ = ("session_id", "user", "servers", "channels", "presences", "voice_states", "environment")
     SESSION_ID_FIELD_NUMBER: _ClassVar[int]
     USER_FIELD_NUMBER: _ClassVar[int]
     SERVERS_FIELD_NUMBER: _ClassVar[int]
     CHANNELS_FIELD_NUMBER: _ClassVar[int]
     PRESENCES_FIELD_NUMBER: _ClassVar[int]
     VOICE_STATES_FIELD_NUMBER: _ClassVar[int]
+    ENVIRONMENT_FIELD_NUMBER: _ClassVar[int]
     session_id: str
     user: User
     servers: _containers.RepeatedCompositeFieldContainer[Server]
     channels: _containers.RepeatedCompositeFieldContainer[Channel]
     presences: _containers.RepeatedCompositeFieldContainer[Presence]
     voice_states: _containers.RepeatedCompositeFieldContainer[VoiceState]
-    def __init__(self, session_id: _Optional[str] = ..., user: _Optional[_Union[User, _Mapping[str, object]]] = ..., servers: _Optional[_Iterable[_Union[Server, _Mapping[str, object]]]] = ..., channels: _Optional[_Iterable[_Union[Channel, _Mapping[str, object]]]] = ..., presences: _Optional[_Iterable[_Union[Presence, _Mapping[str, object]]]] = ..., voice_states: _Optional[_Iterable[_Union[VoiceState, _Mapping[str, object]]]] = ...) -> None: ...
+    environment: Environment
+    def __init__(self, session_id: _Optional[str] = ..., user: _Optional[_Union[User, _Mapping[str, object]]] = ..., servers: _Optional[_Iterable[_Union[Server, _Mapping[str, object]]]] = ..., channels: _Optional[_Iterable[_Union[Channel, _Mapping[str, object]]]] = ..., presences: _Optional[_Iterable[_Union[Presence, _Mapping[str, object]]]] = ..., voice_states: _Optional[_Iterable[_Union[VoiceState, _Mapping[str, object]]]] = ..., environment: _Optional[_Union[Environment, _Mapping[str, object]]] = ...) -> None: ...
+
+class Environment(_message.Message):
+    __slots__ = ("kind", "sandbox_name")
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    SANDBOX_NAME_FIELD_NUMBER: _ClassVar[int]
+    kind: str
+    sandbox_name: str
+    def __init__(self, kind: _Optional[str] = ..., sandbox_name: _Optional[str] = ...) -> None: ...
 
 class Resumed(_message.Message):
     __slots__ = ()

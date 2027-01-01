@@ -31,6 +31,13 @@ export async function givePassword(page: Page, password: string, button = 'Conti
 	await page.getByRole('dialog').getByRole('button', { name: button }).click();
 }
 
+/** The question before something that matters, whatever led to it. */
+export async function confirmPassword(page: Page, password: string) {
+	const ask = page.getByRole('dialog', { name: 'Is it you?' });
+	await ask.getByLabel('Your password').fill(password);
+	await ask.getByRole('button', { name: 'Confirm' }).click();
+}
+
 export async function typeLogin(page: Page, username: string, password: string) {
 	await page.goto('/login');
 	await page.getByRole('button', { name: 'Local account' }).click();

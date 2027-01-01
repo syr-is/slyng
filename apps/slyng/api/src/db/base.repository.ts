@@ -1,6 +1,7 @@
 import type { Surreal, RecordId } from 'surrealdb';
 import { stringToRecordId } from '@slyng/types';
 import { DbService } from './db.service';
+import { retryOnConflict } from './retry-on-conflict';
 
 /** A change that is made together with another one, or not at all. */
 export type Write =
@@ -136,10 +137,9 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 	async findByIds(ids: (RecordId | string)[]): Promise<T[]> {
 		if (!ids.length) return [];
 		const recordIds = ids.map((id) => this.toRecordId(id));
-		const result = await this.db.query<[T[]]>(
-			`SELECT * FROM ${this.tableName} WHERE id IN $ids`,
-			{ ids: recordIds }
-		);
+		const result = await this.db.query<[T[]]>(`SELECT * FROM ${this.tableName} WHERE id IN $ids`, {
+			ids: recordIds
+		});
 		return result[0] ?? [];
 	}
 
@@ -197,9 +197,8 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 			if ('create' in write) return `CREATE $id${i} CONTENT $data${i};`;
 			return 'merge' in write ? `UPDATE $id${i} MERGE $data${i};` : `DELETE $id${i} RETURN BEFORE;`;
 		});
-		const [records] = await this.db.query<[T[]]>(
-			`BEGIN TRANSACTION;\n${lines.join('\n')}\nCOMMIT TRANSACTION;`,
-			values
+		const [records] = await retryOnConflict(() =>
+			this.db.query<[T[]]>(`BEGIN TRANSACTION;\n${lines.join('\n')}\nCOMMIT TRANSACTION;`, values)
 		);
 		return records[0];
 	}
@@ -216,9 +215,6 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 		const conditions = Object.keys(filters)
 			.map((key) => `${key} = $${key}`)
 			.join(' AND ');
-		await this.db.query(
-			`DELETE ${this.tableName} WHERE ${conditions}`,
-			filters
-		);
+		await this.db.query(`DELETE ${this.tableName} WHERE ${conditions}`, filters);
 	}
 }
