@@ -1,6 +1,7 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+	MAX_DASHBOARD_FRIENDS,
 	WsOp,
 	stringToRecordId,
 	type DashboardChoice,
@@ -19,13 +20,15 @@ import { hashToken, newToken } from '../common/access-token';
 import { RateLimit } from '../common/rate-limit';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
-import { IdpAuditService } from '../idp/idp-audit.service';
+import { IdpAuditService, type IdpAuditAction } from '../idp/idp-audit.service';
 import { IdpCryptoService } from '../idp/idp-crypto.service';
 import { IdpPublicService } from '../idp/idp-public.service';
 import { KvService } from '../idp/kv.service';
 import { privateId } from '../idp/private-id';
 import { SiteKeyService } from '../idp/site-key.service';
 import { BotRepository, type BotWithDashboard } from '../integration/integration.repository';
+import { FriendshipRepository, UserBlockRepository } from '../relation/relation.repository';
+import { ServerMemberRepository } from '../server/server.repository';
 import { VoiceService } from '../voice/voice.service';
 import { dashboardProblem } from './dashboard-url';
 import { DashboardVisitRepository, type DashboardVisitRow } from './dashboard.repository';
@@ -42,6 +45,15 @@ interface Pass extends Record<string, unknown> {
 	bot_did: string;
 	channel_id: string;
 	origin: string;
+}
+
+/** What a person is asked about. Agreeing to `friends` includes the profile. */
+export type Shared = 'profile' | 'friends';
+
+/** When it may ask again after a no, if that is still to come. */
+function askAgain(refused: Date | null | undefined): string | null {
+	const at = refused ? new Date(refused).getTime() + ASK_AGAIN_MS : 0;
+	return at > Date.now() ? new Date(at).toISOString() : null;
 }
 
 /** `code` is one of the errors in the dashboards specification. */
@@ -68,7 +80,10 @@ export class DashboardService {
 		private readonly siteKey: SiteKeyService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway,
-		private readonly botAccess: BotAccessService
+		private readonly botAccess: BotAccessService,
+		private readonly friendships: FriendshipRepository,
+		private readonly blocks: UserBlockRepository,
+		private readonly members: ServerMemberRepository
 	) {}
 
 	/** The dashboards this person can open in this channel, call or conversation now. */
@@ -135,14 +150,13 @@ export class DashboardService {
 			// Two at the same moment: the database lets one of them have it.
 			.catch(() => null);
 		if (!pass) throw refuse(401, 'expired', 'Open it again from the app.');
-		const { did, bot, surface } = await this.check(pass);
+		const { did, bot, surface, where } = await this.check(pass);
 		const { token, token_hash } = newToken();
 		await this.kv.set('dashboard_grant', token_hash, pass, GRANT_SECONDS);
 
 		const src = new URL(bot.dashboard.url);
 		src.searchParams.set('site', this.siteKey.origin);
 		const visit = await this.visits.findOne({ user_id: did, bot_did: bot.did });
-		const refused = visit?.refused_at ? new Date(visit.refused_at).getTime() : 0;
 		const { bot_name, bot_avatar_url } = await this.named(bot.did);
 		return {
 			grant: token,
@@ -153,9 +167,11 @@ export class DashboardService {
 			bot_name,
 			bot_avatar_url,
 			surface,
+			in_server: !!where.server_id,
 			shares_profile: !!visit?.shares_profile,
-			ask_again_at:
-				refused + ASK_AGAIN_MS > Date.now() ? new Date(refused + ASK_AGAIN_MS).toISOString() : null
+			ask_again_at: askAgain(visit?.refused_at),
+			shares_friends: !!visit?.shares_profile && !!visit.shares_friends,
+			ask_friends_again_at: askAgain(visit?.friends_refused_at)
 		};
 	}
 
@@ -165,6 +181,13 @@ export class DashboardService {
 		this.limit(this.statements, `${did} ${bot.did}`);
 		const now = Date.now();
 		const visit = await this.visits.findOne({ user_id: did, bot_did: bot.did });
+		// It may have moved away and back, and what they agreed to was for the other origin.
+		const agreed = visit?.origin === origin;
+		const profile = agreed && visit.shares_profile ? await this.sharedProfile(did) : null;
+		const friends =
+			profile && visit?.shares_friends && where.server_id
+				? await this.sharedFriends(did, bot.did, origin, where.server_id)
+				: null;
 		return this.siteKey.signStatement({
 			type: 'slyng.dashboard-launch/0.1',
 			audience: origin,
@@ -175,14 +198,18 @@ export class DashboardService {
 			nonce,
 			issued_at: new Date(now).toISOString(),
 			expires_at: new Date(now + STATEMENT_MS).toISOString(),
-			...(visit?.shares_profile ? { profile: await this.sharedProfile(did) } : {})
+			...(profile ? { profile } : {}),
+			...(friends ? { friends } : {})
 		});
 	}
 
-	/** The person's answer to whether this bot may know who they are. */
-	async answer(grant: string, share: boolean): Promise<void> {
-		const { did, bot } = await this.granted(grant);
-		await this.setSharing(did, bot.did, share);
+	/** The person's answer to whether this bot may know who they are, or who their friends are. */
+	async answer(grant: string, what: Shared, share: boolean): Promise<void> {
+		const { did, bot, where } = await this.granted(grant);
+		if (what === 'friends' && share && !where.server_id) {
+			throw refuse(400, 'not_in_server', 'Friends are only shared in a server.');
+		}
+		await this.setSharing(did, bot.did, what, share);
 	}
 
 	async sharedWith(did: string): Promise<SharedDashboard[]> {
@@ -190,26 +217,46 @@ export class DashboardService {
 			{ user_id: did, shares_profile: true },
 			{ sort: { field: 'updated_at', order: 'desc' } }
 		);
-		return Promise.all(visits.map((visit) => this.named(visit.bot_did)));
+		return Promise.all(
+			visits.map(async (visit) => ({
+				...(await this.named(visit.bot_did)),
+				shares_friends: !!visit.shares_friends
+			}))
+		);
 	}
 
-	/** `share: false` also counts as a no, so the dashboard can't ask again right away. */
-	async setSharing(did: string, botDid: string, share: boolean): Promise<void> {
+	/**
+	 * `share: false` also counts as a no, so the dashboard can't ask again right away. Friends
+	 * are never shared without the profile: one brings the other along, and takes it along.
+	 */
+	async setSharing(did: string, botDid: string, what: Shared, share: boolean): Promise<void> {
 		const visit = await this.visits.findOne({ user_id: did, bot_did: botDid });
 		if (!visit) throw refuse(404, 'not_registered', "You haven't opened this dashboard");
 		const now = new Date();
+		const had = { profile: visit.shares_profile, friends: !!visit.shares_friends };
+		const has = {
+			profile: what === 'profile' ? share : share || had.profile,
+			friends: what === 'friends' ? share : share && had.friends
+		};
+		const answered = (part: Shared) => part === what || has[part] !== had[part];
+		const refused = share ? null : now;
 		await this.visits.merge(visit.id, {
-			shares_profile: share,
-			refused_at: share ? null : now,
+			shares_profile: has.profile,
+			shares_friends: has.friends,
+			...(answered('profile') ? { refused_at: refused } : {}),
+			...(answered('friends') ? { friends_refused_at: refused } : {}),
 			updated_at: now
 		});
-		if (visit.shares_profile !== share) {
+		const record = (action: IdpAuditAction) =>
 			void this.audit.record({
 				actorDid: did,
-				action: share ? 'dashboard_share' : 'dashboard_unshare',
+				action,
 				targetKind: 'identity',
 				targetId: botDid
 			});
+		if (has.profile !== had.profile) record(share ? 'dashboard_share' : 'dashboard_unshare');
+		if (has.friends !== had.friends) {
+			record(share ? 'dashboard_share_friends' : 'dashboard_unshare_friends');
 		}
 		this.changed(did, botDid);
 	}
@@ -229,6 +276,34 @@ export class DashboardService {
 			...(profile?.display_name ? { display_name: profile.display_name } : {}),
 			...(profile?.avatar_url ? { avatar: profile.avatar_url } : {})
 		};
+	}
+
+	/**
+	 * The friends this bot may hear of. They weren't asked, so it is only told of those who
+	 * are in the same server and already tell it who they are themselves.
+	 */
+	private async sharedFriends(
+		did: string,
+		botDid: string,
+		origin: string,
+		serverId: string
+	): Promise<string[]> {
+		const current = (dids: string[]) => dids.map((id) => this.aliases.current(id));
+		const friends = [...new Set(current(await this.friendships.friendsOf(did)))];
+		const [here, sharing, blocked] = (
+			await Promise.all([
+				this.members.membersAmong(stringToRecordId.decode(serverId), friends),
+				this.visits.sharing(botDid, origin, friends),
+				this.blocks.blockedAmong(did, friends)
+			])
+		).map((dids) => new Set(current(dids)));
+		return (
+			friends
+				.filter((id) => id !== did && here.has(id) && sharing.has(id) && !blocked.has(id))
+				// Says nothing about who became a friend when, and a long list ends at the same place.
+				.sort()
+				.slice(0, MAX_DASHBOARD_FRIENDS)
+		);
 	}
 
 	/** Who else is there, and what kind of place it is. */
@@ -299,7 +374,9 @@ export class DashboardService {
 			throw refuse(409, 'not_registered', 'This dashboard has moved. Open it again from the app.');
 		}
 		// The bot can look up who is in a direct message, and nobody agreed to that yet.
-		const where = server ? { server_id: server, channel_id: pass.channel_id } : {};
+		const where: { server_id?: string; channel_id?: string } = server
+			? { server_id: server, channel_id: pass.channel_id }
+			: {};
 		return { did: session.did, bot, surface, where, origin: pass.origin };
 	}
 
@@ -312,6 +389,8 @@ export class DashboardService {
 			origin,
 			shares_profile: false,
 			refused_at: null,
+			shares_friends: false,
+			friends_refused_at: null,
 			updated_at: now
 		};
 		if (visit) await this.visits.merge(visit.id, fresh);
@@ -321,7 +400,7 @@ export class DashboardService {
 		this.changed(did, botDid);
 	}
 
-	private async named(botDid: string): Promise<SharedDashboard> {
+	private async named(botDid: string): Promise<Omit<SharedDashboard, 'shares_friends'>> {
 		const profile = await this.profiles.getPublicProfile(botDid).catch(() => null);
 		return {
 			bot_did: botDid,

@@ -46,14 +46,15 @@ await sendToYourServer(app.init.statement);
 
 `connect` takes the sites that your bot is on. After that you can ask for things:
 
-| Request                                     | What happens                                                             |
-| ------------------------------------------- | ------------------------------------------------------------------------ |
-| `app.request('link.open', { url })`         | Slyng shows the address, asks, and opens it in a tab. `https` only       |
-| `app.request('profile.request', { nonce })` | The person is asked who they are. If they agree, you get a new statement |
-| `app.request('statement.new', { nonce })`   | A new statement, for a new session                                       |
-| `app.close()`                               | Closes the dashboard                                                     |
+| Request                                     | What happens                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `app.request('link.open', { url })`         | Slyng shows the address, asks, and opens it in a tab. `https` only                |
+| `app.request('profile.request', { nonce })` | The person is asked who they are. If they agree, you get a new statement          |
+| `app.request('friends.request', { nonce })` | The person is asked who their friends are. If they agree, you get a new statement |
+| `app.request('statement.new', { nonce })`   | A new statement, for a new session                                                |
+| `app.close()`                               | Closes the dashboard                                                              |
 
-A request that fails has one of the [error codes](/specs/dashboards#errors) as its message, such as `refused`. After a no, you can't ask who someone is again for an hour.
+A request that fails has one of the [error codes](/specs/dashboards#errors) as its message, such as `refused`. After a no, you can't ask the same again for an hour. Each of the two questions has its own hour.
 
 ## Who opened it
 
@@ -78,12 +79,39 @@ It checks the signature with the site's key, that the statement is for your dash
 | `surface`                 | `channel`, `call` or `dm`                                                                         |
 | `server_id`, `channel_id` | Where it was opened. Not in direct messages, as that would say who opened it                      |
 | `profile`                 | `did`, `username`, `display_name` and `avatar`, only if they agreed. All but `did` can be missing |
+| `friends`                 | IDs of their friends, only if they agreed to that as well. See [Friends](#friends)                |
 
 Take the bot's ID from the connected client, or from the statement of a bot you know. It changes once, when Slyng 1.4 gives accounts [new IDs](/specs/post-quantum). `private_id` stays the same.
+
+The same function for Python is `verify_dashboard_launch`, in [Bots in Python](/bots/python#dashboards-and-signing-in).
 
 - Make a new nonce for each statement, keep it on your server, and delete it as soon as it was used.
 - Then make a session of your own. Many browsers block cookies in frames, so keep a token in the page's memory, or use a cookie with `Partitioned; Secure; SameSite=None`.
 - The statement is a snapshot. Before you do something that needs a role, look the member up with your bot.
+
+## Friends
+
+If your dashboard shows many people, offer a button that filters them to someone's friends. This works from Slyng 1.4.2. Ask when they press it, with a new nonce from your server:
+
+```js
+const statement = await app.request('friends.request', { nonce });
+await sendToYourServer(statement);
+```
+
+On your server, `verifyDashboardLaunch` then gives you the list:
+
+```js
+const { profile, friends } = await verifyDashboardLaunch(statement, expected);
+const shown = friends ? everyone.filter((person) => friends.includes(person.did)) : everyone;
+```
+
+- **Update the library first.** `@slyng/bot` and `slyng-bot` up to 1.4.1 don't know `friends` and refuse a statement that has it, with the code `invalid`. That includes the first statement when the person opens the dashboard again. Statements without `friends` work with every version, and nobody gets `friends` unless your page asked for it.
+- Agreeing also shares the profile, so the statement has both.
+- The list only has friends who are in the server where the dashboard was opened, and who share their own profile with your bot. Others are left out, and you aren't told that they exist. So write "No friends here yet" rather than "You have no friends".
+- It has at most 200 IDs. They are sorted by ID, which says nothing about the friendship.
+- It can be empty. If `friends` is missing, they didn't agree, or took it back.
+- In direct messages there is no list, and the request fails with `not_in_server`. Nobody is asked there.
+- Later statements have the list as it is then. If one comes without `friends`, delete the list you kept.
 
 ## Before you publish it
 

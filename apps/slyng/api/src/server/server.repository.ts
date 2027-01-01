@@ -159,6 +159,16 @@ export class ServerMemberRepository extends BaseRepository<ServerMemberRow> {
 	constructor(db: DbService) {
 		super(db);
 	}
+
+	/** Those of `people` who are in this server. */
+	async membersAmong(serverId: RecordId, people: string[]): Promise<string[]> {
+		if (!people.length) return [];
+		const [dids] = await this.db.query<[string[]]>(
+			`SELECT VALUE user_id FROM server_member WHERE server_id = $serverId AND user_id IN $people`,
+			{ serverId, people }
+		);
+		return dids ?? [];
+	}
 }
 
 @Injectable()

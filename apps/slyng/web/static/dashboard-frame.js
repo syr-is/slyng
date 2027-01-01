@@ -24,6 +24,7 @@
 
 	let session;
 	let askAgainAt = 0;
+	let askFriendsAgainAt = 0;
 	let frame = null;
 	let port = null;
 	let helloTimer;
@@ -217,6 +218,7 @@
 	const requests = {
 		'link.open': ({ url }) => openLink(url),
 		'profile.request': ({ nonce }) => shareProfile(nonce),
+		'friends.request': ({ nonce }) => shareFriends(nonce),
 		'statement.new': ({ nonce }) => {
 			if (!isNonce(nonce)) throw 'invalid_message';
 			return statement(nonce);
@@ -243,14 +245,14 @@
 
 	// ── What the person is asked, outside the frame ──
 
-	/** Whether they said yes. The buttons sleep at first: a click meant for the dashboard can't hit them. */
+	/** Whether they said yes, or `less` if they chose that. The buttons sleep at first: a click meant for the dashboard can't hit them. */
 	let waking;
-	async function confirm(title, text, no, yes) {
+	async function confirm(title, text, no, yes, less) {
 		if (question.open) throw 'refused';
 		el('question-title').textContent = title;
 		el('question-text').textContent = text;
-		const buttons = [el('no'), el('yes')];
-		[no, yes].forEach((label, i) => {
+		const buttons = [el('no'), el('yes'), el('less')];
+		[no, yes, less].forEach((label, i) => {
 			buttons[i].textContent = label ?? '';
 			buttons[i].hidden = !label;
 			buttons[i].disabled = true;
@@ -264,7 +266,9 @@
 				answered(true);
 				question.close('yes');
 			};
-			question.onclose = () => answered(question.returnValue === 'yes');
+			buttons[2].onclick = () => question.close('less');
+			question.onclose = () =>
+				answered(question.returnValue === 'less' ? 'less' : question.returnValue === 'yes');
 			question.showModal();
 			clearTimeout(waking);
 			waking = setTimeout(() => {
@@ -290,14 +294,25 @@
 		return true;
 	}
 
+	/** A no, here or in the settings. Neither question comes again for an hour. */
+	function friendsRefused() {
+		session.shares_friends = false;
+		askFriendsAgainAt = Date.now() + HOUR_MS;
+	}
+	function profileRefused() {
+		// The friends went with it.
+		if (session.shares_friends) friendsRefused();
+		session.shares_profile = false;
+		askAgainAt = Date.now() + HOUR_MS;
+	}
+
 	async function shareProfile(nonce) {
 		if (!isNonce(nonce)) throw 'invalid_message';
 		if (session.shares_profile) {
 			const signed = await statement(nonce);
 			if (signed.profile) return signed;
 			// Taken back in the settings meanwhile, which counts as a no.
-			session.shares_profile = false;
-			askAgainAt = Date.now() + HOUR_MS;
+			profileRefused();
 		}
 		if (Date.now() < askAgainAt) throw 'too_soon';
 		const yes = await confirm(
@@ -313,21 +328,54 @@
 		return statement(nonce);
 	}
 
+	async function shareFriends(nonce) {
+		if (!isNonce(nonce)) throw 'invalid_message';
+		if (!session.in_server) throw 'not_in_server';
+		if (session.shares_friends) {
+			const signed = await statement(nonce);
+			if (signed.friends) return signed;
+			if (signed.profile) friendsRefused();
+			else profileRefused();
+		}
+		if (Date.now() < askFriendsAgainAt) throw 'too_soon';
+		const who = session.shares_profile
+			? 'It already knows who you are. It would also get'
+			: 'It would get your ID, username, name and picture, and';
+		const yes = await confirm(
+			`Tell ${session.bot_name} who your friends are?`,
+			`${who} the IDs of your friends in this server. Only friends who told ${session.bot_name} who they are themselves are in the list, so some may be missing. ${session.bot_name} and its website can keep all of this. You can stop sharing in your settings.`,
+			"Don't share",
+			'Share'
+		);
+		if (!yes) askFriendsAgainAt = Date.now() + HOUR_MS;
+		await ask('friends', { grant: session.grant, share: yes });
+		if (!yes) throw 'refused';
+		session.shares_profile = session.shares_friends = true;
+		return statement(nonce);
+	}
+
 	async function showAccess() {
-		const { shares_profile, origin, bot_name } = session;
+		const { shares_profile, shares_friends, origin, bot_name } = session;
 		const knows = shares_profile
 			? 'It knows your ID, username, name and picture, because you agreed to share them.'
 			: "It gets an ID that only this bot has for you, and doesn't learn who you are.";
+		const friends = shares_friends
+			? ' In a server, it also gets the IDs of your friends there who told it who they are.'
+			: '';
 		const stop = await confirm(
 			`What ${new URL(origin).host} can see`,
-			`${knows} Like any website, it sees your IP address. It can't read your messages or do anything as you. It is run by whoever made ${bot_name}, not by this site.`,
+			`${knows}${friends} Like any website, it sees your IP address. It can't read your messages or do anything as you. It is run by whoever made ${bot_name}, not by this site.`,
 			'Close',
-			shares_profile && 'Stop sharing'
+			shares_profile && 'Stop sharing',
+			shares_friends && 'Stop sharing friends'
 		);
 		if (!stop) return;
+		if (stop === 'less') {
+			await ask('friends', { grant: session.grant, share: false });
+			return friendsRefused();
+		}
 		await ask('profile', { grant: session.grant, share: false });
-		session.shares_profile = false;
-		askAgainAt = Date.now() + HOUR_MS;
+		profileRefused();
 	}
 
 	// ── Start ──
@@ -336,6 +384,7 @@
 		if (!ticket) return stop('Open this dashboard from the app.');
 		session = await ask('session', { ticket });
 		askAgainAt = session.ask_again_at ? Date.parse(session.ask_again_at) : 0;
+		askFriendsAgainAt = session.ask_friends_again_at ? Date.parse(session.ask_friends_again_at) : 0;
 		document.title = `${session.name} · ${session.bot_name}`;
 		el('name').textContent =
 			session.name === session.bot_name ? session.name : `${session.name} · ${session.bot_name}`;

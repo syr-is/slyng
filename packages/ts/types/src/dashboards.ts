@@ -53,18 +53,29 @@ export interface DashboardSession {
 	bot_name: string;
 	bot_avatar_url: string | null;
 	surface: DashboardSurface;
+	/** Only there are friends listed, so it isn't asked for them elsewhere. */
+	in_server: boolean;
 	shares_profile: boolean;
 	/** They said no, so it can't ask again before this moment. */
 	ask_again_at: string | null;
+	/** Never without the profile. */
+	shares_friends: boolean;
+	/** The same for their friends. Each has a time of its own. */
+	ask_friends_again_at: string | null;
 }
 
 /** Made by the dashboard's own server, so only it can tell a used one from a new one. */
 export const DashboardNonceSchema = z.string().regex(/^[\w-]{8,200}$/);
 export const DashboardStatementSchema = z.object({ grant: secret, nonce: DashboardNonceSchema });
-export const DashboardProfileSchema = z.object({ grant: secret, share: z.boolean() });
+/** An answer to one of the questions: who they are, or who their friends are. */
+export const DashboardAnswerSchema = z.object({ grant: secret, share: z.boolean() });
+/** The most friends in one statement, which has to fit into a message of 16 KB. */
+export const MAX_DASHBOARD_FRIENDS = 200;
 
 /** A row of `GET /dashboards/shared`: a bot that is told who you are. */
 export interface SharedDashboard {
+	/** It is told who your friends are as well. */
+	shares_friends: boolean;
 	bot_did: string;
 	bot_name: string;
 	bot_avatar_url: string | null;

@@ -79,6 +79,8 @@ Pictures and link previews from other websites come through your site, so those 
 
 Bots can have a [dashboard](/bots/dashboards), which is a website of whoever made the bot. Nothing loads from it until you press **Open**. Then it sees your address, as any website does, and gets an ID for you that no other bot gets. In the desktop and phone apps it opens in a window or sheet of its own, which can't reach the app or your account. It only learns who you are if you agree. **Settings**, then **Bots**, lists those you told, and there you can stop.
 
+A dashboard in a server can also ask who your friends are. If you agree, it learns who you are too, and gets those of your friends who are in that server and told the same bot who they are. You can stop sharing your friends and go on sharing who you are. So if you tell a bot who you are, a friend can let it know that you are friends. Someone you blocked can't.
+
 When you [sign in to another website with Slyng](/bots/sign-in), your site shows you which website it is and what it learns. That can be nothing except that you are the same person each time. Your password never goes there. **Settings**, then **Connections**, lists these websites. If you remove one, it has to ask you again. Websites can have the site tell them, so that they sign you out. They may keep what they already know.
 
 When you follow a link to another website, Slyng asks first. You can add websites you trust under **Trusted domains** in Settings.

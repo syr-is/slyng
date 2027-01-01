@@ -49,6 +49,7 @@ export const FRAME_PAGE = `<!doctype html>
 			<p id="question-text"></p>
 			<div id="answers">
 				<button id="no" type="button"></button>
+				<button id="less" type="button" hidden></button>
 				<button id="yes" type="button"></button>
 			</div>
 		</dialog>

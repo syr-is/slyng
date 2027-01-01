@@ -87,6 +87,11 @@ export const stopSharing = (botDid: string) =>
 	idpJson(`/dashboards/shared/${encodeURIComponent(botDid)}`, {
 		method: 'DELETE'
 	});
+/** It still knows who you are. */
+export const stopSharingFriends = (botDid: string) =>
+	idpJson(`/dashboards/shared/${encodeURIComponent(botDid)}/friends`, {
+		method: 'DELETE'
+	});
 
 /**
  * What can be opened in a channel, call or conversation, kept up to date. Call it

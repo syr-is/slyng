@@ -296,7 +296,7 @@ The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `s
 | `createAudioDecoder()`                  | Turns Opus packets into samples. Use one for each person                                                            |
 | `isPublicAddress(ip)`                   | Whether an IP address is on the internet                                                                            |
 
-`verifyDashboardLaunch(statement, { site, audience, bot, nonce })` comes from `@slyng/bot/dashboard` and checks [who opened your dashboard](/bots/dashboards#who-opened-it). Its errors are a `LaunchError`.
+`verifyDashboardLaunch(statement, { site, audience, bot, nonce })` comes from `@slyng/bot/dashboard` and checks [who opened your dashboard](/bots/dashboards#who-opened-it). What it gives back has `profile` and [`friends`](/bots/dashboards#friends) if the person agreed to share them. Its errors are a `LaunchError`.
 
 `verifyIdToken(token, { site, clientId, nonce })` and `verifyLogoutToken(token, { site, clientId })` come from `@slyng/bot/sign-in` and check [who signed in to your website](/bots/sign-in#without-a-library), and who removed it. Their errors are a `SignInError`.
 

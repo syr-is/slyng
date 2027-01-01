@@ -34,6 +34,17 @@ export class UserBlockRepository extends BaseRepository<UserBlock> {
 		);
 		return rows.length > 0;
 	}
+
+	/** Those of `others` who blocked `did`, or whom `did` blocked. */
+	async blockedAmong(did: string, others: string[]): Promise<string[]> {
+		if (!others.length) return [];
+		const [blocked, blockers] = await this.db.query<[string[], string[]]>(
+			`SELECT VALUE blocked_id FROM user_block WHERE blocker_id = $did AND blocked_id IN $others;
+			 SELECT VALUE blocker_id FROM user_block WHERE blocked_id = $did AND blocker_id IN $others;`,
+			{ did, others }
+		);
+		return [...(blocked ?? []), ...(blockers ?? [])];
+	}
 }
 
 @Injectable()

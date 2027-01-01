@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
-	DashboardProfileSchema,
+	DashboardAnswerSchema,
 	DashboardStatementSchema,
 	DashboardTicketSchema,
 	OpenDashboardSchema
@@ -29,7 +29,7 @@ import { FRAME_PAGE, frameHeaders } from './frame-page';
 class OpenDashboardDto extends dto(OpenDashboardSchema) {}
 class DashboardTicketDto extends dto(DashboardTicketSchema) {}
 class DashboardStatementDto extends dto(DashboardStatementSchema) {}
-class DashboardProfileDto extends dto(DashboardProfileSchema) {}
+class DashboardAnswerDto extends dto(DashboardAnswerSchema) {}
 
 function person(req: AuthedRequest): AuthedUser {
 	if (!req.user || req.user.bot) throw new ForbiddenException('Bots cannot do this');
@@ -77,7 +77,15 @@ export class DashboardController {
 	@SkipServerAccess()
 	@ApiOperation({ summary: 'Stop telling a dashboard who you are' })
 	async unshare(@Param('did') did: string, @Req() req: AuthedRequest) {
-		await this.dashboards.setSharing(person(req).did, did, false);
+		await this.dashboards.setSharing(person(req).did, did, 'profile', false);
+		return { success: true };
+	}
+
+	@Delete('dashboards/shared/:did/friends')
+	@SkipServerAccess()
+	@ApiOperation({ summary: 'Stop telling a dashboard who your friends are' })
+	async unshareFriends(@Param('did') did: string, @Req() req: AuthedRequest) {
+		await this.dashboards.setSharing(person(req).did, did, 'friends', false);
 		return { success: true };
 	}
 
@@ -114,8 +122,19 @@ export class DashboardController {
 	@Post('dashboards/profile')
 	@HttpCode(200)
 	@ApiOperation({ summary: 'Agree or refuse to tell the dashboard who you are' })
-	async profile(@Body() { grant, share }: DashboardProfileDto) {
-		await this.dashboards.answer(grant, share);
+	async profile(@Body() { grant, share }: DashboardAnswerDto) {
+		await this.dashboards.answer(grant, 'profile', share);
+		return { success: true };
+	}
+
+	@Public()
+	@Post('dashboards/friends')
+	@HttpCode(200)
+	@ApiOperation({
+		summary: 'Agree or refuse to tell the dashboard who your friends are, and with that who you are'
+	})
+	async friends(@Body() { grant, share }: DashboardAnswerDto) {
+		await this.dashboards.answer(grant, 'friends', share);
 		return { success: true };
 	}
 }

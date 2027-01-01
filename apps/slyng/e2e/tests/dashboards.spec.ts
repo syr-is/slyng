@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { WsOp } from '@slyng/types';
 import { around, inside, makeDashboardBot, startDashboard } from '../lib/dashboard';
 import { API_URL, BOT_PORT, WEB_URL } from '../lib/env';
-import { makeServer, request, signUp } from '../lib/people';
+import { makeServer, request, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
@@ -183,6 +183,120 @@ test('someone tells a dashboard who they are, and takes it back', async ({ brows
 	await maren.ok('DELETE', `/bots/${did}`, maren.sure);
 	expect(await teo.ok('GET', '/dashboards/shared')).toEqual([]);
 	expect(await sql(`SELECT * FROM dashboard_visit WHERE bot_did = '${did}'`)).toEqual([[]]);
+	site.stop();
+});
+
+test('someone tells a dashboard who their friends are, and takes only that back', async ({
+	browser
+}) => {
+	const names = ['Maren', 'Teo', 'Priya', 'Sam', 'Lior', 'Noor'];
+	const [maren, teo, priya, sam, lior, noor] = await Promise.all(names.map((n) => signUp(n)));
+	const site = await startDashboard();
+	const { did } = await makeDashboardBot(maren, site.url);
+	const space = await makeServer(maren, [teo, priya, sam, noor]);
+	const elsewhere = await makeServer(maren, [lior]);
+	const show = async (id: string): Promise<string> => {
+		await maren.ok('POST', `/servers/${id}/bots`, { did });
+		const body = { name: 'standings', type: 'dashboard', bot_did: did };
+		return (await maren.ok('POST', `/servers/${id}/channels`, body)).id;
+	};
+	const [here, there] = [await show(space.id), await show(elsewhere.id)];
+	for (const friend of [priya, sam, lior]) {
+		await teo.ok('POST', '/users/@me/friends', { user_id: friend.did });
+		await friend.ok('POST', `/users/@me/friends/${encodeURIComponent(teo.did)}/accept`, {});
+	}
+	/** Opens it without a browser, and gives back the grant. */
+	const visit = async (who: Person, channel: string): Promise<string> => {
+		const opening = { bot_did: did, origin: site.origin };
+		const { path } = await who.ok('POST', `/channels/${channel}/dashboards/open`, opening);
+		const { body } = await request('POST', '/dashboards/session', { ticket: path.split('#')[1] });
+		return body.grant;
+	};
+	const share = (what: 'profile' | 'friends', grant: string) =>
+		request('POST', `/dashboards/${what}`, { grant, share: true });
+	// Sam opens it and says nothing. Lior is in another server, and Noor is no friend.
+	const sams = await visit(sam, here);
+	await share('profile', await visit(priya, here));
+	await share('profile', await visit(lior, there));
+	await share('profile', await visit(noor, here));
+
+	const his = await teo.open(browser, `/channels/${space.id}/${here}`, phone);
+	await openButton(his).click();
+	let page = await inside(his, site.origin);
+	const ask = (type: string, nonce: string) =>
+		page.evaluate(([type, nonce]) => (window as any).ask(type, { nonce }), [type, nonce]);
+	const check = (statement: unknown, nonce: string) =>
+		verifyDashboardLaunch(statement, { site: WEB_URL, audience: site.origin, bot: did, nonce });
+	const question = around(his).getByRole('dialog');
+
+	let answer = ask('friends.request', 'nonce-one');
+	await expect(question).toContainText('Tell Umpire who your friends are?');
+	await expect(question).toContainText('It would get your ID, username, name and picture');
+	await expect(question).toContainText('some may be missing');
+	await question.getByRole('button', { name: "Don't share" }).click();
+	expect(await answer).toMatchObject({ error: 'refused' });
+	expect(await ask('friends.request', 'nonce-two')).toMatchObject({ error: 'too_soon' });
+	// That wasn't a no to the smaller question.
+	answer = ask('profile.request', 'nonce-three');
+	await question.getByRole('button', { name: 'Share', exact: true }).click();
+	const known = await check((await answer).value, 'nonce-three');
+	expect(known.profile?.did).toBe(teo.did);
+	expect(known.friends).toBeUndefined();
+
+	await sql(`UPDATE dashboard_visit SET friends_refused_at = NONE WHERE bot_did = '${did}'`);
+	await his.reload();
+	await openButton(his).click();
+	page = await inside(his, site.origin);
+	answer = ask('friends.request', 'nonce-four');
+	await expect(question).toContainText('It already knows who you are');
+	await question.getByRole('button', { name: 'Share', exact: true }).click();
+	const told = await check((await answer).value, 'nonce-four');
+	expect(told).toMatchObject({ profile: { did: teo.did }, friends: [priya.did] });
+	// Not asked a second time, and the list is the one of that moment.
+	await share('profile', sams);
+	await priya.ok('POST', '/users/@me/blocklist', { user_id: teo.did });
+	const { value } = await ask('friends.request', 'nonce-five');
+	expect((await check(value, 'nonce-five')).friends).toEqual([sam.did]);
+
+	await around(his).getByRole('button', { name: 'Access' }).click();
+	expect(await fitsAcross(his)).toBe(true);
+	await question.getByRole('button', { name: 'Stop sharing friends' }).click();
+	await expect
+		.poll(() => teo.ok('GET', '/dashboards/shared'))
+		.toMatchObject([{ bot_did: did, shares_friends: false }]);
+	const less = await check((await ask('statement.new', 'nonce-six')).value, 'nonce-six');
+	expect(less.profile?.did).toBe(teo.did);
+	expect(less.friends).toBeUndefined();
+	expect(await ask('friends.request', 'nonce-seven')).toMatchObject({ error: 'too_soon' });
+
+	// The same in the settings.
+	const grant = await visit(teo, here);
+	await share('friends', grant);
+	await his.goto('/settings?tab=bots');
+	await expect(his.getByText('Also knows your friends')).toBeVisible();
+	expect(await fitsAcross(his)).toBe(true);
+	await his.getByRole('button', { name: 'Stop sharing friends with Umpire' }).click();
+	await expect(his.getByText('Also knows your friends')).toBeHidden();
+	await expect(his.getByRole('button', { name: 'Stop sharing with Umpire' })).toBeVisible();
+
+	// None in direct messages, and none without the profile.
+	await share('friends', grant);
+	const { id: dm } = await teo.ok('POST', '/users/@me/channels', { recipient_id: did });
+	const direct = await visit(teo, dm);
+	const state = async (grant: string) =>
+		(await request('POST', '/dashboards/statement', { grant, nonce: 'nonce-eight' })).body;
+	expect((await state(grant)).friends).toEqual([sam.did]);
+	expect(await state(direct)).toMatchObject({ profile: { did: teo.did } });
+	expect((await state(direct)).friends).toBeUndefined();
+	expect(await share('friends', direct)).toMatchObject({
+		status: 400,
+		body: { code: 'not_in_server' }
+	});
+	await teo.ok('DELETE', `/dashboards/shared/${encodeURIComponent(did)}`);
+	const nobody = await state(grant);
+	expect(nobody.private_id).toBe(told.private_id);
+	expect(nobody.profile).toBeUndefined();
+	expect(nobody.friends).toBeUndefined();
 	site.stop();
 });
 

@@ -6032,6 +6032,30 @@
 				]
 			}
 		},
+		"/api/dashboards/shared/{did}/friends": {
+			"delete": {
+				"operationId": "DashboardController_unshareFriends",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Stop telling a dashboard who your friends are",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
 		"/api/dashboards/session": {
 			"post": {
 				"operationId": "DashboardController_trade",
@@ -6091,7 +6115,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/DashboardProfileDto"
+								"$ref": "#/components/schemas/DashboardAnswerDto"
 							}
 						}
 					}
@@ -6102,6 +6126,31 @@
 					}
 				},
 				"summary": "Agree or refuse to tell the dashboard who you are",
+				"tags": [
+					"dashboards"
+				]
+			}
+		},
+		"/api/dashboards/friends": {
+			"post": {
+				"operationId": "DashboardController_friends",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DashboardAnswerDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Agree or refuse to tell the dashboard who your friends are, and with that who you are",
 				"tags": [
 					"dashboards"
 				]
@@ -14418,7 +14467,7 @@
 					"nonce"
 				]
 			},
-			"DashboardProfileDto": {
+			"DashboardAnswerDto": {
 				"type": "object",
 				"properties": {
 					"grant": {

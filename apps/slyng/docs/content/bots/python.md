@@ -324,6 +324,8 @@ async def check(statement: dict[str, object], nonce: str) -> DashboardLaunch | N
         return None
 ```
 
+The result is a `dict`. It has `profile` and [`friends`](/bots/dashboards#friends) if the person agreed to share them, so use `.get()` for those. Version 1.4.1 and older refuse a statement with `friends`.
+
 For websites that people [sign in](/bots/sign-in) to, `slyng.sign_in` has `verify_id_token()` and `verify_logout_token()`. In a framework without `asyncio`, such as Flask, wrap the call in `asyncio.run()`.
 
 ## Errors
