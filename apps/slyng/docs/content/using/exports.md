@@ -18,6 +18,7 @@ An account file is a zip file with your account in it. Use it as a backup, or to
 | Files in your library          | Block and ignore lists     |
 | Who you follow                 |                            |
 | Bots and websites you approved |                            |
+| The bot teams you are in       |                            |
 
 For an account with a password, the file also holds your key, locked with that password, and is signed so that changes can be noticed. If you keep your key on your own device, the key isn't in the file, and the file isn't signed.
 

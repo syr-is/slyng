@@ -4,6 +4,7 @@ import { GrpcBot } from '../lib/bot';
 import { looks, shots } from '../lib/looks';
 import { makeServer, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
+import { makeExport, openZip, saveExport } from '../lib/transfers';
 import { confirmPassword } from '../lib/ui';
 
 const enc = encodeURIComponent;
@@ -298,4 +299,33 @@ test('status of the live bot, and replacing a token while the old one goes on', 
 	await shots(page, 'status');
 	const kept = (await sql(`SELECT * OMIT id FROM bot_day WHERE bot_did = '${live.did}'`))[0];
 	expect(Object.keys(kept[0]).sort()).toEqual(['bot_did', 'commands', 'day', 'errors']);
+});
+
+test('an account leaves with its sandboxes, and its export says what it tested', async () => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	const live = await makeBot(maren);
+	const trial = await makeSandbox(maren, live.did);
+	const server = await maren.ok('POST', at(trial.did, '/test-servers'));
+	await maren.ok('POST', at(trial.did, '/testers'), { username: teo.username });
+	await accept(teo);
+	await teo.ok('POST', '/bot-teams', { name: 'Night Owls' });
+	await teo.ok('POST', `/invites/${await invite(maren, server.id)}`, {});
+
+	await makeExport(teo);
+	const file = test.info().outputPath('export.zip');
+	await saveExport(teo, file);
+	const said = openZip(file).json('connections.json');
+	expect(said.testing).toMatchObject([{ bot_did: trial.did, state: 'accepted' }]);
+	expect(said.bot_teams).toMatchObject([{ team: 'Night Owls', role: 'owner' }]);
+
+	// Test servers go too, so they don't hold it up like other servers of one's own.
+	await maren.ok('POST', '/account/deletion', { password: maren.password, delete_messages: false });
+	expect((await asBot(trial.token, 'GET', '/bots/@me/environment')).status).toBe(403);
+	const dids = JSON.stringify([live.did, trial.did]);
+	const left = await sql(
+		`SELECT id FROM bot WHERE did IN ${dids}; SELECT id FROM bot_tester WHERE bot_did IN ${dids};
+		 SELECT id FROM server WHERE sandbox_did IN ${dids}; SELECT id FROM local_account WHERE did IN ${dids};`
+	);
+	expect(left).toEqual([[], [], [], []]);
+	expect(await teo.ok('GET', '/servers/@me')).toEqual([]);
 });

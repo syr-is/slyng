@@ -62,10 +62,15 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
          SELECT kind, bot_did, identity, server_id, origin, created_at, expires_at, last_used_at
             FROM connection WHERE did = $did ORDER BY created_at ASC;
          SELECT created_at, statement FROM key_grant WHERE did = $did ORDER BY created_at ASC;
-         SELECT created_at, statement FROM key_revocation WHERE did = $did ORDER BY created_at ASC;",
+         SELECT created_at, statement FROM key_revocation WHERE did = $did ORDER BY created_at ASC;
+         SELECT team_id.name AS team, role, state, created_at
+            FROM bot_team_member WHERE user_id = $did ORDER BY created_at ASC;
+         SELECT bot_did, state, created_at
+            FROM bot_tester WHERE user_id = $did ORDER BY created_at ASC;",
         json!({ "did": did }),
     ))?;
-    let [identity, rotations, profile, former, connections, grants, revocations] = &account[..]
+    let [identity, rotations, profile, former, connections, grants, revocations, teams, testing] =
+        &account[..]
     else {
         anyhow::bail!("database: missing answers");
     };
@@ -165,6 +170,8 @@ fn write(job: &Job, did: &str, file: &mut File) -> Result<Value> {
             "connections": connections,
             "grants": statements(grants),
             "revocations": statements(revocations),
+            "bot_teams": teams,
+            "testing": testing,
         }),
     )?;
 
