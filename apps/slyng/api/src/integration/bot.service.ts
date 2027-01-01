@@ -8,7 +8,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
 	ALL_PERMISSIONS,
+	BOT_ACTIONS,
 	BOTS_PER_PERSON,
+	BOTS_PER_TEAM,
+	mayWithBot,
+	mayWithTeam,
 	Permissions,
 	TOKENS_PER_BOT,
 	stringToRecordId,
@@ -23,6 +27,11 @@ import {
 	type UpdateBot
 } from '@slyng/types';
 import { AccountDeletionService } from '../account-deletion/account-deletion.service';
+import { BotAccessService, type BotAccess } from '../bot-access/bot-access.service';
+import { BotTeamRepository } from '../bot-access/bot-access.repository';
+import { BotNewsService } from '../bot-access/bot-news.service';
+import { BotLeaversService } from '../bot-team/bot-leavers.service';
+import { BotTeamService } from '../bot-team/bot-team.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { MemberAccessService } from '../auth/member-access.service';
 import { UserRepository } from '../auth/user.repository';
@@ -39,6 +48,7 @@ import { MemberService } from '../member/member.service';
 import { RoleService } from '../role/role.service';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
 import { ServerService } from '../server/server.service';
+import type { RecordId } from 'surrealdb';
 import {
 	BotCommandRepository,
 	BotRepository,
@@ -68,22 +78,60 @@ export class BotService {
 		private readonly audit: AuditLogService,
 		private readonly accountAudit: IdpAuditService,
 		private readonly admins: InstanceAdminService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly botAccess: BotAccessService,
+		private readonly teamRows: BotTeamRepository,
+		private readonly teams: BotTeamService,
+		private readonly leavers: BotLeaversService,
+		private readonly news: BotNewsService
 	) {}
 
-	async list(owner: string): Promise<BotView[]> {
-		const rows = await this.bots.findMany(
-			{ owner_id: owner },
-			{ sort: { field: 'created_at', order: 'asc' } }
-		);
-		return Promise.all(rows.map((row) => this.view(row)));
+	/** Their own and those of their teams, each with its sandboxes. */
+	async list(actor: string): Promise<BotView[]> {
+		const rows = await this.botAccess.botsOf(actor);
+		const views = await Promise.all(rows.map((row) => this.viewFor(actor, row)));
+		return views.filter((view) => view !== null);
 	}
 
-	async create(owner: string, input: CreateBot): Promise<{ bot: BotView; token: string }> {
-		if ((await this.bots.count({ owner_id: owner })) >= BOTS_PER_PERSON) {
-			throw new ConflictException(`You can have up to ${BOTS_PER_PERSON} bots`);
+	async get(actor: string, did: string): Promise<BotView> {
+		const view = await this.viewFor(actor, await this.bot(did));
+		if (!view) throw new NotFoundException('Bot not found');
+		return view;
+	}
+
+	async create(
+		actor: string,
+		{ username, display_name, team_id }: CreateBot
+	): Promise<{ bot: BotView; token: string }> {
+		const team = team_id ? await this.roomInTeam(actor, team_id) : null;
+		if (!team) await this.assertRoomFor(actor);
+		const did = await this.newAccount(username, display_name);
+		const now = new Date();
+		const { token, token_hash } = newToken();
+		let row: BotRow;
+		try {
+			row = await this.bots.create({ did, owner_id: actor, created_by: actor, created_at: now });
+			if (team) await this.assign(row, team);
+			await this.tokens.create({
+				bot_did: did,
+				name: 'First token',
+				token_hash,
+				made_by: actor,
+				created_at: now
+			});
+		} catch (err) {
+			// Otherwise its username stays taken by a bot nobody can use.
+			await this.deletion.deleteBot(did);
+			throw err;
 		}
-		const did = await this.accounts.createBotAccount(input.username, input.display_name);
+		row = await this.bot(did);
+		await this.news.about(row, { by: actor, action: 'bot_create' });
+		return { bot: await this.get(actor, did), token };
+	}
+
+	/** The account behind a bot, or a sandbox of one. */
+	async newAccount(username: string, display_name: string): Promise<string> {
+		const did = await this.accounts.createBotAccount(username, display_name);
 		const now = new Date();
 		await this.users.create({
 			did,
@@ -93,26 +141,85 @@ export class BotService {
 			created_at: now,
 			updated_at: now
 		});
-		const { token, token_hash } = newToken();
-		let row: BotRow;
-		try {
-			row = await this.bots.create({ did, owner_id: owner, created_at: now });
-			await this.tokens.create({ bot_did: did, name: 'First token', token_hash, created_at: now });
-		} catch (err) {
-			// Otherwise its username stays taken by a bot nobody can use.
-			await this.deletion.deleteBot(did);
-			throw err;
-		}
-		this.changed(owner, 'bot_create', did);
-		return { bot: await this.view(row), token };
+		return did;
 	}
 
-	async update(owner: string, did: string, input: UpdateBot): Promise<BotView> {
-		let bot = await this.mine(owner, did);
+	// ── Whose it is ─────────────────────────────────────────────────────
+
+	/** Into a team of theirs, or out of a team to themselves. Its sandboxes come along. */
+	async move(actor: string, did: string, teamId: string | null): Promise<BotView> {
+		const bot = await this.bot(did);
+		const before = await this.botAccess.audience(bot);
+		if (teamId) {
+			const team = await this.roomInTeam(actor, teamId);
+			if (String(bot.team_id) === String(team)) {
+				throw new ConflictException('It belongs to this team already');
+			}
+			await this.assign(bot, team);
+		} else {
+			if (!bot.team_id) throw new ConflictException('It belongs to you already');
+			await this.assertRoomFor(actor);
+			if (!(await this.bots.assign(bot, { owner_id: actor, team_id: null })))
+				throw this.changedNow();
+		}
+		// Written down only now that others can see them too.
+		if (bot.owner_id) {
+			const family = [bot, ...(await this.bots.findMany({ production_did: did }))];
+			await this.bots.nameMakers(
+				family.map((one) => one.did),
+				bot.owner_id
+			);
+		}
+		const moved = await this.bot(did);
+		await this.leavers.clearUp(moved);
+		const to = teamId ? (await this.teamRows.findById(teamId))?.name : 'one person';
+		const news = { by: actor, action: 'bot_move' as const, details: `To ${to}` };
+		// Both the team it left and the one it went to have it in their list.
+		if (bot.team_id) this.news.record(bot.team_id, { ...news, target: did });
+		if (moved.team_id) this.news.record(moved.team_id, { ...news, target: did });
+		await this.news.about(moved, { by: actor }, [
+			...before,
+			...(await this.botAccess.audience(moved))
+		]);
+		if (moved.listed) this.listChanged();
+		return this.get(actor, did);
+	}
+
+	private async assign(bot: BotRow, team: RecordId): Promise<void> {
+		if (!(await this.bots.assign(bot, { owner_id: null, team_id: team }))) throw this.changedNow();
+	}
+	private changedNow(): ConflictException {
+		return new ConflictException('Something changed just now. Look again and retry.');
+	}
+
+	private async assertRoomFor(owner_id: string): Promise<void> {
+		if ((await this.bots.count({ owner_id })) >= BOTS_PER_PERSON) {
+			throw new ConflictException(`You can have up to ${BOTS_PER_PERSON} bots`);
+		}
+	}
+
+	/** The team, if this person may add a bot to it. */
+	private async roomInTeam(actor: string, teamId: string): Promise<RecordId> {
+		const team_id = stringToRecordId.decode(teamId);
+		const member = await this.botAccess.memberOf(team_id, actor);
+		if (!member) throw new NotFoundException('Team not found');
+		if (!mayWithTeam(member.role, 'add_bot') || (member.role !== 'owner' && member.bots)) {
+			throw new ForbiddenException('Only admins who manage all bots of the team can add one');
+		}
+		if ((await this.bots.count({ team_id })) >= BOTS_PER_TEAM) {
+			throw new ConflictException(`A team can have up to ${BOTS_PER_TEAM} bots`);
+		}
+		return team_id;
+	}
+
+	// ── Settings ────────────────────────────────────────────────────────
+
+	async update(actor: string, did: string, input: UpdateBot): Promise<BotView> {
+		let bot = await this.bot(did);
 		const { is_public, listed, install_permissions, description, dashboard, ...profile } = input;
 		const problem = dashboard && dashboardProblem(dashboard.url, this.config);
 		if (problem) throw new BadRequestException(problem);
-		const before = await this.view(bot);
+		const before = this.settingsOf(bot, await this.publicProfiles.getPublicProfile(did));
 		const isPublic = is_public ?? before.is_public;
 		// Taking the link away takes it off the list too.
 		const isListed = isPublic && (listed ?? before.listed);
@@ -138,14 +245,18 @@ export class BotService {
 			...(install_permissions === undefined ? {} : { install_permissions }),
 			...(dashboard === undefined ? {} : { dashboard })
 		});
-		if (dashboard === undefined) this.changed(owner);
-		else {
-			this.changed(owner, 'bot_dashboard', did);
+		const changes = Object.keys(input).join(', ').replaceAll('_', ' ');
+		await this.news.about(bot, {
+			by: actor,
+			action: dashboard === undefined ? 'bot_update' : 'bot_dashboard',
+			details: changes
+		});
+		if (dashboard !== undefined) {
 			// Whoever has it on their screen, or a channel for it.
 			this.gateway.emitToEveryone({ op: WsOp.DASHBOARD_UPDATE, d: { bot_did: did } });
 		}
 		if (before.listed || isListed) this.listChanged();
-		return this.view(bot);
+		return this.get(actor, did);
 	}
 
 	/** The site's list. What admins took off it is only for them to see. */
@@ -160,16 +271,19 @@ export class BotService {
 			total,
 			items: await Promise.all(
 				items.map(async (bot) => {
-					const [profile, owner] = await Promise.all([
+					const [profile, owner, team] = await Promise.all([
 						this.publicProfiles.getPublicProfile(bot.did),
-						this.users.findOne({ did: bot.owner_id })
+						bot.owner_id ? this.users.findOne({ did: bot.owner_id }) : null,
+						bot.team_id ? this.teamRows.findById(bot.team_id) : null
 					]);
 					return {
 						did: bot.did,
 						name: profile.display_name ?? '',
 						description: profile.bio ?? '',
 						avatar_url: profile.avatar_url ?? null,
-						owner_did: bot.owner_id,
+						// Apps from before teams show whoever this is. Members stay private.
+						owner_did: bot.owner_id ?? bot.did,
+						...(team && { team_name: team.name }),
 						owner_instance_url: owner?.syr_instance_url,
 						server_count: bot.server_count
 					};
@@ -192,7 +306,7 @@ export class BotService {
 			targetKind: 'identity',
 			targetId: did
 		});
-		this.changed(bot.owner_id);
+		await this.news.about(bot, { by: admin });
 		this.listChanged();
 	}
 
@@ -204,21 +318,21 @@ export class BotService {
 		this.gateway.emitToEveryone({ op: WsOp.BOT_LIST_UPDATE, d: {} });
 	}
 
-	async listTokens(owner: string, did: string): Promise<BotTokenView[]> {
-		await this.mine(owner, did);
+	async listTokens(did: string): Promise<BotTokenView[]> {
+		const bot = await this.bot(did);
 		const rows = await this.tokens.findMany(
 			{ bot_did: did },
 			{ sort: { field: 'created_at', order: 'asc' } }
 		);
-		return rows.map((row) => this.tokenView(row));
+		return Promise.all(rows.map((row) => this.tokenView(row, bot)));
 	}
 
 	async createToken(
-		owner: string,
+		actor: string,
 		did: string,
 		name: string
 	): Promise<{ info: BotTokenView; token: string }> {
-		await this.mine(owner, did);
+		const bot = await this.bot(did);
 		if ((await this.tokens.count({ bot_did: did })) >= TOKENS_PER_BOT) {
 			throw new ConflictException(`A bot can have up to ${TOKENS_PER_BOT} tokens`);
 		}
@@ -227,29 +341,33 @@ export class BotService {
 			bot_did: did,
 			name,
 			token_hash,
+			made_by: actor,
 			created_at: new Date()
 		});
-		this.changed(owner, 'bot_token', did);
-		return { info: this.tokenView(row), token };
+		await this.news.about(bot, { by: actor, action: 'bot_token', details: `Made ${name}` });
+		return { info: await this.tokenView(row, bot), token };
 	}
 
 	/** Whatever is connected with it is cut off. The bot's other tokens go on working. */
-	async revokeToken(owner: string, did: string, tokenId: string): Promise<void> {
-		await this.mine(owner, did);
+	async revokeToken(actor: string, did: string, tokenId: string): Promise<void> {
+		const bot = await this.bot(did);
+		const row = await this.token(did, tokenId);
+		await this.tokens.delete(row.id);
+		await this.gateway.endBotToken(did, tokenId, 'This token was revoked.');
+		await this.news.about(bot, { by: actor, action: 'bot_token', details: `Revoked ${row.name}` });
+	}
+
+	private async token(did: string, tokenId: string): Promise<BotTokenRow> {
 		const rows = await this.tokens.findMany({ bot_did: did });
 		const row = rows.find((r) => stringToRecordId.encode(r.id) === tokenId);
 		if (!row) throw new NotFoundException('Token not found');
-		await this.tokens.delete(row.id);
-		await this.gateway.endBotToken(did, tokenId, 'This token was revoked.');
-		this.changed(owner, 'bot_token', did);
+		return row;
 	}
 
 	async listCommands(
-		owner: string,
 		did: string,
 		page: PaginationOptions
 	): Promise<{ items: BotCommandView[]; total: number }> {
-		await this.mine(owner, did);
 		const { items, total } = await this.commands.findPage(
 			{ bot_did: did },
 			{
@@ -281,11 +399,9 @@ export class BotService {
 	}
 
 	async listServers(
-		owner: string,
 		did: string,
 		page: PaginationOptions
 	): Promise<{ items: BotServerView[]; total: number }> {
-		await this.mine(owner, did);
 		const memberships = await this.members.findMany({ user_id: did });
 		const joined = new Map(
 			memberships.map((m) => [stringToRecordId.encode(m.server_id), m.joined_at])
@@ -313,20 +429,28 @@ export class BotService {
 	}
 
 	/** Its owner needs no say in the server for this: the bot leaves, like anyone can. */
-	async leaveServer(owner: string, did: string, serverId: string): Promise<void> {
-		await this.mine(owner, did);
+	async leaveServer(actor: string, did: string, serverId: string): Promise<void> {
+		const bot = await this.bot(did);
 		if (!(await this.access.isMember(did, serverId))) {
 			throw new NotFoundException('This bot is not in that server');
 		}
+		const server = await this.servers.findById(serverId);
 		await this.memberService.leave(serverId, did);
-		this.changed(owner);
+		await this.news.about(bot, {
+			by: actor,
+			action: 'bot_server_leave',
+			details: server?.name
+		});
 	}
 
-	async delete(owner: string, did: string): Promise<void> {
-		const { listed } = await this.mine(owner, did);
+	async delete(actor: string, did: string): Promise<void> {
+		const bot = await this.bot(did);
+		const audience = await this.botAccess.audience(bot);
+		const { name } = await this.news.person(did);
 		await this.deletion.deleteBot(did);
-		this.changed(owner, 'bot_delete', did);
-		if (listed) this.listChanged();
+		this.news.record(bot.team_id, { by: actor, action: 'bot_delete', target: did, details: name });
+		this.news.refresh([...audience, actor]);
+		if (bot.listed) this.listChanged();
 	}
 
 	async installView(actor: string, did: string): Promise<BotInstallView> {
@@ -360,6 +484,7 @@ export class BotService {
 			display_name: profile.display_name ?? '',
 			description: profile.bio ?? '',
 			avatar_url: profile.avatar_url ?? null,
+			maker: await this.makerOf(bot),
 			permissions: bot.install_permissions ?? '0',
 			commands: commands.flatMap(({ name, bot_permissions }) =>
 				bot_permissions ? [{ name, bot_permissions }] : []
@@ -407,7 +532,7 @@ export class BotService {
 			});
 			await this.roles.assignToMember(serverId, did, stringToRecordId.encode(role.id), actor);
 		}
-		this.changed(bot.owner_id);
+		await this.news.about(bot, { by: actor });
 	}
 
 	/**
@@ -423,25 +548,34 @@ export class BotService {
 	/** A private bot looks to others as if it didn't exist. */
 	private async installable(actor: string, did: string): Promise<BotRow> {
 		const bot = await this.bots.findOne({ did });
-		if (!bot || (!bot.is_public && bot.owner_id !== actor)) {
+		if (!bot || (!bot.is_public && !(await this.botAccess.may(actor, bot, 'write')))) {
 			throw new NotFoundException("This bot is private or doesn't exist");
 		}
 		return bot;
 	}
 
-	private async mine(owner: string, did: string): Promise<BotRow> {
-		const bot = await this.bots.findOne({ did, owner_id: owner });
+	private async bot(did: string): Promise<BotRow> {
+		const bot = await this.bots.findOne({ did });
 		if (!bot) throw new NotFoundException('Bot not found');
 		return bot;
 	}
 
-	private async view(bot: BotRow): Promise<BotView> {
-		const [profile, server_count] = await Promise.all([
-			this.publicProfiles.getPublicProfile(bot.did),
-			this.members.count({ user_id: bot.did })
-		]);
+	/** Who stands behind a bot, for people who decide about it. */
+	private async makerOf(bot: BotRow): Promise<BotInstallView['maker']> {
+		const maker = await this.news.makerOf(bot);
+		const { team } = await this.news.ownerOf(bot);
+		const shown = team?.show_members ? await this.teams.everyoneIn(team.id) : [];
+		const people = await Promise.all(shown.map((did) => this.news.person(did)));
+		return maker ? { ...maker, members: people.map((person) => person.name) } : undefined;
+	}
+
+	private async viewFor(actor: string, bot: BotRow): Promise<BotView | null> {
+		const access = await this.botAccess.with(actor, bot);
+		return access && this.view(access);
+	}
+
+	private settingsOf(bot: BotRow, profile: PublicProfile) {
 		return {
-			did: bot.did,
 			username: profile.username ?? '',
 			display_name: profile.display_name ?? '',
 			description: profile.bio ?? '',
@@ -450,33 +584,35 @@ export class BotService {
 			listed: !!bot.listed,
 			list_blocked: !!bot.list_blocked,
 			install_permissions: bot.install_permissions ?? '0',
-			dashboard: bot.dashboard ?? null,
-			server_count
+			dashboard: bot.dashboard ?? null
 		};
 	}
 
-	private tokenView(row: BotTokenRow): BotTokenView {
+	private async view({ bot, production, kind, role }: BotAccess): Promise<BotView> {
+		const [profile, server_count, team] = await Promise.all([
+			this.publicProfiles.getPublicProfile(bot.did),
+			this.members.count({ user_id: bot.did }),
+			production.team_id ? this.teamRows.findById(production.team_id) : null
+		]);
+		return {
+			did: bot.did,
+			...this.settingsOf(bot, profile),
+			server_count,
+			team: team && { id: stringToRecordId.encode(team.id), name: team.name },
+			role,
+			can: BOT_ACTIONS.filter((action) => mayWithBot(role, kind, action))
+		};
+	}
+
+	private async tokenView(row: BotTokenRow, bot: BotRow): Promise<BotTokenView> {
 		return {
 			id: stringToRecordId.encode(row.id),
 			name: row.name,
 			created_at: new Date(row.created_at).toISOString(),
-			last_used_at: row.last_used_at ? new Date(row.last_used_at).toISOString() : null
+			last_used_at: row.last_used_at ? new Date(row.last_used_at).toISOString() : null,
+			...(await this.news.madeBy(row.made_by, bot))
 		};
 	}
-
-	private changed(
-		owner: string,
-		action?: 'bot_create' | 'bot_token' | 'bot_dashboard' | 'bot_delete',
-		did?: string
-	): void {
-		this.gateway.emitToUser(owner, { op: WsOp.INTEGRATIONS_UPDATE, d: {} });
-		if (action) {
-			void this.accountAudit.record({
-				actorDid: owner,
-				action,
-				targetKind: 'identity',
-				targetId: did
-			});
-		}
-	}
 }
+
+type PublicProfile = Awaited<ReturnType<IdpPublicService['getPublicProfile']>>;

@@ -5,12 +5,11 @@ import {
 	NotFoundException
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { WEBSITE_SECRETS, WsOp, type BotWebsite, type BotWebsiteView } from '@slyng/types';
+import { WEBSITE_SECRETS, type BotWebsite, type BotWebsiteView } from '@slyng/types';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { hashToken, newToken } from '../common/access-token';
-import { ChatGateway } from '../gateway/chat.gateway';
+import { BotNewsService } from '../bot-access/bot-news.service';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
-import { IdpAuditService } from '../idp/idp-audit.service';
 import { BotRepository, type BotRow } from '../integration/integration.repository';
 import { websiteProblem } from './website-url';
 
@@ -23,16 +22,15 @@ export class WebsiteService {
 		private readonly config: ConfigService,
 		private readonly bots: BotRepository,
 		private readonly aliases: IdentityAliasRepository,
-		private readonly audit: IdpAuditService,
-		private readonly gateway: ChatGateway
+		private readonly news: BotNewsService
 	) {}
 
-	async view(owner: string, did: string): Promise<BotWebsiteView> {
-		return toView(await this.mine(owner, did));
+	async view(did: string): Promise<BotWebsiteView> {
+		return this.toView(await this.bot(did));
 	}
 
-	async save(owner: string, did: string, website: BotWebsite): Promise<BotWebsiteView> {
-		const bot = await this.mine(owner, did);
+	async save(actor: string, did: string, website: BotWebsite): Promise<BotWebsiteView> {
+		const bot = await this.bot(did);
 		const { redirect_uris, backchannel_logout_uri } = website;
 		const problem =
 			redirect_uris.map((uri) => websiteProblem(uri, this.config, 'redirect')).find(Boolean) ??
@@ -43,20 +41,20 @@ export class WebsiteService {
 			// A secret that isn't kept anymore shouldn't come back to life later.
 			...(website.client_type === 'public' ? { website_secrets: null } : {})
 		});
-		this.changed(owner, did);
-		return toView(saved);
+		await this.changed(actor, bot, 'Addresses');
+		return this.toView(saved);
 	}
 
 	/** Nobody can sign in to it anymore, and what it got stops working. */
-	async remove(owner: string, did: string): Promise<BotWebsiteView> {
-		const bot = await this.mine(owner, did);
+	async remove(actor: string, did: string): Promise<BotWebsiteView> {
+		const bot = await this.bot(did);
 		const saved = await this.bots.merge(bot.id, { website: null, website_secrets: null });
-		this.changed(owner, did);
-		return toView(saved);
+		await this.changed(actor, bot, 'Removed the website');
+		return this.toView(saved);
 	}
 
-	async addSecret(owner: string, did: string): Promise<{ secret: string }> {
-		const bot = await this.mine(owner, did);
+	async addSecret(actor: string, did: string): Promise<{ secret: string }> {
+		const bot = await this.bot(did);
 		if (bot.website?.client_type !== 'confidential') {
 			throw new BadRequestException('Only a website with a server of its own has a secret');
 		}
@@ -65,21 +63,26 @@ export class WebsiteService {
 			throw new ConflictException(`A website can have up to ${WEBSITE_SECRETS} secrets`);
 		}
 		const { token, token_hash } = newToken();
-		const added = { id: randomUUID(), hash: token_hash, created_at: new Date() };
+		const added = {
+			id: randomUUID(),
+			hash: token_hash,
+			made_by: actor,
+			created_at: new Date()
+		};
 		await this.bots.merge(bot.id, { website_secrets: [...secrets, added] });
-		this.changed(owner, did);
+		await this.changed(actor, bot, 'Made a secret');
 		return { secret: token };
 	}
 
-	async removeSecret(owner: string, did: string, id: string): Promise<BotWebsiteView> {
-		const bot = await this.mine(owner, did);
+	async removeSecret(actor: string, did: string, id: string): Promise<BotWebsiteView> {
+		const bot = await this.bot(did);
 		const secrets = bot.website_secrets ?? [];
 		if (!secrets.some((s) => s.id === id)) throw new NotFoundException('Secret not found');
 		const saved = await this.bots.merge(bot.id, {
 			website_secrets: secrets.filter((s) => s.id !== id)
 		});
-		this.changed(owner, did);
-		return toView(saved);
+		await this.changed(actor, bot, 'Ended a secret');
+		return this.toView(saved);
 	}
 
 	/** By its client ID, which may be the one the bot had before. */
@@ -99,27 +102,26 @@ export class WebsiteService {
 		});
 	}
 
-	private async mine(owner: string, did: string): Promise<BotRow> {
-		const bot = await this.bots.findOne({ did, owner_id: owner });
+	private async bot(did: string): Promise<BotRow> {
+		const bot = await this.bots.findOne({ did });
 		if (!bot) throw new NotFoundException('Bot not found');
 		return bot;
 	}
 
-	private changed(owner: string, did: string): void {
-		this.gateway.emitToUser(owner, { op: WsOp.INTEGRATIONS_UPDATE, d: {} });
-		void this.audit.record({
-			actorDid: owner,
-			action: 'bot_website',
-			targetKind: 'identity',
-			targetId: did
-		});
+	private changed(actor: string, bot: BotRow, details: string): Promise<void> {
+		return this.news.about(bot, { by: actor, action: 'bot_website', details });
+	}
+
+	private async toView(bot: BotRow): Promise<BotWebsiteView> {
+		return {
+			website: bot.website ?? null,
+			secrets: await Promise.all(
+				(bot.website_secrets ?? []).map(async ({ id, created_at, made_by }) => ({
+					id,
+					created_at: new Date(created_at).toISOString(),
+					...(made_by && (await this.news.madeBy(made_by, bot)))
+				}))
+			)
+		};
 	}
 }
-
-const toView = (bot: BotRow): BotWebsiteView => ({
-	website: bot.website ?? null,
-	secrets: (bot.website_secrets ?? []).map(({ id, created_at }) => ({
-		id,
-		created_at: new Date(created_at).toISOString()
-	}))
-});

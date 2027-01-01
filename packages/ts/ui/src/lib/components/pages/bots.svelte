@@ -96,9 +96,10 @@
 						<h2 class="text-sm font-medium [overflow-wrap:anywhere]">{bot.name}</h2>
 						<p class="line-clamp-3 text-sm [overflow-wrap:anywhere]">{bot.description}</p>
 						<p class="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-							By <span title={federatedHandle(owner, bot.owner_did)}
-								>{displayName(owner, bot.owner_did)}</span
-							>
+							By {#if bot.team_name}{bot.team_name}{:else}<span
+									title={federatedHandle(owner, bot.owner_did)}
+									>{displayName(owner, bot.owner_did)}</span
+								>{/if}
 							· {bot.server_count === 1 ? '1 server' : `${bot.server_count} servers`}
 						</p>
 						<div class="mt-2 flex flex-wrap gap-2">

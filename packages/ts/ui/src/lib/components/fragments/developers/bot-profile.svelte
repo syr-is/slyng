@@ -3,13 +3,14 @@
 	import { Button } from '@slyng/ui/button';
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
-	import { deleteBot, updateBot } from '@slyng/app-core/stores/integrations.svelte';
+	import { deleteBot, mayWith, updateBot } from '@slyng/app-core/stores/integrations.svelte';
 	import { BotProfileSchema, type BotView } from '@slyng/types';
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
 	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import ImageField from '../image-field.svelte';
+	import BotOwner from './bot-owner.svelte';
 
 	const { bot }: { bot: BotView } = $props();
 
@@ -43,34 +44,38 @@
 </script>
 
 <h1 class="mb-4 text-xl font-semibold">Profile</h1>
-<form method="POST" use:enhance class="space-y-4">
-	<Form.Field {form} name="display_name">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Name</Form.Label>
-				<Input {...props} bind:value={$data.display_name} autocomplete="off" />
-			{/snippet}
-		</Form.Control>
-		<Form.FieldErrors />
-	</Form.Field>
-	<ImageField label="Picture" value={avatar} onChange={(url) => (avatar = url)} />
-	<Form.Field {form} name="description">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Description</Form.Label>
-				<textarea
-					{...props}
-					bind:value={$data.description}
-					rows="4"
-					class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs"
-				></textarea>
-			{/snippet}
-		</Form.Control>
-		<Form.Description>Shown on its profile and on the install page.</Form.Description>
-		<Form.FieldErrors />
-	</Form.Field>
-	<Form.Button disabled={$submitting}>Save</Form.Button>
+<form method="POST" use:enhance>
+	<fieldset disabled={!mayWith(bot, 'write')} class="space-y-4">
+		<Form.Field {form} name="display_name">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Name</Form.Label>
+					<Input {...props} bind:value={$data.display_name} autocomplete="off" />
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
+		<ImageField label="Picture" value={avatar} onChange={(url) => (avatar = url)} />
+		<Form.Field {form} name="description">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Description</Form.Label>
+					<textarea
+						{...props}
+						bind:value={$data.description}
+						rows="4"
+						class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs"
+					></textarea>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>Shown on its profile and on the install page.</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+		<Form.Button disabled={$submitting}>Save</Form.Button>
+	</fieldset>
 </form>
+
+<BotOwner {bot} />
 
 <dl class="mt-8 space-y-2 rounded-lg border border-border bg-card p-4 text-xs">
 	<div class="flex justify-between gap-4">
@@ -83,7 +88,9 @@
 	</div>
 </dl>
 
-<Button variant="destructive" class="mt-8" onclick={() => (deleting = true)}>Delete bot</Button>
+{#if mayWith(bot, 'delete')}
+	<Button variant="destructive" class="mt-8" onclick={() => (deleting = true)}>Delete bot</Button>
+{/if}
 
 {#if deleting}
 	<ConfirmDialog

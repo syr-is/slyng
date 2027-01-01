@@ -53,6 +53,12 @@
 			"import": "./dist/second-factor.svelte.js",
 			"default": "./dist/second-factor.svelte.js"
 		},
+		"./confirm": {
+			"types": "./dist/confirm.svelte.d.ts",
+			"svelte": "./dist/confirm.svelte.js",
+			"import": "./dist/confirm.svelte.js",
+			"default": "./dist/confirm.svelte.js"
+		},
 		"./account-security": {
 			"types": "./dist/account-security.d.ts",
 			"svelte": "./dist/account-security.js",

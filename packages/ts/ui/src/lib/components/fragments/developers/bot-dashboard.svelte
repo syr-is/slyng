@@ -2,7 +2,7 @@
 	import { Button } from '@slyng/ui/button';
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
-	import { updateBot } from '@slyng/app-core/stores/integrations.svelte';
+	import { mayWith, updateBot } from '@slyng/app-core/stores/integrations.svelte';
 	import { BotDashboardSchema, type BotView, type DashboardSurface } from '@slyng/types';
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
@@ -55,57 +55,59 @@
 	A website of yours that people can open from the app. It runs in a locked frame, and only learns
 	who someone is if they agree.
 </p>
-<form method="POST" use:enhance class="space-y-4">
-	<Form.Field {form} name="name">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Name</Form.Label>
-				<Input {...props} bind:value={$data.name} autocomplete="off" />
-			{/snippet}
-		</Form.Control>
-		<Form.FieldErrors />
-	</Form.Field>
-	<Form.Field {form} name="url">
-		<Form.Control>
-			{#snippet children({ props })}
-				<Form.Label>Address</Form.Label>
-				<Input
-					{...props}
-					bind:value={$data.url}
-					inputmode="url"
-					autocomplete="off"
-					placeholder="https://dash.example.com/slyng"
-				/>
-			{/snippet}
-		</Form.Control>
-		<Form.Description>
-			On a domain of its own. If you move it to another one, everyone is asked again before it
-			opens.
-		</Form.Description>
-		<Form.FieldErrors />
-	</Form.Field>
-	<Form.Fieldset {form} name="surfaces">
-		<Form.Legend>Where it opens</Form.Legend>
-		<div class="rounded-lg border border-border bg-card px-3">
-			{#each places as place (place.id)}
-				<SwitchRow
-					label={place.label}
-					hint={place.hint}
-					checked={$data.surfaces.includes(place.id)}
-					onChange={(on) => toggle(place.id, on)}
-				/>
-			{/each}
+<form method="POST" use:enhance>
+	<fieldset disabled={!mayWith(bot, 'write')} class="space-y-4">
+		<Form.Field {form} name="name">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Name</Form.Label>
+					<Input {...props} bind:value={$data.name} autocomplete="off" />
+				{/snippet}
+			</Form.Control>
+			<Form.FieldErrors />
+		</Form.Field>
+		<Form.Field {form} name="url">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Address</Form.Label>
+					<Input
+						{...props}
+						bind:value={$data.url}
+						inputmode="url"
+						autocomplete="off"
+						placeholder="https://dash.example.com/slyng"
+					/>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				On a domain of its own. If you move it to another one, everyone is asked again before it
+				opens.
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+		<Form.Fieldset {form} name="surfaces">
+			<Form.Legend>Where it opens</Form.Legend>
+			<div class="rounded-lg border border-border bg-card px-3">
+				{#each places as place (place.id)}
+					<SwitchRow
+						label={place.label}
+						hint={place.hint}
+						checked={$data.surfaces.includes(place.id)}
+						onChange={(on) => toggle(place.id, on)}
+					/>
+				{/each}
+			</div>
+			<Form.FieldErrors />
+		</Form.Fieldset>
+		<div class="flex flex-wrap gap-2">
+			<Form.Button disabled={$submitting}>Save</Form.Button>
+			{#if bot.dashboard}
+				<Button type="button" variant="outline" onclick={() => (removing = true)}>
+					Remove dashboard
+				</Button>
+			{/if}
 		</div>
-		<Form.FieldErrors />
-	</Form.Fieldset>
-	<div class="flex flex-wrap gap-2">
-		<Form.Button disabled={$submitting}>Save</Form.Button>
-		{#if bot.dashboard}
-			<Button type="button" variant="outline" onclick={() => (removing = true)}>
-				Remove dashboard
-			</Button>
-		{/if}
-	</div>
+	</fieldset>
 </form>
 
 {#if removing}

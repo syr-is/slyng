@@ -180,7 +180,7 @@ test('someone tells a dashboard who they are, and takes it back', async ({ brows
 	// With the bot goes all that was kept about its visitors.
 	await request('POST', '/dashboards/profile', { grant: body.grant, share: true });
 	expect(await teo.ok('GET', '/dashboards/shared')).toHaveLength(1);
-	await maren.ok('DELETE', `/bots/${did}`);
+	await maren.ok('DELETE', `/bots/${did}`, maren.sure);
 	expect(await teo.ok('GET', '/dashboards/shared')).toEqual([]);
 	expect(await sql(`SELECT * FROM dashboard_visit WHERE bot_did = '${did}'`)).toEqual([[]]);
 	site.stop();

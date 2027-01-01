@@ -3,6 +3,7 @@
 	import { Button } from '@slyng/ui/button';
 	import {
 		listBotServers,
+		mayWith,
 		onIntegrationsChange,
 		removeBotFromServer,
 		type PageParams
@@ -16,6 +17,7 @@
 	import PaginatedTable from '../paginated-table.svelte';
 
 	const { bot }: { bot: BotView } = $props();
+	const mayChange = $derived(mayWith(bot, 'write'));
 	let refreshSignal = $state(0);
 	let removing = $state<BotServerView | null>(null);
 	onMount(() => onIntegrationsChange(() => refreshSignal++));
@@ -32,7 +34,9 @@
 
 <div class="mb-4 flex items-center justify-between gap-4">
 	<h1 class="text-xl font-semibold">Servers</h1>
-	<Button href="/bots/{encodeURIComponent(bot.did)}/install" class="h-9">Add to a server</Button>
+	{#if mayChange}
+		<Button href="/bots/{encodeURIComponent(bot.did)}/install" class="h-9">Add to a server</Button>
+	{/if}
 </div>
 <PaginatedTable
 	columns={[{ key: 'name', label: 'Server', sortable: true }]}
@@ -56,14 +60,16 @@
 		</div>
 	{/snippet}
 	{#snippet actions(server: BotServerView)}
-		<Button
-			variant="destructive"
-			class="h-9"
-			aria-label="Remove from {server.name}"
-			onclick={() => (removing = server)}
-		>
-			Remove
-		</Button>
+		{#if mayChange}
+			<Button
+				variant="destructive"
+				class="h-9"
+				aria-label="Remove from {server.name}"
+				onclick={() => (removing = server)}
+			>
+				Remove
+			</Button>
+		{/if}
 	{/snippet}
 </PaginatedTable>
 

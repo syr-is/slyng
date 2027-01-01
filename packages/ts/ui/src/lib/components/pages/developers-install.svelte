@@ -89,6 +89,13 @@
 				</Avatar.Root>
 				<h1 class="max-w-full text-xl font-semibold break-words">{bot.display_name}</h1>
 				<p class="max-w-full truncate text-xs text-muted-foreground">Bot · {bot.username}</p>
+				{#if bot.maker}
+					<p class="max-w-full text-xs break-words text-muted-foreground">
+						Made by {bot.maker.name}{bot.maker.members.length
+							? `: ${bot.maker.members.join(', ')}`
+							: ''}
+					</p>
+				{/if}
 				{#if bot.description}
 					<p class="max-w-full text-sm break-words whitespace-pre-wrap">{bot.description}</p>
 				{/if}

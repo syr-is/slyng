@@ -9,6 +9,8 @@ import {
 	type CommandInput
 } from '@slyng/types';
 import { MemberAccessService } from '../auth/member-access.service';
+import { BotAccessService } from '../bot-access/bot-access.service';
+import { BotNewsService } from '../bot-access/bot-news.service';
 import { ChannelRepository } from '../channel/channel.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { BotRepository, type BotCommandRow } from '../integration/integration.repository';
@@ -38,7 +40,9 @@ export class CommandService {
 		private readonly members: ServerMemberRepository,
 		private readonly access: MemberAccessService,
 		private readonly roles: RoleService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly botAccess: BotAccessService,
+		private readonly news: BotNewsService
 	) {}
 
 	async list(bot: string, serverId?: string): Promise<Command[]> {
@@ -59,8 +63,8 @@ export class CommandService {
 	}
 
 	private async announce(bot: string, serverId?: string): Promise<void> {
-		const owner = (await this.bots.findOne({ did: bot }))?.owner_id;
-		if (owner) this.gateway.emitToUser(owner, { op: WsOp.INTEGRATIONS_UPDATE, d: {} });
+		const row = await this.bots.findOne({ did: bot });
+		if (row) this.news.refresh(await this.botAccess.audience(row));
 		const servers = serverId
 			? [serverId]
 			: (await this.members.findMany({ user_id: bot })).map((m) =>

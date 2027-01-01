@@ -5,6 +5,7 @@
 	import {
 		createBotToken,
 		listBotTokens,
+		mayWith,
 		onIntegrationsChange,
 		revokeBotToken
 	} from '@slyng/app-core/stores/integrations.svelte';
@@ -21,9 +22,12 @@
 	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import SecretDialog from '../secret-dialog.svelte';
+	import MadeBy from './made-by.svelte';
+	import { tellProblem } from './problem';
 
 	const { bot }: { bot: BotView } = $props();
 
+	const mayChange = $derived(mayWith(bot, 'secrets'));
 	let tokens = $state<BotTokenView[] | null>(null);
 	let secret = $state<{ name: string; token: string } | null>(null);
 	let revoking = $state<BotTokenView | null>(null);
@@ -50,7 +54,7 @@
 				secret = { name: info.name, token };
 				await load();
 			} catch (err) {
-				toast.error(err instanceof Error ? err.message : "Couldn't create the token");
+				tellProblem(err, "Couldn't create the token");
 			}
 		}
 	});
@@ -73,15 +77,18 @@
 						Created {formatAgo(token.created_at)} ·
 						{token.last_used_at ? `Last used ${formatAgo(token.last_used_at)}` : 'Never used'}
 					</p>
+					<MadeBy {bot} of={token} />
 				</div>
-				<Button
-					variant="destructive"
-					class="h-9"
-					aria-label="Revoke {token.name}"
-					onclick={() => (revoking = token)}
-				>
-					Revoke
-				</Button>
+				{#if mayChange}
+					<Button
+						variant="destructive"
+						class="h-9"
+						aria-label="Revoke {token.name}"
+						onclick={() => (revoking = token)}
+					>
+						Revoke
+					</Button>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -91,7 +98,7 @@
 	</p>
 {/if}
 
-{#if tokens && tokens.length < TOKENS_PER_BOT}
+{#if mayChange && tokens && tokens.length < TOKENS_PER_BOT}
 	<form method="POST" use:enhance>
 		<Form.Field {form} name="name">
 			<Form.Control>

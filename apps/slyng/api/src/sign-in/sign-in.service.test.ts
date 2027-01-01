@@ -95,6 +95,11 @@ function site() {
 			return { did, username: did.slice(8), display_name: did === user.did ? 'Ines' : 'Umpire' };
 		}
 	};
+	const news: any = {
+		about: vi.fn(),
+		madeBy: async (did: string) => ({ made_by: { did, name: 'Maren' } }),
+		ownerOf: async () => ({ team: null, person: bot.owner_id })
+	};
 	const users: any = { findOne: async () => ({ syr_instance_url: SITE }) };
 	const crypto: any = { serverSecret: () => 'a secret only for this test' };
 	const siteKey = new SiteKeyService(kv, crypto, config);
@@ -105,8 +110,7 @@ function site() {
 			merge: async (_: unknown, change: any) => Object.assign(bot, change)
 		} as any,
 		aliases,
-		audit,
-		gateway
+		news
 	);
 	const claims = new ClaimsService(
 		config,
@@ -148,7 +152,8 @@ function site() {
 		users,
 		profiles,
 		kv,
-		siteKey
+		siteKey,
+		news
 	);
 	const logout = new LogoutService(config, connections, websites, claims, aliases, siteKey);
 	return {
@@ -445,14 +450,11 @@ it('makes two secrets, shows them once, and keeps only their hashes', async () =
 	await add();
 	await expect(add()).rejects.toThrow('up to 2');
 	expect(JSON.stringify(on.bot)).not.toContain(secret);
-	const view = await on.websites.view('did:syr:maren', 'did:syr:bot');
+	const view = await on.websites.view('did:syr:bot');
 	expect(JSON.stringify(view)).not.toContain(on.bot.website_secrets[0].hash);
 	expect(on.websites.isReally(on.bot, secret)).toBe(true);
 	await on.websites.removeSecret('did:syr:maren', 'did:syr:bot', view.secrets[0].id);
 	expect(on.websites.isReally(on.bot, secret)).toBe(false);
-	await expect(on.websites.view('did:syr:ines', 'did:syr:bot')).rejects.toMatchObject({
-		status: 404
-	});
 });
 
 it('tells a website when someone removes it, under both IDs of the bot, and tries again', async () => {

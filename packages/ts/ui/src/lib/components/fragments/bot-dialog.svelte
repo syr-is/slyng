@@ -3,15 +3,22 @@
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
 	import { createBot } from '@slyng/app-core/stores/integrations.svelte';
-	import { CreateBotSchema, type BotView } from '@slyng/types';
+	import { CreateBotSchema, type BotTeamView, type BotView } from '@slyng/types';
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
 	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
 
 	const {
+		teams = [],
 		onCreated,
 		onClose
-	}: { onCreated: (bot: BotView, token: string) => void; onClose: () => void } = $props();
+	}: {
+		/** That a bot can be made for. */
+		teams?: BotTeamView[];
+		onCreated: (bot: BotView, token: string) => void;
+		onClose: () => void;
+	} = $props();
+	let team = $state('');
 
 	const form = superForm(defaults(zod4(CreateBotSchema)), {
 		SPA: true,
@@ -20,7 +27,7 @@
 		onUpdate: async ({ form: f }) => {
 			if (!f.valid) return;
 			try {
-				const { bot, token } = await createBot(f.data);
+				const { bot, token } = await createBot({ ...f.data, team_id: team || undefined });
 				onClose();
 				onCreated(bot, token);
 			} catch (err) {
@@ -58,6 +65,18 @@
 				</Form.Control>
 				<Form.FieldErrors />
 			</Form.Field>
+			{#if teams.length}
+				<label class="block space-y-2">
+					<span class="block text-sm font-medium">Belongs to</span>
+					<select
+						bind:value={team}
+						class="flex h-10 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs md:text-sm"
+					>
+						<option value="">You</option>
+						{#each teams as one (one.id)}<option value={one.id}>{one.name}</option>{/each}
+					</select>
+				</label>
+			{/if}
 			<Dialog.Footer>
 				<Form.Button disabled={$submitting}>Create bot</Form.Button>
 			</Dialog.Footer>

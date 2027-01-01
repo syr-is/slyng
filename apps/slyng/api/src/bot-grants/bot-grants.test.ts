@@ -81,11 +81,12 @@ describe('asking someone', () => {
 			{ current: (did: string) => did, former: () => undefined } as any,
 			{ record: vi.fn() } as any,
 			{ emitToUser } as any,
-			{ changed: vi.fn() } as any
+			{ changed: vi.fn() } as any,
+			{ makerOf: async () => ({ name: 'Maren', team: false }) } as any
 		);
 	});
 
-	const request = (more: Partial<GrantRequest> = {}, signer = own) =>
+	const request = (more: Partial<GrantRequest> = {}, signer = own, now = Date.now()) =>
 		signStatement(
 			{
 				type: 'syr.grant-request/0.1',
@@ -100,8 +101,8 @@ describe('asking someone', () => {
 				],
 				depth: 0,
 				suggested_days: null,
-				issued_at: new Date().toISOString(),
-				expires_at: new Date(Date.now() + 600_000).toISOString(),
+				issued_at: new Date(now).toISOString(),
+				expires_at: new Date(now + 600_000).toISOString(),
 				nonce: randomText(),
 				...more
 			} as GrantRequest,
@@ -265,10 +266,14 @@ describe("a bot's own key", () => {
 			} as any,
 			{ findOne: async () => ({ did: BOT, owner_id: OWNER }) } as any,
 			{ origin: SITE } as any,
-			{ getPublicProfile: async () => ({ display_name: 'Scorekeeper' }) } as any,
+			{ findById: async () => ({ made_by: OWNER }) } as any,
 			{ tell: vi.fn(async () => undefined) } as any,
-			{ record: vi.fn() } as any,
-			{ emitToUser } as any
+			{ audience: async () => [OWNER, INES], may: async (did: string) => did === OWNER } as any,
+			{
+				person: async () => ({ name: 'Scorekeeper' }),
+				about: vi.fn(),
+				refresh: (dids: string[], d: object) => dids.forEach((did) => emitToUser(did, { d }))
+			} as any
 		);
 		const prove = async (signer = seedSigner(newSeed())) => {
 			const { challenge, site } = await service.challenge(BOT);
@@ -278,14 +283,15 @@ describe("a bot's own key", () => {
 	};
 	const bot = { bot: true } as const;
 
-	it('needs a proof that counts once, and the creator hears of it', async () => {
+	it('needs a proof that counts once, and whoever handles its keys hears of it', async () => {
 		const { service, prove, emitToUser } = world();
 		const proof = await prove();
 		const other = { ...proof, key: seedSigner(newSeed()).key };
 		await expect(service.register(BOT, bot, { proof: other })).rejects.toThrow("doesn't fit");
 		await service.register(BOT, bot, { proof });
-		expect(emitToUser.mock.calls[0]).toMatchObject([OWNER, { d: { new_key_for: 'Scorekeeper' } }]);
-		await expect(service.register(BOT, { owner: OWNER }, { proof })).rejects.toThrow('too long');
+		// Not whoever may only look at the bot.
+		expect(emitToUser.mock.calls).toEqual([[OWNER, { d: { new_key_for: 'Scorekeeper' } }]]);
+		await expect(service.register(BOT, { person: OWNER }, { proof })).rejects.toThrow('too long');
 	});
 
 	it('keeps its key when the bot gets a new ID', async () => {
@@ -297,16 +303,16 @@ describe("a bot's own key", () => {
 		expect(rows.map((row) => row.key)).toEqual([`${key.key}#g0`, key.key]);
 	});
 
-	it('can only be replaced by the creator, also after it ended', async () => {
+	it('can only be replaced by a person, also after it ended', async () => {
 		const { service, prove, endOne } = world();
 		await service.register(BOT, bot, { proof: await prove() });
 		const again = async (by: any, more = {}) =>
 			service.register(BOT, by, { proof: await prove(), ...more });
 		await expect(again(bot)).rejects.toThrow('had a key before');
 		await expect(again(bot, { replace: true })).rejects.toThrow('had a key before');
-		await expect(again({ owner: OWNER })).rejects.toThrow('has a key already');
+		await expect(again({ person: OWNER })).rejects.toThrow('has a key already');
 		const since = '2027-01-01T00:00:00.000Z';
-		await again({ owner: OWNER }, { replace: true, compromised_since: since });
+		await again({ person: OWNER }, { replace: true, compromised_since: since });
 		expect(endOne).toHaveBeenCalledWith(BOT, 'g0', {
 			reason: 'replaced',
 			compromised: { since: new Date(since) }

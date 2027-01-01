@@ -6,6 +6,7 @@
 		endBotKey,
 		getBotKey,
 		makeBotKey,
+		mayWith,
 		onIntegrationsChange
 	} from '@slyng/app-core/stores/integrations.svelte';
 	import { formatAgo } from '@slyng/app-core/utils/date';
@@ -13,10 +14,13 @@
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import SecretDialog from '../secret-dialog.svelte';
+	import MadeBy from './made-by.svelte';
+	import { tellProblem } from './problem';
 	import SwitchRow from './switch-row.svelte';
 
 	const { bot }: { bot: BotView } = $props();
 
+	const mayChange = $derived(mayWith(bot, 'secrets'));
 	let key = $state<BotKeyView | null>();
 	let secret = $state<string | null>(null);
 	let busy = $state(false);
@@ -48,7 +52,7 @@
 			asking = null;
 			await load();
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "That didn't work");
+			tellProblem(err, "That didn't work");
 		}
 		busy = false;
 	}
@@ -75,11 +79,14 @@
 				Created {formatAgo(key.created_at)} ·
 				{key.last_used_at ? `Last used ${formatAgo(key.last_used_at)}` : 'Never used'}
 			</p>
+			<MadeBy {bot} of={key} />
 		</div>
-		<div class="flex flex-wrap gap-2">
-			<Button variant="outline" class="h-9" onclick={() => open('replace')}>Replace</Button>
-			<Button variant="destructive" class="h-9" onclick={() => open('end')}>End key</Button>
-		</div>
+		{#if mayChange}
+			<div class="flex flex-wrap gap-2">
+				<Button variant="outline" class="h-9" onclick={() => open('replace')}>Replace</Button>
+				<Button variant="destructive" class="h-9" onclick={() => open('end')}>End key</Button>
+			</div>
+		{/if}
 	</div>
 	<p class="mt-4 text-sm text-muted-foreground">
 		What people allowed already goes on without this key. To end that too, delete the bot or ask
@@ -89,7 +96,7 @@
 	<p class="mb-4 rounded-lg border border-border p-6 text-center text-sm text-muted-foreground">
 		No key yet. A program that has one of its own can also register it with the bot's token.
 	</p>
-	<Button disabled={busy} onclick={create}>Create key</Button>
+	{#if mayChange}<Button disabled={busy} onclick={create}>Create key</Button>{/if}
 {/if}
 
 {#if asking}

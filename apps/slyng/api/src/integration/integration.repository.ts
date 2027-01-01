@@ -11,7 +11,19 @@ import { DbService } from '../db/db.service';
 export interface BotRow extends Record<string, unknown> {
 	id: RecordId;
 	did: string;
-	owner_id: string;
+	/**
+	 * Who it belongs to: one person, or a team. A sandbox has neither, as it belongs to
+	 * whoever its Production belongs to. Ask `BotAccessService`, never this.
+	 */
+	owner_id?: string | null;
+	team_id?: RecordId | null;
+	created_by?: string;
+	/** Only a sandbox has these. */
+	production_did?: string;
+	sandbox_name?: string;
+	ends_at?: Date | null;
+	/** It was cut off because of that. */
+	ended?: boolean;
 	description?: string | null;
 	/** Anyone may add it to a server they manage, through its install link. */
 	is_public?: boolean;
@@ -32,6 +44,8 @@ export interface BotRow extends Record<string, unknown> {
 export interface WebsiteSecret {
 	id: string;
 	hash: string;
+	/** Missing from those made before 1.4.1. */
+	made_by?: string;
 	created_at: Date;
 }
 export type BotWithDashboard = BotRow & { dashboard: BotDashboard };
@@ -65,6 +79,50 @@ export class BotRepository extends BaseRepository<BotRow> {
 		return { items: items ?? [], total };
 	}
 
+	/**
+	 * Hands a bot over, if it still belongs to whom it did. It also writes to the team, so
+	 * that the database refuses if that is being deleted.
+	 */
+	async assign(
+		bot: BotRow,
+		to: { owner_id: string; team_id: null } | { owner_id: null; team_id: RecordId }
+	): Promise<boolean> {
+		const results = await this.db.queryRaw(
+			`BEGIN TRANSACTION;
+			 IF $team != NULL {
+				IF (SELECT VALUE id FROM ONLY $team) IS NONE { THROW 'no team' };
+				UPDATE $team SET changed_at = time::now() RETURN NONE;
+			 };
+			 LET $changed = (UPDATE $id SET owner_id = $owner, team_id = $team
+				WHERE (owner_id ?? NULL) = $was_owner AND (team_id ?? NULL) = $was_team RETURN AFTER);
+			 IF array::len($changed) != 1 { THROW 'moved meanwhile' };
+			 COMMIT TRANSACTION;`,
+			{
+				id: bot.id,
+				owner: to.owner_id,
+				team: to.team_id,
+				was_owner: bot.owner_id ?? null,
+				was_team: bot.team_id ?? null
+			}
+		);
+		const errors = results.flatMap((r) => (r.status === 'ERR' ? [String(r.result)] : []));
+		if (!errors.length) return true;
+		if (errors.some((e) => /no team|moved meanwhile|conflict/i.test(e))) return false;
+		throw new Error(errors.find((e) => !e.includes('not executed')) ?? errors[0]);
+	}
+
+	/** Secrets from before anyone wrote down who made them are its owner's. */
+	async nameMakers(dids: string[], owner: string): Promise<void> {
+		await this.db.query(
+			`UPDATE bot_token SET made_by = $owner WHERE bot_did IN $dids AND made_by IS NONE RETURN NONE;
+			 UPDATE key_grant SET made_by = $owner WHERE bot_did IN $dids AND did = bot_did
+				AND made_by IS NONE RETURN NONE;
+			 UPDATE bot SET website_secrets[WHERE made_by IS NONE].made_by = $owner
+				WHERE did IN $dids AND type::is::array(website_secrets) RETURN NONE;`,
+			{ dids, owner }
+		);
+	}
+
 	async withDashboard(dids: string[]): Promise<BotWithDashboard[]> {
 		const [rows] = await this.db.query<[BotWithDashboard[]]>(
 			`SELECT * FROM bot WHERE did IN $dids AND type::is::object(dashboard)`,
@@ -89,6 +147,10 @@ export interface BotTokenRow extends Record<string, unknown> {
 	bot_did: string;
 	name: string;
 	token_hash: string;
+	/** Missing from those made before 1.4.1. */
+	made_by?: string;
+	/** Another one took its place, and this one works until then. */
+	ends_at?: Date | null;
 	last_used_at?: Date | null;
 	created_at: Date;
 }

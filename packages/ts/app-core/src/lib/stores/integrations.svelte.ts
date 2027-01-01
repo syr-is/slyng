@@ -2,6 +2,7 @@
 
 import {
   WsOp,
+  type BotAction,
   type BotCommandView,
   type BotInstallView,
   type BotKeyView,
@@ -20,6 +21,7 @@ import {
   type WebhookView,
 } from "@slyng/types";
 import { makeProof, newSeed, seedSigner, seedToText } from "@slyng/key-trees";
+import { withConfirm } from "../confirm.svelte";
 import { getHost } from "../host.js";
 import { idpJson, RequestError } from "../idp-fetch.js";
 import { displayName, resolveProfile } from "./profiles.svelte";
@@ -42,15 +44,28 @@ export const createBot = (input: CreateBot) =>
   idpJson<{ bot: BotView; token: string }>("/bots", post(input));
 export const updateBot = (did: string, input: UpdateBot) =>
   idpJson<BotView>(bot(did), patch(input));
+/** A live one wants the password before. */
 export const deleteBot = (did: string) =>
-  idpJson(bot(did), { method: "DELETE" });
+  withConfirm((confirm) =>
+    idpJson(bot(did), { method: "DELETE", body: JSON.stringify(confirm) }),
+  );
+/** Into a team, or with null out of it to yourself. */
+export const moveBot = (did: string, team_id: string | null) =>
+  withConfirm((confirm) =>
+    idpJson<BotView>(`${bot(did)}/move`, post({ team_id, ...confirm })),
+  );
+/** What you can do with a bot. Without teams on the site that is everything. */
+export const mayWith = ({ can }: BotView, action: BotAction) =>
+  can?.includes(action) ?? true;
 
 export const listBotTokens = (did: string) =>
   idpJson<BotTokenView[]>(`${bot(did)}/tokens`);
 export const createBotToken = (did: string, name: string) =>
-  idpJson<{ info: BotTokenView; token: string }>(
-    `${bot(did)}/tokens`,
-    post({ name }),
+  withConfirm((confirm) =>
+    idpJson<{ info: BotTokenView; token: string }>(
+      `${bot(did)}/tokens`,
+      post({ name, ...confirm }),
+    ),
   );
 export const revokeBotToken = (did: string, id: string) =>
   idpJson(`${bot(did)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
@@ -71,18 +86,25 @@ export async function makeBotKey(
   replace?: { compromised_since?: string },
 ): Promise<string> {
   const seed = newSeed();
-  const { challenge, site } = await idpJson<{
-    challenge: string;
-    site: string;
-  }>(`${bot(did)}/key/challenge`, post());
-  const proof = await makeProof(
-    { bot: did, site, challenge },
-    seedSigner(seed),
-  );
-  await idpJson(
-    `${bot(did)}/key`,
-    post({ proof, ...(replace && { replace: true, ...replace }) }),
-  );
+  // A proof counts once, so each try needs a new one.
+  await withConfirm(async (confirm) => {
+    const { challenge, site } = await idpJson<{
+      challenge: string;
+      site: string;
+    }>(`${bot(did)}/key/challenge`, post());
+    const proof = await makeProof(
+      { bot: did, site, challenge },
+      seedSigner(seed),
+    );
+    await idpJson(
+      `${bot(did)}/key`,
+      post({
+        proof,
+        ...(replace && { replace: true, ...replace }),
+        ...confirm,
+      }),
+    );
+  });
   return seedToText(seed);
 }
 export const endBotKey = (did: string, compromised_since?: string) =>

@@ -50,6 +50,8 @@ export type AccountDeletion = z.infer<typeof AccountDeletionSchema>;
 
 /** What stands in the way: servers to hand over or delete first. */
 export const AccountDeletionCheckSchema = z.object({
-	owned_servers: z.array(z.object({ id: z.string(), name: z.string() }))
+	owned_servers: z.array(z.object({ id: z.string(), name: z.string() })),
+	/** Teams of bot makers with no other owner. */
+	owned_teams: z.array(z.object({ id: z.string(), name: z.string() })).optional()
 });
 export type AccountDeletionCheck = z.infer<typeof AccountDeletionCheckSchema>;

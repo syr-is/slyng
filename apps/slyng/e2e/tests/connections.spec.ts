@@ -100,7 +100,7 @@ test('grants end with the server they are for, with the bot, and with a new ID',
 	await maren.ok('DELETE', `/servers/${space.id}`);
 	await expect.poll(() => reasons()).toEqual([null, 'bot_removed', null]);
 	expect((await maren.call('DELETE', `/connections/grants/${server}`)).status).toBe(404);
-	await admin.ok('DELETE', `/bots/${encodeURIComponent(other.did)}`);
+	await admin.ok('DELETE', `/bots/${encodeURIComponent(other.did)}`, admin.sure);
 	expect(await reasons()).toEqual(['bot_deleted', 'bot_removed', null]);
 	expect(await maren.ok('GET', '/connections')).toHaveLength(1);
 

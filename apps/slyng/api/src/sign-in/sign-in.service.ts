@@ -14,6 +14,8 @@ import { hashToken, newToken } from '../common/access-token';
 import { RateLimit } from '../common/rate-limit';
 import { ConnectionsService } from '../grants/connections.service';
 import type { ConnectionRow } from '../grants/grants.repository';
+import { BotNewsService } from '../bot-access/bot-news.service';
+import type { BotRow } from '../integration/integration.repository';
 import { IdpPublicService } from '../idp/idp-public.service';
 import { KvService } from '../idp/kv.service';
 import { SiteKeyService } from '../idp/site-key.service';
@@ -81,7 +83,8 @@ export class SignInService {
 		private readonly users: UserRepository,
 		private readonly profiles: IdpPublicService,
 		private readonly kv: KvService,
-		private readonly siteKey: SiteKeyService
+		private readonly siteKey: SiteKeyService,
+		private readonly news: BotNewsService
 	) {}
 
 	discovery() {
@@ -218,7 +221,7 @@ export class SignInService {
 	): Promise<PermissionAsk> {
 		const [profile, creator, servers] = await Promise.all([
 			this.profiles.getPublicProfile(bot.did).catch(() => null),
-			this.creatorOf(bot.owner_id),
+			this.creatorOf(bot),
 			request.identity === 'server' ? this.claims.sharedServers(did, bot.did) : []
 		]);
 		return {
@@ -235,7 +238,12 @@ export class SignInService {
 	}
 
 	/** By username and home, as anyone can take any display name. */
-	private async creatorOf(did: string): Promise<PermissionAsk['creator']> {
+	private async creatorOf(bot: BotRow): Promise<PermissionAsk['creator']> {
+		const maker = await this.news.ownerOf(bot);
+		// Nobody has checked what a team calls itself.
+		if (maker.team) return { name: maker.team.name, certain: false, team: true };
+		const did = maker.person;
+		if (!did) return null;
 		const user = await this.users.findOne({ did });
 		const home = user?.syr_instance_url;
 		if (!home || !URL.canParse(home)) return null;

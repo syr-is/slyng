@@ -10,12 +10,13 @@ import {
 	Put,
 	Req
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BotWebsiteSchema, SignInAnswerSchema, SignInQuerySchema } from '@slyng/types';
 import type { AuthedRequest, AuthedUser } from '../auth/authed-request';
 import { Public } from '../auth/public.decorator';
 import { SkipServerAccess } from '../auth/server-access.decorator';
-import { dto } from '../dto';
+import { BotRoute } from '../bot-access/bot-route.decorator';
+import { ConfirmDto, dto } from '../dto';
 import { SiteKeyService } from '../idp/site-key.service';
 import { SignInService } from './sign-in.service';
 import { WebsiteService } from './website.service';
@@ -74,7 +75,7 @@ export class SignInController {
 	}
 }
 
-/** For the bot's page on `/developers`. Only its owner finds it. */
+/** For the bot's page on `/developers`. */
 @ApiTags('bots')
 @Controller('bots/:did/website')
 @SkipServerAccess()
@@ -82,30 +83,36 @@ export class WebsiteController {
 	constructor(private readonly websites: WebsiteService) {}
 
 	@Get()
+	@BotRoute('read')
 	@ApiOperation({ summary: 'The website of a bot that people sign in to with Slyng' })
-	view(@Param('did') did: string, @Req() req: AuthedRequest) {
-		return this.websites.view(person(req).did, did);
+	view(@Param('did') did: string) {
+		return this.websites.view(did);
 	}
 
 	@Put()
+	@BotRoute('write')
 	@ApiOperation({ summary: 'Register or change the website of a bot' })
 	save(@Param('did') did: string, @Body() body: BotWebsiteDto, @Req() req: AuthedRequest) {
 		return this.websites.save(person(req).did, did, body);
 	}
 
 	@Delete()
+	@BotRoute('write')
 	@ApiOperation({ summary: 'Remove the website, so nobody can sign in to it' })
 	remove(@Param('did') did: string, @Req() req: AuthedRequest) {
 		return this.websites.remove(person(req).did, did);
 	}
 
 	@Post('secrets')
+	@BotRoute('secrets', { confirm: true })
+	@ApiBody({ type: ConfirmDto })
 	@ApiOperation({ summary: 'Make a secret for the website. It is shown once' })
 	addSecret(@Param('did') did: string, @Req() req: AuthedRequest) {
 		return this.websites.addSecret(person(req).did, did);
 	}
 
 	@Delete('secrets/:id')
+	@BotRoute('secrets')
 	@ApiOperation({ summary: 'End a secret at once' })
 	removeSecret(@Param('did') did: string, @Param('id') id: string, @Req() req: AuthedRequest) {
 		return this.websites.removeSecret(person(req).did, did, id);

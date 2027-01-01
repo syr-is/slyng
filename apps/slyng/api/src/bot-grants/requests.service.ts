@@ -23,6 +23,7 @@ import {
 	type PermissionAsk
 } from '@slyng/types';
 import { MemberAccessService } from '../auth/member-access.service';
+import { BotNewsService } from '../bot-access/bot-news.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { ConnectionsService } from '../grants/connections.service';
 import { GrantError } from '../grants/grant-error';
@@ -88,7 +89,8 @@ export class RequestsService {
 		private readonly aliases: IdentityAliasRepository,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway,
-		private readonly readers: ReadersService
+		private readonly readers: ReadersService,
+		private readonly news: BotNewsService
 	) {}
 
 	// ── The bot ─────────────────────────────────────────────────────────
@@ -149,16 +151,17 @@ export class RequestsService {
 	async show(did: string, id: string): Promise<PermissionAsk> {
 		const { bot_did, request } = await this.openFor(did, id);
 		const bot = await this.bot(bot_did);
-		const [its, maker] = await Promise.all(
-			[bot_did, bot.owner_id].map((who) => this.profiles.getPublicProfile(who).catch(() => null))
-		);
+		const [its, maker] = await Promise.all([
+			this.profiles.getPublicProfile(bot_did).catch(() => null),
+			this.news.makerOf(bot)
+		]);
 		return {
 			kind: 'bot',
 			bot_did,
 			name: nameOf(its) ?? 'Bot',
 			avatar_url: its?.avatar_url ?? null,
 			// The account is certain. Who is behind it, nobody has checked.
-			creator: maker && { name: nameOf(maker) ?? 'Someone', certain: false },
+			creator: maker && { name: maker.name, certain: false, ...(maker.team && { team: true }) },
 			origin: null,
 			identity: request.identity,
 			abilities: request.abilities,
