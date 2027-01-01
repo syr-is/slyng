@@ -12,6 +12,7 @@
 	import ModerationSheet from '@slyng/ui/fragments/moderation-sheet.svelte';
 	import { getModerationTarget, closeModeration } from '@slyng/app-core/stores/moderation-target.svelte';
 	import {
+		countChannelEvents,
 		getServerState,
 		setActiveServer,
 		setActiveServerOwner,
@@ -296,12 +297,18 @@
 		refreshTimer = setTimeout(refreshChannels, 150);
 	}
 
+	let latestRefresh = 0;
 	/** Channels, and what we may do in each, after our access changed. */
 	async function refreshChannels() {
 		const id = serverId;
 		if (!id) return;
+		const turn = ++latestRefresh;
+		const events = countChannelEvents();
 		try {
 			const channels = await api.servers.channels(id);
+			if (turn !== latestRefresh) return;
+			// Something changed while this was on its way, and it may not be in here.
+			if (events !== countChannelEvents()) return refreshSoon();
 			// Bail if the user switched servers while the fetch was in flight:
 			// otherwise we'd overwrite the new server's channel list with this
 			// one's, and leak the old server's topics into `subscribedTopics`.

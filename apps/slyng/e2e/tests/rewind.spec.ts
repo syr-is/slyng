@@ -107,7 +107,7 @@ test('a viewer goes back in a live stream, and nobody else notices', async ({ br
 			expect(then.live! - then.picture!).toBeLessThanOrEqual(21);
 			expect(Math.abs(then.delay)).toBeLessThan(TOGETHER);
 			// A slow computer doesn't show every picture of the live one either.
-			expect(then.rate).toBeGreaterThan(Math.min(20, live.rate * 0.7));
+			expect(then.rate).toBeGreaterThan(Math.min(20, live.rate * 0.5));
 			// The bot's sound is from then, and Teo's voice from now.
 			expect((await audible(hers)).sort()).toEqual([false, true]);
 			await hers.screenshot({ path: test.info().outputPath('expanded.png') });

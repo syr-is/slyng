@@ -185,6 +185,21 @@ function changeChannel(data: unknown) {
   serverChannels = next.sort((a, b) => a.position - b.position);
 }
 
+let channelEvents = 0;
+/**
+ * How many changes of channels we have heard of. A list that was asked for
+ * before the latest one may be older than what we have.
+ */
+export const countChannelEvents = () => channelEvents;
+for (const op of [
+  WsOp.CHANNEL_CREATE,
+  WsOp.CHANNEL_UPDATE,
+  WsOp.DASHBOARD_CHANNEL,
+  WsOp.CHANNEL_DELETE,
+]) {
+  onWsEvent(op, () => channelEvents++);
+}
+
 onWsEvent(WsOp.CHANNEL_CREATE, addChannel);
 onWsEvent(WsOp.CHANNEL_UPDATE, changeChannel);
 onWsEvent(WsOp.DASHBOARD_CHANNEL, (data) => {
