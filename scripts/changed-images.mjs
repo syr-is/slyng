@@ -24,6 +24,10 @@ const IMAGES = {
   "slyng-api": [
     ...workspace,
     ...ts("idp-crypto", "key-trees", "types"),
+    // Of these only the manifest is copied, for the install.
+    ...["app-core", "call-keys", "client", "ui"].map(
+      (name) => `packages/ts/${name}/package.json`,
+    ),
     ...rust,
     "apps/slyng/api/",
     "scripts/install-wasm-bindgen.sh",
