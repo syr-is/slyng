@@ -8,7 +8,7 @@ order: 5
 
 ## Choose a version
 
-Set `SLYNG_VERSION` to a full version, such as `1.4.0`, and you decide when your site changes. `1.4` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
+Set `SLYNG_VERSION` to a full version, such as `1.4.1`, and you decide when your site changes. `1.4` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
 
 ## Upgrade
 
@@ -18,8 +18,8 @@ Set `SLYNG_VERSION` to a full version, such as `1.4.0`, and you decide when your
 4. Set `SLYNG_VERSION` and start.
 
 ```bash
-git fetch --depth 1 origin tag v1.4.0
-git checkout v1.4.0
+git fetch --depth 1 origin tag v1.4.1
+git checkout v1.4.1
 docker compose up -d
 docker compose logs -f slyng-api
 ```

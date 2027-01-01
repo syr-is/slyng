@@ -9984,12 +9984,269 @@
 					"bots"
 				]
 			}
+		},
+		"/api/grant-requests": {
+			"post": {
+				"operationId": "BotGrantsController_ask",
+				"parameters": [],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "A bot asks someone to let it know them or act for them",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}/answer": {
+			"get": {
+				"operationId": "BotGrantsController_answer",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What came of a request, for the bot that made it",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}": {
+			"get": {
+				"operationId": "BotGrantsController_show",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What the permission screen shows, for the person who was asked",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}/allow": {
+			"post": {
+				"operationId": "BotGrantsController_allow",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PermissionAnswerDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Allow a bot some of what it asked for",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/grant-requests/{id}/refuse": {
+			"post": {
+				"operationId": "BotGrantsController_refuse",
+				"parameters": [
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Refuse, which also keeps the bot from asking again for an hour",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/bots/{did}/key": {
+			"get": {
+				"operationId": "BotGrantsController_key",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "A bot's own public key. Bots use `@me`",
+				"tags": [
+					"bot grants"
+				]
+			},
+			"post": {
+				"operationId": "BotGrantsController_register",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RegisterBotKeyDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Register a bot's key. Only its creator can replace one",
+				"tags": [
+					"bot grants"
+				]
+			},
+			"delete": {
+				"operationId": "BotGrantsController_end",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EndBotKeyDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "End a bot's key",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/bots/{did}/key/challenge": {
+			"post": {
+				"operationId": "BotGrantsController_challenge",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "A text to sign with a new key, good for once and 10 minutes",
+				"tags": [
+					"bot grants"
+				]
+			}
+		},
+		"/api/channels/{channelId}/bots": {
+			"get": {
+				"operationId": "BotGrantsController_reading",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Bots that somebody in this direct message lets read along",
+				"tags": [
+					"bot grants"
+				]
+			}
 		}
 	},
 	"info": {
 		"title": "Slyng HTTP API",
 		"description": "The API behind the Slyng app. Bots should use the bot API instead.",
-		"version": "1.4.0",
+		"version": "1.4.1",
 		"contact": {}
 	},
 	"tags": [
@@ -14702,6 +14959,149 @@
 					"client_type",
 					"backchannel_logout_uri"
 				]
+			},
+			"PermissionAnswerDto": {
+				"type": "object",
+				"properties": {
+					"identity": {
+						"type": "string",
+						"enum": [
+							"private",
+							"server",
+							"site"
+						]
+					},
+					"abilities": {
+						"maxItems": 50,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"servers.read",
+								"messages.send",
+								"reactions.*",
+								"threads.manage",
+								"messages.read",
+								"dms.read",
+								"dms.send",
+								"messages.moderate",
+								"members.moderate",
+								"servers.manage"
+							]
+						}
+					},
+					"servers": {
+						"minItems": 1,
+						"maxItems": 100,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						},
+						"nullable": true
+					},
+					"days": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									1
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									30
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									90
+								]
+							}
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"identity",
+					"abilities",
+					"servers",
+					"days"
+				]
+			},
+			"RegisterBotKeyDto": {
+				"type": "object",
+				"properties": {
+					"proof": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"syr.key-proof/0.1"
+								]
+							},
+							"bot": {
+								"type": "string",
+								"maxLength": 200,
+								"pattern": "^did:syr:z[1-9A-HJ-NP-Za-km-z]+$"
+							},
+							"site": {
+								"type": "string",
+								"maxLength": 300,
+								"pattern": "^https?:\\/\\/[a-z0-9.:[\\]-]+$"
+							},
+							"key": {
+								"type": "string",
+								"maxLength": 64,
+								"pattern": "^z6Mk[1-9A-HJ-NP-Za-km-z]+$"
+							},
+							"challenge": {
+								"type": "string",
+								"minLength": 16,
+								"maxLength": 64
+							},
+							"signature": {
+								"type": "string",
+								"maxLength": 100,
+								"pattern": "^z[1-9A-HJ-NP-Za-km-z]+$"
+							}
+						},
+						"required": [
+							"type",
+							"bot",
+							"site",
+							"key",
+							"challenge",
+							"signature"
+						],
+						"additionalProperties": false
+					},
+					"replace": {
+						"type": "boolean"
+					},
+					"compromised_since": {
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+					}
+				},
+				"required": [
+					"proof"
+				]
+			},
+			"EndBotKeyDto": {
+				"type": "object",
+				"properties": {
+					"compromised_since": {
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+					}
+				}
 			}
 		}
 	}
