@@ -5,6 +5,8 @@ import {
 	idOf,
 	isSignedBy,
 	messageBody,
+	seedFromText,
+	seedSigner,
 	signStatement,
 	type Grant,
 	type GrantRequest,
@@ -19,10 +21,12 @@ import {
 } from '@slyng/key-trees/verify';
 import { afterEach, expect, it } from 'vitest';
 import { GrantError, newBotKey, type BotGrant } from '../src/index';
-import { signerOf } from '../src/grants';
 import { cleanUp, connected, message, next, Refusal, type FakeServer } from './fake-server';
 
 afterEach(cleanUp);
+
+/** Not with the code under test. */
+const signerOf = (key: string) => seedSigner(seedFromText(key)!);
 
 const SITE = 'https://chat.example';
 const INES = 'did:syr:z6MkInes';

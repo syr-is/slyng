@@ -92,7 +92,7 @@ test('someone lists a bot, others find and add it, and an admin takes it off', a
 	// Off the list when it can't be found by its link any more, or is gone.
 	expect((await maren.call('PATCH', path, { description: '' })).status).toBe(400);
 	await maren.ok('PATCH', path, { is_public: false });
-	await maren.ok('DELETE', `/bots/${enc(other.did)}`);
+	await maren.ok('DELETE', `/bots/${enc(other.did)}`, maren.sure);
 	expect(await listed(mark)).toEqual([]);
 	bot.close();
 	other.close();

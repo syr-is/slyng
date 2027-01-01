@@ -5,6 +5,7 @@ import { SlyngError } from '../errors';
 import { bodyToWire, idOf, type MessageOptions, type Ref } from '../message-options';
 import { Permissions } from '../permissions';
 import type { VoiceConnection } from '../voice-types';
+import { MESSAGES_KEPT, TYPING_AGAIN_MS } from '../tables';
 import type * as wire from '../wire';
 import { date, Manager, Structure } from './base';
 import type { ComponentInteraction } from './interaction';
@@ -12,11 +13,6 @@ import type { Message } from './message';
 import type { Server } from './server';
 import type { User } from './user';
 import type { VoiceState } from './voice-state';
-
-/** Older messages are forgotten, or a busy channel would fill the memory. */
-const MESSAGES_KEPT = 200;
-/** The server hangs up on a bot that says too much at once. */
-const TYPING_AGAIN_MS = 3_000;
 
 export interface FetchMessagesOptions {
 	limit?: number;

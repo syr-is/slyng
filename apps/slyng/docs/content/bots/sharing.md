@@ -83,7 +83,7 @@ If you publish the bot's code, people can also run a copy of their own, with a p
 
 Every site has a page of its public bots at `/bots`. You can search them by name and description and add one to a server you manage. It is also in the menu of a server, as **Find bots**. The bots in the most servers come first. Each one shows who made it and how many servers it is in, but not which.
 
-A bot is only there if its owner switches on **On the list of public bots**, under **Install** on the bot's page. It has to be public and have a description. Making the bot private takes it off the list.
+A bot is only there if its owner, or an admin of its [team](/bots/teams), switches on **On the list of public bots**, under **Install** on the bot's page. It has to be public and have a description. Making the bot private takes it off the list.
 
 An admin of the site can take a bot off the list. Its owner then can't put it back until an admin allows it again. The bot stays in its servers, and its link keeps working.
 

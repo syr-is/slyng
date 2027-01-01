@@ -1,8 +1,9 @@
-import { BOT_TOKEN_PREFIX, stringToRecordId } from '@slyng/types';
+import { BOT_TOKEN_PREFIX, stringToRecordId, TOKEN_PREFIXES } from '@slyng/types';
 import { hashToken } from '../common/access-token';
 import { describeError } from '../common/describe-error';
 import { fetchChecked, privateHostsAllowed, publicOnly } from '../common/public-host';
-import { BotTokenRepository } from '../integration/integration.repository';
+import { isOff } from '../bot-access/bot-access.service';
+import { BotRepository, BotTokenRepository } from '../integration/integration.repository';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { HttpException, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { isValidSyrDid } from '@slyng/idp-crypto';
@@ -28,7 +29,8 @@ export class AuthService implements OnApplicationBootstrap {
 		private readonly users: UserRepository,
 		private readonly sessions: PlatformSessionRepository,
 		private readonly botTokens: BotTokenRepository,
-		private readonly aliases: IdentityAliasRepository
+		private readonly aliases: IdentityAliasRepository,
+		private readonly bots: BotRepository
 	) {}
 
 	getPlatformOrigin(): string {
@@ -427,12 +429,19 @@ export class AuthService implements OnApplicationBootstrap {
 		if (!credentials.startsWith(BOT_TOKEN_PREFIX)) return null;
 		const token = credentials.slice(BOT_TOKEN_PREFIX.length).trim();
 		const row = await this.botTokens.findOne({ token_hash: hashToken(token) });
-		if (!row) return null;
+		if (!row || (row.ends_at && new Date(row.ends_at) <= new Date())) return null;
+		// Only those can have an end date. Unlike a token, the row says for certain.
+		if (token.startsWith(TOKEN_PREFIXES.sandbox)) {
+			const bot = await this.bots.findOne({ did: row.bot_did });
+			if (!bot || isOff(bot)) return null;
+		}
 		// Every request passes here, so note it down once a minute at most.
 		if (Date.now() - new Date(row.last_used_at ?? 0).getTime() > 60_000) {
 			await this.botTokens
 				.merge(row.id, { last_used_at: new Date() })
-				.catch((err) => this.logger.warn(`Could not note a bot token's use: ${describeError(err)}`));
+				.catch((err) =>
+					this.logger.warn(`Could not note a bot token's use: ${describeError(err)}`)
+				);
 		}
 		return { did: row.bot_did, token_id: stringToRecordId.encode(row.id) };
 	}

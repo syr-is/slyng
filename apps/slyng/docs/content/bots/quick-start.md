@@ -48,7 +48,9 @@ SLYNG_TOKEN=paste-the-token-here
 Whoever has the token controls the bot. Don't put it in your code, in a chat or in a Git repository. Add `.env` to your `.gitignore`.
 :::
 
-If a token leaks, open **Tokens** on the bot's page and revoke it. Everything that uses it is disconnected at once. A bot can have five tokens, for example one for each place it runs, and the others go on working.
+If a token leaks, open **Tokens** on the bot's page and revoke it. Everything that uses it is disconnected at once. A bot can have five tokens, for example one for each place it runs, and the others go on working. **Replace** gives you a new token and lets the old one work for up to a week more, so you can change it without an outage. For this and for new tokens, Slyng asks for your password.
+
+When other people use your bot, try changes in a [sandbox](/bots/sandboxes) first.
 
 ## 4. Write the bot
 

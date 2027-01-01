@@ -14,6 +14,8 @@ export interface AuthedUser {
 	did: string;
 	/** Signed in with a bot token rather than a session. */
 	bot?: boolean;
+	/** Which one. The ID of its record, not the token. */
+	token_id?: string;
 	/** The session behind this request. A credential: never send it back. */
 	session_id?: string;
 	delegate_public_key?: string;

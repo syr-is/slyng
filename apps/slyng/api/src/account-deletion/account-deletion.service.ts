@@ -13,10 +13,12 @@ import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { LocalAccountRepository } from '../idp/idp.repository';
 import { IdpStorageService } from '../idp/idp-storage.service';
 import { TransferService } from '../idp/transfer.service';
+import { BotTeamService } from '../bot-team/bot-team.service';
 import { BotRepository } from '../integration/integration.repository';
 import { MemberService } from '../member/member.service';
 import { RelationService } from '../relation/relation.service';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
+import { ServerService } from '../server/server.service';
 
 interface HomeSession {
 	id: RecordId;
@@ -50,6 +52,8 @@ export class AccountDeletionService {
 		private readonly relations: RelationService,
 		private readonly groups: GroupService,
 		private readonly grants: GrantsService,
+		private readonly teams: BotTeamService,
+		private readonly serverService: ServerService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway
 	) {}
@@ -58,7 +62,11 @@ export class AccountDeletionService {
 		if ((await this.sessionsFromNewHome(did)).length) return { owned_servers: [] };
 		const owned = await this.servers.findMany({ owner_id: did });
 		return {
-			owned_servers: owned.map((s) => ({ id: stringToRecordId.encode(s.id), name: s.name }))
+			owned_servers: owned
+				// Those only made to try out a bot go with the account.
+				.filter((s) => !s.sandbox_did)
+				.map((s) => ({ id: stringToRecordId.encode(s.id), name: s.name })),
+			owned_teams: await this.teams.onlyOwnerOf(did)
 		};
 	}
 
@@ -70,14 +78,24 @@ export class AccountDeletionService {
 				'This username is listed in SLYNG_ADMIN_USERNAMES. Remove it there first.'
 			);
 		}
-		if ((await this.check(did)).owned_servers.length) {
+		const { owned_servers, owned_teams } = await this.check(did);
+		if (owned_servers.length) {
 			throw new ConflictException('Hand over or delete the servers you own first');
+		}
+		if (owned_teams?.length) {
+			throw new ConflictException(
+				'You are the only owner of a team for bots. Hand it over or delete it first.'
+			);
 		}
 
 		const elsewhere = await this.sessionsFromNewHome(did);
 		if (!elsewhere.length) {
 			for (const bot of await this.bots.findMany({ owner_id: did })) {
 				await this.deleteBot(bot.did, input.delete_messages);
+			}
+			await this.teams.leaveAll(did);
+			for (const server of await this.servers.findMany({ owner_id: did })) {
+				await this.serverService.delete(stringToRecordId.encode(server.id), did);
 			}
 		}
 		await this.erase(did, account.id, elsewhere, input.delete_messages);
@@ -94,7 +112,14 @@ export class AccountDeletionService {
 		this.logger.log(`Account deleted: ${did.slice(0, 24)}…`);
 	}
 
+	/** With its sandboxes, and for each the servers that were made to try it out. */
 	async deleteBot(did: string, deleteMessages = false): Promise<void> {
+		for (const sandbox of await this.bots.findMany({ production_did: did })) {
+			await this.deleteBot(sandbox.did, deleteMessages);
+		}
+		for (const server of await this.servers.findMany({ sandbox_did: did })) {
+			await this.serverService.delete(stringToRecordId.encode(server.id), server.owner_id);
+		}
 		const account = await this.accounts.findByDid(did);
 		if (account) await this.erase(did, account.id, [], deleteMessages);
 		this.gateway.endSessions(did, 'This bot was deleted.');
@@ -268,6 +293,8 @@ export class AccountDeletionService {
 			DELETE conversation_key WHERE did = $did;
 			DELETE dashboard_visit WHERE user_id = $did OR bot_did = $did;
 			DELETE voice_state WHERE user_id = $did;
+			DELETE bot_team_member WHERE user_id = $did;
+			DELETE bot_tester WHERE user_id = $did;
 			DELETE user_block WHERE blocker_id = $did;
 			DELETE user_ignore WHERE user_id = $did;
 			DELETE permission_override WHERE target_type = 'user' AND target_id = $did;
@@ -277,11 +304,16 @@ export class AccountDeletionService {
 			} WHERE did = $did;`;
 		await this.db.getDb().query(
 			`BEGIN TRANSACTION;
+			 LET $was_bot = (SELECT VALUE id FROM ONLY bot WHERE did = $did LIMIT 1);
 			 ${owned.map((t) => `DELETE ${t} WHERE id.created_by = $did;`).join('\n')}
 			 -- One by one: with an index over several columns, IN finds nothing.
 			 FOR $id IN $dids { ${byDid.map((t) => `DELETE ${t} WHERE did = $id;`).join('\n')} };
 			 DELETE bot_token WHERE bot_did = $did;
 			 DELETE bot_command WHERE bot_did = $did;
+			 DELETE bot_day WHERE bot_did = $did;
+			 DELETE bot_tester WHERE bot_did = $did;
+			 DELETE bot_proposal WHERE production_did = $did OR (sandbox_did = $did AND state = 'open');
+			 UPDATE bot_team_member SET bots -= $was_bot WHERE type::is::array(bots) AND $was_bot IN bots;
 			 DELETE connection WHERE bot_did = $did;
 			 DELETE identity_alias WHERE to = $did;
 			 DELETE profile WHERE account_id = $account;

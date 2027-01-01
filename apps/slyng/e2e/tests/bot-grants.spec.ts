@@ -3,7 +3,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { BOT_PORT, WEB_URL } from '../lib/env';
 import { makeServer, openDm, say, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
-import { row, saveCodes } from '../lib/ui';
+import { confirmPassword, row, saveCodes } from '../lib/ui';
 
 const clients: Client[] = [];
 test.afterEach(() => {
@@ -178,6 +178,7 @@ test('a creator makes the key in the browser, and only the public half is sent',
 	const bodies: string[] = [];
 	page.on('request', (r) => void bodies.push(r.postData() ?? ''));
 	await page.getByRole('button', { name: 'Create key' }).click();
+	await confirmPassword(page, ada.password);
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('slyng_key_');
 	const key = await page.getByTestId('codes').innerText();
@@ -197,6 +198,7 @@ test('a creator makes the key in the browser, and only the public half is sent',
 
 	await page.getByRole('button', { name: 'Replace' }).click();
 	await page.getByRole('button', { name: 'Replace key' }).click();
+	await confirmPassword(page, ada.password);
 	await expect(dialog).toContainText('slyng_key_');
 	await saveCodes(page);
 	await expect(shown).not.toHaveText(first);

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { ABILITY_IDS, IDENTITIES, type AbilityId, type GrantIdentity } from '@slyng/key-trees';
 import { PublicKeySchema, SignedKeyProofSchema, StatementIdSchema } from '@slyng/key-trees/verify';
+import { ConfirmField } from './bot-teams.js';
+import type { MadeBy } from './integrations.js';
 
 // Statements and abilities are in `@slyng/key-trees`, as bots need them too.
 export {
@@ -57,7 +59,7 @@ export interface PermissionAsk {
 	name: string;
 	avatar_url: string | null;
 	/** Who made it, and whether that is known for certain. */
-	creator: { name: string; certain: boolean } | null;
+	creator: { name: string; certain: boolean; team?: boolean } | null;
 	/** Where the website is, in full. */
 	origin: string | null;
 	identity: GrantIdentity;
@@ -66,6 +68,8 @@ export interface PermissionAsk {
 	servers: NamedServer[];
 	/** It only asked for these servers, so the answer can't be all of them. */
 	limited?: boolean;
+	/** The name of the sandbox, if it is one. */
+	sandbox?: string | null;
 }
 
 /** After an answer: where the bot's website waits, if it has one. Says nothing of the answer. */
@@ -74,7 +78,7 @@ export interface PermissionAnswered {
 }
 
 /** The key a bot signs with as itself, and never its private half. */
-export interface BotKeyView {
+export interface BotKeyView extends MadeBy {
 	key: string;
 	/** What an action signed with it names as its grant. */
 	grant_id: string;
@@ -89,7 +93,8 @@ export const RegisterBotKeySchema = z.object({
 	/** The one there is now ends. */
 	replace: z.boolean().optional(),
 	/** When somebody else got hold of the one before. From then on nothing it signed counts. */
-	compromised_since: since
+	compromised_since: since,
+	...ConfirmField
 });
 export type RegisterBotKey = z.infer<typeof RegisterBotKeySchema>;
 export const EndBotKeySchema = z.object({ compromised_since: since });

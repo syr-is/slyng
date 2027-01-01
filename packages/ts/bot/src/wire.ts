@@ -76,6 +76,11 @@ export interface Ready {
 	channels: Channel[];
 	presences: Presence[];
 	voiceStates: VoiceState[];
+	environment: Environment | null;
+}
+export interface Environment {
+	kind: string;
+	sandboxName?: string;
 }
 export interface Resumed {}
 export interface UserIdChange {
@@ -781,6 +786,7 @@ export interface GrantUpdate {
 }
 export interface Methods {
 	GetMe: [Empty, User];
+	GetEnvironment: [Empty, Environment];
 	GetUser: [UserRef, User];
 	ListServers: [Empty, ServerList];
 	GetServer: [ServerRef, Server];

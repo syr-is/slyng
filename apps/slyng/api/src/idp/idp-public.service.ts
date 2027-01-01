@@ -16,7 +16,12 @@ import type {
 import { IdentityAliasRepository, type IdentityAliasRow } from './identity-alias.repository';
 import { RootKeyService } from './root-key.service';
 import type { OwnedPost, PublicPostSummary, PublicPostsResponse } from '@slyng/types';
-import type { PublicEmoji, PublicEmojisResponse, PublicGif, PublicGifsResponse } from '@slyng/types';
+import type {
+	PublicEmoji,
+	PublicEmojisResponse,
+	PublicGif,
+	PublicGifsResponse
+} from '@slyng/types';
 import type { PublicUpload, PublicUploadsResponse } from '@slyng/types';
 import {
 	IdentityRepository,
@@ -27,12 +32,7 @@ import {
 } from './idp.repository';
 import { LibraryUploadRepository, type LibraryUploadRow } from './idp-content.repository';
 import { PostRepository, type PostRow } from './idp-post.repository';
-import {
-	EmojiRepository,
-	GifRepository,
-	type EmojiRow,
-	type GifRow
-} from './idp-media.repository';
+import { EmojiRepository, GifRepository, type EmojiRow, type GifRow } from './idp-media.repository';
 
 const STORY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -213,6 +213,7 @@ export class IdpPublicService {
 			avatar_url: profile.avatar_url ? `${profile.avatar_url}${v}` : profile.avatar_url,
 			banner_url: profile.banner_url ? `${profile.banner_url}${v}` : profile.banner_url,
 			...(profile.bot ? { bot: true } : {}),
+			...(profile.sandbox_name ? { sandbox: profile.sandbox_name } : {}),
 			identity_host_url: profile.identity_host_url ?? null,
 			content_signature: profile.content_signature,
 			signed_payload_json: profile.signed_payload_json,

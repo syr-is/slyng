@@ -6,6 +6,7 @@ import type {
   SignInAnswer,
   SignInStep,
 } from "@slyng/types";
+import { withConfirm } from "../confirm.svelte";
 import { idpJson } from "../idp-fetch.js";
 
 const send = <T>(path: string, method: string, body: unknown = {}) =>
@@ -26,7 +27,9 @@ export const saveWebsite = (did: string, input: BotWebsite) =>
 export const removeWebsite = (did: string) =>
   idpJson<BotWebsiteView>(website(did), { method: "DELETE" });
 export const addWebsiteSecret = (did: string) =>
-  send<{ secret: string }>(`${website(did)}/secrets`, "POST");
+  withConfirm((confirm) =>
+    send<{ secret: string }>(`${website(did)}/secrets`, "POST", confirm),
+  );
 export const removeWebsiteSecret = (did: string, id: string) =>
   idpJson<BotWebsiteView>(`${website(did)}/secrets/${encodeURIComponent(id)}`, {
     method: "DELETE",

@@ -30,7 +30,7 @@ If you only want to know who somebody is, use this one.
 
 ## Registering
 
-Every website belongs to a bot account, in Slyng under `/developers`. If you don't need a bot, make one anyway and never add it to a server. The creator sets, under **Sign-in**:
+Every website belongs to a bot account, in Slyng under `/developers`. If you don't need a bot, make one anyway and never add it to a server. The creator, or an admin of the bot's [team](/bots/teams), sets, under **Sign-in**:
 
 | Setting                  | Rule                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------ |
@@ -40,8 +40,9 @@ Every website belongs to a bot account, in Slyng under `/developers`. If you don
 
 - `client_id` is the DID of the bot. That keeps the private ID the same here and inside the app. If the bot gets a [new ID](/specs/post-quantum), the older one goes on working, and `aud` is always the one that the website used.
 - A confidential website gets a secret, shown once. The site stores only its hash. There can be two at a time, so that you can replace one without an outage.
+- A [sandbox](/bots/sandboxes) of a bot is a client of its own, with its own `client_id`, secrets and addresses. Its redirect addresses can also start with `http://localhost` or `http://127.0.0.1`, and only the people who make or test the bot can sign in. Everyone else gets a page that says so.
 - Redirect addresses are compared **character by character**. There are no wildcards, and adding `?` or a slash makes it another address.
-- One exception is for programs on a person's own computer: for `http://127.0.0.1` and `http://[::1]` the port may differ, as in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252).
+- One exception is for programs on a person's own computer: for `http://127.0.0.1` and `http://[::1]` the port may differ, as in [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252). Outside a sandbox, only `public` clients can register these.
 
 Registration is per site. A website that wants people from several sites registers at each and asks "Which site do you use?". People whose identity lives somewhere else can still sign in: the site sends them to their home first, as it does today.
 

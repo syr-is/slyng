@@ -34,6 +34,8 @@ export interface ServerRow extends Record<string, unknown> {
 	member_count: number;
 	/** Whether installed bots may act for members. Only `false` stops them. */
 	bots_for_members?: boolean;
+	/** The sandbox bot it was made to try out. Nobody else's bot comes here. */
+	sandbox_did?: string | null;
 	created_at: Date;
 	updated_at: Date;
 }
@@ -120,7 +122,9 @@ export interface ServerTimeoutRow extends Record<string, unknown> {
 @Injectable()
 export class ServerTimeoutRepository extends BaseRepository<ServerTimeoutRow> {
 	protected tableName = 'server_timeout';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }
 
 /** Who is muted or deafened in a server's calls. Kept like a timeout, for the same reason. */
@@ -136,35 +140,47 @@ export interface ServerVoiceLimitRow extends Record<string, unknown> {
 @Injectable()
 export class ServerVoiceLimitRepository extends BaseRepository<ServerVoiceLimitRow> {
 	protected tableName = 'server_voice_limit';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }
 
 @Injectable()
 export class ServerRepository extends BaseRepository<ServerRow> {
 	protected tableName = 'server';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }
 
 @Injectable()
 export class ServerMemberRepository extends BaseRepository<ServerMemberRow> {
 	protected tableName = 'server_member';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }
 
 @Injectable()
 export class ServerRoleRepository extends BaseRepository<ServerRoleRow> {
 	protected tableName = 'server_role';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }
 
 @Injectable()
 export class ServerInviteRepository extends BaseRepository<ServerInviteRow> {
 	protected tableName = 'server_invite';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }
 
 @Injectable()
 export class ServerBanRepository extends BaseRepository<ServerBanRow> {
 	protected tableName = 'server_ban';
-	constructor(db: DbService) { super(db); }
+	constructor(db: DbService) {
+		super(db);
+	}
 }

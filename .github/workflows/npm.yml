@@ -1,7 +1,8 @@
 name: Publish @slyng/bot
 
 # Adds the package to the GitHub release first, so it can be installed from
-# there even where npm isn't set up, then publishes it.
+# there even where npm isn't set up, then publishes it. The library for Python
+# is only added to the release.
 #
 # Runs on a release, and can be started by hand for a tag that was missed.
 # npm trusts this workflow directly, so there is no token to keep: in the
@@ -17,6 +18,30 @@ permissions:
   id-token: write
 
 jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: packages/py/slyng-bot
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: pip install --upgrade pip
+      - run: pip install -e . --group dev
+      - run: pytest
+      - run: python -m build --wheel
+      - name: Add it to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/slyng_bot-*.whl --clobber
+
   publish:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

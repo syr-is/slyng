@@ -13,6 +13,7 @@ it('does not call private addresses for someone who signs in', async () => {
 		{} as never,
 		{} as never,
 		{} as never,
+		{} as never,
 		{} as never
 	);
 	for (const site of ['http://127.0.0.1:8000', 'http://surrealdb:8000', 'http://169.254.169.254']) {

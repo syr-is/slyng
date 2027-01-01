@@ -23,6 +23,8 @@ Federated real-time chat on the **syr platform**. Users authenticate via their s
 | `packages/ts/call-keys` | The keys behind encrypted calls: sealing, codes, and getting everyone's key to everyone else. Shared by the apps and bots. MIT, so it can't import other `@slyng` packages. |
 | `packages/ts/key-trees` | Signed grants and actions: statements, abilities with their texts, signing, and the one verifier (`/verify`). Shared by the API, the apps and bots. MIT, so it can't import other `@slyng` packages. Built before `types`. |
 | `packages/ts/bot` | `@slyng/bot`, for people who write bots. MIT. `src/voice/` joins encrypted calls from Node. |
+| `packages/rust/slyng-bot-core` | What the bot libraries share: signing, sessions, retries, errors, checks. No sockets, clock or randomness. Runs as WebAssembly in `@slyng/bot` and `slyng-bot`. After changing it, run `pnpm --filter @slyng/bot core:build` and commit what it makes. MIT, so it can't use the AGPL crates. |
+| `packages/py/slyng-bot` | `slyng-bot`, the same library for Python, without calls. MIT. Both have to pass the cases in `packages/rust/slyng-bot-core/conformance`. |
 | `examples` | Bots to start from. Stand-alone projects, not part of the workspace. MIT. |
 
 ## Stack

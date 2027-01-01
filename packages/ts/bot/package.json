@@ -67,6 +67,8 @@
 	"sideEffects": false,
 	"scripts": {
 		"gen": "node scripts/generate-types.mjs",
+		"core:build": "node ../../rust/slyng-bot-core/codegen/build.mjs",
+		"core:check": "node ../../rust/slyng-bot-core/codegen/build.mjs --check",
 		"build": "tsup",
 		"dev": "tsup --watch",
 		"check": "tsc --noEmit",
@@ -83,6 +85,7 @@
 		"werift": "^0.29.5"
 	},
 	"devDependencies": {
+		"@bytecodealliance/jco-transpile": "0.26.0",
 		"@slyng/call-keys": "workspace:*",
 		"@slyng/key-trees": "workspace:*",
 		"@types/node": "^22.10.7",

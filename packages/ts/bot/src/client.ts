@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { Acting } from './acting';
 import { Collection } from './collection';
 import { Connection, type EventName } from './connection';
-import { SlyngError } from './errors';
+import { core } from './core';
+import { SlyngError, trying } from './errors';
 import {
 	askFor,
 	ownIdentity,
@@ -13,7 +14,7 @@ import {
 } from './grants';
 import { idOf, type MessageOptions, type Ref } from './message-options';
 import { Rpc, type Request } from './rpc';
-import { isSignable, signCall, type Identity, type Place } from './signing';
+import { signCall, type Identity, type Place } from './signing';
 import { sleep } from './sleep';
 import { TextChannel, ThreadChannel, VoiceChannel } from './structures/channel';
 import { interactionFrom, type AnyInteraction } from './structures/interaction';
@@ -22,6 +23,7 @@ import { Commands, Member, Role, Server, type Category } from './structures/serv
 import { User, type Presence } from './structures/user';
 import type { VoiceConnection } from './voice-types';
 import { VoiceState } from './structures/voice-state';
+import { ANSWERS_KEPT, AUTHOR_WAIT_MS, JUST_JOINED_MS, LOOK_AGAIN_MS } from './tables';
 import type * as wire from './wire';
 
 export interface PresenceOptions {
@@ -38,8 +40,19 @@ export interface ClientOptions {
 	 * ask people to act for them, and signs what it does. Keep it where the token is.
 	 */
 	key?: string;
+	/**
+	 * Only start as this one. With the token of the other, `login()` fails with
+	 * `wrong_environment`, before the bot has seen anything.
+	 */
+	expect?: BotEnvironment['kind'];
 	/** Allow plain http:// to another computer. Anyone in between can then read the token. */
 	allowInsecure?: boolean;
+}
+/** The live bot, or a sandbox to try things out in. */
+export interface BotEnvironment {
+	kind: 'production' | 'sandbox';
+	/** Of the sandbox, such as `Staging`. */
+	name: string | null;
 }
 export interface OwnVoiceState {
 	channelId: string;
@@ -142,13 +155,6 @@ export interface ClientEvents {
 	overridesUpdate: [server: Server];
 }
 
-/** A message waits at most this long for its author's name. */
-const AUTHOR_WAIT_MS = 2_000;
-/** After failing to look someone up, leave it for a while. */
-const LOOK_AGAIN_MS = 60_000;
-/** The server says "changed" for someone who joined, too. Only a join is this fresh. */
-const JUST_JOINED_MS = 2 * 60_000;
-
 class Users {
 	/** Everyone the bot came across. */
 	readonly cache = new Collection<string, User>();
@@ -213,6 +219,8 @@ export class Client extends EventEmitter<ClientEvents> {
 	readonly calls = new Collection<string, VoiceConnection>();
 	/** The bot. Null until it is ready. */
 	user: User | null = null;
+	/** Whether it is the live one. Null until it is ready. */
+	environment: BotEnvironment | null = null;
 
 	readonly #options: ClientOptions;
 	#presence?: PresenceOptions;
@@ -254,14 +262,10 @@ export class Client extends EventEmitter<ClientEvents> {
 	 */
 	async login(token: string): Promise<void> {
 		if (this.#rpc) throw new SlyngError('invalid', 'This client is already logged in');
-		const secret = typeof token === 'string' ? token.trim() : '';
-		// grpc would refuse other characters with an error that quotes them.
-		if (!/^[\x21-\x7e]+$/.test(secret)) {
-			throw new SlyngError(
-				'bad_token',
-				secret ? 'The token has characters that no token has' : 'There is no token'
-			);
-		}
+		const secret = trying(() => core().calls.checkToken(typeof token === 'string' ? token : ''));
+		// Tokens from before 1.4.1 don't say. The server does, once the bot is connected.
+		const told = /^slyng_(live|sandbox)_/.exec(secret)?.[1];
+		if (told) this.#check(told === 'live' ? 'production' : 'sandbox');
 		const rpc = new Rpc(this.#options.url, secret, this.#options.allowInsecure);
 		this.#rpc = rpc;
 		rpc.sign = (method, request) => this.#signed(method, request);
@@ -275,6 +279,15 @@ export class Client extends EventEmitter<ClientEvents> {
 			this.#connection = new Connection(rpc, {
 				event: (name, frame) => {
 					if (name !== 'ready') return this.#handle(name, frame);
+					const { environment } = frame.ready!;
+					const kind = environment?.kind === 'sandbox' ? 'sandbox' : 'production';
+					try {
+						this.#check(kind);
+					} catch (err) {
+						reject(err);
+						return this.destroy();
+					}
+					this.environment = { kind, name: environment?.sandboxName || null };
 					this.#start(frame.ready!);
 					if (this.#ready) return;
 					this.#ready = true;
@@ -294,6 +307,16 @@ export class Client extends EventEmitter<ClientEvents> {
 		});
 	}
 
+	#check(kind: BotEnvironment['kind']): void {
+		const { expect } = this.#options;
+		if (!expect || expect === kind) return;
+		const names = { production: 'the live bot', sandbox: 'a sandbox' };
+		throw new SlyngError(
+			'wrong_environment',
+			`This is the token of ${names[kind]}, and the program expects ${names[expect]}`
+		);
+	}
+
 	/** Disconnects. Nothing keeps the process alive after this. */
 	destroy(): void {
 		this.#connection?.close();
@@ -302,6 +325,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#rpc = null;
 		this.#own = this.#ownId = null;
 		this.#ready = false;
+		this.environment = null;
 		this.#ownVoice.clear();
 		this.#session.abort();
 		for (const run of [...this.#onDestroy]) run();
@@ -345,7 +369,7 @@ export class Client extends EventEmitter<ClientEvents> {
 	/** What the bot changes as itself is signed too, where it knows enough to do so. */
 	#signed(method: string, request: unknown): Promise<Uint8Array | undefined> | undefined {
 		if (!this.#options.key || !this.user) return;
-		if (!isSignable(method) || /^(Get|List)/.test(method) || method === 'VotePoll') return;
+		if (!core().signing.signedAsBot(method)) return;
 		const { channelId, threadId, serverId, messageId } = request as Record<string, string>;
 		const place: Place = { serverId };
 		if (channelId || threadId) {
@@ -390,7 +414,8 @@ export class Client extends EventEmitter<ClientEvents> {
 		if (request) {
 			if (this.#answered.emit(request, update)) return;
 			this.#answers.set(request, update);
-			if (this.#answers.size > 500) this.#answers.delete(this.#answers.keys().next().value!);
+			if (this.#answers.size > ANSWERS_KEPT)
+				this.#answers.delete(this.#answers.keys().next().value!);
 		} else if (grantId && state === 'ending') {
 			this.emit('grantEnding', { grantId, expiresAt: new Date(expiresAt!) });
 		} else if (grantId && state === 'ended') {

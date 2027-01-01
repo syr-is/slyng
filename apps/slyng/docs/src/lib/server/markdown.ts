@@ -19,6 +19,7 @@ const LANGUAGES = [
 	'javascript',
 	'json',
 	'proto',
+	'python',
 	'rust',
 	'sql',
 	'svelte',

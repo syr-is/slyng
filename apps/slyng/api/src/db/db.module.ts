@@ -1,4 +1,16 @@
-import { BotRepository, BotTokenRepository, BotCommandRepository, WebhookRepository } from '../integration/integration.repository';
+import {
+	BotDayRepository,
+	BotProposalRepository,
+	BotTeamMemberRepository,
+	BotTeamRepository,
+	BotTesterRepository
+} from '../bot-access/bot-access.repository';
+import {
+	BotRepository,
+	BotTokenRepository,
+	BotCommandRepository,
+	WebhookRepository
+} from '../integration/integration.repository';
 import { Global, Module } from '@nestjs/common';
 import { DbService } from './db.service';
 import {
@@ -46,10 +58,7 @@ import {
 	DelegatedKeyRepository,
 	IdpProfileRepository
 } from '../idp/idp.repository';
-import {
-	LibraryUploadRepository,
-	FolderRepository
-} from '../idp/idp-content.repository';
+import { LibraryUploadRepository, FolderRepository } from '../idp/idp-content.repository';
 import { PostRepository } from '../idp/idp-post.repository';
 import { EmojiRepository, GifRepository } from '../idp/idp-media.repository';
 import {
@@ -61,10 +70,7 @@ import {
 	ReactionRepository,
 	FollowRepository
 } from '../idp/idp-interaction.repository';
-import {
-	IdentityRegistryRepository,
-	OutboxRepository
-} from '../idp/idp-registry.repository';
+import { IdentityRegistryRepository, OutboxRepository } from '../idp/idp-registry.repository';
 import {
 	NotificationLevelRepository,
 	PushSubscriptionRepository
@@ -105,6 +111,11 @@ const repositories = [
 	BotRepository,
 	BotTokenRepository,
 	BotCommandRepository,
+	BotTeamRepository,
+	BotTeamMemberRepository,
+	BotTesterRepository,
+	BotProposalRepository,
+	BotDayRepository,
 	WebhookRepository,
 	MessageRepository,
 	MessageReactionRepository,

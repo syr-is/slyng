@@ -90,7 +90,8 @@ test('the rules hold when the API is called directly', async () => {
 	expect((await vote(teo, ['1', '2'])).status).toBe(400);
 	expect((await vote(teo, ['9'])).status).toBe(400);
 	expect((await vote(wick, ['1'])).status).toBe(403);
-	await Promise.all([1, 2, 1, 2, 1].map((o) => vote(teo, [String(o)])));
+	const votes = await Promise.all([1, 2, 1, 2, 1].map((o) => vote(teo, [String(o)])));
+	expect(votes.map((v) => v.status)).toEqual([200, 200, 200, 200, 200]);
 	const [seen] = await maren.ok('GET', `/channels/${space.channels.lounge}/messages`);
 	expect(seen.poll_results.voters).toBe(1);
 	const edit = `/channels/${space.channels.lounge}/messages/${poll.id}`;

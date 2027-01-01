@@ -3,6 +3,7 @@ export * from './builders';
 export {
 	Client,
 	type ClientEvents,
+	type BotEnvironment,
 	type ClientOptions,
 	type DeletedMessage,
 	type OwnVoiceState,

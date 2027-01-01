@@ -2,10 +2,12 @@
 
 import {
   WsOp,
+  type BotAction,
   type BotCommandView,
   type BotInstallView,
   type BotKeyView,
   type BotServerView,
+  type BotStatus,
   type BotTokenView,
   type BotView,
   type ConversationBot,
@@ -20,6 +22,7 @@ import {
   type WebhookView,
 } from "@slyng/types";
 import { makeProof, newSeed, seedSigner, seedToText } from "@slyng/key-trees";
+import { withConfirm } from "../confirm.svelte";
 import { getHost } from "../host.js";
 import { idpJson, RequestError } from "../idp-fetch.js";
 import { displayName, resolveProfile } from "./profiles.svelte";
@@ -38,20 +41,58 @@ const hooks = (serverId: string, id?: string) =>
   `/servers/${encodeURIComponent(serverId)}/webhooks${id ? `/${encodeURIComponent(id)}` : ""}`;
 
 export const listBots = () => idpJson<BotView[]>("/bots");
+/** Null if there is none, or none that they may see. */
+export async function getBot(did: string): Promise<BotView | null> {
+  try {
+    return await idpJson<BotView>(bot(did));
+  } catch (err) {
+    if (!(err instanceof RequestError) || err.status !== 404) throw err;
+    // A site from before 1.4.1 only knows the whole list.
+    return (await listBots()).find((one) => one.did === did) ?? null;
+  }
+}
 export const createBot = (input: CreateBot) =>
   idpJson<{ bot: BotView; token: string }>("/bots", post(input));
 export const updateBot = (did: string, input: UpdateBot) =>
   idpJson<BotView>(bot(did), patch(input));
+/** A live one wants the password before. */
 export const deleteBot = (did: string) =>
-  idpJson(bot(did), { method: "DELETE" });
+  withConfirm((confirm) =>
+    idpJson(bot(did), { method: "DELETE", body: JSON.stringify(confirm) }),
+  );
+/** Into a team, or with null out of it to yourself. */
+export const moveBot = (did: string, team_id: string | null) =>
+  withConfirm((confirm) =>
+    idpJson<BotView>(`${bot(did)}/move`, post({ team_id, ...confirm })),
+  );
+/** What you can do with a bot. Without teams on the site that is everything. */
+export const mayWith = ({ can }: BotView, action: BotAction) =>
+  can?.includes(action) ?? true;
 
 export const listBotTokens = (did: string) =>
   idpJson<BotTokenView[]>(`${bot(did)}/tokens`);
 export const createBotToken = (did: string, name: string) =>
-  idpJson<{ info: BotTokenView; token: string }>(
-    `${bot(did)}/tokens`,
-    post({ name }),
+  withConfirm((confirm) =>
+    idpJson<{ info: BotTokenView; token: string }>(
+      `${bot(did)}/tokens`,
+      post({ name, ...confirm }),
+    ),
   );
+/** A new one of the same name. The old one goes on for this many hours. */
+export const replaceBotToken = (
+  did: string,
+  id: string,
+  overlap_hours: number,
+) =>
+  withConfirm((confirm) =>
+    idpJson<{ info: BotTokenView; token: string }>(
+      `${bot(did)}/tokens/${encodeURIComponent(id)}/replace`,
+      post({ overlap_hours, ...confirm }),
+    ),
+  );
+/** Whether it runs, and how much it is used. */
+export const getBotStatus = (did: string) =>
+  idpJson<BotStatus>(`${bot(did)}/status`);
 export const revokeBotToken = (did: string, id: string) =>
   idpJson(`${bot(did)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
 
@@ -71,18 +112,25 @@ export async function makeBotKey(
   replace?: { compromised_since?: string },
 ): Promise<string> {
   const seed = newSeed();
-  const { challenge, site } = await idpJson<{
-    challenge: string;
-    site: string;
-  }>(`${bot(did)}/key/challenge`, post());
-  const proof = await makeProof(
-    { bot: did, site, challenge },
-    seedSigner(seed),
-  );
-  await idpJson(
-    `${bot(did)}/key`,
-    post({ proof, ...(replace && { replace: true, ...replace }) }),
-  );
+  // A proof counts once, so each try needs a new one.
+  await withConfirm(async (confirm) => {
+    const { challenge, site } = await idpJson<{
+      challenge: string;
+      site: string;
+    }>(`${bot(did)}/key/challenge`, post());
+    const proof = await makeProof(
+      { bot: did, site, challenge },
+      seedSigner(seed),
+    );
+    await idpJson(
+      `${bot(did)}/key`,
+      post({
+        proof,
+        ...(replace && { replace: true, ...replace }),
+        ...confirm,
+      }),
+    );
+  });
   return seedToText(seed);
 }
 export const endBotKey = (did: string, compromised_since?: string) =>

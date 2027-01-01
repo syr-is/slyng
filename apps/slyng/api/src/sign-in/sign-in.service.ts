@@ -11,9 +11,13 @@ import type { AuthedUser } from '../auth/authed-request';
 import { AuthService } from '../auth/auth.service';
 import { UserRepository } from '../auth/user.repository';
 import { hashToken, newToken } from '../common/access-token';
+import { developing } from '../dashboard/dashboard-url';
 import { RateLimit } from '../common/rate-limit';
 import { ConnectionsService } from '../grants/connections.service';
 import type { ConnectionRow } from '../grants/grants.repository';
+import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
+import { BotNewsService } from '../bot-access/bot-news.service';
+import type { BotRow } from '../integration/integration.repository';
 import { IdpPublicService } from '../idp/idp-public.service';
 import { KvService } from '../idp/kv.service';
 import { SiteKeyService } from '../idp/site-key.service';
@@ -28,7 +32,7 @@ import {
 	stateOf,
 	type SignInRequest
 } from './sign-in-request';
-import { isLoopback, isRegistered, websiteProblem } from './website-url';
+import { isLoopback, isOnTheirComputer, isRegistered, websiteProblem } from './website-url';
 import { WebsiteService, type BotWithWebsite } from './website.service';
 
 const CODE_MS = 60_000;
@@ -81,7 +85,9 @@ export class SignInService {
 		private readonly users: UserRepository,
 		private readonly profiles: IdpPublicService,
 		private readonly kv: KvService,
-		private readonly siteKey: SiteKeyService
+		private readonly siteKey: SiteKeyService,
+		private readonly news: BotNewsService,
+		private readonly botAccess: BotAccessService
 	) {}
 
 	discovery() {
@@ -132,12 +138,15 @@ export class SignInService {
 		const found = await this.read(query);
 		if ('back' in found) return { step: 'return', url: found.back };
 		const { request, bot } = found;
+		if (!(await this.botAccess.canUseBot(user.did, bot))) throw showError(SANDBOX_ONLY);
 		const row = await this.connections.find(user.did, bot.did, 'website');
 		if (
 			row &&
 			request.prompt !== 'consent' &&
-			// Any program on their computer could pretend to be this one.
+			// Any program on their computer could pretend to be this one. A developer's own
+			// site has its websites there, too.
 			!isLoopback(request.redirect_uri) &&
+			(developing(this.config) || !isOnTheirComputer(request.redirect_uri)) &&
 			row.origin === originOf(request) &&
 			(await this.claims.covers(row, request.scope))
 		) {
@@ -157,6 +166,7 @@ export class SignInService {
 		const found = await this.read(query);
 		if ('back' in found) return { step: 'return', url: found.back };
 		const { request, bot } = found;
+		if (!(await this.botAccess.canUseBot(user.did, bot))) throw showError(SANDBOX_ONLY);
 		if (!answer) return this.refuse(request, 'access_denied', 'The person said no');
 
 		let server_id: string | undefined;
@@ -190,7 +200,12 @@ export class SignInService {
 		const { redirect_uri } = given;
 		if (
 			!isRegistered(redirect_uri, bot.website.redirect_uris) ||
-			websiteProblem(redirect_uri, this.config, 'redirect')
+			websiteProblem(
+				redirect_uri,
+				this.config,
+				'redirect',
+				bot.production_did ? 'websites' : 'programs'
+			)
 		) {
 			throw showError("The address to go back to isn't one that this website registered.");
 		}
@@ -218,7 +233,7 @@ export class SignInService {
 	): Promise<PermissionAsk> {
 		const [profile, creator, servers] = await Promise.all([
 			this.profiles.getPublicProfile(bot.did).catch(() => null),
-			this.creatorOf(bot.owner_id),
+			this.creatorOf(bot),
 			request.identity === 'server' ? this.claims.sharedServers(did, bot.did) : []
 		]);
 		return {
@@ -230,12 +245,18 @@ export class SignInService {
 			origin: originOf(request),
 			identity: request.identity,
 			abilities: [],
-			servers
+			servers,
+			sandbox: bot.sandbox_name ?? null
 		};
 	}
 
 	/** By username and home, as anyone can take any display name. */
-	private async creatorOf(did: string): Promise<PermissionAsk['creator']> {
+	private async creatorOf(bot: BotRow): Promise<PermissionAsk['creator']> {
+		const maker = await this.news.ownerOf(bot);
+		// Nobody has checked what a team calls itself.
+		if (maker.team) return { name: maker.team.name, certain: false, team: true };
+		const did = maker.person;
+		if (!did) return null;
 		const user = await this.users.findOne({ did });
 		const home = user?.syr_instance_url;
 		if (!home || !URL.canParse(home)) return null;

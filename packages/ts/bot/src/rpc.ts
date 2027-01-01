@@ -2,7 +2,6 @@ import {
 	credentials,
 	loadPackageDefinition,
 	Metadata,
-	status,
 	Client as GrpcClient,
 	type ClientDuplexStream,
 	type ServiceClientConstructor,
@@ -11,15 +10,11 @@ import {
 import { fromJSON } from '@grpc/proto-loader';
 import { ACTION_METADATA } from '@slyng/key-trees';
 import { BOT_PROTO } from './bot-proto';
-import { GrantError, SlyngError, toSlyngError } from './errors';
+import { core, refusalOf, type Ending } from './core';
+import { SlyngError, toSlyngError, trying } from './errors';
 import { sleep } from './sleep';
+import { DEADLINE_MS, MAX_MESSAGE_BYTES } from './tables';
 import type { ClientFrame, Methods, ServerFrame } from './wire';
-
-const DEADLINE_MS = 30_000;
-/** More rate limits in a row than this and something else is wrong. */
-const ATTEMPTS = 6;
-/** The first message holds every channel the bot can read. */
-const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
 
 /** A request leaves out whatever it doesn't set. */
 export type Request<T> = T extends (infer U)[]
@@ -65,12 +60,6 @@ export function botService(): ServiceClientConstructor {
 	return loaded.slyng.bot.v1.Bot;
 }
 
-const isLocal = (host: string) =>
-	host === 'localhost' ||
-	host.endsWith('.localhost') ||
-	host === '[::1]' ||
-	/^127\.\d+\.\d+\.\d+$/.test(host);
-
 /** Where a url points, and whether the way there is encrypted. */
 export function parseUrl(
 	input: string,
@@ -82,25 +71,8 @@ export function parseUrl(
 	} catch {
 		throw new SlyngError('bad_url', 'The url should look like https://app.slyng.gg');
 	}
-	const secure = url.protocol === 'https:';
-	if (!secure && url.protocol !== 'http:') {
-		throw new SlyngError('bad_url', 'The url has to start with https:// or http://');
-	}
-	if (!secure && !allowInsecure && !isLocal(url.hostname)) {
-		throw new SlyngError(
-			'insecure_url',
-			`The token would travel unencrypted to ${url.hostname}. Use https://, or set allowInsecure if you trust the network in between`
-		);
-	}
-	return { address: `${url.hostname}:${url.port || (secure ? 443 : 80)}`, secure };
-}
-
-/** Milliseconds the server asked us to wait, if it did. */
-export function retryAfter(error: ServiceError): number | undefined {
-	if (error.code !== status.RESOURCE_EXHAUSTED) return undefined;
-	const [value] = error.metadata?.get('retry-after-ms') ?? [];
-	const ms = Number(value);
-	return value !== undefined && Number.isFinite(ms) && ms >= 0 ? ms : undefined;
+	const scheme = url.protocol.slice(0, -1);
+	return trying(() => core().calls.checkAddress(scheme, url.hostname, url.port, allowInsecure));
 }
 
 type Unary = (
@@ -147,28 +119,19 @@ export class Rpc {
 		signFor?: () => Promise<Uint8Array | undefined>
 	): Promise<Methods[M][1]> {
 		let sign = signFor ?? (() => this.sign?.(method, request));
-		const isRead = /^(Get|List|Search)/.test(method);
 		for (let attempt = 1; ; attempt++) {
 			if (this.#closed.signal.aborted)
 				throw new SlyngError('destroyed', 'The client was destroyed');
 			try {
 				return await this.#once(method, request, await sign());
 			} catch (e) {
-				const error = e as ServiceError;
-				// What it does as itself also works without, and nothing was done yet. An edit a moment
-				// ago or a wrong clock is enough for a signature not to fit.
-				const failed = toSlyngError(error, this.#token, method);
-				if (!signFor && failed instanceof GrantError) {
-					signFor = async () => undefined;
-					sign = signFor;
-					continue;
-				}
-				let wait = retryAfter(error);
-				if (isRead && error.code === status.UNAVAILABLE) wait = 250 * 2 ** attempt;
-				if (wait === undefined || attempt === ATTEMPTS) {
-					throw failed;
-				}
-				await sleep(wait, this.#closed.signal);
+				if (e instanceof SlyngError) throw e;
+				const refusal = refusalOf(e as ServiceError);
+				const next = core().calls.afterFailure(method, refusal, this.#token, attempt, !signFor);
+				if (next.tag === 'give-up') throw toSlyngError(next.val, method);
+				if (next.tag === 'wait') await sleep(next.val, this.#closed.signal);
+				// As itself. What is done for a person is never sent without a signature.
+				else sign = signFor = async () => undefined;
 			}
 		}
 	}
@@ -199,8 +162,9 @@ export class Rpc {
 		return Connect.call(this.#client, this.#metadata(false));
 	}
 
-	error(error: ServiceError, call?: string): SlyngError {
-		return toSlyngError(error, this.#token, call);
+	/** An error of the live connection, for the core. */
+	turnedDown(error: ServiceError): Ending {
+		return { tag: 'refused', val: { refusal: refusalOf(error), token: this.#token } };
 	}
 
 	close(): void {

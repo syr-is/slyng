@@ -2,7 +2,11 @@
 	import { Button } from '@slyng/ui/button';
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
-	import { onIntegrationsChange, serverAddress } from '@slyng/app-core/stores/integrations.svelte';
+	import {
+		mayWith,
+		onIntegrationsChange,
+		serverAddress
+	} from '@slyng/app-core/stores/integrations.svelte';
 	import {
 		addWebsiteSecret,
 		getWebsite,
@@ -26,10 +30,13 @@
 	import ConfirmDialog from '../confirm-dialog.svelte';
 	import SecretDialog from '../secret-dialog.svelte';
 	import CopyBlock from './copy-block.svelte';
+	import MadeBy from './made-by.svelte';
+	import { tellProblem } from './problem';
 	import SwitchRow from './switch-row.svelte';
 
 	const { bot }: { bot: BotView } = $props();
 
+	const mayChange = $derived(mayWith(bot, 'secrets'));
 	let view = $state<BotWebsiteView | null>(null);
 	let failed = $state(false);
 	let removing = $state(false);
@@ -103,7 +110,7 @@
 			secret = (await addWebsiteSecret(bot.did)).secret;
 			await load();
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Couldn't make a secret");
+			tellProblem(err, "Couldn't make a secret");
 		}
 		making = false;
 	}
@@ -121,63 +128,67 @@
 </p>
 
 {#if view}
-	<form method="POST" use:enhance class="space-y-4">
-		<Form.Field {form} name="addresses">
-			<Form.Control>
-				{#snippet children({ props })}
-					<Form.Label>Where people come back to</Form.Label>
-					<textarea
-						{...props}
-						bind:value={$data.addresses}
-						rows="3"
-						inputmode="url"
-						autocomplete="off"
-						autocapitalize="off"
-						spellcheck="false"
-						placeholder="https://bot.example.com/signed-in"
-						class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base shadow-xs md:text-sm"
-					></textarea>
-				{/snippet}
-			</Form.Control>
-			<Form.Description>
-				Full addresses, one on each line. The website has to use exactly the same one.
-			</Form.Description>
-			<Form.FieldErrors />
-		</Form.Field>
-		<div class="rounded-lg border border-border bg-card px-3">
-			<SwitchRow
-				label="It has a server that keeps a secret"
-				hint="Turn this off for a website or app that runs only on people's own devices."
-				checked={$data.has_server}
-				onChange={(on) => ($data.has_server = on)}
-			/>
-		</div>
-		<Form.Field {form} name="logout">
-			<Form.Control>
-				{#snippet children({ props })}
-					<Form.Label>
-						Where to tell it that someone removed it
-						<span class="font-normal text-muted-foreground">(optional)</span>
-					</Form.Label>
-					<Input
-						{...props}
-						bind:value={$data.logout}
-						inputmode="url"
-						autocomplete="off"
-						placeholder="https://bot.example.com/signed-out"
-					/>
-				{/snippet}
-			</Form.Control>
-			<Form.FieldErrors />
-		</Form.Field>
-		<div class="flex flex-wrap gap-2">
-			<Form.Button disabled={$submitting}>Save</Form.Button>
-			{#if view.website}
-				<Button type="button" variant="outline" onclick={() => (removing = true)}>
-					Remove website
-				</Button>
-			{/if}
-		</div>
+	<form method="POST" use:enhance>
+		<fieldset disabled={!mayWith(bot, 'write')} class="space-y-4">
+			<Form.Field {form} name="addresses">
+				<Form.Control>
+					{#snippet children({ props })}
+						<Form.Label>Where people come back to</Form.Label>
+						<textarea
+							{...props}
+							bind:value={$data.addresses}
+							rows="3"
+							inputmode="url"
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck="false"
+							placeholder={bot.sandbox
+								? 'http://localhost:3000/signed-in'
+								: 'https://bot.example.com/signed-in'}
+							class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base shadow-xs md:text-sm"
+						></textarea>
+					{/snippet}
+				</Form.Control>
+				<Form.Description>
+					Full addresses, one on each line. The website has to use exactly the same one.
+				</Form.Description>
+				<Form.FieldErrors />
+			</Form.Field>
+			<div class="rounded-lg border border-border bg-card px-3">
+				<SwitchRow
+					label="It has a server that keeps a secret"
+					hint="Turn this off for a website or app that runs only on people's own devices."
+					checked={$data.has_server}
+					onChange={(on) => ($data.has_server = on)}
+				/>
+			</div>
+			<Form.Field {form} name="logout">
+				<Form.Control>
+					{#snippet children({ props })}
+						<Form.Label>
+							Where to tell it that someone removed it
+							<span class="font-normal text-muted-foreground">(optional)</span>
+						</Form.Label>
+						<Input
+							{...props}
+							bind:value={$data.logout}
+							inputmode="url"
+							autocomplete="off"
+							placeholder="https://bot.example.com/signed-out"
+						/>
+					{/snippet}
+				</Form.Control>
+				<Form.FieldErrors />
+			</Form.Field>
+			<div class="flex flex-wrap gap-2">
+				<Form.Button disabled={$submitting}>Save</Form.Button>
+				{#if view.website}
+					<Button type="button" variant="outline" onclick={() => (removing = true)}>
+						Remove website
+					</Button>
+				{/if}
+			</div>
+		</fieldset>
 	</form>
 
 	{#if view.website}
@@ -201,23 +212,28 @@
 				<ul class="divide-y divide-border rounded-lg border border-border bg-card">
 					{#each view.secrets as one, i (one.id)}
 						<li class="flex items-center gap-3 p-3">
-							<p class="min-w-0 flex-1 truncate text-sm">
-								Secret {i + 1}
-								<span class="text-muted-foreground">· made {formatAgo(one.created_at)}</span>
-							</p>
-							<Button
-								variant="destructive"
-								class="h-9"
-								aria-label="Delete secret {i + 1}"
-								onclick={() => (ending = one)}
-							>
-								Delete
-							</Button>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm">
+									Secret {i + 1}
+									<span class="text-muted-foreground">· made {formatAgo(one.created_at)}</span>
+								</p>
+								<MadeBy {bot} of={one} />
+							</div>
+							{#if mayChange}
+								<Button
+									variant="destructive"
+									class="h-9"
+									aria-label="Delete secret {i + 1}"
+									onclick={() => (ending = one)}
+								>
+									Delete
+								</Button>
+							{/if}
 						</li>
 					{/each}
 				</ul>
 			{/if}
-			{#if view.secrets.length < WEBSITE_SECRETS}
+			{#if mayChange && view.secrets.length < WEBSITE_SECRETS}
 				<Button variant="outline" disabled={making} onclick={makeSecret}>Make a secret</Button>
 			{/if}
 		</section>

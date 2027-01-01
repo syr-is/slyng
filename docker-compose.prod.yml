@@ -118,6 +118,7 @@ services:
       # The DB value wins over this; the env is the fallback (account.service).
       - SLYNG_REGISTRATION_MODE=${SLYNG_REGISTRATION_MODE:-open}
       - SLYNG_ADMIN_USERNAMES=${SLYNG_ADMIN_USERNAMES:-}
+      - SLYNG_SANDBOXES_PER_BOT=${SLYNG_SANDBOXES_PER_BOT:-10}
       - SLYNG_ALLOWED_ORIGINS=${SLYNG_ALLOWED_ORIGINS:-}
       # Opens the public federation reads (/api/public/**, /.well-known/syr,
       # identity document+rotations) to any origin, WITHOUT credentials. Off by
