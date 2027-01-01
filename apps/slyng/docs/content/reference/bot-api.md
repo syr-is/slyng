@@ -44,13 +44,13 @@ If the connection breaks, open a new one and put the `session_id` and the last `
 
 What you can write on the stream:
 
-| Frame       | What it does                                                           |
-| ----------- | ---------------------------------------------------------------------- |
-| `hello`     | Starts, or goes on after a break                                       |
-| `heartbeat` | Shows that you are still there                                         |
-| `presence`  | Sets the bot's status and the text next to it                          |
-| `typing`    | Shows that the bot is writing in a channel                             |
-| `voice`     | Tells others which call the bot is in, and whether it shares a picture |
+| Frame       | What it does                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `hello`     | Starts, or goes on after a break                                                             |
+| `heartbeat` | Shows that you are still there                                                               |
+| `presence`  | Sets the bot's status and the text next to it                                                |
+| `typing`    | Shows that the bot is writing in a channel                                                   |
+| `voice`     | Tells others that the bot is in a call, and whether it shares a picture. See [calls](#calls) |
 
 What arrives on it:
 
@@ -129,6 +129,10 @@ Apart from `Connect`, each of these takes one message and gives one back.
 | ----------------- | ------------------------------------------------------------------- |
 | `GetVoiceToken`   | Swaps a public key for a way into the call. It works for one minute |
 | `ListVoiceStates` | Who is in which call                                                |
+
+A bot can be in several calls. In a `voice` frame, `in_call` says that the bot is in this call beside its others, or with `false` that it left this one. Without `in_call`, it leaves the call before, and without a `channel_id` it leaves all. They belong to the stream they were sent on, and end with it. `voice_state_update` with the action `leave` names the call that was left.
+
+Past the [limit](/bots/limits#calls), `GetVoiceToken` fails with `ALREADY_EXISTS`, and the metadata has `error-code` with `too_many_calls`.
 
 The media goes through LiveKit and is end-to-end encrypted. To join from another language, you have to follow [call keys](/specs/call-keys).
 

@@ -28,6 +28,7 @@ Many defaults point at Slyng's own site. The ones marked **set this** have to be
 | `CORS_REFLECT_ANY_ORIGIN_PUBLIC_API` | off                    | `true` lets web pages anywhere read the public identity data. Other sites don't need it to talk to yours.                               | No     |
 | `BOT_GRPC_HOST`                      | `app.slyng.gg`         | **Set this** with Traefik. The host in the route for bots.                                                                              | No     |
 | `BOT_GRPC_ROUTER`                    | `slyng-bots`           | The name of that route. Change it if two Slyng sites share one Traefik.                                                                 | No     |
+| `BOT_MAX_CALLS`                      | `25`                   | How many calls one bot can be in at once. Each call with a picture sends about 2.6 Mbit/s through your server.                          | No     |
 
 ## Secrets and accounts
 
