@@ -85,7 +85,7 @@
 		"werift": "^0.29.5"
 	},
 	"devDependencies": {
-		"@bytecodealliance/jco": "^1.44.0",
+		"@bytecodealliance/jco-transpile": "0.26.0",
 		"@slyng/call-keys": "workspace:*",
 		"@slyng/key-trees": "workspace:*",
 		"@types/node": "^22.10.7",

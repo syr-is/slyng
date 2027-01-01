@@ -1,6 +1,6 @@
 // Rebuilds the core and everything that is made from it:
 //   1. src/proto.rs from bot.proto,
-//   2. the WebAssembly component, with cargo and `jco new`,
+//   2. the WebAssembly component, with cargo and jco,
 //   3. packages/ts/bot/src/core: the component for JavaScript (jco transpile) and the tables,
 //   4. packages/py/slyng-bot/slyng: the component itself, the tables, the protobuf messages and a
 //      typed method for every call.
@@ -22,6 +22,7 @@ import {
 	statSync,
 	writeFileSync
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
@@ -42,7 +43,6 @@ const builtFrom = join(crate, 'built-from.json');
 const run = (command, args, options = {}) =>
 	execFileSync(command, args, { cwd: rust, stdio: ['pipe', 'pipe', 'inherit'], ...options });
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const jco = (...args) => run(join(ts, 'node_modules/.bin/jco'), args);
 
 /** Like build.rs: Cargo.toml, src and wit, by name. */
 function sourceHash() {
@@ -85,15 +85,28 @@ try {
 	if (!check) {
 		const target = ['--target', 'wasm32-unknown-unknown', '--profile', 'bot-core'];
 		run('cargo', ['build', '-p', 'slyng-bot-core', '--lib', ...target]);
-		const component = join(tmp, 'component.wasm');
 		const out = process.env.CARGO_TARGET_DIR ?? join(rust, 'target');
-		jco('new', join(out, 'wasm32-unknown-unknown/bot-core/slyng_bot_core.wasm'), '-o', component);
+		const module = join(out, 'wasm32-unknown-unknown/bot-core/slyng_bot_core.wasm');
+		// Only these parts of jco. All of it would bring another TypeScript into the workspace.
+		const jco = (path) => import(createRequire(join(ts, 'package.json')).resolve(path));
+		const { componentNew } = await jco('@bytecodealliance/jco-transpile/wasm-tools');
+		const { transpileBytes, writeFiles } = await jco('@bytecodealliance/jco-transpile');
+		const component = await componentNew(readFileSync(module));
 		const dir = join(tmp, 'js');
-		jco(
-			...['transpile', component, '-o', dir, '--name', 'core', '--instantiation', 'sync'],
-			...['--no-component-error-wrapping', '--valid-lifting-optimization', '--no-nodejs-compat'],
-			...['-m', '-q']
-		);
+		const { files } = await transpileBytes(component, {
+			name: 'core',
+			outDir: dir,
+			instantiation: 'sync',
+			noComponentErrorWrapping: true,
+			validLiftingOptimization: true,
+			nodejsCompat: false,
+			minify: true,
+			separateInterfaceTypes: false,
+			nominalResources: false,
+			asyncImportsMayReturnSync: false,
+			typedErrorClasses: false
+		});
+		await writeFiles(files, false);
 		const js = join(ts, 'src/core');
 		rmSync(js, { recursive: true, force: true });
 		const made = '// Made from packages/rust/slyng-bot-core by codegen/build.mjs.\n';
@@ -114,8 +127,8 @@ try {
 			join(js, 'modules.ts'),
 			`${made}/** The WebAssembly, packed with brotli. */\nexport const MODULES: Record<string, string> = ${JSON.stringify(modules, null, '\t')};\n`
 		);
-		write(wasmFile, readFileSync(component));
-		const shipped = { source: hash, component: sha(readFileSync(component)), js: hashOf(js) };
+		write(wasmFile, component);
+		const shipped = { source: hash, component: sha(component), js: hashOf(js) };
 		write(builtFrom, `${JSON.stringify(shipped, null, '\t')}\n`);
 	} else {
 		const shipped = existsSync(builtFrom) ? JSON.parse(readFileSync(builtFrom, 'utf8')) : {};
