@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { API_URL } from '../lib/env';
 import { GrpcBot } from '../lib/bot';
+import { CALL_KEYS } from '../lib/call';
 import { looks, shots } from '../lib/looks';
 import { makeServer, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
@@ -180,16 +181,16 @@ test('a sandbox is out of reach for strangers, and reaches nothing else', async 
 	await teo.ok('POST', `/invites/${code}`, {});
 	const talk = await message(teo, trial.did);
 	expect(talk.status).toBe(201);
-	const direct = `/channels/${talk.body.data.id}/messages`;
+	const direct = `/channels/${talk.body.id}/messages`;
 	const said = await asBot(trial.token, 'POST', direct, { content: 'Ready?' });
 	expect(said.status).toBe(201);
 	const edit = () =>
-		asBot(trial.token, 'PATCH', `${direct}/${said.body.data.id}`, { content: 'Ready!' });
+		asBot(trial.token, 'PATCH', `${direct}/${said.body.id}`, { content: 'Ready!' });
 	expect((await edit()).status).toBe(200);
 	// Neither edits nor calls reach someone who doesn't test it anymore.
 	await maren.ok('DELETE', at(trial.did, `/testers/${enc(teo.did)}`));
 	expect((await edit()).status).toBe(403);
-	const call = { channel_id: talk.body.data.id };
+	const call = { channel_id: talk.body.id, ...CALL_KEYS };
 	expect((await asBot(trial.token, 'POST', '/voice/token', call)).status).toBe(403);
 	await maren.ok('POST', at(trial.did, '/testers'), { username: teo.username });
 	await accept(teo);
@@ -296,13 +297,14 @@ test('status of the live bot, and replacing a token while the old one goes on', 
 	const next = new GrpcBot(live.did, fresh);
 	await next.connect();
 	await next.next('ready');
-	next.stream.write({ voice: { channelId: lounge, inCall: true } });
-	await expect(fact('Calls now')).toContainText('1', { timeout: 20_000 });
+	next.stream.write({ voice: { channel_id: lounge, in_call: true } });
+	const calls = async () => (await maren.ok('GET', at(live.did, '/status'))).calls;
+	await expect.poll(calls).toBe(1);
 	await sql(`UPDATE ${old.id} SET ends_at = time::now() - 1s`);
 	expect((await me(live.token)).status).toBe(403);
 	await cutOff;
 	program.close();
-	expect((await maren.ok('GET', at(live.did, '/status'))).calls).toBe(1);
+	expect(await calls()).toBe(1);
 	next.close();
 	expect((await me(fresh)).status).toBe(200);
 	const tokens = await maren.ok('GET', at1);

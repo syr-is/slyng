@@ -40,7 +40,7 @@ Many defaults point at Slyng's own site. The ones marked **set this** have to be
 | `SLYNG_SESSION_SECRET`             | empty             | Used when `SLYNG_STATE_SECRET` isn't set.                                                                                | Yes    |
 | `SLYNG_REGISTRATION_MODE`          | `open`            | `open` or `closed`. `invite_only` exists too, but 1.3 has no screen to make its codes.                                   | No     |
 | `SLYNG_ADMIN_USERNAMES`            | empty             | Usernames of local accounts that administer the site, separated by commas. Upper and lower case count.                   | No     |
-| `SLYNG_SANDBOXES_PER_BOT` | `10` | How many [sandboxes](/bots/sandboxes) each bot can have. `0` turns new ones off. | No |
+| `SLYNG_SANDBOXES_PER_BOT`          | `10`              | How many [sandboxes](/bots/sandboxes) each bot can have. `0` turns new ones off.                                         | No     |
 | `PLATFORM_TOKEN_EXPIRES_IN`        | `86400`           | How long the access of another site lasts, in seconds.                                                                   | No     |
 | `PLATFORM_REGISTRATION_EXPIRES_IN` | `600`             | How long somebody has to approve another site, in seconds.                                                               | No     |
 | `INDEPENDENT_LOGIN_CALLBACK_TTL`   | `300`             | How long the browser has to finish a sign-in that was approved on a device, in seconds.                                  | No     |

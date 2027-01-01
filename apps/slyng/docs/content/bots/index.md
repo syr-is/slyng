@@ -48,8 +48,8 @@ A bot is run by whoever made it, on their own computer. The site can't check wha
 | Play sound or video in a call              | [Sound and video](/bots/voice-and-video)       |
 | Play a list of television channels         | [IPTV bot](/bots/iptv)                         |
 | Keep it running at home or on a server     | [Running a bot](/bots/hosting)                 |
-| Try changes without touching the live bot | [Sandboxes](/bots/sandboxes) |
-| Make bots together with others | [Teams](/bots/teams) |
+| Try changes without touching the live bot  | [Sandboxes](/bots/sandboxes)                   |
+| Make bots together with others             | [Teams](/bots/teams)                           |
 | Know how much and how often                | [Limits and errors](/bots/limits)              |
 | Post messages from a script, without a bot | [Webhooks](/bots/webhooks)                     |
 | Write it in Python                         | [Bots in Python](/bots/python)                 |

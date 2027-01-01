@@ -88,13 +88,13 @@ Your computer and your connection may set a lower limit. Each player encodes its
 
 One person can have 25 bots, and a bot can have 5 tokens. Tokens that were replaced and still work for a while don't count.
 
-| What                       | How many                                  |
-| -------------------------- | ----------------------------------------- |
-| Sandboxes of a bot         | 10, unless the host set another number    |
-| Testers of a sandbox       | 25                                        |
-| Test servers of one person | 10                                        |
-| Teams of one person        | 10                                        |
-| People and bots in a team  | 50 people and 25 bots                     |
+| What                       | How many                               |
+| -------------------------- | -------------------------------------- |
+| Sandboxes of a bot         | 10, unless the host set another number |
+| Testers of a sandbox       | 25                                     |
+| Test servers of one person | 10                                     |
+| Teams of one person        | 10                                     |
+| People and bots in a team  | 50 people and 25 bots                  |
 
 A sandbox has rate limits of its own, apart from those of the live bot.
 
@@ -127,28 +127,28 @@ await client.login(process.env.SLYNG_TOKEN!);
 
 When a permission is missing, `error.missing` has its name, such as `MANAGE_MESSAGES`. It is `READ_MESSAGES` when the bot can't see the channel, whatever else it lacks there. A message that mentions everyone without the permission for it is still sent, and the message you get back has `missing` set to `MENTION_EVERYONE`: nobody was notified.
 
-| Code                | What it means                                                  |
-| ------------------- | -------------------------------------------------------------- |
-| `bad_token`         | The token is wrong or was revoked                              |
+| Code                | What it means                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bad_token`         | The token is wrong or was revoked                                                                                                            |
 | `wrong_environment` | The token is for the live bot and the program [expects](/bots/sandboxes#tell-your-program-which-one-it-is) a sandbox, or the other way round |
-| `bad_url`           | The `url` you gave the client isn't a web address              |
-| `insecure_url`      | The address starts with `http://` and isn't your own computer  |
-| `no_bot_api`        | The site has no bot API, or an older one without this request  |
-| `not_ready`         | You asked for something before `client.login()`                |
-| `destroyed`         | You called `client.destroy()`                                  |
-| `invalid`           | Something in the request isn't right. The message says what    |
-| `forbidden`         | The bot isn't allowed to do this                               |
-| `not_found`         | It doesn't exist, or the bot can't see it                      |
-| `conflict`          | It exists already, or changed at the same moment               |
-| `too_many_calls`    | The bot is in as many calls as the site allows                 |
-| `rate_limited`      | Too much in a short time, and waiting didn't help              |
-| `unavailable`       | The site couldn't be reached                                   |
-| `timeout`           | The site didn't answer within 30 seconds                       |
-| `server_error`      | Something went wrong on the site                               |
-| `already_answered`  | This interaction already has its first answer                  |
-| `not_answered`      | You used `editReply()` or `followUp()` before the first answer |
-| `upload_failed`     | A file couldn't be uploaded                                    |
-| `voice_unavailable` | The part for calls couldn't be loaded                          |
+| `bad_url`           | The `url` you gave the client isn't a web address                                                                                            |
+| `insecure_url`      | The address starts with `http://` and isn't your own computer                                                                                |
+| `no_bot_api`        | The site has no bot API, or an older one without this request                                                                                |
+| `not_ready`         | You asked for something before `client.login()`                                                                                              |
+| `destroyed`         | You called `client.destroy()`                                                                                                                |
+| `invalid`           | Something in the request isn't right. The message says what                                                                                  |
+| `forbidden`         | The bot isn't allowed to do this                                                                                                             |
+| `not_found`         | It doesn't exist, or the bot can't see it                                                                                                    |
+| `conflict`          | It exists already, or changed at the same moment                                                                                             |
+| `too_many_calls`    | The bot is in as many calls as the site allows                                                                                               |
+| `rate_limited`      | Too much in a short time, and waiting didn't help                                                                                            |
+| `unavailable`       | The site couldn't be reached                                                                                                                 |
+| `timeout`           | The site didn't answer within 30 seconds                                                                                                     |
+| `server_error`      | Something went wrong on the site                                                                                                             |
+| `already_answered`  | This interaction already has its first answer                                                                                                |
+| `not_answered`      | You used `editReply()` or `followUp()` before the first answer                                                                               |
+| `upload_failed`     | A file couldn't be uploaded                                                                                                                  |
+| `voice_unavailable` | The part for calls couldn't be loaded                                                                                                        |
 
 After `unavailable` or `timeout`, the library tries again only when it was reading something. A message is never sent twice by itself. It may have arrived or not, so check before you send it again.
 

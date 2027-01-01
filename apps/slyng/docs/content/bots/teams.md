@@ -18,11 +18,11 @@ You can be in 10 teams. A team can have 50 people and 25 bots.
 
 ## Roles
 
-| Role      | What they can do                                                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------------- |
-| Viewer    | See the settings and the status of the bots, without any secret                                                 |
-| Developer | Also make and change [sandboxes](/bots/sandboxes), and propose to copy one to Production                        |
-| Admin     | Also change Production, its tokens and keys, approve proposals, add bots, and invite viewers and developers     |
+| Role      | What they can do                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------ |
+| Viewer    | See the settings and the status of the bots, without any secret                                                    |
+| Developer | Also make and change [sandboxes](/bots/sandboxes), and propose to copy one to Production                           |
+| Admin     | Also change Production, its tokens and keys, approve proposals, add bots, and invite viewers and developers        |
 | Owner     | Also invite admins and owners, move and delete bots, rename the team and delete it. A team can have several owners |
 
 You can limit someone to some of the bots. They don't see the others. An admin who is limited like that can only invite, change and remove people who have no bots beyond theirs. Owners always have all of them.

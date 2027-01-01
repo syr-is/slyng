@@ -259,6 +259,10 @@
 				const { user_id, server_id } = data as { user_id?: string; server_id?: string };
 				if (user_id === auth.identity?.did && server_id === serverId) void refreshChannels();
 			}),
+			// What changed while we were loading, or while the connection was down.
+			onWsEvent(WsOp.SUBSCRIBED, (data) => {
+				if ((data as { channel_ids: string[] }).channel_ids.includes(serverId)) refreshSoon();
+			}),
 			onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, () => void refreshChannels()),
 			...[WsOp.ROLE_CREATE, WsOp.ROLE_UPDATE, WsOp.ROLE_DELETE].map((op) =>
 				onWsEvent(op, refreshSoon)
