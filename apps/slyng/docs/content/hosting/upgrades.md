@@ -30,6 +30,8 @@ In Dokploy, change `SLYNG_VERSION` and press **Deploy**. The site is away for a 
 With 1.4, apps and bots from before it can't join calls or write encrypted messages until they update. In a browser, reloading is enough. Permissions such as Speak and Attach Files now count, so look through your roles.
 :::
 
+1.4.1 adds two addresses, `/oauth/` and `/.well-known/openid-configuration`. With Traefik or Dokploy, the Compose file routes them by itself. If you wrote the rules of your proxy yourself, [add them](/hosting#5-set-up-the-proxy).
+
 Accounts only move to [new IDs](/roadmap/post-quantum-migration) when you turn that on. Make another backup right before. Once an account has moved, going back to 1.3 means restoring it.
 
 ## Go back

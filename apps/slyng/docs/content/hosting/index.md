@@ -129,7 +129,7 @@ All of these go to `chat.example.com`, except the last. If you run SeaweedFS, ad
 
 [Dashboards](/specs/dashboards) need `/.well-known/did.json` to go to 5175 as well, where the site publishes its key. A route for everything that starts with `/.well-known/did` already has it.
 
-`/oauth/` and `/.well-known/openid-configuration` are for [Sign in with Slyng](/bots/sign-in), which lets people sign in to other websites with their account on your site. They are new in 1.4. The page that people see there, `/sign-in`, belongs to the web app.
+`/oauth/` and `/.well-known/openid-configuration` are for [Sign in with Slyng](/bots/sign-in), which lets people sign in to other websites with their account on your site. They are new in 1.4.1. The page that people see there, `/sign-in`, belongs to the web app.
 
 `/ws` and LiveKit use WebSockets. Send only those three `.well-known` paths to the API, because your certificates may need the others.
 

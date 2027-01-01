@@ -205,12 +205,21 @@ test('a creator makes the key in the browser, and only the public half is sent',
 
 test('what a bot did shows its key, and Remove in the settings stops it', async ({ browser }) => {
 	const [maren, ines] = await Promise.all([signUp('Maren'), signUp('Ines')]);
-	const space = await makeServer(maren, [ines]);
-	const { client, did } = await makeBot(maren);
-	await maren.ok('POST', `/servers/${space.id}/bots`, { did });
-	const grant = await allow(browser, ines, client, {
-		abilities: [{ id: 'messages.send', why: 'To post your scores' }]
-	});
+	const space = await makeServer(ines, [maren]);
+	const { client, did } = await makeBot(ines);
+	await ines.ok('POST', `/servers/${space.id}/bots`, { did });
+	const grant = await allow(
+		browser,
+		ines,
+		client,
+		{
+			abilities: [
+				{ id: 'messages.send', why: 'To post your scores' },
+				{ id: 'members.moderate', why: 'To give cheaters a break' }
+			]
+		},
+		[/Time out/]
+	);
 	const as = client.as(grant);
 	const lounge = space.channels.lounge;
 	const sent = await as.channels.send(lounge, 'Ines won 3 to 1');
@@ -233,6 +242,17 @@ test('what a bot did shows its key, and Remove in the settings stops it', async 
 	const stored = `SELECT action_id, holder_kind, subject FROM signed_action WHERE bot_did = '${did}'`;
 	expect((await sql(stored))[0]).toEqual([
 		{ action_id: sent.actionId, holder_kind: 'bot', subject: sent.id }
+	]);
+
+	// Moderation has one action as well, and the audit log knows the bot.
+	await as.servers.timeout(space.id, maren.did, 60_000, 'Cheated');
+	const entries = `SELECT VALUE metadata FROM audit_log WHERE action = 'member_timeout'
+		AND target_user_id = '${maren.did}'`;
+	const [actions] = await sql(stored);
+	expect(actions).toHaveLength(2);
+	const timeout = actions.find((a: { action_id: string }) => a.action_id !== sent.actionId);
+	expect((await sql(entries))[0]).toEqual([
+		expect.objectContaining({ via_bot: did, action_id: timeout.action_id })
 	]);
 
 	const settings = await ines.open(browser, '/settings');
