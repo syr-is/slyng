@@ -89,7 +89,7 @@ async def ready(client: Client) -> None:
         elif command == "listen":
             say("heard", await loudest(three))
         elif command.startswith("where"):
-            say("at", tv.position, three.position, one.undecryptable, command)
+            say("at", tv.position, three.position, command)
         elif command == "leave one":
             await one.leave()
         say("done", command, one.player_state, two.player_state, tv.state, len(tv.calls))

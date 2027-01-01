@@ -71,14 +71,14 @@ Packets larger than 100 bytes thrown away on their way from the bot, in 720p at 
 | **This version, 3 %**  | 246 of 8661     | 0                    | 0       | 0                    |
 | **This version, 10 %** | 920 of 9547     | 0                    | 0       | 0                    |
 
-LONG_RUN
+One bot in Python was in three calls for ten minutes, with a live stream in two of them and something else in the third, and a viewer in each. It took between 236 and 246 MB, and 237 MB at the end. Nothing stalled, all three pictures were moving each minute, and the sound in one browser was 18 ms after its picture at the start and 3 ms at the end. `LONG_RUN=10` with `bot-long-run.spec.ts` does this again, for any number of minutes.
 
 ## What hasn't been tested
 
 - **A whole day.** Before this becomes the default on Node, a bot should be in many calls for a day without its memory growing.
 - **Real networks**: little bandwidth, long delays, loss in both directions, and NAT. TURN was tested over UDP, TCP and TLS on one computer.
 - **IPv6** has unit tests, and no call has gone over it.
-- **Calls on Windows and Intel Macs.** The release builds for them, and loads the one for Windows, but nobody has been in a call with either.
+- **Calls on anything but a Mac with Apple silicon.** Linux on arm64 was built with the same steps as for a release, and loaded by Node and Python with glibc and musl. The others, and Windows above all, have only been described in the workflow, which has not run on GitHub yet.
 
 ## Working on it
 
