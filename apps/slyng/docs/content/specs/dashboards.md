@@ -32,7 +32,7 @@ The creator adds one website to the bot, on the site's page for developers:
 - `origin` MUST differ from every origin of the site. It SHOULD be on a different domain altogether, because subdomains can share cookies.
 - The host MUST only have letters, digits, hyphens and dots. Browsers also accept `*` and `;` there, which mean something else in the policy below.
 - When the creator changes the origin, everyone gets the first-time screen again, and nobody shares their profile with it anymore.
-- `http://localhost` and `http://127.0.0.1` are fine on a site that runs on a developer's own computer.
+- `http://localhost` and `http://127.0.0.1` are fine in a [sandbox](/bots/sandboxes) of a bot, and on a site that runs on a developer's own computer. The site only opens a sandbox's dashboard for the people who make or test the bot.
 
 **In a server**, someone who may manage channels adds a dashboard channel and picks an installed bot. Roles decide who sees that channel, as with any other. If the bot is removed, the channel says so and opens nothing. Bots don't see these channels: there is nothing to read or write in them.
 

@@ -10,6 +10,8 @@ People can [make bots](/bots) on your site without any setup, but the programs b
 
 The rest of Slyng works without this route.
 
+Each bot can have up to 10 [sandboxes](/bots/sandboxes), which are accounts for trying things out. They only work for the people who make and test the bot. Set [`SLYNG_SANDBOXES_PER_BOT`](/hosting/settings) to allow more or fewer.
+
 ## Check it
 
 This works for every setup.

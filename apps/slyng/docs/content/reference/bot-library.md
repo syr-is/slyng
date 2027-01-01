@@ -28,6 +28,7 @@ await client.login(process.env.SLYNG_TOKEN!);
 | `url`           | The address of the Slyng site                                                                               |
 | `presence`      | `status` (`online`, `idle`, `dnd` or `invisible`), `customStatus` and `customEmoji`                         |
 | `key`           | The bot's own key, from `newBotKey()` or `/developers`. Needed to [act for people](/bots/acting-for-people) |
+| `expect` | `'production'` or `'sandbox'`. With a token of the other kind, `login()` fails with `wrong_environment` |
 | `allowInsecure` | Allows `http://` to another computer. Anyone on the way can then read the token                             |
 
 | Method or property                            | What it does                                          |
@@ -36,6 +37,7 @@ await client.login(process.env.SLYNG_TOKEN!);
 | `destroy()`                                   | Disconnects and leaves the call                       |
 | `isReady()`                                   | Whether it is connected                               |
 | `user`                                        | The bot itself, or `null` until it is ready           |
+| `environment` | `{ kind, name }`: whether it is the live bot or a [sandbox](/bots/sandboxes), or `null` until it is ready |
 | `servers.cache`                               | The servers the bot is in                             |
 | `channels.cache`, `channels.fetchDirect()`    | Channels it can read, and its direct messages         |
 | `users.cache`, `users.fetch(user, { force })` | People it has seen, or anyone by DID                  |

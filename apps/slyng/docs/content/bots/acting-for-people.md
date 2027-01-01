@@ -26,7 +26,7 @@ const client = new Client({
 });
 ```
 
-Keep the key where you keep the token, and out of your code. If somebody else may have it, replace it on the same page and say since when. The bot token can only register the first key, so someone who steals the token can't swap the key.
+Keep the key where you keep the token, and out of your code. If somebody else may have it, replace it on the same page and say since when. The bot token can only register the first key, so someone who steals the token can't swap the key. Slyng asks for your password when you register a key on that page.
 
 With a key, the client also signs what the bot does as itself, when it knows enough about the channel and the message. Without one, the bot works as before, but it can't ask people for anything.
 

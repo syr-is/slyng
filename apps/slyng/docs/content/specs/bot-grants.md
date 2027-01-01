@@ -40,7 +40,7 @@ A bot needs a key of its own to ask for grants and to sign what it does as itsel
 - Bots that exist before this do this once. Until then they work as before, with their roles, but can't ask for grants. What they do isn't signed.
 - The bot token is only enough for the first key. To replace it, the creator signs in to the site. The old key is then `ended`, or `compromised` from a date that the creator gives if it was stolen. See [key status](/specs/key-status#ending-a-key). The creator gets a message each time a key is registered.
 - This is the only grant that a root key doesn't sign. The site MUST only make it for a bot account that it hosts. A verifier MUST only accept it for actions on this same site, with `holder.id` equal to `did`, and gives `verified_up_to` with this site as the result.
-- On another site, a bot is another account with another key.
+- On another site, a bot is another account with another key. So is a [sandbox](/bots/sandboxes) of a bot on the same site: a grant for one is worth nothing for the other, and a person's private ID differs between them. A sandbox can only ask the people who make or test it.
 
 ## Asking
 

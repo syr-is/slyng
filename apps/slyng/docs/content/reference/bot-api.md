@@ -34,7 +34,7 @@ A Slyng that runs from source on your own computer takes bots on port 5179 witho
 `Connect` is a stream in both directions. It brings everything the bot may see.
 
 1. Open it and write `hello` within 10 seconds.
-2. The server answers with `ready`, which has the bot, its servers, the channels it can read, and a `session_id`.
+2. The server answers with `ready`, which has the bot, its servers, the channels it can read, and a `session_id`. `environment` in it says whether this is the live bot or a [sandbox](/bots/sandboxes), as `GetEnvironment` does.
 3. Write `heartbeat` every 30 seconds. After 90 seconds without one, the server hangs up.
 4. Count along. Every event has a `sequence` that goes up. Heartbeats have 0.
 
