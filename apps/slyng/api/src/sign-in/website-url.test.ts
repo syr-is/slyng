@@ -37,6 +37,17 @@ it.each([
 	'slyng://auth/callback'
 ])('refuses %s', (address) => expect(problem(address)).not.toBeNull());
 
+it("doesn't take the address of the apps for the site's own", () => {
+	const withApps = config({
+		NODE_ENV: 'production',
+		PUBLIC_URL: 'https://chat.example',
+		SLYNG_ALLOWED_ORIGINS: 'tauri://localhost'
+	});
+	const address = 'http://localhost:3000/signed-in';
+	expect(websiteProblem(address, withApps, 'redirect', 'websites')).toBeNull();
+	expect(websiteProblem(address, withApps, 'redirect', 'nothing')).not.toBeNull();
+});
+
 it('allows http on this computer only for developing, and never to tell about removals', () => {
 	const local = config({ PUBLIC_URL: 'http://localhost:5174' });
 	expect(problem('http://localhost:3000/a', 'redirect', local)).toBeNull();

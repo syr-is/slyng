@@ -412,6 +412,37 @@ describe('a broadcast', { timeout: 20_000, retry: process.env.CI ? 2 : 0 }, () =
 		expect(b.call.playerState).toBe('idle');
 	});
 
+	it('shows the picture after going back, whoever comes on meanwhile', async () => {
+		const tv = broadcast();
+		const [a, b] = await inCalls('a', 'b');
+		tv.attach(a.call);
+		await tv.play(film, { ...options, start: 20_000 });
+		await goesOn(a);
+		tv.seek(1000);
+		tv.attach(b.call);
+		await wait(1500);
+		await goesOn(a);
+		await goesOn(b);
+	});
+
+	it('is not pushed out by a queue that goes on when its player is stopped', async () => {
+		const tv = broadcast();
+		const [a, b] = await inCalls('a', 'b');
+		const refused: unknown[] = [];
+		for (const { call } of [a, b]) {
+			await call.play(film, options);
+			call.player.once('sourceChange', () => {
+				call.player.play(other, options).catch((error) => refused.push(error.code));
+			});
+		}
+		tv.attach(a.call);
+		b.call.leave();
+		await wait(50);
+		expect(refused).toEqual(['stopped', 'left']);
+		expect(a.call.broadcast).toBe(tv);
+		expect([a, b].map(({ call }) => call.player.state)).toEqual(['idle', 'idle']);
+	});
+
 	it('says what a live source can not do', async () => {
 		const [a] = await inCalls('a');
 		const input = [

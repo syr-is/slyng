@@ -127,12 +127,15 @@ export class BotTeamService {
 		this.news.refresh(everyone);
 	}
 
-	async members(teamId: string): Promise<BotTeamMember[]> {
+	async members(did: string, teamId: string): Promise<BotTeamMember[]> {
 		const team_id = stringToRecordId.decode(teamId);
-		const [rows, bots] = await Promise.all([
+		const viewer = await this.actor(team_id, did);
+		const [rows, all] = await Promise.all([
 			this.people.findMany({ team_id }),
 			this.bots.findMany({ team_id })
 		]);
+		// Which others there are is none of their business.
+		const bots = all.filter((bot) => reachesAll(viewer, [bot.id]));
 		const members = await Promise.all(
 			rows.map(async (row) => ({
 				...(await this.news.person(row.user_id)),
@@ -156,6 +159,8 @@ export class BotTeamService {
 		const team = await this.team(teamId);
 		const actor = await this.actor(team.id, user.did);
 		this.assertMayHandle(actor.role, role);
+		const reach = role === 'owner' ? null : await this.recordsOf(team.id, bots);
+		this.assertReaches(actor, reach);
 		// Otherwise a stolen session could let an account of the thief in.
 		if (isHigh(role)) await this.confirm.check(user, input.confirm);
 		if (this.invitations.take(user.did)) {
@@ -172,7 +177,7 @@ export class BotTeamService {
 			team_id: team.id,
 			user_id: target,
 			role,
-			bots: role === 'owner' ? null : await this.recordsOf(team.id, bots),
+			bots: reach,
 			state: 'invited',
 			invited_by: user.did,
 			created_at: new Date()
@@ -223,19 +228,27 @@ export class BotTeamService {
 		const next = role ?? member.role;
 		this.assertMayHandle(actor.role, member.role);
 		this.assertMayHandle(actor.role, next);
-		if (isHigh(next) && BOT_ROLES.indexOf(next) > BOT_ROLES.indexOf(member.role)) {
+		const reach =
+			next === 'owner'
+				? null
+				: bots === undefined
+					? member.bots
+					: await this.recordsOf(team.id, bots);
+		this.assertReaches(actor, member.bots);
+		this.assertReaches(actor, reach);
+		const grows =
+			BOT_ROLES.indexOf(next) > BOT_ROLES.indexOf(member.role) || !isWithin(reach, member.bots);
+		if (isHigh(next) && grows) {
 			await this.confirm.check(user, confirm);
 		}
 		await this.change(member, {
 			role: next,
-			bots:
-				next === 'owner'
-					? null
-					: bots === undefined
-						? member.bots
-						: await this.recordsOf(team.id, bots)
+			bots: reach
 		});
-		if (member.state === 'member') await this.clearUp(team.id);
+		if (member.state === 'member') {
+			await this.endInvitationsOf({ ...member, role: next, bots: reach });
+			await this.clearUp(team.id);
+		}
 		this.news.record(team.id, {
 			by: user.did,
 			action: 'bot_team_role',
@@ -252,6 +265,7 @@ export class BotTeamService {
 		const actor = await this.actor(team.id, actorDid);
 		const member = await this.someoneIn(team.id, did);
 		this.assertMayHandle(actor.role, member.role);
+		this.assertReaches(actor, member.bots);
 		await this.takeOut(team, member, actorDid, 'bot_team_remove');
 	}
 
@@ -299,8 +313,20 @@ export class BotTeamService {
 		}
 	}
 
+	/** It can't fail for the person who asked: they are out, and the clock goes over it again. */
 	private async clearUp(team_id: RecordId): Promise<void> {
 		for (const bot of await this.bots.findMany({ team_id })) await this.leavers.clearUp(bot);
+	}
+
+	/** Open invitations that someone couldn't make anymore. */
+	private async endInvitationsOf(member: BotTeamMemberRow): Promise<void> {
+		const { team_id, user_id } = member;
+		const open = await this.people.findMany({ team_id, invited_by: user_id, state: 'invited' });
+		const gone = open.filter(
+			(one) => !mayHandle(member.role, one.role) || !reachesAll(member, one.bots)
+		);
+		for (const one of gone) await this.people.delete(one.id);
+		this.news.refresh(gone.map((one) => one.user_id));
 	}
 
 	// ── Accounts that are deleted ───────────────────────────────────────
@@ -450,6 +476,15 @@ export class BotTeamService {
 		}
 	}
 
+	/** Whoever manages only some of the bots can't let anyone at the others, or keep them from it. */
+	private assertReaches(actor: BotTeamMemberRow, bots: RecordId[] | null): void {
+		if (!reachesAll(actor, bots)) {
+			throw new ForbiddenException(
+				'You manage only some of the bots. You can only do this for people who have no others.'
+			);
+		}
+	}
+
 	private async assertRoomFor(did: string, who: string): Promise<void> {
 		if ((await this.people.count({ user_id: did, state: 'member' })) >= TEAMS_PER_PERSON) {
 			throw new ConflictException(`${who} can be in up to ${TEAMS_PER_PERSON} teams`);
@@ -469,6 +504,15 @@ export class BotTeamService {
 		return found.map((bot) => bot.id);
 	}
 }
+
+/** Whether all of `bots` are among `others`. Null is every bot of the team. */
+const isWithin = (bots: RecordId[] | null, others: RecordId[] | null): boolean => {
+	if (!others) return true;
+	const among = new Set(others.map(String));
+	return !!bots && bots.every((id) => among.has(String(id)));
+};
+const reachesAll = (member: BotTeamMemberRow, bots: RecordId[] | null): boolean =>
+	member.role === 'owner' || isWithin(bots, member.bots);
 
 const didsOf = (ids: RecordId[], bots: BotRow[]): string[] => {
 	const wanted = new Set(ids.map(String));

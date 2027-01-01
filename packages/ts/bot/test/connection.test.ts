@@ -141,6 +141,25 @@ describe('staying connected', () => {
 		expect(fake.hellos[1]).toMatchObject({ sessionId: 'session:1', lastSequence: 2 });
 	});
 
+	it('says afterwards which calls it joined and left during a break', async () => {
+		const { fake, client } = await connected();
+		client.setVoiceState({ channelId: 'channel:talk' });
+		client.setVoiceState({ channelId: 'channel:stays' });
+		await until(() => fake.frames.length === 2);
+		fake.onHello = (_, stream) => void stream.write({ sequence: 0, resumed: {} });
+		const [away, resumed] = [next(client, 'reconnecting'), next(client, 'resumed')];
+		fake.streams[0]!.end();
+		await away;
+		client._leftCall('channel:talk');
+		client.setVoiceState({ channelId: 'channel:other' });
+		await resumed;
+		await until(() => fake.frames.length === 4);
+		expect(fake.frames.slice(2).map(({ voice }) => voice)).toMatchObject([
+			{ channelId: 'channel:talk', inCall: false },
+			{ channelId: 'channel:other', inCall: true }
+		]);
+	});
+
 	it('starts over when the session is gone, and says so', async () => {
 		const { fake, client } = await connected({ presence: { status: 'dnd' } });
 		const ready = vi.fn();

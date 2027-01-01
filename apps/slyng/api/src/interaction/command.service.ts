@@ -49,11 +49,15 @@ export class CommandService {
 		return (await this.commands.of(bot, ref(serverId))).map(view);
 	}
 
-	async replace(bot: string, serverId: string | undefined, wanted: CommandInput[]) {
+	check(wanted: CommandInput[]): void {
 		for (const { name, options } of wanted) {
 			const problem = shapeProblem(options);
 			if (problem) throw new BadRequestException(`${name}: ${problem}`);
 		}
+	}
+
+	async replace(bot: string, serverId: string | undefined, wanted: CommandInput[]) {
+		this.check(wanted);
 		const before = await this.list(bot, serverId);
 		await this.commands.replace(bot, ref(serverId), wanted);
 		const after = await this.list(bot, serverId);

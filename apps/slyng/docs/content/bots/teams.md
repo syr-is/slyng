@@ -25,9 +25,9 @@ You can be in 10 teams. A team can have 50 people and 25 bots.
 | Admin     | Also change Production, its tokens and keys, approve proposals, add bots, and invite viewers and developers     |
 | Owner     | Also invite admins and owners, move and delete bots, rename the team and delete it. A team can have several owners |
 
-You can limit someone to some of the bots. They don't see the others. Owners always have all of them.
+You can limit someone to some of the bots. They don't see the others. An admin who is limited like that can only invite, change and remove people who have no bots beyond theirs. Owners always have all of them.
 
-Slyng asks for your own password, or your second factor if you have one, before you make or replace a token, key or secret of Production, delete or move a bot, delete the team, or make someone an admin or owner. If your account has no password, you need to have signed in within the last 10 minutes.
+Slyng asks for your own password, or your second factor if you have one, before you make or replace a token, key or secret of Production, delete or move a bot, delete the team, or make someone an admin or owner, or give an admin more bots. If your account has no password, you need to have signed in within the last 10 minutes.
 
 Revoking a token never asks, so that you can do it quickly.
 

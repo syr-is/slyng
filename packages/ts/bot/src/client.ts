@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { Acting } from './acting';
 import { Collection } from './collection';
-import { Connection, type EventName } from './connection';
+import { Connection, type EventName, TIMING } from './connection';
 import { core } from './core';
 import { SlyngError, trying } from './errors';
 import {
@@ -241,6 +241,8 @@ export class Client extends EventEmitter<ClientEvents> {
 	readonly #inCalls = new Map<string, Map<string, VoiceState>>();
 	/** What the bot said about itself, for each of its calls. */
 	readonly #ownVoice = new Map<string, OwnVoiceState>();
+	/** Calls it joined, left or changed while there was no connection to say so. */
+	readonly #unsaid = new Set<string>();
 	readonly #onDestroy = new Set<() => void>();
 
 	constructor(options: ClientOptions) {
@@ -294,7 +296,10 @@ export class Client extends EventEmitter<ClientEvents> {
 					resolve();
 					this.emit('ready', this);
 				},
-				resumed: (replayed) => this.emit('resumed', { missed: !replayed }),
+				resumed: (replayed) => {
+					this.#sayVoice();
+					this.emit('resumed', { missed: !replayed });
+				},
 				reconnecting: (attempt, delayMs) => this.emit('reconnecting', { attempt, delayMs }),
 				failed: (error) => {
 					const wasReady = this.#ready;
@@ -327,6 +332,7 @@ export class Client extends EventEmitter<ClientEvents> {
 		this.#ready = false;
 		this.environment = null;
 		this.#ownVoice.clear();
+		this.#unsaid.clear();
 		this.#session.abort();
 		for (const run of [...this.#onDestroy]) run();
 	}
@@ -359,10 +365,20 @@ export class Client extends EventEmitter<ClientEvents> {
 			);
 		}
 		if (!this.user) return Promise.reject(new SlyngError('not_ready', 'The bot is not ready yet'));
-		this.#own ??= ownIdentity(this.rpc, key, this.user.id).then((own) => {
-			this.#ownId = own.grant;
-			return own;
-		});
+		if (!this.#own) {
+			const asked = ownIdentity(this.rpc, key, this.user.id).then((own) => {
+				this.#ownId = own.grant;
+				return own;
+			});
+			this.#own = asked;
+			// It may have been the server that was restarting, so not for good.
+			asked.catch(() => {
+				const forget = () => {
+					if (this.#own === asked) this.#own = null;
+				};
+				setTimeout(forget, TIMING.keyAgainMs).unref();
+			});
+		}
 		return this.#own;
 	}
 
@@ -440,16 +456,33 @@ export class Client extends EventEmitter<ClientEvents> {
 	 * others. `channel.join()` does it by itself. With null it is in none.
 	 */
 	setVoiceState(state: OwnVoiceState | null): void {
+		const before = [...this.#ownVoice.keys()];
 		if (!state) this.#ownVoice.clear();
 		else this.#ownVoice.set(state.channelId, state);
-		this._send({ voice: state ? { ...state, inCall: true } : {} });
+		if (this._send({ voice: state ? { ...state, inCall: true } : {} })) return;
+		for (const id of state ? [state.channelId] : before) this.#unsaid.add(id);
+	}
+
+	/** What changed while the connection was away. */
+	#sayVoice(): void {
+		const changed = [...this.#unsaid];
+		this.#unsaid.clear();
+		for (const channelId of changed) {
+			const state = this.#ownVoice.get(channelId);
+			if (state) this.setVoiceState(state);
+			else this.#sayLeft(channelId);
+		}
+	}
+
+	#sayLeft(channelId: string): void {
+		// For the last one, in the words that sites from before 1.4 know too.
+		const voice = this.#ownVoice.size ? { channelId, inCall: false } : {};
+		if (!this._send({ voice })) this.#unsaid.add(channelId);
 	}
 
 	/** @internal */
 	_leftCall(channelId: string): void {
-		if (!this.#ownVoice.delete(channelId)) return;
-		// For the last one, in the words that sites from before 1.4 know too.
-		this._send({ voice: this.#ownVoice.size ? { channelId, inCall: false } : {} });
+		if (this.#ownVoice.delete(channelId)) this.#sayLeft(channelId);
 	}
 
 	/** Every call someone is in. More than one only for bots. */
@@ -490,8 +523,8 @@ export class Client extends EventEmitter<ClientEvents> {
 		return this.#rpc;
 	}
 	/** @internal */
-	_send(frame: Request<wire.ClientFrame>): void {
-		this.#connection?.send(frame);
+	_send(frame: Request<wire.ClientFrame>): boolean {
+		return this.#connection?.send(frame) ?? false;
 	}
 	/** @internal */
 	_onDestroy(run: () => void): () => void {
@@ -577,6 +610,8 @@ export class Client extends EventEmitter<ClientEvents> {
 		for (const state of voiceStates) this.#joinedCall(new VoiceState(this, state));
 
 		if (this.#presence) this.setPresence(this.#presence);
+		// A new session has none of the calls of the old one.
+		this.#unsaid.clear();
 		for (const state of [...this.#ownVoice.values()]) this.setVoiceState(state);
 	}
 

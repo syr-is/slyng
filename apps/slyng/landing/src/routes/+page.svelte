@@ -378,8 +378,8 @@ docker compose -f docker-compose.prod.yml up -d</code
 		<div>
 			<dt>Better streams</dt>
 			<dd>
-				Pick the quality, the language and the subtitles of a video that a bot plays, or share a
-				file of your own. <a href="{docs}/using/calls">Calls</a>
+				Pick the quality, the language and the subtitles of a video that a bot plays, and rewind
+				live ones if you missed something. <a href="{docs}/using/calls">Calls</a>
 			</dd>
 		</div>
 		<div>
@@ -387,6 +387,20 @@ docker compose -f docker-compose.prod.yml up -d</code
 			<dd>
 				Results stay beside the chat, with filters for people, channels, dates and files.
 				<a href="{docs}/using/messages">Search</a>
+			</dd>
+		</div>
+		<div>
+			<dt>Bots you can build together</dt>
+			<dd>
+				Make a team, try changes in a sandbox, and propose them for the live bot. In TypeScript or
+				Python. <a href="{docs}/bots">Bots</a>
+			</dd>
+		</div>
+		<div>
+			<dt>Your account elsewhere</dt>
+			<dd>
+				Sign in to other websites with Slyng, and see and end everything you allowed in one place.
+				<a href="{docs}/bots/sign-in">Sign in with Slyng</a>
 			</dd>
 		</div>
 	</dl>

@@ -218,14 +218,18 @@ export class BotService {
 
 	// ── Settings ────────────────────────────────────────────────────────
 
+	checkDashboard(bot: BotRow, dashboard: UpdateBot['dashboard']): void {
+		const problem = dashboard && dashboardProblem(dashboard.url, this.config, !!bot.production_did);
+		if (problem) throw new BadRequestException(problem);
+	}
+
 	async update(actor: string, did: string, input: UpdateBot): Promise<BotView> {
 		let bot = await this.bot(did);
 		const { is_public, listed, install_permissions, description, dashboard, ...profile } = input;
 		if (bot.production_did && (is_public || listed)) {
 			throw new BadRequestException("A sandbox can't be public. Only its makers can add it");
 		}
-		const problem = dashboard && dashboardProblem(dashboard.url, this.config, !!bot.production_did);
-		if (problem) throw new BadRequestException(problem);
+		this.checkDashboard(bot, dashboard);
 		const before = this.settingsOf(bot, await this.publicProfiles.getPublicProfile(did));
 		const isPublic = is_public ?? before.is_public;
 		// Taking the link away takes it off the list too.

@@ -30,14 +30,19 @@ export class WebsiteService {
 		return this.toView(await this.bot(did));
 	}
 
-	async save(actor: string, did: string, website: BotWebsite): Promise<BotWebsiteView> {
-		const bot = await this.bot(did);
+	/** Throws what is wrong with it for this bot. */
+	check(bot: BotRow, website: BotWebsite): void {
 		const { redirect_uris, backchannel_logout_uri, client_type } = website;
 		const own = bot.production_did ? 'websites' : client_type === 'public' ? 'programs' : 'nothing';
 		const problem =
 			redirect_uris.map((uri) => websiteProblem(uri, this.config, 'redirect', own)).find(Boolean) ??
 			(backchannel_logout_uri && websiteProblem(backchannel_logout_uri, this.config, 'logout'));
 		if (problem) throw new BadRequestException(problem);
+	}
+
+	async save(actor: string, did: string, website: BotWebsite): Promise<BotWebsiteView> {
+		const bot = await this.bot(did);
+		this.check(bot, website);
 		const saved = await this.bots.merge(bot.id, {
 			website,
 			// A secret that isn't kept anymore shouldn't come back to life later.

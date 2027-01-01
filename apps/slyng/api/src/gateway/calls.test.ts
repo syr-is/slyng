@@ -105,6 +105,38 @@ beforeEach(() => {
 });
 
 describe('calls of a bot', () => {
+	it('end when it leaves in the same moment as it joins', async () => {
+		const bot = await connect('Bot 1');
+		const send = (d: object) =>
+			gateway.handleMessage(bot as unknown as GatewayClient, { op: WsOp.VOICE_STATE_UPDATE, d });
+		send({ channel_id: 'channel:a1', in_call: true });
+		send({ channel_id: 'channel:a1', in_call: false });
+		send({ channel_id: 'channel:a2', in_call: true });
+		send({ channel_id: null });
+		await settled();
+		expect(callsOf(BOT)).toEqual([]);
+	});
+
+	it('say at once what it shows, and belong to the newest connection that does', async () => {
+		const [old, fresh] = [await connect('Bot 1'), await connect('Bot 2')];
+		const shows = { channel_id: 'channel:a1', in_call: true, self_mute: true, has_screen: true };
+		await say(old, shows);
+		expect(voice.getState(BOT, 'channel:a1')).toMatchObject({ self_mute: true, has_screen: true });
+		await say(fresh, shows);
+		await gateway.handleDisconnect(old as unknown as GatewayClient);
+		expect(callsOf(BOT)).toEqual(['channel:a1']);
+	});
+
+	it('go on when the time of a token that was replaced is over', async () => {
+		const [old, fresh] = [await connect('Bot 1'), await connect('Bot 2')];
+		await join(old, 'channel:a1');
+		await join(fresh, 'channel:b1');
+		await gateway.letBotTokenEnd(BOT, 'Bot 1', 'replaced');
+		expect(callsOf(BOT)).toEqual(['channel:b1']);
+		expect(livekit.removeParticipant.mock.calls).toEqual([['channel:a1', BOT]]);
+		expect([old.open, fresh.open]).toEqual([false, true]);
+	});
+
 	it('are several, each told in a way that apps from before understand', async () => {
 		const [teo, bot] = [await connect(TEO), await connect('Bot 1')];
 		await join(bot, 'channel:a1');

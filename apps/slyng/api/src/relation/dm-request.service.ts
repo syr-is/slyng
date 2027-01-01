@@ -22,7 +22,7 @@ import {
 	type ChannelParticipantRow,
 	type ChannelRow
 } from '../channel/channel.repository';
-import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
+import { SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { BotRepository } from '../integration/integration.repository';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
@@ -46,7 +46,6 @@ export class DmRequestService {
 		private readonly members: ServerMemberRepository,
 		private readonly servers: ServerRepository,
 		private readonly bots: BotRepository,
-		private readonly botAccess: BotAccessService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -92,7 +91,6 @@ export class DmRequestService {
 	async admit(channel: ChannelRow, sender: string): Promise<void> {
 		const { other } = await this.sides(channel.id, sender);
 		if (!other) return;
-		await this.assertMayMeet(sender, other.user_id);
 		const check = await this.policy.canDM(sender, other.user_id);
 		if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
 		if (isAccepted(other)) return;
@@ -102,6 +100,12 @@ export class DmRequestService {
 				this.claim(sender, other.id, bot ? BOT_REQUESTS_PER_HOUR : REQUESTS_PER_HOUR)
 			);
 		}
+	}
+
+	/** An edit reaches them too. */
+	async admitEdit(channel: ChannelRow, sender: string): Promise<void> {
+		const { other } = await this.sides(channel.id, sender);
+		if (other) await this.assertMayMeet(sender, other.user_id);
 	}
 
 	/** Call once a message is stored, with the channel as it was before. */
@@ -167,9 +171,8 @@ export class DmRequestService {
 		}
 	}
 
-	/** A sandbox talks with nobody but those who make or test it, whoever writes first. */
 	private async assertMayMeet(a: string, b: string): Promise<void> {
-		if (!(await this.botAccess.canUse(a, b)) || !(await this.botAccess.canUse(b, a))) {
+		if (!(await this.policy.mayMeet(a, b))) {
 			throw new ForbiddenException(SANDBOX_ONLY);
 		}
 	}

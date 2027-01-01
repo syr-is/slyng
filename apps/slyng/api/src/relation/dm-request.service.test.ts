@@ -48,12 +48,18 @@ function setup() {
 		countRequests: async (did: string, since: Date) =>
 			sides.filter((s) => s.requested_by === did && (s.requested_at as Date) > since).length
 	};
+	const mayMeet = async (a: string, b: string) =>
+		![a, b].includes(BOT) || (!strangers.has(a) && !strangers.has(b));
 	const service = new DmRequestService(
 		channelRepo as never,
 		participantRepo as never,
 		{
 			areFriends: async (a: string, b: string) => friends.has(pair(a, b)),
-			canDM: async () => (blocked.now ? { allowed: false, reason: 'blocked' } : { allowed: true }),
+			mayMeet,
+			canDM: async (from: string, to: string) => {
+				if (blocked.now) return { allowed: false, reason: 'blocked' };
+				return (await mayMeet(from, to)) ? { allowed: true } : { allowed: false, reason: 'sandbox' };
+			},
 			friendsInCommon: async () => []
 		} as never,
 		{
@@ -64,7 +70,6 @@ function setup() {
 		{
 			findOne: async ({ did }: { did: string }) => (did.startsWith(BOT) ? { did } : null)
 		} as never,
-		{ canUse: async (did: string, bot: string) => !(bot === BOT && strangers.has(did)) } as never,
 		{
 			emitToUser: (to: string, { op, d }: { op: number; d: { state?: DmState } }) =>
 				sent.push({ to, op, state: d.state })

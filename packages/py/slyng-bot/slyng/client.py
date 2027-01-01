@@ -14,7 +14,7 @@ from typing import Any, Literal, Self, TypeVar, Unpack, cast
 from google.protobuf.message import Message as Wire
 
 from . import _core as core
-from ._connection import Connection
+from ._connection import Connection, Timing
 from ._events import EVENTS, TypedEvents
 from ._messages import MessageOptions, Ref, id_of
 from ._methods import SIGNED_AS_BOT
@@ -458,6 +458,7 @@ class Client(TypedEvents):
             raise SlyngError("not_ready", "The bot is not ready yet")
         if not self._own:
             self._own = asyncio.create_task(self._find_identity(self._key, self.user.id))
+            self._own.add_done_callback(self._forget_failed)
         try:
             return await asyncio.shield(self._own)
         except asyncio.CancelledError:
@@ -465,6 +466,17 @@ class Client(TypedEvents):
             if task and task.cancelling():
                 raise
         raise _closed()
+
+    def _forget_failed(self, asked: asyncio.Task[core.Identity]) -> None:
+        """It may have been the server that was restarting, so not for good."""
+        if asked.cancelled() or not asked.exception():
+            return
+
+        def forget() -> None:
+            if self._own is asked:
+                self._own = None
+
+        asyncio.get_running_loop().call_later(Timing.key_again_ms / 1000, forget)
 
     async def _find_identity(self, key: str, id: str) -> core.Identity:
         own = await own_identity(self._rpc, key, id)
@@ -665,11 +677,16 @@ class Client(TypedEvents):
         if queue is None and first is None:
             return emit()
         rpc = self._open_rpc
+        # It goes on when the message doesn't wait for it any longer, and fills the cache.
+        found = None if first is None else asyncio.ensure_future(first)
+        if found:
+            self._tasks.add(found)
+            found.add_done_callback(self._tasks.discard)
 
         async def turn() -> None:
             waiting: list[Awaitable[object]] = [queue] if queue else []
-            if first is not None:
-                waiting.append(asyncio.wait_for(first, AUTHOR_WAIT_MS / 1000))
+            if found:
+                waiting.append(asyncio.wait({found}, timeout=AUTHOR_WAIT_MS / 1000))
             await asyncio.gather(*waiting, return_exceptions=True)
             if self._queues.get(channel_id) is asyncio.current_task():
                 del self._queues[channel_id]

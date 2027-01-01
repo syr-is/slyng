@@ -57,7 +57,11 @@ export function websiteProblem(
 	if (!/^(?:[/?]|$)/.test(address.slice(url.origin.length)) || !address.startsWith(url.origin)) {
 		return say(`write it as ${url.origin}, then the path`);
 	}
-	const same = (own: URL) => (testing ? own.host === url.host : own.hostname === url.hostname);
+	// The apps are at `tauri://localhost`, which shares nothing with a website there.
+	const same = (own: URL) =>
+		testing || local
+			? own.host === url.host && own.protocol.startsWith('http')
+			: own.hostname === url.hostname;
 	if (ownAddresses(config).some(same)) return say('this domain belongs to the site you are on');
 	return null;
 }

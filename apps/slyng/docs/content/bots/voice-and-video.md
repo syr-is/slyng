@@ -294,6 +294,8 @@ On a call these are `call.playerState`, `position`, `isLive`, `canSeek` and `can
 | `attached`, `detached`           | A call gets this now, or doesn't anymore. `detached` may come with an error |
 | `viewers`, `{ call, watching }`  | Someone in this call started to watch the picture, or the last one stopped  |
 
+For a queue, play the next one on `ended`. `sourceChange` also comes when the bot leaves the call or shows a broadcast there, and then `play()` is refused with `left` or `stopped`.
+
 A picture that nobody watches isn't encoded. Nothing else happens by itself then: the film goes on, and your bot can pause or stop it if you want that.
 
 ## Live streams

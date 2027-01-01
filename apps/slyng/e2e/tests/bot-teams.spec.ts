@@ -94,6 +94,39 @@ test('two people make a bot together, and one is removed while looking', async (
 	await shots(hers, 'developers');
 });
 
+test('an admin of some bots gets nobody at the others', async () => {
+	const names = ['Maren', 'Teo', 'Ines', 'Wick'];
+	const [maren, teo, ines, wick] = await Promise.all(names.map((name) => signUp(name)));
+	const { id } = await maren.ok('POST', '/bot-teams', { name: 'Night Owls' });
+	const [mine, other] = await Promise.all([1, 2].map(() => makeBot(maren, { team_id: id })));
+	await join(maren, id, teo, 'admin', [mine.bot.did]);
+	await join(maren, id, ines, 'developer', [other.bot.did]);
+
+	const invite = (bots: string[] | null) =>
+		teo.call('POST', team(id, '/members'), { username: wick.username, role: 'developer', bots });
+	expect((await invite(null)).status).toBe(403);
+	expect((await invite([other.bot.did])).status).toBe(403);
+	const his = team(id, `/members/${enc(ines.did)}`);
+	expect((await teo.call('PATCH', his, { bots: [mine.bot.did] })).status).toBe(403);
+	expect((await teo.call('DELETE', his)).status).toBe(403);
+	expect(JSON.stringify(await teo.ok('GET', team(id, '/members')))).not.toContain(other.bot.did);
+
+	// His own bot he may share, and can't make that more.
+	expect((await invite([mine.bot.did])).status).toBe(201);
+	const wicks = team(id, `/members/${enc(wick.did)}`);
+	expect((await teo.call('PATCH', wicks, { bots: null })).status).toBe(403);
+
+	// More bots for an admin is as much as making one.
+	const teos = team(id, `/members/${enc(teo.did)}`);
+	expect((await maren.call('PATCH', teos, { bots: null })).status).toBe(403);
+	await maren.ok('PATCH', teos, { bots: null, ...maren.sure });
+
+	// Whoever isn't an admin anymore has invited nobody.
+	expect(await wick.ok('GET', '/bot-invitations')).toHaveLength(1);
+	await maren.ok('PATCH', teos, { role: 'viewer' });
+	expect(await wick.ok('GET', '/bot-invitations')).toEqual([]);
+});
+
 test('roles reach as far as they say, and a team keeps an owner', async () => {
 	const names = ['Maren', 'Teo', 'Ines', 'Wick'];
 	const [maren, teo, ines, wick] = await Promise.all(names.map((name) => signUp(name)));

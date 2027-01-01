@@ -178,7 +178,22 @@ test('a sandbox is out of reach for strangers, and reaches nothing else', async 
 	await accept(teo);
 	expect(await commands(teo)).toEqual(['score']);
 	await teo.ok('POST', `/invites/${code}`, {});
-	expect((await message(teo, trial.did)).status).toBe(201);
+	const talk = await message(teo, trial.did);
+	expect(talk.status).toBe(201);
+	const direct = `/channels/${talk.body.data.id}/messages`;
+	const said = await asBot(trial.token, 'POST', direct, { content: 'Ready?' });
+	expect(said.status).toBe(201);
+	const edit = () =>
+		asBot(trial.token, 'PATCH', `${direct}/${said.body.data.id}`, { content: 'Ready!' });
+	expect((await edit()).status).toBe(200);
+	// Neither edits nor calls reach someone who doesn't test it anymore.
+	await maren.ok('DELETE', at(trial.did, `/testers/${enc(teo.did)}`));
+	expect((await edit()).status).toBe(403);
+	const call = { channel_id: talk.body.data.id };
+	expect((await asBot(trial.token, 'POST', '/voice/token', call)).status).toBe(403);
+	await maren.ok('POST', at(trial.did, '/testers'), { username: teo.username });
+	await accept(teo);
+	await teo.ok('POST', `/invites/${await invite(maren, test1.id)}`, {});
 	expect((await teo.call('GET', at(trial.did))).status).toBe(404);
 
 	// Its own computer is fine for a sandbox. (These sites run in development, where the
@@ -277,10 +292,18 @@ test('status of the live bot, and replacing a token while the old one goes on', 
 	const replace = (id: string) => maren.call('POST', `${at1}/${enc(id)}/replace`, again);
 	expect((await replace(old.id)).status).toBe(409);
 	const cutOff = new Promise((done) => program.stream.on('end', done).on('error', done));
+	// It has the new one already, and is in a call with it.
+	const next = new GrpcBot(live.did, fresh);
+	await next.connect();
+	await next.next('ready');
+	next.stream.write({ voice: { channelId: lounge, inCall: true } });
+	await expect(fact('Calls now')).toContainText('1', { timeout: 20_000 });
 	await sql(`UPDATE ${old.id} SET ends_at = time::now() - 1s`);
 	expect((await me(live.token)).status).toBe(403);
 	await cutOff;
 	program.close();
+	expect((await maren.ok('GET', at(live.did, '/status'))).calls).toBe(1);
+	next.close();
 	expect((await me(fresh)).status).toBe(200);
 	const tokens = await maren.ok('GET', at1);
 	expect(tokens).toHaveLength(1);

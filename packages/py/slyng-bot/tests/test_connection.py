@@ -57,7 +57,7 @@ async def test_wrong_token(fake: FakeServer) -> None:
     everything = "".join(traceback.format_exception(caught.value, chain=True))
     assert "wrong-token" not in everything.replace('login("wrong-token")', "")
     assert caught.value.__context__ is None and caught.value.__cause__ is None
-    for token in ("", "sec\nret"):
+    for token in ("", "sec\nret", "sec\udc80ret"):
         with pytest.raises(SlyngError) as caught:
             await client.login(token)
         assert caught.value.code == "bad_token" and "sec" not in str(caught.value)

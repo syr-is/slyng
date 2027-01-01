@@ -252,6 +252,10 @@ export class CopyService {
 		this.assertPossible(comparison, parts);
 		const has = (part: BotPart) => parts.includes(part);
 		const { profile, commands, dashboard, permissions, website } = settings;
+		// All of it before the first change, or half of it would be live.
+		if (has('website') && website) this.websites.check(target, website);
+		if (has('dashboard')) this.botService.checkDashboard(target, dashboard);
+		if (has('commands')) this.commands.check(commands);
 		if (has('website')) {
 			if (website) await this.websites.save(actor, to, website);
 			else await this.websites.remove(actor, to);

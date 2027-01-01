@@ -104,6 +104,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
 	private readonly logger = new Logger(ChatGateway.name);
 	private clients = new Map<GatewayClient, ClientState>();
+	private readonly voiceTurns = new WeakMap<GatewayClient, Promise<void>>();
 	private readonly callChecks = new Map<string, NodeJS.Timeout>();
 	private userSockets = new Map<string, Set<GatewayClient>>();
 	/** The connection that each person's call was joined over. */
@@ -286,7 +287,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 						this.rejectFrame(client, msg.op, frame.reason);
 						break;
 					}
-					this.settle(msg.op, this.handleVoiceStateUpdate(client, frame.value));
+					this.settle(
+						msg.op,
+						this.inTurn(client, () => this.handleVoiceStateUpdate(client, frame.value))
+					);
 					break;
 				}
 				case WsOp.WATCH_PROFILES: {
@@ -782,6 +786,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 	 * A bot can be in several calls, and says so with `in_call`. Whether it is a
 	 * bot comes from the token of this connection, never from the frame.
 	 */
+	/** Joining waits for the database, and a goodbye right after it has to wait for that. */
+	private inTurn(client: GatewayClient, run: () => Promise<void>): Promise<void> {
+		const turn = (this.voiceTurns.get(client) ?? Promise.resolve()).then(run);
+		this.voiceTurns.set(
+			client,
+			turn.catch(() => {})
+		);
+		return turn;
+	}
+
 	private async handleVoiceStateUpdate(client: GatewayClient, data: WsVoiceStateUpdatePayload) {
 		const state = this.clients.get(client);
 		if (!state?.userId || !this.voiceService) return;
@@ -809,6 +823,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		const isVideoStateUpdate = data.has_camera !== undefined || data.has_screen !== undefined;
 		const existingState = this.voiceService.getState(state.userId, data.channel_id);
 		if (existingState && isVideoStateUpdate) {
+			// The newest connection that speaks for a bot's call keeps it.
+			if (isBot) this.voiceService.handOver(existingState, client);
 			// State update (mute/deaf/camera/screen toggle)
 			if (data.self_mute !== undefined || data.self_deaf !== undefined) {
 				await this.voiceService.updateState(
@@ -849,7 +865,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 				state.userId,
 				data.channel_id,
 				'',
-				{ server_mute: rights.muted, server_deaf: rights.deafened },
+				{
+					self_mute: data.self_mute ?? false,
+					self_deaf: data.self_deaf ?? false,
+					has_camera: data.has_camera ?? false,
+					has_screen: data.has_screen ?? false,
+					server_mute: rights.muted,
+					server_deaf: rights.deafened
+				},
 				isBot ? { by: client, beside: data.in_call === true } : undefined
 			)
 			.catch(async (err) => {
@@ -1022,6 +1045,24 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		}
 		// Whichever token it joined with: one that is still good can join again.
 		await this.leaveAllCalls(did);
+	}
+
+	/**
+	 * The time of a replaced token is over. What goes on with the new one stays as it is,
+	 * its calls too.
+	 */
+	async letBotTokenEnd(did: string, tokenId: string, reason: string): Promise<void> {
+		const own = [...this.clients].filter(([, state]) => state.botTokenId === tokenId);
+		const others = [...this.clients.values()].some(
+			(state) => state.userId === did && state.botTokenId !== tokenId
+		);
+		if (!others) return this.endBotToken(did, tokenId, reason);
+		for (const [client] of own) {
+			const left = await this.leaveCalls(did, { by: client });
+			for (const { channel_id } of left) await this.livekit?.removeParticipant(channel_id, did);
+			this.send(client, { op: WsOp.SESSION_ENDED, d: { reason } });
+			client.close(4001, 'session ended');
+		}
 	}
 
 	async leaveAllCalls(did: string): Promise<void> {

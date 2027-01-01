@@ -12,7 +12,9 @@ export const TIMING = {
 	/** Nothing at all from the server for this long: the line is dead. */
 	silenceMs: SILENCE_MS,
 	backoffMs: BACKOFF_MS,
-	maxBackoffMs: MAX_BACKOFF_MS
+	maxBackoffMs: MAX_BACKOFF_MS,
+	/** After the bot's own key couldn't be looked up. Until then it signs nothing. */
+	keyAgainMs: 5_000
 };
 
 export type EventName = Exclude<keyof ServerFrame, 'sequence' | 'viaBot'>;

@@ -69,6 +69,7 @@ export class BotTesterService {
 		await this.testers.deleteWhere({ bot_did: bot.did, user_id });
 		// Somebody who also makes the bot can go on using it.
 		await this.leavers.clearUpSandbox(bot);
+		await this.leavers.endCall(user_id, bot);
 		await this.leavers.commandsChanged(bot.did);
 	}
 

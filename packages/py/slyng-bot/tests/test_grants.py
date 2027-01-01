@@ -18,6 +18,7 @@ from slyng import (
     _core,
     new_bot_key,
 )
+from slyng._connection import Timing
 
 from .conftest import Connected
 from .fake_server import ME, FakeServer, Refusal, message
@@ -66,6 +67,28 @@ async def test_registers_its_key_once(connect: Connected) -> None:
     everything = "".join(f"{call.request}{call.action!r}" for call in fake.calls)
     assert key.removeprefix("slyng_key_") not in everything
     assert key not in repr(client) + repr(vars(client).get("_own"))
+
+
+async def test_signs_again_after_a_hiccup(
+    connect: Connected, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Timing, "key_again_ms", 20)
+    fake, client = await connect(key=new_bot_key())
+    site(fake)
+    fake.on["SendMessage"] = lambda _: message()
+    known = fake.on["GetKey"]
+
+    def broken(_: Any) -> Any:
+        raise Refusal(grpc.StatusCode.INTERNAL, "Restarting")
+
+    fake.on["GetKey"] = broken
+    general = client.channels.cache["channel:general"]
+    await general.send("one")
+    assert signed(fake, "SendMessage") is None
+    fake.on["GetKey"] = known
+    await asyncio.sleep(0.1)
+    await general.send("two")
+    assert signed(fake, "SendMessage")
 
 
 async def test_asks_and_gets_a_grant(connect: Connected) -> None:

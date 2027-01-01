@@ -80,8 +80,8 @@ export class BotTeamController {
 	@Get(':teamId/members')
 	@TeamRoute('read')
 	@ApiOperation({ summary: 'Who is in a team, and who is invited' })
-	members(@Param('teamId') teamId: string) {
-		return this.teams.members(teamId);
+	members(@Req() req: AuthedRequest, @Param('teamId') teamId: string) {
+		return this.teams.members(person(req).did, teamId);
 	}
 
 	@Post(':teamId/members')

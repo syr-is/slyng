@@ -14,11 +14,14 @@ The current release has two halves: keys made to hold up against quantum compute
 
 - **[Post-quantum keys](/specs/post-quantum)** protect new accounts, calls and encrypted messages. [Older accounts can move](/roadmap/post-quantum-migration) to a new ID when the site's admin allows it.
 - **[Search](/using/messages#search-a-server)** is faster, stays beside the chat and has more filters. It works in direct messages and groups too.
-- **[Streams](/specs/streams)** come in several qualities and formats, with sound tracks and subtitles, and each viewer picks.
-- **[Dashboards](/bots/dashboards)** are a bot's own website, opened from Slyng.
+- **[Streams](/specs/streams)** come in several qualities and formats, with sound tracks and subtitles, and each viewer picks. Live ones can be [rewound](/using/calls#rewind-a-live-stream) by a few minutes.
+- **[Dashboards](/bots/dashboards)** are a bot's own website, opened inside Slyng.
 - **[Sign in with Slyng](/bots/sign-in)** lets people sign in to other websites with their account on a Slyng site.
 - **[Bots that act for you](/using/servers#let-a-bot-act-for-you)** ask first, on a clear screen, and everyone sees what they did.
 - **[A list of public bots](/bots/sharing#finding-public-bots)** on every site, for bots whose owners want to be found.
+- **[Sandboxes](/bots/sandboxes)** and **[teams](/bots/teams)** let people make a bot together without touching the live one.
+- **Bots in many calls** play something else in each, or [the same in all of them](/bots/voice-and-video).
+- **[Bots in Python](/bots/python)**, with the same core as the library for TypeScript.
 - **[Permissions](/using/roles)** for embeds, files and speaking now count, moderators can mute and deafen people in calls, and errors say which permission is missing.
 - **[Signed actions](/specs/signed-actions)**: messages and moderation are signed by the device that did them, and everyone can look at who signed.
 

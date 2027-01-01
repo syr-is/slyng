@@ -17,7 +17,7 @@ from typing import Any, Final, Literal, cast
 from wasmtime import Engine, Store
 from wasmtime.component import Component, Func, Linker, Record, ResourceAny, Variant
 
-from .errors import from_failure
+from .errors import SlyngError, from_failure
 
 _VERSION: Final = "0.1.0"
 _NAMES: Final = {
@@ -184,6 +184,9 @@ def check_address(scheme: str, host: str, port: str, allow_insecure: bool) -> tu
 
 
 def check_token(token: str) -> str:
+    # Halves of characters can't be handed on, and the error for that would hold the token.
+    if any("\ud800" <= char <= "\udfff" for char in token):
+        raise SlyngError("bad_token", "The token has characters that no token has")
     return str(_trying("calls", "check-token", token))
 
 

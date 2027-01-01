@@ -132,6 +132,13 @@ export class BotRepository extends BaseRepository<BotRow> {
 		return rows ?? [];
 	}
 
+	async findSandboxes(): Promise<BotRow[]> {
+		const [rows] = await this.db.query<[BotRow[]]>(
+			`SELECT * FROM bot WHERE production_did != NONE AND production_did != NULL`
+		);
+		return rows ?? [];
+	}
+
 	/** Sandboxes that are in a server. */
 	async sandboxesIn(server_id: RecordId): Promise<BotRow[]> {
 		const [rows] = await this.db.query<[BotRow[]]>(
