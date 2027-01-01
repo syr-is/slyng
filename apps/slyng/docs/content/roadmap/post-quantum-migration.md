@@ -1,7 +1,7 @@
 ---
 title: Post-quantum migration
 description: How the accounts on a Slyng site move to post-quantum keys and new IDs, what people keep, what they lose, and what an admin has to do.
-status: planned
+status: available
 since: '1.4'
 order: 1
 ---

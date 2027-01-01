@@ -1,17 +1,17 @@
 ---
 title: Post-quantum keys
 description: How identities, calls and encrypted messages get keys that a quantum computer can't break, and what the new kind of ID contains.
-status: planned
+status: available
 since: '1.4'
 order: 9
 spec: '0.1'
 ---
 
-A large enough quantum computer could work out a private key from its public key, for every kind of public key that Slyng uses today. No such computer is known to exist. This page adds keys that are believed to hold up against one. How people get there is in the [migration plan](/roadmap/post-quantum-migration).
+A large enough quantum computer could work out a private key from its public key, for every kind of public key that Slyng used before 1.4. No such computer is known to exist. This page adds keys that are believed to hold up against one. How people get there is in the [migration plan](/roadmap/post-quantum-migration).
 
 ## What is at risk
 
-| Part                                                | Today                          | Risk                                                         |
+| Part                                                | Before 1.4                     | Risk                                                         |
 | --------------------------------------------------- | ------------------------------ | ------------------------------------------------------------ |
 | Calls and encrypted messages                        | ECDH on P-256                  | **Now.** Someone can record them today and open them later   |
 | Root keys, and what they sign                       | Ed25519                        | Later. A forger needs the computer at the time of the attack |

@@ -1,13 +1,13 @@
 ---
 title: Streams
 description: How one stream in a call offers several video formats, sizes, sound tracks and subtitles, and how each viewer's app picks what it can play.
-status: planned
+status: available
 since: '1.4'
 order: 8
 spec: '0.1'
 ---
 
-A streamer is a bot, or a person, who plays a video into a [call](/using/calls). Today a bot sends one picture in the VP8 format and one sound track, and everybody gets the same. With this specification a streamer can offer several versions, and each viewer's app takes the one that suits it.
+A streamer is a bot, or a person, who plays a video into a [call](/using/calls). A streamer can offer several versions of the picture, and each viewer's app takes the one that suits it.
 
 - **Formats**: VP9, H.264 and VP8. H.265 waits, because hardly any browser can receive it in a call. AV1 waits, because LiveKit's client refuses it in encrypted calls.
 - **Sizes**: any resolution, frame rate and bitrate the streamer chooses.

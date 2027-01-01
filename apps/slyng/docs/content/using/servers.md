@@ -14,14 +14,11 @@ You become the owner. The server starts with one text channel, `general`, and on
 
 ## Add channels
 
-Open the menu on the server's name, choose **Server Settings** and then **Channels**. There are two kinds of channel.
+Open the menu on the server's name, choose **Server Settings** and then **Channels**. There are three kinds of channel.
 
 - **Text** channels are for messages, files, polls and threads.
 - **Voice** channels are for calls with sound, cameras and shared screens.
-
-::: planned 1.4
-A third kind, **Dashboard**, shows the [website of a bot](/bots/dashboards) in this server. The app opens it only when someone asks.
-:::
+- **Dashboard** channels show the [website of a bot](/bots/dashboards) in this server. The app opens it only when someone asks.
 
 Categories group channels under a heading. Drag channels and categories to put them in order.
 

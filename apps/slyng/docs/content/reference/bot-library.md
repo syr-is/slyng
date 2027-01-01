@@ -71,9 +71,7 @@ Listen with `client.on(name, listener)`. An update gives the object before and a
 | `serverCreate`, `serverUpdate`, `serverDelete`       | The server. The first and last also when the bot was added or removed     |
 | `invitesUpdate`, `emojisUpdate`, `overridesUpdate`   | The server. Fetch them again if you need them                             |
 
-::: planned 1.4
 `userIdChange` tells you that someone's account has a [new ID](/roadmap/post-quantum-migration), with `from` and their `user`. Rename whatever you keep about them.
-:::
 
 ## Message
 
@@ -133,23 +131,22 @@ A thread also has `parent`, `parentId`, `rootMessageId`, `createdBy`, `messageCo
 | `commands`                                                                                 | `set(list)`, `fetch()`, for this server only                                                               |
 | `voiceStates`                                                                              | Who is in a call here                                                                                      |
 | `edit({ name, description, iconUrl, bannerUrl })`, `leave()`                               | Change it, or leave it                                                                                     |
-| `searchMessages(query, { limit, offset })`                                                 | Searches its messages. [More options in 1.4](#searching-messages)                                           |
+| `searchMessages(query, options)`                                                           | Searches its messages. [All the options](#searching-messages)                                              |
 | `fetchMyPermissions()`                                                                     | What the bot may do                                                                                        |
 
 `roles.cache` is filled once you call `roles.fetch()`. `members.cache` has the members the bot has come across.
 
 ### Searching messages
 
-::: planned 1.4
-`searchMessages()` is planned to take the same filters as the app: `from`, `in` and `mentions`, each with a list, `has` with any of `link`, `image`, `video`, `audio`, `file`, `embed` and `poll`, `author` (`people` or `bots`), `pinned`, `since`, `until` and `order` (`newest` or `oldest`). The result is a list with a `next`. Pass it as `cursor` to get the next page:
+`searchMessages()` takes the same filters as the app: `from`, `in` and `mentions`, each with a list, `has` with any of `link`, `image`, `video`, `audio`, `file`, `embed` and `poll`, `author` (`people` or `bots`), `pinned`, `since`, `until` and `order` (`newest` or `oldest`). The result is a list with a `next`. Pass it as `cursor` to get the next page:
 
 ```typescript
 let page = await server.searchMessages('invoice', { has: ['file'] });
-while (page.next) page = await server.searchMessages('invoice', { has: ['file'], cursor: page.next });
+while (page.next)
+	page = await server.searchMessages('invoice', { has: ['file'], cursor: page.next });
 ```
 
 `has` finds messages with any of the kinds. A page has 50 messages at most.
-:::
 
 ## Member, User and VoiceState
 
@@ -171,9 +168,7 @@ A `Member` is someone in one server, and a `User` is the person.
 
 A user in a text becomes a mention: `` `Hello ${user}` ``.
 
-::: planned 1.4
-A member gets `voiceMuted` and `voiceDeafened`, and the methods `setMute(on)` and `setDeaf(on)` for the calls of the server. A `VoiceState` gets `serverMute` and `serverDeaf`, which say the same for someone in a call. `CommandBuilder` gets `setBotPermissions()`, and a message you sent gets [`missing`](/bots/limits#errors).
-:::
+A member has `voiceMuted` and `voiceDeafened`, and the methods `setMute(on)` and `setDeaf(on)` for the calls of the server. A `VoiceState` has `serverMute` and `serverDeaf`, which say the same for someone in a call. `CommandBuilder` has `setBotPermissions()`, and a message you sent has [`missing`](/bots/limits#errors).
 
 A `VoiceState` has `userId`, `channelId`, `serverId`, `selfMute`, `selfDeaf`, `hasCamera`, `hasScreen`, `user`, `channel` and `server`.
 
@@ -245,9 +240,7 @@ Each permission is one bit. The number is what the HTTP API and the bot API use.
 
 It has a `code`, a `message`, and in `call` the request that failed. The codes are listed under [errors](/bots/limits#errors).
 
-::: planned 1.4
 `missing` names the permission that would have allowed it, when it is about one.
-:::
 
 ## Calls
 
@@ -277,8 +270,6 @@ The options of `play()` are `width`, `height`, `fps`, `bitrate`, `audioOnly`, `s
 | `createAudioDecoder()`                  | Turns Opus packets into samples. Use one for each person                                                            |
 | `isPublicAddress(ip)`                   | Whether an IP address is on the internet                                                                            |
 
-::: planned 1.4
 `verifyDashboardLaunch(statement, { site, audience, bot, nonce })` comes from `@slyng/bot/dashboard` and checks [who opened your dashboard](/bots/dashboards#who-opened-it). Its errors are a `LaunchError`.
-:::
 
 Errors of the player are a `PlayerError` with a [code of their own](/bots/voice-and-video#what-the-player-may-open).

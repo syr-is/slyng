@@ -359,38 +359,34 @@ docker compose -f docker-compose.prod.yml up -d</code
 </section>
 
 <section class="next" id="next">
-	<h2>Planned for 1.4</h2>
-	<p>
-		None of this works yet. The designs are written down in the open, so you can read them and tell
-		us what's wrong before they're built.
-	</p>
+	<h2>New in 1.4</h2>
 	<dl>
 		<div>
-			<dt>Bots that act for you</dt>
+			<dt>Keys for the long run</dt>
 			<dd>
-				Let a bot post or moderate in your name, for as long as you choose, and stop it whenever you
-				like. <a href="{docs}/specs/bot-grants">Permissions</a>
-			</dd>
-		</div>
-		<div>
-			<dt>See who signed a message</dt>
-			<dd>
-				Follow any message back to the person, through every key and server in between.
-				<a href="{docs}/specs/signed-actions">Signatures</a>
+				Calls and encrypted messages use keys made to hold up against quantum computers as well.
+				<a href="{docs}/specs/post-quantum">Post-quantum keys</a>
 			</dd>
 		</div>
 		<div>
 			<dt>Dashboards made by bots</dt>
 			<dd>
-				Open a bot's own page in a channel or a call, and sign in to it with your Slyng ID.
-				<a href="{docs}/specs/dashboards">Dashboards</a>
+				Open a bot's own page in a channel, a call or a direct message. It learns who you are only
+				if you agree. <a href="{docs}/bots/dashboards">Dashboards</a>
 			</dd>
 		</div>
 		<div>
 			<dt>Better streams</dt>
 			<dd>
-				Pick the quality, the language and the subtitles of a video that a bot or a friend plays.
-				<a href="{docs}/specs/streams">Streams</a>
+				Pick the quality, the language and the subtitles of a video that a bot plays, or share a
+				file of your own. <a href="{docs}/using/calls">Calls</a>
+			</dd>
+		</div>
+		<div>
+			<dt>Search that keeps up</dt>
+			<dd>
+				Results stay beside the chat, with filters for people, channels, dates and files.
+				<a href="{docs}/using/messages">Search</a>
 			</dd>
 		</div>
 	</dl>
@@ -400,7 +396,7 @@ docker compose -f docker-compose.prod.yml up -d</code
 	<h2>Bring your people.</h2>
 	<div class="actions">
 		<a class="button" href={app}>Open Slyng</a>
-		<a class="button quiet" href="{docs}/roadmap">See what's planned</a>
+		<a class="button quiet" href="{docs}/roadmap">See what's next</a>
 	</div>
 	<nav aria-label="Footer">
 		<a href={repo}>Source code</a>

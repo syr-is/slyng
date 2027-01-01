@@ -58,9 +58,7 @@ With two-factor sign-in the call also needs the second proof. The answer contain
 
 If the key is on your own device, you have to sign the statement yourself, and send it with `"mode": "external"`. Syner can't make these statements yet.
 
-::: planned 1.4
 An account with a [new ID](/specs/post-quantum) has two root keys. The same call replaces both, and both sign the handover. The list then starts from the record behind the ID.
-:::
 
 ### What it does and doesn't do
 

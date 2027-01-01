@@ -8,7 +8,7 @@ order: 5
 
 ## Choose a version
 
-Set `SLYNG_VERSION` to a full version, such as `1.3.1`, and you decide when your site changes. `1.3` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
+Set `SLYNG_VERSION` to a full version, such as `1.4.0`, and you decide when your site changes. `1.4` follows the fixes of that version, and `latest` follows every release. The Compose file pulls images each time it starts the containers, so with `latest` a plain `docker compose up -d` can upgrade your site.
 
 ## Upgrade
 
@@ -18,13 +18,19 @@ Set `SLYNG_VERSION` to a full version, such as `1.3.1`, and you decide when your
 4. Set `SLYNG_VERSION` and start.
 
 ```bash
-git fetch --depth 1 origin tag v1.3.1
-git checkout v1.3.1
+git fetch --depth 1 origin tag v1.4.0
+git checkout v1.4.0
 docker compose up -d
 docker compose logs -f slyng-api
 ```
 
 In Dokploy, change `SLYNG_VERSION` and press **Deploy**. The site is away for a moment while the API restarts. Exports that were running start again by themselves.
+
+::: warning
+With 1.4, apps and bots from before it can't join calls or write encrypted messages until they update. In a browser, reloading is enough. Permissions such as Speak and Attach Files now count, so look through your roles.
+:::
+
+Accounts only move to [new IDs](/roadmap/post-quantum-migration) when you turn that on. Make another backup right before. Once an account has moved, going back to 1.3 means restoring it.
 
 ## Go back
 

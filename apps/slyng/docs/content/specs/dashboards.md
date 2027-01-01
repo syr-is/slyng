@@ -1,7 +1,7 @@
 ---
 title: Dashboards
 description: How a bot's own website opens inside a chat app, what it may find out, and how it is kept away from everything else.
-status: planned
+status: available
 since: '1.4'
 order: 5
 spec: '0.1'
@@ -270,7 +270,6 @@ If the ticket was used, the person signed out, or the bot is gone, the wrapper s
 
 ## Open questions
 
-- A dashboard in a call can't tell that two people are in the same call unless they share their profiles. Should there be a private ID for places too?
 - Can desktop apps show a dashboard safely in a webview of its own? It would have to be out of reach of every native command.
 - Will games need sound, full screen or the microphone enough to be worth the risk?
 

@@ -22,19 +22,19 @@ These pages are for building something that works with Slyng, or for checking th
 | [Key status and verification](/specs/key-status)       | Draft, not scheduled |
 | [Bot grants](/specs/bot-grants)                        | Draft, not scheduled |
 | [Signed actions](/specs/signed-actions)                | Draft, not scheduled |
-| [Dashboards](/specs/dashboards)                        | Planned for 1.4      |
+| [Dashboards](/specs/dashboards)                        | Works today          |
 | [Sign in with Slyng](/specs/sign-in-with-slyng)        | Draft, not scheduled |
 | [Credentials](/specs/credentials)                      | Draft, not scheduled |
-| [Streams](/specs/streams)                              | Planned for 1.4      |
-| [Post-quantum keys](/specs/post-quantum)               | Planned for 1.4      |
+| [Streams](/specs/streams)                              | Works today          |
+| [Post-quantum keys](/specs/post-quantum)               | Works today          |
 
-Planned specifications are written before the code, so that mistakes are cheap to find. Drafts are ideas that no release is planned for. Building them will show that some of it is wrong, and then the text changes. Each one lists its open questions and what changed between versions. If you see a problem, [open an issue](https://github.com/syr-is/slyng/issues).
+Drafts are ideas that no release is planned for. Building them will show that some of it is wrong, and then the text changes. Each one lists its open questions and what changed between versions. If you see a problem, [open an issue](https://github.com/syr-is/slyng/issues).
 
 ## How they fit together
 
 ```mermaid
 flowchart TD
-    PQ["Post-quantum keys<br/>planned"] --> DID["did:syr and registry"]
+    PQ["Post-quantum keys"] --> DID["did:syr and registry"]
     DID --> SI["Sign-in between sites"]
     PQ --> CK["Call keys and encrypted messages"]
     SI --> KT["Key trees and key status<br/>draft"]
@@ -64,7 +64,7 @@ You don't need any code from Slyng or syr, and nobody has to approve your softwa
 | Is a home for identities                | [did:syr](/specs/did-syr) and the home's side of the same page                                                                              |
 | Lets bots act for people (draft)        | [Key trees](/specs/key-trees), [key status](/specs/key-status), [bot grants](/specs/bot-grants) and [signed actions](/specs/signed-actions) |
 | Only checks what others signed (draft)  | [Key trees](/specs/key-trees) and [key status](/specs/key-status)                                                                           |
-| Shows dashboards of bots (planned)      | [Dashboards](/specs/dashboards)                                                                                                             |
+| Shows dashboards of bots                | [Dashboards](/specs/dashboards)                                                                                                             |
 
 - **Names in the formats belong to the protocol, not to a product.** `did:syr`, `/.well-known/syr`, `"name": "syr"` in the manifest and types such as `syr.grant/0.1` stay the same whatever your software is called. Changing them breaks compatibility. Types that start with `syr.` are about identities, keys and what they sign. Those that start with `slyng.` are about calls, streams and dashboards, and other software uses them unchanged as well.
 - **Don't check which software a site runs.** Software MUST decide by what a site publishes and what is signed, never by its product name.
@@ -72,7 +72,7 @@ You don't need any code from Slyng or syr, and nobody has to approve your softwa
 
 ## Signing, in all of them
 
-The planned specifications and the drafts share these rules with what Slyng already does for sign-in and key rotation:
+The drafts share these rules with what Slyng already does for sign-in and key rotation:
 
 1. A signed statement is a JSON object. Everything except `signature` is turned into text with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) (JCS), which gives the same bytes on every system.
 2. The signature is Ed25519 over those bytes, written as multibase base58btc (it starts with `z`).
@@ -80,7 +80,7 @@ The planned specifications and the drafts share these rules with what Slyng alre
 4. The **ID** of a statement is `sha256-` and the unpadded base64url SHA-256 of the same bytes.
 5. Every new statement has a `type` with its version, such as `syr.grant/0.1`. Software MUST refuse a `type` it doesn't know, and unknown members, and MUST NOT accept a statement of one type where another is expected.
 
-[Post-quantum keys](/specs/post-quantum) are planned to add a second signature, `pq_signature`, to what a root key signs. It is left out of the canonical text as well.
+[Post-quantum keys](/specs/post-quantum) add a second signature, `pq_signature`, to what a root key signs. It is left out of the canonical text as well.
 
 The [credentials](/specs/credentials) draft and its presentations are the exception. They follow the W3C rules for `type`, IDs, unknown members and what a signature covers. The requests on that page follow the rules above.
 

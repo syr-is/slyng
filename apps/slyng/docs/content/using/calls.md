@@ -14,11 +14,10 @@ You can call somebody directly once they have accepted your messages. Your brows
 
 ## During a call
 
-The buttons are **Mute**, **Deafen**, **Turn on camera**, **Share screen** and **Disconnect**. Deafen turns off the sound of everybody else for you.
+The buttons are **Mute**, **Deafen**, **Turn on camera**, **Share** and **Disconnect**. Deafen turns off the sound of everybody else for you.
 
-When you share your screen, your browser or system asks which screen or window to show. Sound from the screen is shared when your browser supports it. Phone browsers usually can't share a screen.
+Under **Share**, choose the quality and the frame rate, then share your screen or a video file from your computer. For a screen, your browser or system asks which screen or window to show. Sound from the screen is shared when your browser supports it. Phone browsers usually can't share a screen.
 
-::: planned 1.4
 In a server you need the permission [Speak](/using/roles) for the microphone, the camera and sharing a screen. Without it you can listen. If a role changes during a call, it counts at once.
 
 Moderators with the permission Mute Members or Deafen Members can open the menu next to a person in a call. They can't do this to people whose highest role is at or above theirs.
@@ -27,10 +26,12 @@ Moderators with the permission Mute Members or Deafen Members can open the menu 
 - **Deafen** cuts them off from the sound and the picture of everyone else. They can still be heard.
 
 Both count for every call of the server until a moderator ends them, also after joining again or coming back to the server. Everyone in the call can see it, and the person is told. It is LiveKit, the server that passes calls on, that holds people to it, not the app.
-The button is called **Share**. Choose the quality and the frame rate, then share your screen or a video file from your computer. The others see and hear the file while it plays, and you can pause it and jump in it. Sharing a file works in Chrome, Edge and other browsers of that family.
+
+Somebody who shares a screen with sound has to share it again after a moderator ends the mute.
+
+The others see and hear a shared file while it plays, and you can pause it and jump in it. Sharing a file works in Chrome, Edge and other browsers of that family.
 
 When somebody shares something, **Picture and sound** on their picture has the volume and how the picture fits. When a bot plays something, you can also choose the quality, the format, the sound track and the subtitles, if it offers them. Your choices count until you leave the call.
-:::
 
 ## Push to talk
 
@@ -59,9 +60,7 @@ The host can still see who is in a call, when, and who is speaking. A bot in a c
 
 The [call keys specification](/specs/call-keys) has the details.
 
-::: planned 1.4
-Calls get keys that a quantum computer can't break either, so that nobody can record a call today and open it later. That only works if everyone has them. Apps and bots from before 1.4 can't join calls anymore and have to update. In a browser, reload the page.
-:::
+The keys are made to hold up against quantum computers as well, so that nobody can record a call today and open it later. That only works if everyone has them. Apps and bots from before 1.4 can't join calls anymore and have to update. In a browser, reload the page.
 
 ## Recording
 

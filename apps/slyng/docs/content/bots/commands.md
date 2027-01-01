@@ -147,8 +147,7 @@ client.on('error', console.error);
 await client.login(process.env.SLYNG_TOKEN!);
 ```
 
-::: planned 1.4
-The error gets a field `missing` with the name of the permission, such as `MANAGE_MESSAGES`. You can also say what the bot needs for a command, with `setBotPermissions()`:
+The error has a field `missing` with the name of the permission, such as `MANAGE_MESSAGES`. You can also say what the bot needs for a command, with `setBotPermissions()`:
 
 ```ts
 import { CommandBuilder } from '@slyng/bot';
@@ -160,7 +159,6 @@ const tidy = new CommandBuilder()
 ```
 
 Where the bot lacks one of these, Slyng tells the person which one, and your bot isn't asked. The page that installs the bot also warns which commands won't work when somebody turns a permission off. Direct messages have no roles, so nothing is checked there.
-:::
 
 - **If you don't catch it**, the person never learns the reason. They see that the bot didn't respond, after 3 seconds, or after 15 minutes if you deferred. The error arrives in your `error` event.
 - **If the bot may not write in the channel**, a normal answer fails as well. A [private answer](/bots/interactions#private-answers) still works, as long as the bot can read the channel. That makes it the safe choice for bad news.

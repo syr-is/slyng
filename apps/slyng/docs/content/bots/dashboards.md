@@ -1,7 +1,7 @@
 ---
 title: Dashboards
 description: Give your bot a web page that opens inside Slyng, find out who opened it, and check that on your server.
-status: planned
+status: available
 since: '1.4'
 order: 12
 ---
@@ -72,12 +72,12 @@ const launch = await verifyDashboardLaunch(statement, {
 
 It checks the signature with the site's key, that the statement is for your dashboard and your bot, the nonce, and the time. If something is wrong, it throws a `LaunchError` with a `code`: `invalid`, `wrong_site`, `wrong_audience`, `wrong_bot`, `wrong_nonce`, `expired`, `unknown_key` or `bad_signature`.
 
-| Field        | What it is                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------- |
-| `private_id` | The person. It is the same each time, but other bots get another one, and so do other sites       |
-| `surface`    | `channel`, `call` or `dm`                                                                         |
-| `server_id`, `channel_id` | Where it was opened. Not in direct messages, as that would say who opened it |
-| `profile`    | `did`, `username`, `display_name` and `avatar`, only if they agreed. All but `did` can be missing |
+| Field                     | What it is                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------- |
+| `private_id`              | The person. It is the same each time, but other bots get another one, and so do other sites       |
+| `surface`                 | `channel`, `call` or `dm`                                                                         |
+| `server_id`, `channel_id` | Where it was opened. Not in direct messages, as that would say who opened it                      |
+| `profile`                 | `did`, `username`, `display_name` and `avatar`, only if they agreed. All but `did` can be missing |
 
 Take the bot's ID from the connected client, or from the statement of a bot you know. It changes once, when Slyng 1.4 gives accounts [new IDs](/specs/post-quantum). `private_id` stays the same.
 

@@ -1,6 +1,6 @@
 {
 	"spec": "0.1",
-	"about": "Test vectors for the planned key tree specifications (Slyng 1.4). They may change until then. The seeds are public, so never use these keys.",
+	"about": "Test vectors for the key tree specifications, which are a draft. They may change. The seeds are public, so never use these keys.",
 	"did": "did:syr:z6Mkt9sW9nmg36MEp2tgmFpbgoVAVzquegb7hP875GJjwsvz",
 	"keys": [
 		{

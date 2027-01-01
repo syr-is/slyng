@@ -194,9 +194,10 @@ await player.play('https://media.example.com/match.m3u8', {
 
 Without options, the picture is at most 1280 by 720 with 30 frames a second and 2.5 Mbit/s. Smaller pictures aren't made bigger. The bitrate can't change while something plays, so pick one that your upload can always carry. Higher settings also need a faster computer, because everything is encoded again.
 
-Whatever you play, the call gets one VP8 picture and Opus sound in stereo at 128 kbit/s. VP8 is the only video format the library can send today. Everyone gets the same quality, and someone with a slow connection can't switch to a smaller picture. A person who joins sees the picture within two seconds.
+With only these options, the call gets one VP8 picture and Opus sound in stereo at 128 kbit/s, and everyone gets the same quality. A person who joins sees the picture within two seconds.
 
-::: planned 1.4
+### Several versions, sound tracks and subtitles
+
 A bot can offer several versions of the picture, sound tracks and subtitles. Each viewer's app picks the picture that suits it, and viewers can change everything in the menu **Picture and sound**. `probe()` says what is in a file or at an address:
 
 ```javascript
@@ -221,11 +222,9 @@ await player.play('film.mkv', {
 - `video` takes up to 8 versions in the formats `h264`, `vp9` and `vp8`. Each is encoded separately, and only while somebody watches it.
 - `audio` takes up to 16 tracks. The first is for everybody who hasn't chosen.
 - `subtitles` takes up to 32, from inside the file or from `.srt` and `.vtt` files. Subtitles that are pictures, as on DVDs, don't work.
-- Without these options, `play()` does what it did before.
 - ffmpeg needs `libx264` for H.264 and `libvpx-vp9` for VP9. The usual packages have both.
 
 `play()` can also fail with `encoder_missing`, `too_many_tracks` or `subtitles_not_text`. The rules below apply to `probe()` and to subtitle files too. How it works is in [Streams](/specs/streams).
-:::
 
 ## What the player may open
 

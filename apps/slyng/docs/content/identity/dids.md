@@ -12,11 +12,9 @@ Every person and every bot in Slyng has an ID like this one:
 did:syr:z6MkrJVnaZkeFzdQyMZu1cgjg7k1pZZ6pvBQ7XJPt4swbTQ2
 ```
 
-DID stands for decentralized identifier, a [W3C standard](https://www.w3.org/TR/did-core/). `syr` is the kind of DID, and the long part is a public key: the first root key of that identity.
+DID stands for decentralized identifier, a [W3C standard](https://www.w3.org/TR/did-core/). `syr` is the kind of DID, and the long part of this one is a public key: the first root key of that identity.
 
-::: planned 1.4
-New accounts and bots get an ID that starts with `did:syr:zQm`. It is calculated from a record with two root keys, one of which also holds up against quantum computers. The home gives that record at `/api/identity/{did}/genesis`. [Older accounts can move](/roadmap/post-quantum-migration) to such an ID.
-:::
+Since Slyng 1.4, new accounts and bots get an ID that starts with `did:syr:zQm`. It is calculated from a record with two root keys, one of which also holds up against quantum computers. The home gives that record at `/api/identity/{did}/genesis`. [Older accounts can move](/roadmap/post-quantum-migration) to such an ID.
 
 ## Why it is so long
 
