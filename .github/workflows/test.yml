@@ -117,10 +117,13 @@ jobs:
         run: |
           pnpm --filter @slyng/e2e exec playwright install --with-deps chromium
           pnpm --filter @slyng/e2e infra:up
+          # All of them, to see everything that is wrong at once.
+          failed=0
           # Encoding and decoding 720p takes the whole machine, so one by one.
-          pnpm --filter @slyng/e2e e2e bot-video bot-calls bot-python-calls iptv-bot streams --workers=1
-          BOT_MEDIA=native pnpm --filter @slyng/e2e e2e bot-video bot-calls streams --workers=1
-          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|bot-python-calls|iptv-bot|streams.spec'
+          pnpm --filter @slyng/e2e e2e bot-video bot-calls bot-python-calls iptv-bot streams --workers=1 || failed=1
+          BOT_MEDIA=native pnpm --filter @slyng/e2e e2e bot-video bot-calls streams --workers=1 || failed=1
+          pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|bot-python-calls|iptv-bot|streams.spec' || failed=1
+          exit $failed
 
       - uses: actions/upload-artifact@v7
         if: failure()

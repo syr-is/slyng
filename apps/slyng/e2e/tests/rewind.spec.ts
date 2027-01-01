@@ -212,7 +212,7 @@ test('subtitles belong to the picture, also some seconds back', async ({ browser
 	const hers = await people[0].open(browser, space.url('Lake'));
 	await join(hers);
 	const bot = startCallBot(token, space.channels.Lake, {
-		SOURCE: makeFilm(90),
+		SOURCE: await makeFilm(90),
 		LIVE: '1',
 		VERSIONS: JSON.stringify([VP8])
 	});

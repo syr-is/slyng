@@ -37,7 +37,7 @@ test('a bot in Python shows one thing in two calls, and another in a third', asy
 	);
 	const [one, two, three] = names.map((name) => space.channels[name]);
 	const script = 'apps/slyng/e2e/lib/python-call-bot.py';
-	const env = { ONE: one, TWO: two, THREE: three, FILM: makeFilm() };
+	const env = { ONE: one, TWO: two, THREE: three, FILM: await makeFilm() };
 	const bot = await startPython(maren, space.id, script, 'Telly', env);
 	const pages: Page[] = [];
 	for (const [i, person] of [maren, teo, ines].entries()) {

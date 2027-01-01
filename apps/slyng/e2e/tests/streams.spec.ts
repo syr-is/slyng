@@ -10,8 +10,8 @@ const VERSIONS = [
 ];
 
 let film: string;
-test.beforeAll(() => {
-	film = makeFilm();
+test.beforeAll(async () => {
+	film = await makeFilm();
 });
 
 const join = (page: Page) => page.getByRole('button', { name: 'Join voice' }).click();
@@ -234,7 +234,7 @@ test('a person shares a video file and their screen', async ({ browser }) => {
 		await hers.screenshot({ path: test.info().outputPath('share.png') });
 		const chooser = hers.waitForEvent('filechooser');
 		await hers.getByRole('button', { name: 'Share a video file' }).click();
-		await (await chooser).setFiles(makeClip());
+		await (await chooser).setFiles(await makeClip());
 		await shows(his, 853);
 		await hears(his, ENGLISH);
 	});
@@ -315,7 +315,7 @@ test('a moderator ends deafening and muting, and streams go on where they were',
 		await his.getByRole('combobox', { name: 'Quality' }).selectOption('480p');
 		const chooser = his.waitForEvent('filechooser');
 		await his.getByRole('button', { name: 'Share a video file' }).click();
-		await (await chooser).setFiles(makeClip());
+		await (await chooser).setFiles(await makeClip());
 		await shows(hers, 853);
 		await hears(hers, ENGLISH);
 		await limit('PUT', 'mute');

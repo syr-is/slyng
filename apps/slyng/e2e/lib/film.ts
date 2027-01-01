@@ -1,7 +1,11 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+/** Takes a while, and the server hangs up on a test that waits without doing anything else. */
+const run = promisify(execFile);
 
 /** The tones of the film's two sound tracks, in Hz. */
 export const ENGLISH = 440;
@@ -27,7 +31,7 @@ const subtitles = (word: string, seconds: number) =>
  * An MKV file with the test picture, two sound tracks and two subtitles. The
  * square in the middle is white for as long as every second subtitle is on.
  */
-export function makeFilm(seconds = 180): string {
+export async function makeFilm(seconds = 180): Promise<string> {
 	const dir = mkdtempSync(join(tmpdir(), 'slyng-film-'));
 	for (const word of ['English', 'Spanish']) {
 		writeFileSync(join(dir, `${word}.srt`), subtitles(word, seconds));
@@ -36,7 +40,7 @@ export function makeFilm(seconds = 180): string {
 	const white = `mod(floor(t/${CUE_SECONDS}),2)`;
 	const tone = (hz: number) => ['-f', 'lavfi', '-i', `sine=frequency=${hz}:sample_rate=48000`];
 	const film = join(dir, 'film.mkv');
-	execFileSync('ffmpeg', [
+	await run('ffmpeg', [
 		...['-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i'],
 		`testsrc2=size=1280x720:rate=30,${square}=black,${square}=white:enable='${white}'`,
 		...tone(ENGLISH),
@@ -52,9 +56,9 @@ export function makeFilm(seconds = 180): string {
 }
 
 /** A video that any browser plays, with the test picture and the English tone. */
-export function makeClip(seconds = 60): string {
+export async function makeClip(seconds = 60): Promise<string> {
 	const clip = join(mkdtempSync(join(tmpdir(), 'slyng-clip-')), 'Holiday.webm');
-	execFileSync('ffmpeg', [
+	await run('ffmpeg', [
 		...['-loglevel', 'error', '-nostdin'],
 		...['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30'],
 		...['-f', 'lavfi', '-i', `sine=frequency=${ENGLISH}:sample_rate=48000`],
