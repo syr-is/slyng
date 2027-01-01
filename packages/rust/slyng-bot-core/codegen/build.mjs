@@ -137,10 +137,22 @@ try {
 	const protoc = ['-m', 'grpc_tools.protoc', `-Islyng/_proto=${join(root, 'packages/proto')}`];
 	run(python, [...protoc, `--python_out=${tmp}`, `--pyi_out=${tmp}`, 'slyng/_proto/bot.proto']);
 	for (const name of ['bot_pb2.py', 'bot_pb2.pyi']) {
-		write(join(py, 'slyng/_proto', name), readFileSync(join(tmp, 'slyng/_proto', name)));
+		const text = readFileSync(join(tmp, 'slyng/_proto', name), 'utf8');
+		write(join(py, 'slyng/_proto', name), name.endsWith('.pyi') ? strict(text) : text);
 	}
 } finally {
 	rmSync(tmp, { recursive: true, force: true });
+}
+
+/** protoc leaves out that a flag can be left out, and what its mappings are made of. */
+function strict(types) {
+	return types
+		.replace(/_Mapping\]/g, '_Mapping[str, object]]')
+		.replace(/\*\*kwargs\)/g, '**kwargs: object)')
+		.replace(/(\w+: )bool = \.\.\./g, '$1_Optional[bool] = ...')
+		.replace(/^from typing import (.*)$/m, (line, names) =>
+			names.includes('_Optional') ? line : `${line}, Optional as _Optional`
+		);
 }
 
 function hashOf(dir) {

@@ -72,8 +72,9 @@ from google.protobuf.message import Message
 from ._proto import bot_pb2 as pb
 
 Answer = TypeVar("Answer", bound=Message)
-Sign = Callable[[], Awaitable[bytes | None]]
-"""Makes the signature for a call. Asked each time, as one only works once."""
+Sign = Callable[[str, bytes], Awaitable[bytes | None]]
+"""Signs a call, given its name and the request as it is sent. Asked each time, as a signature
+only works once."""
 
 SIGNED_AS_BOT: Final = frozenset(
     {
@@ -114,18 +115,32 @@ export function eventsPy({ events }) {
 	const overloads = all.map(
 		([name, types]) =>
 			`    @overload
-    def on(self, event: Literal["${name}"], /) -> Callable[[F], F]: ...
+    def on(
+        self, event: Literal["${name}"], /
+    ) -> Callable[[Listener[[${types}]]], Listener[[${types}]]]: ...
     @overload
     def on(
         self, event: Literal["${name}"], listener: Listener[[${types}]], /
     ) -> Listener[[${types}]]: ...`
 	);
+	const waits = all.map(([name, types]) => {
+		const gives = types.includes(', ') ? `tuple[${types}]` : types;
+		return `    @overload
+    async def wait_for(
+        self,
+        event: Literal["${name}"],
+        *,
+        check: Callable[[${types}], bool] | None = None,
+        timeout: float | None = None,
+    ) -> ${gives}: ...`;
+	});
 	return `# ${MADE}
+# mypy: disable-error-code="performance-limit"
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Final, Literal, ParamSpec, TypeAlias, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Final, Literal, ParamSpec, TypeAlias, overload
 
 if TYPE_CHECKING:
     from .client import Client
@@ -141,12 +156,12 @@ if TYPE_CHECKING:
         Typing,
         UserIdChange,
     )
+    from .data import Presence
     from .interactions import AnyInteraction
     from .models import (
         Category,
         Member,
         Message,
-        Presence,
         Role,
         Server,
         TextChannel,
@@ -156,7 +171,6 @@ if TYPE_CHECKING:
     )
 
 P = ParamSpec("P")
-F = TypeVar("F", bound=Callable[..., object])
 Listener: TypeAlias = Callable[P, Awaitable[object] | object]
 
 EventName = Literal[
@@ -173,7 +187,29 @@ class TypedEvents(ABC):
     """The events of a client, and what a listener of each one gets."""
 
 ${overloads.join('\n')}
+    def on(self, event: Any, listener: Any = None, /) -> Any:
+        """Calls a function whenever something happens. Also a decorator: \`\`@client.on("ready")\`\`.
+
+        It can be async. If it fails, the event \`\`error\`\` hears of it, or the log without one.
+        """
+        return self._on(event, listener)
+
+${waits.join('\n')}
+    async def wait_for(
+        self, event: Any, *, check: Any = None, timeout: float | None = None
+    ) -> Any:
+        """What the next such event gives, or the next that passes \`\`check\`\`.
+
+        Raises \`\`TimeoutError\`\` after so many seconds, and a \`\`SlyngError\`\` when the client is
+        closed.
+        """
+        return await self._wait_for(event, check, timeout)
+
     @abstractmethod
-    def on(self, event: Any, listener: Any = None, /) -> Any: ...
+    def _on(self, event: str, listener: Callable[..., object] | None) -> object: ...
+    @abstractmethod
+    async def _wait_for(
+        self, event: str, check: Callable[..., bool] | None, timeout: float | None
+    ) -> object: ...
 `;
 }

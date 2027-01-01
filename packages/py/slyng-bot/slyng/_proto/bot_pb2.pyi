@@ -22,7 +22,7 @@ class ClientFrame(_message.Message):
     presence: SetPresence
     typing: StartTyping
     voice: SetVoiceState
-    def __init__(self, hello: _Optional[_Union[Hello, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ..., presence: _Optional[_Union[SetPresence, _Mapping]] = ..., typing: _Optional[_Union[StartTyping, _Mapping]] = ..., voice: _Optional[_Union[SetVoiceState, _Mapping]] = ...) -> None: ...
+    def __init__(self, hello: _Optional[_Union[Hello, _Mapping[str, object]]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping[str, object]]] = ..., presence: _Optional[_Union[SetPresence, _Mapping[str, object]]] = ..., typing: _Optional[_Union[StartTyping, _Mapping[str, object]]] = ..., voice: _Optional[_Union[SetVoiceState, _Mapping[str, object]]] = ...) -> None: ...
 
 class Hello(_message.Message):
     __slots__ = ("session_id", "last_sequence")
@@ -64,7 +64,7 @@ class SetVoiceState(_message.Message):
     self_deaf: bool
     has_camera: bool
     has_screen: bool
-    def __init__(self, channel_id: _Optional[str] = ..., self_mute: bool = ..., self_deaf: bool = ..., has_camera: bool = ..., has_screen: bool = ...) -> None: ...
+    def __init__(self, channel_id: _Optional[str] = ..., self_mute: _Optional[bool] = ..., self_deaf: _Optional[bool] = ..., has_camera: _Optional[bool] = ..., has_screen: _Optional[bool] = ...) -> None: ...
 
 class ServerFrame(_message.Message):
     __slots__ = ("sequence", "ready", "heartbeat", "resumed", "disconnected", "message_create", "message_update", "message_delete", "reaction_add", "reaction_remove", "pin_add", "pin_remove", "poll_update", "typing_start", "thread_update", "channel_create", "channel_update", "channel_delete", "category_create", "category_update", "category_delete", "role_create", "role_update", "role_delete", "member_update", "member_remove", "presence_update", "user_update", "server_create", "server_update", "server_delete", "invites_update", "emojis_update", "overrides_update", "voice_state_update", "user_id_change", "interaction_create", "grant_update", "via_bot")
@@ -146,7 +146,7 @@ class ServerFrame(_message.Message):
     interaction_create: Interaction
     grant_update: GrantUpdate
     via_bot: str
-    def __init__(self, sequence: _Optional[int] = ..., ready: _Optional[_Union[Ready, _Mapping]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping]] = ..., resumed: _Optional[_Union[Resumed, _Mapping]] = ..., disconnected: _Optional[_Union[Disconnected, _Mapping]] = ..., message_create: _Optional[_Union[Message, _Mapping]] = ..., message_update: _Optional[_Union[Message, _Mapping]] = ..., message_delete: _Optional[_Union[MessageRef, _Mapping]] = ..., reaction_add: _Optional[_Union[ReactionEvent, _Mapping]] = ..., reaction_remove: _Optional[_Union[ReactionEvent, _Mapping]] = ..., pin_add: _Optional[_Union[PinEvent, _Mapping]] = ..., pin_remove: _Optional[_Union[PinEvent, _Mapping]] = ..., poll_update: _Optional[_Union[PollEvent, _Mapping]] = ..., typing_start: _Optional[_Union[TypingEvent, _Mapping]] = ..., thread_update: _Optional[_Union[ThreadEvent, _Mapping]] = ..., channel_create: _Optional[_Union[Channel, _Mapping]] = ..., channel_update: _Optional[_Union[Channel, _Mapping]] = ..., channel_delete: _Optional[_Union[DeletedEvent, _Mapping]] = ..., category_create: _Optional[_Union[Category, _Mapping]] = ..., category_update: _Optional[_Union[Category, _Mapping]] = ..., category_delete: _Optional[_Union[DeletedEvent, _Mapping]] = ..., role_create: _Optional[_Union[Role, _Mapping]] = ..., role_update: _Optional[_Union[Role, _Mapping]] = ..., role_delete: _Optional[_Union[DeletedEvent, _Mapping]] = ..., member_update: _Optional[_Union[Member, _Mapping]] = ..., member_remove: _Optional[_Union[MemberRef, _Mapping]] = ..., presence_update: _Optional[_Union[Presence, _Mapping]] = ..., user_update: _Optional[_Union[UserRef, _Mapping]] = ..., server_create: _Optional[_Union[Server, _Mapping]] = ..., server_update: _Optional[_Union[Server, _Mapping]] = ..., server_delete: _Optional[_Union[ServerRef, _Mapping]] = ..., invites_update: _Optional[_Union[ServerRef, _Mapping]] = ..., emojis_update: _Optional[_Union[ServerRef, _Mapping]] = ..., overrides_update: _Optional[_Union[ServerRef, _Mapping]] = ..., voice_state_update: _Optional[_Union[VoiceStateEvent, _Mapping]] = ..., user_id_change: _Optional[_Union[UserIdChange, _Mapping]] = ..., interaction_create: _Optional[_Union[Interaction, _Mapping]] = ..., grant_update: _Optional[_Union[GrantUpdate, _Mapping]] = ..., via_bot: _Optional[str] = ...) -> None: ...
+    def __init__(self, sequence: _Optional[int] = ..., ready: _Optional[_Union[Ready, _Mapping[str, object]]] = ..., heartbeat: _Optional[_Union[Heartbeat, _Mapping[str, object]]] = ..., resumed: _Optional[_Union[Resumed, _Mapping[str, object]]] = ..., disconnected: _Optional[_Union[Disconnected, _Mapping[str, object]]] = ..., message_create: _Optional[_Union[Message, _Mapping[str, object]]] = ..., message_update: _Optional[_Union[Message, _Mapping[str, object]]] = ..., message_delete: _Optional[_Union[MessageRef, _Mapping[str, object]]] = ..., reaction_add: _Optional[_Union[ReactionEvent, _Mapping[str, object]]] = ..., reaction_remove: _Optional[_Union[ReactionEvent, _Mapping[str, object]]] = ..., pin_add: _Optional[_Union[PinEvent, _Mapping[str, object]]] = ..., pin_remove: _Optional[_Union[PinEvent, _Mapping[str, object]]] = ..., poll_update: _Optional[_Union[PollEvent, _Mapping[str, object]]] = ..., typing_start: _Optional[_Union[TypingEvent, _Mapping[str, object]]] = ..., thread_update: _Optional[_Union[ThreadEvent, _Mapping[str, object]]] = ..., channel_create: _Optional[_Union[Channel, _Mapping[str, object]]] = ..., channel_update: _Optional[_Union[Channel, _Mapping[str, object]]] = ..., channel_delete: _Optional[_Union[DeletedEvent, _Mapping[str, object]]] = ..., category_create: _Optional[_Union[Category, _Mapping[str, object]]] = ..., category_update: _Optional[_Union[Category, _Mapping[str, object]]] = ..., category_delete: _Optional[_Union[DeletedEvent, _Mapping[str, object]]] = ..., role_create: _Optional[_Union[Role, _Mapping[str, object]]] = ..., role_update: _Optional[_Union[Role, _Mapping[str, object]]] = ..., role_delete: _Optional[_Union[DeletedEvent, _Mapping[str, object]]] = ..., member_update: _Optional[_Union[Member, _Mapping[str, object]]] = ..., member_remove: _Optional[_Union[MemberRef, _Mapping[str, object]]] = ..., presence_update: _Optional[_Union[Presence, _Mapping[str, object]]] = ..., user_update: _Optional[_Union[UserRef, _Mapping[str, object]]] = ..., server_create: _Optional[_Union[Server, _Mapping[str, object]]] = ..., server_update: _Optional[_Union[Server, _Mapping[str, object]]] = ..., server_delete: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., invites_update: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., emojis_update: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., overrides_update: _Optional[_Union[ServerRef, _Mapping[str, object]]] = ..., voice_state_update: _Optional[_Union[VoiceStateEvent, _Mapping[str, object]]] = ..., user_id_change: _Optional[_Union[UserIdChange, _Mapping[str, object]]] = ..., interaction_create: _Optional[_Union[Interaction, _Mapping[str, object]]] = ..., grant_update: _Optional[_Union[GrantUpdate, _Mapping[str, object]]] = ..., via_bot: _Optional[str] = ...) -> None: ...
 
 class Ready(_message.Message):
     __slots__ = ("session_id", "user", "servers", "channels", "presences", "voice_states")
@@ -162,7 +162,7 @@ class Ready(_message.Message):
     channels: _containers.RepeatedCompositeFieldContainer[Channel]
     presences: _containers.RepeatedCompositeFieldContainer[Presence]
     voice_states: _containers.RepeatedCompositeFieldContainer[VoiceState]
-    def __init__(self, session_id: _Optional[str] = ..., user: _Optional[_Union[User, _Mapping]] = ..., servers: _Optional[_Iterable[_Union[Server, _Mapping]]] = ..., channels: _Optional[_Iterable[_Union[Channel, _Mapping]]] = ..., presences: _Optional[_Iterable[_Union[Presence, _Mapping]]] = ..., voice_states: _Optional[_Iterable[_Union[VoiceState, _Mapping]]] = ...) -> None: ...
+    def __init__(self, session_id: _Optional[str] = ..., user: _Optional[_Union[User, _Mapping[str, object]]] = ..., servers: _Optional[_Iterable[_Union[Server, _Mapping[str, object]]]] = ..., channels: _Optional[_Iterable[_Union[Channel, _Mapping[str, object]]]] = ..., presences: _Optional[_Iterable[_Union[Presence, _Mapping[str, object]]]] = ..., voice_states: _Optional[_Iterable[_Union[VoiceState, _Mapping[str, object]]]] = ...) -> None: ...
 
 class Resumed(_message.Message):
     __slots__ = ()
@@ -173,7 +173,7 @@ class UserIdChange(_message.Message):
     FROM_FIELD_NUMBER: _ClassVar[int]
     TO_FIELD_NUMBER: _ClassVar[int]
     to: str
-    def __init__(self, to: _Optional[str] = ..., **kwargs) -> None: ...
+    def __init__(self, to: _Optional[str] = ..., **kwargs: object) -> None: ...
 
 class Disconnected(_message.Message):
     __slots__ = ("reason", "reconnect")
@@ -181,7 +181,7 @@ class Disconnected(_message.Message):
     RECONNECT_FIELD_NUMBER: _ClassVar[int]
     reason: str
     reconnect: bool
-    def __init__(self, reason: _Optional[str] = ..., reconnect: bool = ...) -> None: ...
+    def __init__(self, reason: _Optional[str] = ..., reconnect: _Optional[bool] = ...) -> None: ...
 
 class ReactionEvent(_message.Message):
     __slots__ = ("channel_id", "message_id", "user_id", "value", "kind", "image_url")
@@ -221,7 +221,7 @@ class PollEvent(_message.Message):
     message_id: str
     poll_results: PollResults
     ends_at: str
-    def __init__(self, channel_id: _Optional[str] = ..., message_id: _Optional[str] = ..., poll_results: _Optional[_Union[PollResults, _Mapping]] = ..., ends_at: _Optional[str] = ...) -> None: ...
+    def __init__(self, channel_id: _Optional[str] = ..., message_id: _Optional[str] = ..., poll_results: _Optional[_Union[PollResults, _Mapping[str, object]]] = ..., ends_at: _Optional[str] = ...) -> None: ...
 
 class TypingEvent(_message.Message):
     __slots__ = ("channel_id", "user_id")
@@ -237,7 +237,7 @@ class ThreadEvent(_message.Message):
     SENDER_ID_FIELD_NUMBER: _ClassVar[int]
     thread: Thread
     sender_id: str
-    def __init__(self, thread: _Optional[_Union[Thread, _Mapping]] = ..., sender_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, thread: _Optional[_Union[Thread, _Mapping[str, object]]] = ..., sender_id: _Optional[str] = ...) -> None: ...
 
 class DeletedEvent(_message.Message):
     __slots__ = ("id", "server_id")
@@ -253,7 +253,7 @@ class VoiceStateEvent(_message.Message):
     STATE_FIELD_NUMBER: _ClassVar[int]
     action: str
     state: VoiceState
-    def __init__(self, action: _Optional[str] = ..., state: _Optional[_Union[VoiceState, _Mapping]] = ...) -> None: ...
+    def __init__(self, action: _Optional[str] = ..., state: _Optional[_Union[VoiceState, _Mapping[str, object]]] = ...) -> None: ...
 
 class UserRef(_message.Message):
     __slots__ = ("user_id",)
@@ -331,7 +331,7 @@ class User(_message.Message):
     avatar_url: str
     bio: str
     bot: bool
-    def __init__(self, id: _Optional[str] = ..., username: _Optional[str] = ..., display_name: _Optional[str] = ..., avatar_url: _Optional[str] = ..., bio: _Optional[str] = ..., bot: bool = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., username: _Optional[str] = ..., display_name: _Optional[str] = ..., avatar_url: _Optional[str] = ..., bio: _Optional[str] = ..., bot: _Optional[bool] = ...) -> None: ...
 
 class Presence(_message.Message):
     __slots__ = ("user_id", "status", "custom_status", "custom_emoji")
@@ -369,7 +369,7 @@ class ServerList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Server]
-    def __init__(self, items: _Optional[_Iterable[_Union[Server, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Server, _Mapping[str, object]]]] = ...) -> None: ...
 
 class UpdateServerRequest(_message.Message):
     __slots__ = ("server_id", "name", "icon_url", "banner_url", "description")
@@ -403,7 +403,7 @@ class Member(_message.Message):
     timeout_until: str
     voice_muted: bool
     voice_deafened: bool
-    def __init__(self, server_id: _Optional[str] = ..., user_id: _Optional[str] = ..., nickname: _Optional[str] = ..., role_ids: _Optional[_Iterable[str]] = ..., joined_at: _Optional[str] = ..., timeout_until: _Optional[str] = ..., voice_muted: bool = ..., voice_deafened: bool = ...) -> None: ...
+    def __init__(self, server_id: _Optional[str] = ..., user_id: _Optional[str] = ..., nickname: _Optional[str] = ..., role_ids: _Optional[_Iterable[str]] = ..., joined_at: _Optional[str] = ..., timeout_until: _Optional[str] = ..., voice_muted: _Optional[bool] = ..., voice_deafened: _Optional[bool] = ...) -> None: ...
 
 class MemberList(_message.Message):
     __slots__ = ("items", "total")
@@ -411,7 +411,7 @@ class MemberList(_message.Message):
     TOTAL_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Member]
     total: int
-    def __init__(self, items: _Optional[_Iterable[_Union[Member, _Mapping]]] = ..., total: _Optional[int] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Member, _Mapping[str, object]]]] = ..., total: _Optional[int] = ...) -> None: ...
 
 class ListMembersRequest(_message.Message):
     __slots__ = ("server_id", "limit", "offset", "query")
@@ -467,7 +467,7 @@ class SetMemberVoiceRequest(_message.Message):
     server_id: str
     user_id: str
     on: bool
-    def __init__(self, server_id: _Optional[str] = ..., user_id: _Optional[str] = ..., on: bool = ...) -> None: ...
+    def __init__(self, server_id: _Optional[str] = ..., user_id: _Optional[str] = ..., on: _Optional[bool] = ...) -> None: ...
 
 class Ban(_message.Message):
     __slots__ = ("user_id", "banned_by", "banned_at", "reason")
@@ -487,7 +487,7 @@ class BanList(_message.Message):
     TOTAL_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Ban]
     total: int
-    def __init__(self, items: _Optional[_Iterable[_Union[Ban, _Mapping]]] = ..., total: _Optional[int] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Ban, _Mapping[str, object]]]] = ..., total: _Optional[int] = ...) -> None: ...
 
 class Channel(_message.Message):
     __slots__ = ("id", "type", "name", "topic", "server_id", "category_id", "position", "slow_mode_seconds", "last_message_at", "created_at", "other_user_id", "parent_id")
@@ -521,7 +521,7 @@ class ChannelList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Channel]
-    def __init__(self, items: _Optional[_Iterable[_Union[Channel, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Channel, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CreateChannelRequest(_message.Message):
     __slots__ = ("server_id", "name", "type", "category_id")
@@ -575,7 +575,7 @@ class CategoryList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Category]
-    def __init__(self, items: _Optional[_Iterable[_Union[Category, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Category, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CreateCategoryRequest(_message.Message):
     __slots__ = ("server_id", "name")
@@ -617,7 +617,7 @@ class ThreadList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Thread]
-    def __init__(self, items: _Optional[_Iterable[_Union[Thread, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Thread, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CreateThreadRequest(_message.Message):
     __slots__ = ("channel_id", "message_id", "name")
@@ -637,7 +637,7 @@ class UpdateThreadRequest(_message.Message):
     thread_id: str
     name: str
     archived: bool
-    def __init__(self, thread_id: _Optional[str] = ..., name: _Optional[str] = ..., archived: bool = ...) -> None: ...
+    def __init__(self, thread_id: _Optional[str] = ..., name: _Optional[str] = ..., archived: _Optional[bool] = ...) -> None: ...
 
 class Message(_message.Message):
     __slots__ = ("id", "channel_id", "sender_id", "type", "content", "reply_to", "attachments", "embeds", "components", "reactions", "poll", "poll_results", "thread", "interaction", "pinned", "deleted", "ephemeral", "edited_at", "created_at", "mentions", "missing", "via_bot", "action_id")
@@ -687,7 +687,7 @@ class Message(_message.Message):
     missing: str
     via_bot: str
     action_id: str
-    def __init__(self, id: _Optional[str] = ..., channel_id: _Optional[str] = ..., sender_id: _Optional[str] = ..., type: _Optional[str] = ..., content: _Optional[str] = ..., reply_to: _Optional[_Iterable[str]] = ..., attachments: _Optional[_Iterable[_Union[Attachment, _Mapping]]] = ..., embeds: _Optional[_Iterable[_Union[Embed, _Mapping]]] = ..., components: _Optional[_Iterable[_Union[ComponentRow, _Mapping]]] = ..., reactions: _Optional[_Iterable[_Union[Reaction, _Mapping]]] = ..., poll: _Optional[_Union[Poll, _Mapping]] = ..., poll_results: _Optional[_Union[PollResults, _Mapping]] = ..., thread: _Optional[_Union[Thread, _Mapping]] = ..., interaction: _Optional[_Union[MessageInteraction, _Mapping]] = ..., pinned: bool = ..., deleted: bool = ..., ephemeral: bool = ..., edited_at: _Optional[str] = ..., created_at: _Optional[str] = ..., mentions: _Optional[_Iterable[str]] = ..., missing: _Optional[str] = ..., via_bot: _Optional[str] = ..., action_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., channel_id: _Optional[str] = ..., sender_id: _Optional[str] = ..., type: _Optional[str] = ..., content: _Optional[str] = ..., reply_to: _Optional[_Iterable[str]] = ..., attachments: _Optional[_Iterable[_Union[Attachment, _Mapping[str, object]]]] = ..., embeds: _Optional[_Iterable[_Union[Embed, _Mapping[str, object]]]] = ..., components: _Optional[_Iterable[_Union[ComponentRow, _Mapping[str, object]]]] = ..., reactions: _Optional[_Iterable[_Union[Reaction, _Mapping[str, object]]]] = ..., poll: _Optional[_Union[Poll, _Mapping[str, object]]] = ..., poll_results: _Optional[_Union[PollResults, _Mapping[str, object]]] = ..., thread: _Optional[_Union[Thread, _Mapping[str, object]]] = ..., interaction: _Optional[_Union[MessageInteraction, _Mapping[str, object]]] = ..., pinned: _Optional[bool] = ..., deleted: _Optional[bool] = ..., ephemeral: _Optional[bool] = ..., edited_at: _Optional[str] = ..., created_at: _Optional[str] = ..., mentions: _Optional[_Iterable[str]] = ..., missing: _Optional[str] = ..., via_bot: _Optional[str] = ..., action_id: _Optional[str] = ...) -> None: ...
 
 class MessageList(_message.Message):
     __slots__ = ("items", "next")
@@ -695,7 +695,7 @@ class MessageList(_message.Message):
     NEXT_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Message]
     next: str
-    def __init__(self, items: _Optional[_Iterable[_Union[Message, _Mapping]]] = ..., next: _Optional[str] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Message, _Mapping[str, object]]]] = ..., next: _Optional[str] = ...) -> None: ...
 
 class MessageInteraction(_message.Message):
     __slots__ = ("id", "name", "user_id")
@@ -751,7 +751,7 @@ class Embed(_message.Message):
     fields: _containers.RepeatedCompositeFieldContainer[EmbedField]
     site_name: str
     embed_url: str
-    def __init__(self, title: _Optional[str] = ..., description: _Optional[str] = ..., url: _Optional[str] = ..., color: _Optional[str] = ..., thumbnail_url: _Optional[str] = ..., image_url: _Optional[str] = ..., author_name: _Optional[str] = ..., author_icon_url: _Optional[str] = ..., footer: _Optional[str] = ..., timestamp: _Optional[str] = ..., fields: _Optional[_Iterable[_Union[EmbedField, _Mapping]]] = ..., site_name: _Optional[str] = ..., embed_url: _Optional[str] = ...) -> None: ...
+    def __init__(self, title: _Optional[str] = ..., description: _Optional[str] = ..., url: _Optional[str] = ..., color: _Optional[str] = ..., thumbnail_url: _Optional[str] = ..., image_url: _Optional[str] = ..., author_name: _Optional[str] = ..., author_icon_url: _Optional[str] = ..., footer: _Optional[str] = ..., timestamp: _Optional[str] = ..., fields: _Optional[_Iterable[_Union[EmbedField, _Mapping[str, object]]]] = ..., site_name: _Optional[str] = ..., embed_url: _Optional[str] = ...) -> None: ...
 
 class EmbedField(_message.Message):
     __slots__ = ("name", "value", "inline")
@@ -761,7 +761,7 @@ class EmbedField(_message.Message):
     name: str
     value: str
     inline: bool
-    def __init__(self, name: _Optional[str] = ..., value: _Optional[str] = ..., inline: bool = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., value: _Optional[str] = ..., inline: _Optional[bool] = ...) -> None: ...
 
 class Reaction(_message.Message):
     __slots__ = ("value", "count", "me", "kind", "image_url")
@@ -775,7 +775,7 @@ class Reaction(_message.Message):
     me: bool
     kind: str
     image_url: str
-    def __init__(self, value: _Optional[str] = ..., count: _Optional[int] = ..., me: bool = ..., kind: _Optional[str] = ..., image_url: _Optional[str] = ...) -> None: ...
+    def __init__(self, value: _Optional[str] = ..., count: _Optional[int] = ..., me: _Optional[bool] = ..., kind: _Optional[str] = ..., image_url: _Optional[str] = ...) -> None: ...
 
 class ListMessagesRequest(_message.Message):
     __slots__ = ("channel_id", "limit", "before", "after")
@@ -819,7 +819,7 @@ class SearchMessagesRequest(_message.Message):
     until: str
     order: str
     cursor: str
-    def __init__(self, server_id: _Optional[str] = ..., query: _Optional[str] = ..., limit: _Optional[int] = ..., offset: _Optional[int] = ..., sender_ids: _Optional[_Iterable[str]] = ..., channel_ids: _Optional[_Iterable[str]] = ..., mentions: _Optional[_Iterable[str]] = ..., has: _Optional[_Iterable[str]] = ..., author: _Optional[str] = ..., pinned: bool = ..., since: _Optional[str] = ..., until: _Optional[str] = ..., order: _Optional[str] = ..., cursor: _Optional[str] = ...) -> None: ...
+    def __init__(self, server_id: _Optional[str] = ..., query: _Optional[str] = ..., limit: _Optional[int] = ..., offset: _Optional[int] = ..., sender_ids: _Optional[_Iterable[str]] = ..., channel_ids: _Optional[_Iterable[str]] = ..., mentions: _Optional[_Iterable[str]] = ..., has: _Optional[_Iterable[str]] = ..., author: _Optional[str] = ..., pinned: _Optional[bool] = ..., since: _Optional[str] = ..., until: _Optional[str] = ..., order: _Optional[str] = ..., cursor: _Optional[str] = ...) -> None: ...
 
 class SendMessageRequest(_message.Message):
     __slots__ = ("channel_id", "body")
@@ -827,7 +827,7 @@ class SendMessageRequest(_message.Message):
     BODY_FIELD_NUMBER: _ClassVar[int]
     channel_id: str
     body: MessageBody
-    def __init__(self, channel_id: _Optional[str] = ..., body: _Optional[_Union[MessageBody, _Mapping]] = ...) -> None: ...
+    def __init__(self, channel_id: _Optional[str] = ..., body: _Optional[_Union[MessageBody, _Mapping[str, object]]] = ...) -> None: ...
 
 class MessageBody(_message.Message):
     __slots__ = ("content", "reply_to", "attachments", "embeds", "components", "clear_embeds", "clear_components")
@@ -845,7 +845,7 @@ class MessageBody(_message.Message):
     components: _containers.RepeatedCompositeFieldContainer[ComponentRow]
     clear_embeds: bool
     clear_components: bool
-    def __init__(self, content: _Optional[str] = ..., reply_to: _Optional[_Iterable[str]] = ..., attachments: _Optional[_Iterable[_Union[Attachment, _Mapping]]] = ..., embeds: _Optional[_Iterable[_Union[Embed, _Mapping]]] = ..., components: _Optional[_Iterable[_Union[ComponentRow, _Mapping]]] = ..., clear_embeds: bool = ..., clear_components: bool = ...) -> None: ...
+    def __init__(self, content: _Optional[str] = ..., reply_to: _Optional[_Iterable[str]] = ..., attachments: _Optional[_Iterable[_Union[Attachment, _Mapping[str, object]]]] = ..., embeds: _Optional[_Iterable[_Union[Embed, _Mapping[str, object]]]] = ..., components: _Optional[_Iterable[_Union[ComponentRow, _Mapping[str, object]]]] = ..., clear_embeds: _Optional[bool] = ..., clear_components: _Optional[bool] = ...) -> None: ...
 
 class EditMessageRequest(_message.Message):
     __slots__ = ("channel_id", "message_id", "content", "embeds", "components", "clear_embeds", "clear_components")
@@ -863,7 +863,7 @@ class EditMessageRequest(_message.Message):
     components: _containers.RepeatedCompositeFieldContainer[ComponentRow]
     clear_embeds: bool
     clear_components: bool
-    def __init__(self, channel_id: _Optional[str] = ..., message_id: _Optional[str] = ..., content: _Optional[str] = ..., embeds: _Optional[_Iterable[_Union[Embed, _Mapping]]] = ..., components: _Optional[_Iterable[_Union[ComponentRow, _Mapping]]] = ..., clear_embeds: bool = ..., clear_components: bool = ...) -> None: ...
+    def __init__(self, channel_id: _Optional[str] = ..., message_id: _Optional[str] = ..., content: _Optional[str] = ..., embeds: _Optional[_Iterable[_Union[Embed, _Mapping[str, object]]]] = ..., components: _Optional[_Iterable[_Union[ComponentRow, _Mapping[str, object]]]] = ..., clear_embeds: _Optional[bool] = ..., clear_components: _Optional[bool] = ...) -> None: ...
 
 class PurgeMessagesRequest(_message.Message):
     __slots__ = ("server_id", "user_id", "seconds")
@@ -901,7 +901,7 @@ class Poll(_message.Message):
     multiple: bool
     anonymous: bool
     ends_at: str
-    def __init__(self, question: _Optional[str] = ..., options: _Optional[_Iterable[_Union[PollOption, _Mapping]]] = ..., multiple: bool = ..., anonymous: bool = ..., ends_at: _Optional[str] = ...) -> None: ...
+    def __init__(self, question: _Optional[str] = ..., options: _Optional[_Iterable[_Union[PollOption, _Mapping[str, object]]]] = ..., multiple: _Optional[bool] = ..., anonymous: _Optional[bool] = ..., ends_at: _Optional[str] = ...) -> None: ...
 
 class PollOption(_message.Message):
     __slots__ = ("id", "text")
@@ -917,7 +917,7 @@ class PollResults(_message.Message):
     VOTERS_FIELD_NUMBER: _ClassVar[int]
     counts: _containers.RepeatedCompositeFieldContainer[PollCount]
     voters: int
-    def __init__(self, counts: _Optional[_Iterable[_Union[PollCount, _Mapping]]] = ..., voters: _Optional[int] = ...) -> None: ...
+    def __init__(self, counts: _Optional[_Iterable[_Union[PollCount, _Mapping[str, object]]]] = ..., voters: _Optional[int] = ...) -> None: ...
 
 class PollCount(_message.Message):
     __slots__ = ("option", "count")
@@ -941,7 +941,7 @@ class CreatePollRequest(_message.Message):
     multiple: bool
     anonymous: bool
     hours: int
-    def __init__(self, channel_id: _Optional[str] = ..., question: _Optional[str] = ..., options: _Optional[_Iterable[str]] = ..., multiple: bool = ..., anonymous: bool = ..., hours: _Optional[int] = ...) -> None: ...
+    def __init__(self, channel_id: _Optional[str] = ..., question: _Optional[str] = ..., options: _Optional[_Iterable[str]] = ..., multiple: _Optional[bool] = ..., anonymous: _Optional[bool] = ..., hours: _Optional[int] = ...) -> None: ...
 
 class ListPollVotersRequest(_message.Message):
     __slots__ = ("channel_id", "message_id", "option", "limit", "offset")
@@ -981,7 +981,7 @@ class PollVoterList(_message.Message):
     TOTAL_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[PollVoter]
     total: int
-    def __init__(self, items: _Optional[_Iterable[_Union[PollVoter, _Mapping]]] = ..., total: _Optional[int] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[PollVoter, _Mapping[str, object]]]] = ..., total: _Optional[int] = ...) -> None: ...
 
 class StartUploadRequest(_message.Message):
     __slots__ = ("filename", "mime_type", "size", "channel_id")
@@ -1035,13 +1035,13 @@ class Role(_message.Message):
     permissions_allow: str
     permissions_deny: str
     is_default: bool
-    def __init__(self, id: _Optional[str] = ..., server_id: _Optional[str] = ..., name: _Optional[str] = ..., color: _Optional[str] = ..., position: _Optional[int] = ..., permissions_allow: _Optional[str] = ..., permissions_deny: _Optional[str] = ..., is_default: bool = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., server_id: _Optional[str] = ..., name: _Optional[str] = ..., color: _Optional[str] = ..., position: _Optional[int] = ..., permissions_allow: _Optional[str] = ..., permissions_deny: _Optional[str] = ..., is_default: _Optional[bool] = ...) -> None: ...
 
 class RoleList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Role]
-    def __init__(self, items: _Optional[_Iterable[_Union[Role, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Role, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CreateRoleRequest(_message.Message):
     __slots__ = ("server_id", "name", "color", "permissions_allow", "permissions_deny")
@@ -1119,7 +1119,7 @@ class OverrideList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Override]
-    def __init__(self, items: _Optional[_Iterable[_Union[Override, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Override, _Mapping[str, object]]]] = ...) -> None: ...
 
 class SetOverrideRequest(_message.Message):
     __slots__ = ("server_id", "scope_type", "scope_id", "target_type", "target_id", "allow", "deny")
@@ -1161,7 +1161,7 @@ class InviteList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Invite]
-    def __init__(self, items: _Optional[_Iterable[_Union[Invite, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Invite, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CreateInviteRequest(_message.Message):
     __slots__ = ("server_id", "max_uses", "expires_in", "label")
@@ -1189,7 +1189,7 @@ class EmojiList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Emoji]
-    def __init__(self, items: _Optional[_Iterable[_Union[Emoji, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Emoji, _Mapping[str, object]]]] = ...) -> None: ...
 
 class Command(_message.Message):
     __slots__ = ("id", "server_id", "name", "description", "options", "required_permissions", "direct_messages", "bot_permissions")
@@ -1209,7 +1209,7 @@ class Command(_message.Message):
     required_permissions: str
     direct_messages: bool
     bot_permissions: str
-    def __init__(self, id: _Optional[str] = ..., server_id: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., options: _Optional[_Iterable[_Union[CommandOption, _Mapping]]] = ..., required_permissions: _Optional[str] = ..., direct_messages: bool = ..., bot_permissions: _Optional[str] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., server_id: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., options: _Optional[_Iterable[_Union[CommandOption, _Mapping[str, object]]]] = ..., required_permissions: _Optional[str] = ..., direct_messages: _Optional[bool] = ..., bot_permissions: _Optional[str] = ...) -> None: ...
 
 class CommandOption(_message.Message):
     __slots__ = ("type", "name", "description", "required", "choices", "autocomplete", "min", "max", "options")
@@ -1231,7 +1231,7 @@ class CommandOption(_message.Message):
     min: float
     max: float
     options: _containers.RepeatedCompositeFieldContainer[CommandOption]
-    def __init__(self, type: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., required: bool = ..., choices: _Optional[_Iterable[_Union[CommandChoice, _Mapping]]] = ..., autocomplete: bool = ..., min: _Optional[float] = ..., max: _Optional[float] = ..., options: _Optional[_Iterable[_Union[CommandOption, _Mapping]]] = ...) -> None: ...
+    def __init__(self, type: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., required: _Optional[bool] = ..., choices: _Optional[_Iterable[_Union[CommandChoice, _Mapping[str, object]]]] = ..., autocomplete: _Optional[bool] = ..., min: _Optional[float] = ..., max: _Optional[float] = ..., options: _Optional[_Iterable[_Union[CommandOption, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CommandChoice(_message.Message):
     __slots__ = ("name", "value")
@@ -1239,7 +1239,7 @@ class CommandChoice(_message.Message):
     VALUE_FIELD_NUMBER: _ClassVar[int]
     name: str
     value: OptionValue
-    def __init__(self, name: _Optional[str] = ..., value: _Optional[_Union[OptionValue, _Mapping]] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., value: _Optional[_Union[OptionValue, _Mapping[str, object]]] = ...) -> None: ...
 
 class OptionValue(_message.Message):
     __slots__ = ("text", "number", "boolean")
@@ -1249,7 +1249,7 @@ class OptionValue(_message.Message):
     text: str
     number: float
     boolean: bool
-    def __init__(self, text: _Optional[str] = ..., number: _Optional[float] = ..., boolean: bool = ...) -> None: ...
+    def __init__(self, text: _Optional[str] = ..., number: _Optional[float] = ..., boolean: _Optional[bool] = ...) -> None: ...
 
 class CommandScope(_message.Message):
     __slots__ = ("server_id",)
@@ -1263,19 +1263,19 @@ class SetCommandsRequest(_message.Message):
     COMMANDS_FIELD_NUMBER: _ClassVar[int]
     server_id: str
     commands: _containers.RepeatedCompositeFieldContainer[Command]
-    def __init__(self, server_id: _Optional[str] = ..., commands: _Optional[_Iterable[_Union[Command, _Mapping]]] = ...) -> None: ...
+    def __init__(self, server_id: _Optional[str] = ..., commands: _Optional[_Iterable[_Union[Command, _Mapping[str, object]]]] = ...) -> None: ...
 
 class CommandList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[Command]
-    def __init__(self, items: _Optional[_Iterable[_Union[Command, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[Command, _Mapping[str, object]]]] = ...) -> None: ...
 
 class ComponentRow(_message.Message):
     __slots__ = ("components",)
     COMPONENTS_FIELD_NUMBER: _ClassVar[int]
     components: _containers.RepeatedCompositeFieldContainer[Component]
-    def __init__(self, components: _Optional[_Iterable[_Union[Component, _Mapping]]] = ...) -> None: ...
+    def __init__(self, components: _Optional[_Iterable[_Union[Component, _Mapping[str, object]]]] = ...) -> None: ...
 
 class Component(_message.Message):
     __slots__ = ("type", "custom_id", "disabled", "label", "style", "url", "emoji", "placeholder", "options", "min_values", "max_values")
@@ -1301,7 +1301,7 @@ class Component(_message.Message):
     options: _containers.RepeatedCompositeFieldContainer[SelectOption]
     min_values: int
     max_values: int
-    def __init__(self, type: _Optional[str] = ..., custom_id: _Optional[str] = ..., disabled: bool = ..., label: _Optional[str] = ..., style: _Optional[str] = ..., url: _Optional[str] = ..., emoji: _Optional[str] = ..., placeholder: _Optional[str] = ..., options: _Optional[_Iterable[_Union[SelectOption, _Mapping]]] = ..., min_values: _Optional[int] = ..., max_values: _Optional[int] = ...) -> None: ...
+    def __init__(self, type: _Optional[str] = ..., custom_id: _Optional[str] = ..., disabled: _Optional[bool] = ..., label: _Optional[str] = ..., style: _Optional[str] = ..., url: _Optional[str] = ..., emoji: _Optional[str] = ..., placeholder: _Optional[str] = ..., options: _Optional[_Iterable[_Union[SelectOption, _Mapping[str, object]]]] = ..., min_values: _Optional[int] = ..., max_values: _Optional[int] = ...) -> None: ...
 
 class SelectOption(_message.Message):
     __slots__ = ("label", "value", "description", "emoji", "selected")
@@ -1315,7 +1315,7 @@ class SelectOption(_message.Message):
     description: str
     emoji: str
     selected: bool
-    def __init__(self, label: _Optional[str] = ..., value: _Optional[str] = ..., description: _Optional[str] = ..., emoji: _Optional[str] = ..., selected: bool = ...) -> None: ...
+    def __init__(self, label: _Optional[str] = ..., value: _Optional[str] = ..., description: _Optional[str] = ..., emoji: _Optional[str] = ..., selected: _Optional[bool] = ...) -> None: ...
 
 class Form(_message.Message):
     __slots__ = ("custom_id", "title", "fields")
@@ -1325,7 +1325,7 @@ class Form(_message.Message):
     custom_id: str
     title: str
     fields: _containers.RepeatedCompositeFieldContainer[FormField]
-    def __init__(self, custom_id: _Optional[str] = ..., title: _Optional[str] = ..., fields: _Optional[_Iterable[_Union[FormField, _Mapping]]] = ...) -> None: ...
+    def __init__(self, custom_id: _Optional[str] = ..., title: _Optional[str] = ..., fields: _Optional[_Iterable[_Union[FormField, _Mapping[str, object]]]] = ...) -> None: ...
 
 class FormField(_message.Message):
     __slots__ = ("custom_id", "label", "style", "placeholder", "value", "required", "min_length", "max_length")
@@ -1345,7 +1345,7 @@ class FormField(_message.Message):
     required: bool
     min_length: int
     max_length: int
-    def __init__(self, custom_id: _Optional[str] = ..., label: _Optional[str] = ..., style: _Optional[str] = ..., placeholder: _Optional[str] = ..., value: _Optional[str] = ..., required: bool = ..., min_length: _Optional[int] = ..., max_length: _Optional[int] = ...) -> None: ...
+    def __init__(self, custom_id: _Optional[str] = ..., label: _Optional[str] = ..., style: _Optional[str] = ..., placeholder: _Optional[str] = ..., value: _Optional[str] = ..., required: _Optional[bool] = ..., min_length: _Optional[int] = ..., max_length: _Optional[int] = ...) -> None: ...
 
 class Interaction(_message.Message):
     __slots__ = ("id", "type", "channel_id", "server_id", "user_id", "created_at", "permissions", "command_id", "command_name", "subcommand", "options", "focused", "custom_id", "values", "message", "fields")
@@ -1388,7 +1388,7 @@ class Interaction(_message.Message):
     values: _containers.RepeatedScalarFieldContainer[str]
     message: Message
     fields: _containers.ScalarMap[str, str]
-    def __init__(self, id: _Optional[str] = ..., type: _Optional[str] = ..., channel_id: _Optional[str] = ..., server_id: _Optional[str] = ..., user_id: _Optional[str] = ..., created_at: _Optional[str] = ..., permissions: _Optional[str] = ..., command_id: _Optional[str] = ..., command_name: _Optional[str] = ..., subcommand: _Optional[str] = ..., options: _Optional[_Iterable[_Union[InteractionOption, _Mapping]]] = ..., focused: _Optional[str] = ..., custom_id: _Optional[str] = ..., values: _Optional[_Iterable[str]] = ..., message: _Optional[_Union[Message, _Mapping]] = ..., fields: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., type: _Optional[str] = ..., channel_id: _Optional[str] = ..., server_id: _Optional[str] = ..., user_id: _Optional[str] = ..., created_at: _Optional[str] = ..., permissions: _Optional[str] = ..., command_id: _Optional[str] = ..., command_name: _Optional[str] = ..., subcommand: _Optional[str] = ..., options: _Optional[_Iterable[_Union[InteractionOption, _Mapping[str, object]]]] = ..., focused: _Optional[str] = ..., custom_id: _Optional[str] = ..., values: _Optional[_Iterable[str]] = ..., message: _Optional[_Union[Message, _Mapping[str, object]]] = ..., fields: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class InteractionOption(_message.Message):
     __slots__ = ("name", "value")
@@ -1396,7 +1396,7 @@ class InteractionOption(_message.Message):
     VALUE_FIELD_NUMBER: _ClassVar[int]
     name: str
     value: OptionValue
-    def __init__(self, name: _Optional[str] = ..., value: _Optional[_Union[OptionValue, _Mapping]] = ...) -> None: ...
+    def __init__(self, name: _Optional[str] = ..., value: _Optional[_Union[OptionValue, _Mapping[str, object]]] = ...) -> None: ...
 
 class InteractionResponse(_message.Message):
     __slots__ = ("interaction_id", "message", "defer", "update", "defer_update", "form", "choices")
@@ -1414,7 +1414,7 @@ class InteractionResponse(_message.Message):
     defer_update: Empty
     form: Form
     choices: Choices
-    def __init__(self, interaction_id: _Optional[str] = ..., message: _Optional[_Union[InteractionMessage, _Mapping]] = ..., defer: _Optional[_Union[DeferMessage, _Mapping]] = ..., update: _Optional[_Union[InteractionMessage, _Mapping]] = ..., defer_update: _Optional[_Union[Empty, _Mapping]] = ..., form: _Optional[_Union[Form, _Mapping]] = ..., choices: _Optional[_Union[Choices, _Mapping]] = ...) -> None: ...
+    def __init__(self, interaction_id: _Optional[str] = ..., message: _Optional[_Union[InteractionMessage, _Mapping[str, object]]] = ..., defer: _Optional[_Union[DeferMessage, _Mapping[str, object]]] = ..., update: _Optional[_Union[InteractionMessage, _Mapping[str, object]]] = ..., defer_update: _Optional[_Union[Empty, _Mapping[str, object]]] = ..., form: _Optional[_Union[Form, _Mapping[str, object]]] = ..., choices: _Optional[_Union[Choices, _Mapping[str, object]]] = ...) -> None: ...
 
 class InteractionMessage(_message.Message):
     __slots__ = ("body", "ephemeral")
@@ -1422,25 +1422,25 @@ class InteractionMessage(_message.Message):
     EPHEMERAL_FIELD_NUMBER: _ClassVar[int]
     body: MessageBody
     ephemeral: bool
-    def __init__(self, body: _Optional[_Union[MessageBody, _Mapping]] = ..., ephemeral: bool = ...) -> None: ...
+    def __init__(self, body: _Optional[_Union[MessageBody, _Mapping[str, object]]] = ..., ephemeral: _Optional[bool] = ...) -> None: ...
 
 class DeferMessage(_message.Message):
     __slots__ = ("ephemeral",)
     EPHEMERAL_FIELD_NUMBER: _ClassVar[int]
     ephemeral: bool
-    def __init__(self, ephemeral: bool = ...) -> None: ...
+    def __init__(self, ephemeral: _Optional[bool] = ...) -> None: ...
 
 class Choices(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[CommandChoice]
-    def __init__(self, items: _Optional[_Iterable[_Union[CommandChoice, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[CommandChoice, _Mapping[str, object]]]] = ...) -> None: ...
 
 class InteractionResponseResult(_message.Message):
     __slots__ = ("message",)
     MESSAGE_FIELD_NUMBER: _ClassVar[int]
     message: Message
-    def __init__(self, message: _Optional[_Union[Message, _Mapping]] = ...) -> None: ...
+    def __init__(self, message: _Optional[_Union[Message, _Mapping[str, object]]] = ...) -> None: ...
 
 class FollowUpRequest(_message.Message):
     __slots__ = ("interaction_id", "message")
@@ -1448,7 +1448,7 @@ class FollowUpRequest(_message.Message):
     MESSAGE_FIELD_NUMBER: _ClassVar[int]
     interaction_id: str
     message: InteractionMessage
-    def __init__(self, interaction_id: _Optional[str] = ..., message: _Optional[_Union[InteractionMessage, _Mapping]] = ...) -> None: ...
+    def __init__(self, interaction_id: _Optional[str] = ..., message: _Optional[_Union[InteractionMessage, _Mapping[str, object]]] = ...) -> None: ...
 
 class EditInteractionMessageRequest(_message.Message):
     __slots__ = ("interaction_id", "message_id", "body")
@@ -1458,7 +1458,7 @@ class EditInteractionMessageRequest(_message.Message):
     interaction_id: str
     message_id: str
     body: MessageBody
-    def __init__(self, interaction_id: _Optional[str] = ..., message_id: _Optional[str] = ..., body: _Optional[_Union[MessageBody, _Mapping]] = ...) -> None: ...
+    def __init__(self, interaction_id: _Optional[str] = ..., message_id: _Optional[str] = ..., body: _Optional[_Union[MessageBody, _Mapping[str, object]]] = ...) -> None: ...
 
 class InteractionMessageRef(_message.Message):
     __slots__ = ("interaction_id", "message_id")
@@ -1488,13 +1488,13 @@ class VoiceState(_message.Message):
     has_screen: bool
     server_mute: bool
     server_deaf: bool
-    def __init__(self, user_id: _Optional[str] = ..., channel_id: _Optional[str] = ..., server_id: _Optional[str] = ..., self_mute: bool = ..., self_deaf: bool = ..., has_camera: bool = ..., has_screen: bool = ..., server_mute: bool = ..., server_deaf: bool = ...) -> None: ...
+    def __init__(self, user_id: _Optional[str] = ..., channel_id: _Optional[str] = ..., server_id: _Optional[str] = ..., self_mute: _Optional[bool] = ..., self_deaf: _Optional[bool] = ..., has_camera: _Optional[bool] = ..., has_screen: _Optional[bool] = ..., server_mute: _Optional[bool] = ..., server_deaf: _Optional[bool] = ...) -> None: ...
 
 class VoiceStateList(_message.Message):
     __slots__ = ("items",)
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     items: _containers.RepeatedCompositeFieldContainer[VoiceState]
-    def __init__(self, items: _Optional[_Iterable[_Union[VoiceState, _Mapping]]] = ...) -> None: ...
+    def __init__(self, items: _Optional[_Iterable[_Union[VoiceState, _Mapping[str, object]]]] = ...) -> None: ...
 
 class VoiceTokenRequest(_message.Message):
     __slots__ = ("channel_id", "public_key", "pq_key_hash")
@@ -1556,7 +1556,7 @@ class GrantAnswer(_message.Message):
     __slots__ = ("answer",)
     ANSWER_FIELD_NUMBER: _ClassVar[int]
     answer: GrantUpdate
-    def __init__(self, answer: _Optional[_Union[GrantUpdate, _Mapping]] = ...) -> None: ...
+    def __init__(self, answer: _Optional[_Union[GrantUpdate, _Mapping[str, object]]] = ...) -> None: ...
 
 class GrantUpdate(_message.Message):
     __slots__ = ("state", "request", "grant", "statement", "grant_id", "expires_at", "code")

@@ -8,8 +8,9 @@ from google.protobuf.message import Message
 from ._proto import bot_pb2 as pb
 
 Answer = TypeVar("Answer", bound=Message)
-Sign = Callable[[], Awaitable[bytes | None]]
-"""Makes the signature for a call. Asked each time, as one only works once."""
+Sign = Callable[[str, bytes], Awaitable[bytes | None]]
+"""Signs a call, given its name and the request as it is sent. Asked each time, as a signature
+only works once."""
 
 SIGNED_AS_BOT: Final = frozenset(
     {
