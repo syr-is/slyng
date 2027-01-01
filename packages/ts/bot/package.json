@@ -82,7 +82,7 @@
 		"@grpc/proto-loader": "^0.8.1",
 		"@livekit/protocol": "^1.45.3",
 		"opusscript": "^0.1.1",
-		"werift": "^0.29.5"
+		"werift": "0.29.5"
 	},
 	"peerDependencies": {
 		"@slyng/bot-media": "workspace:*"

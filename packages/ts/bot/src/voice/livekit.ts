@@ -54,6 +54,7 @@ import {
 } from 'werift';
 import { STREAM_TRACK } from '@slyng/call-keys';
 import type { Kind, VideoCodec } from './frame-crypto';
+import { takeInTurn } from './in-turn';
 
 const PROTOCOL = 15;
 const CONNECT_TIMEOUT_MS = 15_000;
@@ -520,6 +521,7 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		this.subscriber = new Peer(connect(useVP8()), SignalTarget.SUBSCRIBER, send, lost);
 
 		this.subscriber.pc.onDataChannel.subscribe((channel) => {
+			takeInTurn(this.subscriber.pc, channel);
 			channel.onMessage.subscribe((data) => this.receiveData(data));
 			if (channel.label === '_reliable') this.emit('reachable');
 		});
