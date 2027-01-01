@@ -28,6 +28,9 @@ import {
 	type OutgoingTrack,
 	type RemoteTrack
 } from './livekit';
+import { Broadcast, Player, sourceOf, type PlayerState, type PlayOptions } from './player';
+import { PlayerError } from './player-error';
+import type { PlaySource } from './input';
 import { Vp8Assembler } from './vp8';
 
 export type { CallMember };
@@ -142,6 +145,10 @@ function packetizerFor(codec: VideoCodec) {
 
 /** Waiting times between attempts to get back in, the last one over and over. */
 const RETRY_MS = [0, 1000, 2000, 4000, 5000];
+/** More packets than this on their way out, and the connection can't keep up. */
+const MAX_LEAVING = 1000;
+/** The same for messages to viewers, while there is no way out for them. */
+const MAX_TELLING = 500;
 /** After this long without getting back in, give up. */
 const GIVE_UP_MS = 5 * 60_000;
 export class Call extends EventEmitter<CallEvents> {
@@ -157,6 +164,8 @@ export class Call extends EventEmitter<CallEvents> {
 	private readonly crypto = new FrameCrypto();
 	private box!: StreamBox;
 	private telling: Promise<unknown> = Promise.resolve();
+	private untold = 0;
+	private ownPlayer?: Player;
 	/** @internal What viewers say about a stream of ours, and when they are gone. */
 	readonly viewers = new EventEmitter<{
 		message: [from: string, topic: string, message: unknown];
@@ -293,6 +302,11 @@ export class Call extends EventEmitter<CallEvents> {
 		return this.state === 'connected';
 	}
 
+	/** We are out of it for good. */
+	get isClosed(): boolean {
+		return this.state === 'closed';
+	}
+
 	/** Everyone else in the call. */
 	get members(): CallMember[] {
 		return this.currentMembers;
@@ -309,13 +323,102 @@ export class Call extends EventEmitter<CallEvents> {
 		this.end(reason);
 	}
 
+	/**
+	 * @internal Before we join here again. The server knows us by our name, so
+	 * it could take a goodbye after that for one from the new visit.
+	 */
+	async _makeWay(): Promise<void> {
+		const reason = 'joined again';
+		const isRead = this.livekit.closeAndWait(reason);
+		this.end(reason);
+		await isRead;
+	}
+
+	// ── What is on here ───────────────────────────────────────────────────────
+	// These act on this call alone, also while it shows a broadcast.
+
+	/** The player of this call. It has a position of its own, whatever else plays elsewhere. */
+	get player(): Player {
+		return (this.ownPlayer ??= new Player(this));
+	}
+
+	/** The broadcast this call shows, if it shows one. */
+	get broadcast(): Broadcast | null {
+		const source = sourceOf(this);
+		return source instanceof Broadcast ? source : null;
+	}
+
+	private get source() {
+		return sourceOf(this) ?? this.player;
+	}
+
+	/** Plays this here, and nowhere else. The same as `call.player.play()`. */
+	play(source: PlaySource, options?: PlayOptions): Promise<void> {
+		return this.player.play(source, options);
+	}
+
+	/** What is on here: `paused` also if only this call is. */
+	get playerState(): PlayerState {
+		const { source } = this;
+		return source.state !== 'idle' && source._isPausedIn(this) ? 'paused' : source.state;
+	}
+	/** In milliseconds. */
+	get position(): number {
+		return this.source.position;
+	}
+	get isLive(): boolean {
+		return this.source.isLive;
+	}
+	get canPause(): boolean {
+		return !!this.broadcast || this.source.canPause;
+	}
+	/** Not in a broadcast: everyone it goes to is at the same point. */
+	get canSeek(): boolean {
+		return !this.broadcast && this.source.canSeek;
+	}
+
+	/** A broadcast goes on without this call. */
+	pause(): void {
+		const { broadcast } = this;
+		if (broadcast) broadcast._pauseIn(this, true);
+		else this.source.pause();
+	}
+
+	/** Back to where the broadcast is by now. Anything else goes on as `player.resume()` says. */
+	resume(): void {
+		const { broadcast } = this;
+		if (broadcast) broadcast._pauseIn(this, false);
+		else this.source.resume();
+	}
+
+	/** To a position in milliseconds. Throws `shared` while this call shows a broadcast. */
+	seek(position: number): void {
+		if (this.broadcast) {
+			throw new PlayerError(
+				'shared',
+				"One call of a broadcast can't be somewhere else. Seek the broadcast, for all its calls, or give this one its own player with call.play(source, { start })"
+			);
+		}
+		this.source.seek(position);
+	}
+
+	/** Nothing is on here anymore. A broadcast goes on elsewhere, and the bot stays in the call. */
+	async stop(): Promise<void> {
+		const { broadcast } = this;
+		if (broadcast) await broadcast.detach(this);
+		else await this.source.stop();
+	}
+
 	/** @internal Something about a stream of ours, to one viewer or all of them. In order. */
 	tell(to: string | null, topic: string, message: object): void {
 		const { box, livekit } = this;
+		if (this.untold >= MAX_TELLING) return;
+		this.untold++;
 		this.telling = this.telling
 			.then(async () => livekit.sendData(to, topic, await box.seal(topic, message)))
 			// Whoever misses the manifest asks for it.
-			.catch(() => {});
+			.catch(() => {})
+			.finally(() => this.untold--);
 	}
 
 	private async hear(from: string, topic: string | undefined, payload: Uint8Array): Promise<void> {
@@ -393,16 +496,27 @@ export class Call extends EventEmitter<CallEvents> {
 				if (this.state === 'closed') throw error;
 			});
 		}
+		let leaving = 0;
+		let broken = false;
+		const left = () => void leaving--;
 		return {
 			write: (frame, time) => {
 				const { sender } = out;
 				if (!sender || !frame.length) return;
+				// Leave some out rather than pile them up. What follows needs a keyframe.
+				if (leaving > MAX_LEAVING) {
+					broken = out.kind === 'video';
+					return;
+				}
 				const timestamp = Math.round(time * ticksPerMs) >>> 0;
 				const { codec } = out.track;
 				const keyframe = out.kind === 'video' && isKeyframe(frame, codec);
+				if (broken && !keyframe) return;
+				broken = false;
 				const sealed = this.crypto.encrypt(out.kind, frame, codec);
 				for (const packet of packetize(sealed, timestamp, keyframe)) {
-					void sender.sendRtp(packet).catch(() => {});
+					leaving++;
+					void sender.sendRtp(packet).then(left, left);
 				}
 			},
 			close: async () => {

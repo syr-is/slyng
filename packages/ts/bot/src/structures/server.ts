@@ -519,7 +519,7 @@ export class Server extends Structure {
 	}
 
 	get voiceStates(): Collection<string, VoiceState> {
-		return this.client.voiceStates.filter((state) => state.serverId === this.id);
+		return this.client._voiceStatesIn((state) => state.serverId === this.id);
 	}
 
 	async edit(changes: ServerEdit): Promise<this> {

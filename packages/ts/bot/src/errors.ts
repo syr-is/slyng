@@ -16,6 +16,7 @@ export type SlyngErrorCode =
 	| 'not_found'
 	| 'conflict'
 	| 'rate_limited'
+	| 'too_many_calls'
 	| 'unavailable'
 	| 'timeout'
 	| 'server_error'
@@ -69,7 +70,9 @@ export class SlyngError extends Error {
 
 /** Never carries the original along: that one knows about the request. */
 export function toSlyngError(error: ServiceError, token: string, call?: string): SlyngError {
-	const code = CODES[error.code] ?? 'server_error';
+	// Said in so many words when the kind of refusal isn't enough to go by.
+	const exactly = error.metadata?.get('error-code')[0];
+	const code = exactly === 'too_many_calls' ? exactly : (CODES[error.code] ?? 'server_error');
 	let said = (error.details || 'The server had a problem').replaceAll(token, '[token]');
 	// grpc's own words for this are hard to read.
 	if (said.startsWith('No connection established')) {
