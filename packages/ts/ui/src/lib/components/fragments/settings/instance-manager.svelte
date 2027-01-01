@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import SwitchRow from '../developers/switch-row.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import { Input } from '@slyng/ui/input';
@@ -48,6 +49,14 @@
 				storageNum !== instance.limits.storage_limit_gb)
 	);
 
+	async function allowBots(bots_for_members: boolean) {
+		try {
+			await saveInstanceLimits({ bots_for_members });
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : "Couldn't change that");
+		}
+	}
+
 	async function save() {
 		if (!maxFileValid || !storageValid || !dirty) return;
 		saving = true;
@@ -75,6 +84,15 @@
 		<div class="flex justify-center py-8"><Loader2 class="size-5 animate-spin text-muted-foreground" /></div>
 	{:else}
 		<div class="space-y-4">
+			<div class="rounded-md border border-border bg-muted/30 px-3 py-1">
+				<SwitchRow
+					label="Bots may act for members"
+					hint="Each person still has to allow each bot. Turned off, no bot can act for anyone on this site."
+					checked={instance.limits?.bots_for_members !== false}
+					onChange={allowBots}
+				/>
+			</div>
+
 			<!-- Per-file cap -->
 			<div class="rounded-md border border-border bg-muted/30 p-3">
 				<label for="max-file" class="flex items-center gap-1.5 text-sm font-medium">

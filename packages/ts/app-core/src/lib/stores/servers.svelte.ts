@@ -19,6 +19,8 @@ export interface ServerData {
 	description?: string | null;
 	owner_id: string;
 	member_count: number;
+	/** False if bots can't act for members here. */
+	bots_for_members?: boolean | null;
 }
 
 export interface CategoryData {

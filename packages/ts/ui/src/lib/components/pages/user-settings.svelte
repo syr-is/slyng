@@ -76,6 +76,7 @@
 	import BotsPanel from '@slyng/ui/fragments/settings/bots-panel.svelte';
 	import NotificationsPanel from '@slyng/ui/fragments/settings/notifications-panel.svelte';
 	import RelationsPanel from '@slyng/ui/fragments/settings/relations-panel.svelte';
+	import ApprovedConnections from '@slyng/ui/fragments/settings/approved-connections.svelte';
 	import ConnectionsPanel from '@slyng/ui/fragments/settings/connections-panel.svelte';
 	import ProfileEditor from '@slyng/ui/fragments/settings/profile-editor.svelte';
 	import EmojiManager from '@slyng/ui/fragments/settings/emoji-manager.svelte';
@@ -638,10 +639,11 @@
 	{/if}
 
 	{#if activeTab === 'connections'}
-		<h1 class="mb-2 text-xl font-semibold">Connections</h1>
-		<p class="mb-4 text-sm text-muted-foreground">
-			Platforms holding a signing key delegated from your identity. Revoking a connection
-			invalidates that platform's key immediately.
+		<h1 class="mb-4 text-xl font-semibold">Connections</h1>
+		<ApprovedConnections />
+		<h2 class="mt-8 mb-1 text-sm font-medium">Sites that sign for you</h2>
+		<p class="mb-3 text-sm text-muted-foreground">
+			These sites hold a key that your identity approved. A key you revoke stops working right away.
 		</p>
 		<ConnectionsPanel />
 	{/if}
