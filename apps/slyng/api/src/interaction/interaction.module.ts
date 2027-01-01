@@ -9,6 +9,7 @@ import { InteractionService } from './interaction.service';
 @Module({
 	imports: [AuthModule, MessageModule],
 	controllers: [CommandController, InteractionController],
-	providers: [CommandStore, CommandService, InteractionService]
+	providers: [CommandStore, CommandService, InteractionService],
+	exports: [CommandService]
 })
 export class InteractionModule {}

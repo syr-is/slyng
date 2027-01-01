@@ -8,9 +8,9 @@ const TAKEN = ['code', 'state', 'iss', 'error', 'error_description'];
 
 export const isLoopback = (address: string): boolean => LOOPBACK.test(address);
 
-/** Also as `http://localhost`, which only sandboxes can have on a live site. */
+/** Also as `localhost`, which only sandboxes can have on a live site. */
 export const isOnTheirComputer = (address: string): boolean =>
-	isLoopback(address) || /^http:\/\/localhost(?=[:/?]|$)/.test(address);
+	URL.canParse(address) && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(address).hostname);
 
 /** As registered, character by character. Only on the person's own computer the port may differ. */
 export function isRegistered(asked: string, registered: string[]): boolean {

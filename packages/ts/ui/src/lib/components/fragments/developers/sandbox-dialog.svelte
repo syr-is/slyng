@@ -3,23 +3,28 @@
 	import * as Form from '@slyng/ui/form';
 	import { Input } from '@slyng/ui/input';
 	import { createSandbox } from '@slyng/app-core/stores/sandboxes';
-	import { CreateSandboxSchema } from '@slyng/types';
+	import { CreateSandboxSchema, type BotView } from '@slyng/types';
 	import { defaults, superForm } from 'sveltekit-superforms';
 	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
 	import { tellProblem } from './problem';
 
 	const {
+		bot,
 		production,
 		onCreated,
 		onClose
 	}: {
+		/** The side of it that is open. */
+		bot: BotView;
 		production: string;
 		onCreated: (did: string) => void;
 		onClose: () => void;
 	} = $props();
 
-	const schema = CreateSandboxSchema.pick({ name: true });
-	const form = superForm(defaults(zod4(schema)), {
+	const schema = CreateSandboxSchema.pick({ name: true, copy_from: true });
+	// svelte-ignore state_referenced_locally
+	const start = { name: '', copy_from: bot.did };
+	const form = superForm(defaults(start, zod4(schema)), {
 		id: 'new-sandbox',
 		SPA: true,
 		resetForm: false,
@@ -29,7 +34,10 @@
 		onUpdate: async ({ form: f }) => {
 			if (!f.valid) return;
 			try {
-				const { did } = await createSandbox(production, f.data);
+				const { did } = await createSandbox(production, {
+					name: f.data.name,
+					...(f.data.copy_from && { copy_from: f.data.copy_from })
+				});
 				onClose();
 				onCreated(did);
 			} catch (err) {
@@ -58,6 +66,26 @@
 					{/snippet}
 				</Form.Control>
 				<Form.FieldErrors />
+			</Form.Field>
+			<Form.Field {form} name="copy_from">
+				<Form.Control>
+					{#snippet children({ props })}
+						<Form.Label>Start with</Form.Label>
+						<select
+							{...props}
+							value={$data.copy_from ?? ''}
+							onchange={(e) => ($data.copy_from = e.currentTarget.value || undefined)}
+							class="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base shadow-xs md:text-sm"
+						>
+							<option value={production}>The settings of Production</option>
+							{#each bot.sandboxes ?? [] as one (one.did)}
+								<option value={one.did}>The settings of {one.name}</option>
+							{/each}
+							<option value="">Nothing</option>
+						</select>
+					{/snippet}
+				</Form.Control>
+				<Form.Description>Never its tokens, key or secrets.</Form.Description>
 			</Form.Field>
 			<Dialog.Footer>
 				<Form.Button disabled={$submitting}>Make sandbox</Form.Button>

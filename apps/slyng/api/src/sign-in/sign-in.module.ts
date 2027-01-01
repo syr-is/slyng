@@ -13,6 +13,7 @@ import { WebsiteService } from './website.service';
 @Module({
 	imports: [AuthModule, IdpModule, GrantsModule],
 	controllers: [OAuthController, SignInController, WebsiteController],
-	providers: [SignInService, WebsiteService, ClaimsService, LogoutService]
+	providers: [SignInService, WebsiteService, ClaimsService, LogoutService],
+	exports: [WebsiteService]
 })
 export class SignInModule {}

@@ -5,6 +5,7 @@
 	import type { BotView } from '@slyng/types';
 	import {
 		Activity,
+		Copy,
 		Download,
 		FileKey,
 		FlaskConical,
@@ -19,6 +20,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import BotCommands from '../fragments/developers/bot-commands.svelte';
+	import BotCopy from '../fragments/developers/bot-copy.svelte';
 	import BotDashboard from '../fragments/developers/bot-dashboard.svelte';
 	import BotInstall from '../fragments/developers/bot-install.svelte';
 	import BotKey from '../fragments/developers/bot-key.svelte';
@@ -43,6 +45,7 @@
 		{ id: 'sign-in', label: 'Sign-in', icon: LogIn },
 		{ id: 'servers', label: 'Servers', icon: Server },
 		{ id: 'install', label: 'Install', icon: Download },
+		{ id: 'copy', label: 'Copy settings', icon: Copy },
 		{ id: 'start', label: 'Quick start', icon: Rocket }
 	];
 
@@ -54,6 +57,7 @@
 	const tabs = $derived(
 		all.filter(({ id }) => {
 			if (id === 'sandbox') return !!bot?.sandbox;
+			if (id === 'copy') return !!bot?.sandboxes?.length;
 			// Sites from before 1.4.1 don't count anything.
 			return id !== 'status' || !!bot?.can;
 		})
@@ -109,6 +113,8 @@
 				<BotSignIn {bot} />
 			{:else if active === 'servers'}
 				<BotServers {bot} />
+			{:else if active === 'copy'}
+				<BotCopy {bot} />
 			{:else if active === 'install'}
 				<BotInstall {bot} />
 			{:else}

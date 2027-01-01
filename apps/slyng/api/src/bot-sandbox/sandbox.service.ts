@@ -27,6 +27,7 @@ import {
 	type BotRow
 } from '../integration/integration.repository';
 import { DashboardVisitRepository } from '../dashboard/dashboard.repository';
+import { CopyService } from './copy.service';
 import { TestServerService } from './test-server.service';
 
 /**
@@ -41,6 +42,7 @@ export class SandboxService {
 		private readonly access: BotAccessService,
 		private readonly news: BotNewsService,
 		private readonly leavers: BotLeaversService,
+		private readonly copies: CopyService,
 		private readonly testServers: TestServerService,
 		private readonly deletion: AccountDeletionService,
 		private readonly accounts: LocalAccountRepository,
@@ -54,7 +56,7 @@ export class SandboxService {
 		private readonly gateway: ChatGateway
 	) {}
 
-	/** Empty. What goes into it from another one is up to `CopyService`. */
+	/** Empty, or with the settings of another side of the bot. */
 	async create(actor: string, production_did: string, input: CreateSandbox): Promise<BotRow> {
 		const production = await this.bots.findOne({ did: production_did });
 		if (!production) throw new NotFoundException('Bot not found');
@@ -80,6 +82,7 @@ export class SandboxService {
 				ends_at: input.ends_at ? new Date(input.ends_at) : null
 			});
 			await this.nameProfile(did, input.name);
+			if (input.copy_from) await this.copies.fill(actor, input.copy_from, did);
 			// Two at the same moment could both have found room.
 			if ((await this.bots.count({ production_did })) > this.botService.sandboxLimit) {
 				throw new ConflictException(

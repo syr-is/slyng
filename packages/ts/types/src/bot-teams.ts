@@ -264,6 +264,8 @@ export interface BotComparison {
 }
 const fingerprint = z.string().min(20).max(100);
 const parts = z.array(z.enum(BOT_PARTS)).min(1, 'Choose what to copy');
+/** In the query of `GET /bots/:did/copy`. */
+export const CompareBotSchema = z.object({ from: z.string().startsWith('did:').max(200) });
 export const CopyBotSchema = z.object({
 	from: z.string().startsWith('did:').max(200),
 	parts,
@@ -287,6 +289,8 @@ export interface BotProposal {
 	decided_by: BotPerson | null;
 	created_at: string;
 	decided_at: string | null;
+	/** What would be copied isn't what it was when somebody proposed it. */
+	changed: boolean;
 	/** As things are now, for one that is still open. */
 	comparison: BotComparison | null;
 }

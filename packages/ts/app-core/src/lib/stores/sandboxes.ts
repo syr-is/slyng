@@ -1,8 +1,12 @@
 /** Bots to try things out with, which belong to a live one. */
 
 import type {
+  BotComparison,
+  BotProposal,
   BotView,
+  CopyBot,
   CreateSandbox,
+  ProposeCopy,
   SandboxTester,
   TestServerView,
   UpdateSandbox,
@@ -39,3 +43,21 @@ export const resetTestServer = (did: string, server: string) =>
   send(`${bot(did, "test-servers", server)}/reset`, "POST");
 export const deleteTestServer = (did: string, server: string) =>
   send(bot(did, "test-servers", server), "DELETE");
+
+/** What copying the settings of `from` to `to` would change. */
+export const compareBots = (from: string, to: string) =>
+  send<BotComparison>(`${bot(to, "copy")}?from=${encodeURIComponent(from)}`);
+/** What was shown goes along, so that nothing else is copied. */
+export const copyBot = (to: string, input: CopyBot) =>
+  send(bot(to, "copy"), "POST", input);
+
+export const listProposals = (did: string) =>
+  send<BotProposal[]>(bot(did, "proposals"));
+export const proposeCopy = (did: string, input: ProposeCopy) =>
+  send<BotProposal>(bot(did, "proposals"), "POST", input);
+export const approveProposal = (did: string, id: string, fingerprint: string) =>
+  send(`${bot(did, "proposals", id)}/approve`, "POST", { fingerprint });
+export const refuseProposal = (did: string, id: string) =>
+  send(`${bot(did, "proposals", id)}/refuse`, "POST");
+export const withdrawProposal = (did: string, id: string) =>
+  send(bot(did, "proposals", id), "DELETE");
