@@ -289,8 +289,12 @@ test('sound that a muted person calls a picture is not played', async ({ browser
 		},
 		[url, token] as const
 	);
-	expect(said).toEqual(['refused', 'sent']);
-	const spy = await eavesdrop(browser, space.channels.Workbench, 'did:web:spy.example');
-	await expect.poll(async () => (await received(spy)).bytes).toBeGreaterThan(1000);
+	const [asSound, asPicture] = said;
+	expect(asSound).toBe('refused');
+	// LiveKit refuses this too since 1.14. Older ones pass it on, and the app has to ignore it.
+	if (asPicture === 'sent') {
+		const spy = await eavesdrop(browser, space.channels.Workbench, 'did:web:spy.example');
+		await expect.poll(async () => (await received(spy)).bytes).toBeGreaterThan(1000);
+	}
 	expect(await hers.locator('audio').count()).toBe(0);
 });
