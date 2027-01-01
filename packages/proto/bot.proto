@@ -19,6 +19,8 @@ service Bot {
   rpc Connect(stream ClientFrame) returns (stream ServerFrame);
 
   rpc GetMe(Empty) returns (User);
+  // Whether this is the live bot or a sandbox of it.
+  rpc GetEnvironment(Empty) returns (Environment);
   rpc GetUser(UserRef) returns (User);
 
   rpc ListServers(Empty) returns (ServerList);
@@ -211,6 +213,11 @@ message Ready {
   repeated Channel channels = 4; // every channel the bot can read
   repeated Presence presences = 5;
   repeated VoiceState voice_states = 6;
+  Environment environment = 7;
+}
+message Environment {
+  string kind = 1; // production or sandbox
+  optional string sandbox_name = 2;
 }
 message Resumed {}
 // Somebody the bot shares a place with has a new ID. Rename what you keep.
