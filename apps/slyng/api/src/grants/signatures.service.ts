@@ -45,7 +45,8 @@ export class SignaturesService {
 		if (row.deleted) {
 			const { VIEW_REMOVED_MESSAGES } = Permissions;
 			const may =
-				server && (await this.roles.hasPermission(viewer, server, VIEW_REMOVED_MESSAGES, channelId));
+				server &&
+				(await this.roles.hasPermission(viewer, server, VIEW_REMOVED_MESSAGES, channelId));
 			if (!may) throw new NotFoundException('Message not found');
 		}
 		// Signed private messages could be passed on, which the others never agreed to.
