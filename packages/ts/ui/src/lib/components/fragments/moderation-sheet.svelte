@@ -40,8 +40,13 @@
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import PaginatedTable from './paginated-table.svelte';
 	import { createCountdown } from '@slyng/app-core/stores/countdown.svelte';
-	import { idpJson } from '@slyng/app-core/idp-fetch';
-	import { setVoiceLimit } from '@slyng/app-core/voice/moderate';
+	import {
+		deleteMessage as removeMessage,
+		endTimeout as endTheirTimeout,
+		restoreMessage as bringBack,
+		setVoiceLimit,
+		unbanMember
+	} from '@slyng/app-core/signing/actions';
 	import TimeoutDialog from './timeout-dialog.svelte';
 	import MemberActionDialog from './server-settings/member-action-dialog.svelte';
 	import PurgeMessagesDialog from './server-settings/purge-messages-dialog.svelte';
@@ -358,10 +363,7 @@
 
 	async function endTimeout() {
 		try {
-			await idpJson(
-				`/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}/timeout`,
-				{ method: 'DELETE' }
-			);
+			await endTheirTimeout(serverId, userId);
 			toast.success('Timeout ended');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to end the timeout');
@@ -370,7 +372,7 @@
 
 	async function unbanNow() {
 		try {
-			await api.servers.unbanMember(serverId, userId);
+			await unbanMember(serverId, userId);
 			toast.success('User unbanned');
 			await loadBanHistory();
 		} catch (err) {
@@ -413,7 +415,8 @@
 	async function deleteMessage(channelId: string, messageId: string) {
 		disarmDelete();
 		try {
-			await api.channels.deleteMessage(channelId, messageId);
+			const own = userId === auth.identity?.did;
+			await removeMessage({ server: serverId, channel: channelId }, messageId, own);
 			messagesRefresh++;
 			// Soft-delete → offer an undo window when the actor can restore.
 			if (perms.canViewTrash) {
@@ -435,7 +438,7 @@
 
 	async function restoreMessage(channelId: string, messageId: string) {
 		try {
-			await api.channels.restoreMessage(channelId, messageId);
+			await bringBack({ server: serverId, channel: channelId }, messageId);
 			toast.success('Message restored');
 			loadStats();
 			messagesRefresh++;

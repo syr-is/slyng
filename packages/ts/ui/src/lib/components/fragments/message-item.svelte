@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
-	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban } from '@lucide/svelte';
+	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban, Signature } from '@lucide/svelte';
 	import PollCard from './poll-card.svelte';
 	import type { Thread, Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
@@ -25,6 +25,9 @@
 	import { IsMobile } from '../ui/sidebar/is-mobile.svelte.js';
 	import { getActiveMessageRow, setActiveMessageRow } from './active-message-row.svelte.js';
 	import BotBadge from './bot-badge.svelte';
+	import SignatureDialog from './signatures/signature-dialog.svelte';
+	import { messageSignature } from '@slyng/app-core/signing/signatures.svelte';
+	import { getHost } from '@slyng/app-core/host';
 	import { toast } from 'svelte-sonner';
 	import {
 		isMisdated,
@@ -58,6 +61,7 @@
 			poll_results?: PollResults;
 			poll_mine?: string[];
 			sender_id: string;
+			via_bot?: string;
 			sender_instance_url?: string;
 			content: string;
 			created_at: string;
@@ -138,6 +142,11 @@
 	const fullTime = $derived(new Date(message.created_at).toLocaleString());
 
 	const embeds = $derived(message.embeds?.filter(embedShows) ?? []);
+	/** The bot that did this for them. Bots that do are always on this site. */
+	const through = $derived.by(() => {
+		const did = message.via_bot;
+		return did ? displayName(resolveProfile(did, getHost() || window.location.origin), did) : null;
+	});
 	const fromBot = $derived(profile.automated === 'bot' || !!message.interaction);
 	// "Teo used /play" sits above the name, so the name has to be there.
 	const grouped = $derived(closeBehind && !message.interaction);
@@ -224,6 +233,7 @@
 	let editing = $state(false);
 	let editContent = $state('');
 	let confirmDelete = $state(false);
+	let showSignature = $state(false);
 
 	// When the rune moves to a different row (or to null), make sure
 	// this row's transient sub-state goes back to neutral too.
@@ -430,6 +440,9 @@
 						<BotBadge {profile} />
 					</span>
 				</ProfileHoverCard>
+				{#if through}
+					<span class="min-w-0 truncate text-xs text-muted-foreground">through {through}</span>
+				{/if}
 				<span class="text-[11px] text-muted-foreground" title={fullTime}>{time}</span>
 				{#if message.edited_at}
 					<span class="text-[10px] text-muted-foreground">(edited)</span>
@@ -706,6 +719,11 @@
 					{/if}
 				</button>
 			{/if}
+			{#if message.channel_id}
+				<button onclick={() => (showSignature = true)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Who signed this">
+					<Signature class="h-4 w-4" />
+				</button>
+			{/if}
 			{#if !isOwn && onReport}
 				<button onclick={() => onReport(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Report to moderators">
 					<Flag class="h-4 w-4" />
@@ -746,5 +764,14 @@
 		items={pictures}
 		startIndex={lightboxIndex}
 		onClose={() => (lightboxOpen = false)}
+	/>
+{/if}
+
+{#if showSignature && message.channel_id}
+	{@const channelId = message.channel_id}
+	<SignatureDialog
+		person={senderName}
+		load={() => messageSignature(channelId, message.id)}
+		onClose={() => (showSignature = false)}
 	/>
 {/if}

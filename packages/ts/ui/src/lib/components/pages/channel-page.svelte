@@ -20,6 +20,13 @@
 	import { api } from '@slyng/app-core/api';
 	import { createCountdown } from '@slyng/app-core/stores/countdown.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
+	import {
+		deleteMessage,
+		editMessage,
+		pinMessage,
+		sendMessage,
+		unpinMessage
+	} from '@slyng/app-core/signing/actions';
 	import { openReport } from '@slyng/app-core/stores/reports.svelte';
 	import { toggleReaction } from '@slyng/app-core/reactions';
 	import {
@@ -280,7 +287,7 @@
 		let prev: (typeof visibleMessages)[number] | undefined;
 		for (const m of visibleMessages) {
 			const hasReply = Array.isArray(m.reply_to) ? m.reply_to.length > 0 : !!m.reply_to;
-			const sameSender = !!prev && prev.sender_id === m.sender_id;
+			const sameSender = !!prev && prev.sender_id === m.sender_id && prev.via_bot === m.via_bot;
 			const withinWindow =
 				!!prev &&
 				new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() <
@@ -440,6 +447,8 @@
 		}
 	}
 
+	const placeOf = (channel: string) => ({ server: serverId, channel });
+
 	async function handleSend(
 		content: string,
 		replyToIds?: string[],
@@ -458,7 +467,7 @@
 		// error in its UI for a request that originated elsewhere.
 		const reqChannelId = channelId;
 		try {
-			const msg = await api.channels.send(reqChannelId, {
+			const msg = await sendMessage(placeOf(reqChannelId), {
 				content,
 				reply_to: replyToIds,
 				attachments
@@ -497,7 +506,8 @@
 	async function handleEdit(messageId: string, newContent: string) {
 		const reqChannelId = channelId;
 		try {
-			await api.channels.editMessage(reqChannelId, messageId, newContent);
+			const message = messageStore.find(messageId) ?? { id: messageId };
+			await editMessage(placeOf(reqChannelId), message, newContent);
 		} catch {
 			if (loadedChannelId === reqChannelId) toast.error('Failed to edit message');
 		}
@@ -506,7 +516,8 @@
 	async function handleDelete(messageId: string) {
 		const reqChannelId = channelId;
 		try {
-			await api.channels.deleteMessage(reqChannelId, messageId);
+			const own = messageStore.find(messageId)?.sender_id === auth.identity?.did;
+			await deleteMessage(placeOf(reqChannelId), messageId, own);
 		} catch {
 			if (loadedChannelId === reqChannelId) toast.error('Failed to delete message');
 		}
@@ -535,8 +546,8 @@
 	async function handleTogglePin(messageId: string, nextPinned: boolean) {
 		const reqChannelId = channelId;
 		try {
-			if (nextPinned) await api.channels.pin(reqChannelId, messageId);
-			else await api.channels.unpin(reqChannelId, messageId);
+			if (nextPinned) await pinMessage(placeOf(reqChannelId), messageId);
+			else await unpinMessage(placeOf(reqChannelId), messageId);
 		} catch (err) {
 			if (loadedChannelId === reqChannelId) {
 				toast.error(err instanceof Error ? err.message : 'Failed to toggle pin');
@@ -834,6 +845,7 @@
 
 <PinsPanel
 	open={showPins}
+	{serverId}
 	{channelId}
 	canModerate={perms.canManageMessages}
 	{showRemoved}
@@ -853,7 +865,7 @@
 {/if}
 
 {#if showPoll}
-	<PollDialog {channelId} onClose={() => (showPoll = false)} />
+	<PollDialog {serverId} {channelId} onClose={() => (showPoll = false)} />
 {/if}
 
 {#if auditSheetOpen}

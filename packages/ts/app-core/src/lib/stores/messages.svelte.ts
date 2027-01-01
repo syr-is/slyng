@@ -78,6 +78,10 @@ export interface MessageData {
 	poll_mine?: string[];
 	signature?: string;
 	signer_did?: string;
+	/** The bot that did it for the sender. */
+	via_bot?: string;
+	/** The signature behind it. */
+	action_id?: string;
 	[key: string]: unknown;
 }
 
@@ -343,8 +347,8 @@ export function updateMessage(msg: MessageData) {
 			};
 		}
 	} else {
-		// A whole message without buttons had them taken away.
-		const bare = msg.sender_id ? { components: undefined } : {};
+		// A whole message without buttons had them taken away. The same goes for its signature.
+		const bare = msg.sender_id ? { components: undefined, action_id: undefined } : {};
 		channelMsgs[idx] = { ...channelMsgs[idx], ...bare, ...msg };
 	}
 	show(msg.channel_id);
