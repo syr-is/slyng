@@ -69,6 +69,32 @@ jobs:
       - name: Bot unit tests
         run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11' # the oldest that bots may use
+
+      - name: Install the Python bot library
+        working-directory: packages/py/slyng-bot
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install -e . --group dev
+
+      - name: Core of the bot libraries
+        run: |
+          rustup component add rustfmt clippy
+          pnpm --filter @slyng/bot core:check
+          cargo clippy --manifest-path packages/rust/Cargo.toml -p slyng-bot-core --all-targets -- -D warnings
+          cargo test --manifest-path packages/rust/Cargo.toml -p slyng-bot-core
+
+      - name: Python bot library
+        working-directory: packages/py/slyng-bot
+        run: |
+          .venv/bin/ruff check . ../../../examples/python-bot
+          .venv/bin/ruff format --check . ../../../examples/python-bot
+          .venv/bin/mypy
+          .venv/bin/pytest
+
       - name: Worker unit tests
         run: cargo test --manifest-path packages/rust/Cargo.toml -p slyng-worker
 
