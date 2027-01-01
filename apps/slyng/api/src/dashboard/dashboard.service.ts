@@ -13,6 +13,7 @@ import {
 import { AuthService } from '../auth/auth.service';
 import type { AuthedUser } from '../auth/authed-request';
 import { MemberAccessService } from '../auth/member-access.service';
+import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { ChannelRepository } from '../channel/channel.repository';
 import { hashToken, newToken } from '../common/access-token';
 import { RateLimit } from '../common/rate-limit';
@@ -66,13 +67,17 @@ export class DashboardService {
 		private readonly crypto: IdpCryptoService,
 		private readonly siteKey: SiteKeyService,
 		private readonly audit: IdpAuditService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly botAccess: BotAccessService
 	) {}
 
 	/** The dashboards this person can open in this channel, call or conversation now. */
 	async openable(did: string, channelId: string): Promise<DashboardView[]> {
 		const { surface, present } = await this.place(did, channelId);
-		const bots = surface ? await this.withDashboard(present, surface) : [];
+		const bots = [];
+		for (const bot of surface ? await this.withDashboard(present, surface) : []) {
+			if (await this.botAccess.canUseBot(did, bot)) bots.push(bot);
+		}
 		return Promise.all(
 			bots.map(async (bot) => {
 				const origin = new URL(bot.dashboard.url).origin;
@@ -258,9 +263,9 @@ export class DashboardService {
 	): Promise<BotWithDashboard[]> {
 		const bots = await this.bots.withDashboard(dids);
 		return bots.filter(
-			({ dashboard }) =>
+			({ dashboard, production_did }) =>
 				(!surface || dashboard.surfaces.includes(surface)) &&
-				!dashboardProblem(dashboard.url, this.config)
+				!dashboardProblem(dashboard.url, this.config, !!production_did)
 		);
 	}
 
@@ -271,6 +276,9 @@ export class DashboardService {
 		}
 		const [bot] = await this.withDashboard([botDid], surface);
 		if (!bot) throw refuse(403, 'not_registered', "This bot doesn't have a dashboard for here.");
+		if (!(await this.botAccess.canUseBot(did, bot))) {
+			throw refuse(403, 'bot_not_here', SANDBOX_ONLY);
+		}
 		return { bot, surface, server };
 	}
 

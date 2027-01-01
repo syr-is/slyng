@@ -18,6 +18,9 @@ export interface BotAccess {
 
 const isSame = (a: RecordId, b: RecordId) => String(a) === String(b);
 
+export const SANDBOX_ONLY =
+	'This bot is a sandbox for trying things out. Only those who make or test it can use it.';
+
 /** Its end date has come. Nothing signs in as it and nobody can use it, until that is changed. */
 export const isOff = (bot: BotRow): boolean => !!bot.ends_at && new Date(bot.ends_at) <= new Date();
 
@@ -102,7 +105,11 @@ export class BotAccessService {
 
 	async canUseBot(did: string, bot: BotRow): Promise<boolean> {
 		if (!bot.production_did) return true;
-		if (isOff(bot)) return false;
+		return !isOff(bot) && (await this.isAmong(did, bot));
+	}
+
+	/** Makes a sandbox or tests it, whether it is on or not. */
+	async isAmong(did: string, bot: BotRow): Promise<boolean> {
 		if (await this.may(did, bot, 'write')) return true;
 		return !!(await this.testers.findOne({ bot_did: bot.did, user_id: did, state: 'accepted' }));
 	}

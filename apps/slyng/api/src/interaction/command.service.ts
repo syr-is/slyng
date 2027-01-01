@@ -87,7 +87,10 @@ export class CommandService {
 		if (!channel.server_id) {
 			if (channel.type !== 'direct') return [];
 			const other = (await this.access.participantsOf(channelId)).find((did) => did !== user);
-			const rows = other ? await this.commands.of(other, null) : [];
+			const rows =
+				other && (await this.botAccess.canUse(user, other))
+					? await this.commands.of(other, null)
+					: [];
 			return rows.filter((r) => r.direct_messages).map((r) => ({ ...view(r), bot_did: r.bot_did }));
 		}
 
@@ -99,7 +102,8 @@ export class CommandService {
 		);
 		const here = new Set<string>();
 		for (const bot of new Set(rows.map((r) => r.bot_did))) {
-			if ((await this.access.canReadChannels(bot, [channelId])).has(channelId)) here.add(bot);
+			if (!(await this.access.canReadChannels(bot, [channelId])).has(channelId)) continue;
+			if (await this.botAccess.canUse(user, bot)) here.add(bot);
 		}
 		// One made for this server stands in for the same bot's general one.
 		const own = new Set(rows.filter((r) => r.server_id).map((r) => `${r.bot_did} ${r.name}`));

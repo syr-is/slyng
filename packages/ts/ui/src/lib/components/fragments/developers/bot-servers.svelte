@@ -54,7 +54,10 @@
 				<Avatar.Fallback class="text-xs">{server.name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
 			</Avatar.Root>
 			<div class="min-w-0">
-				<p class="text-sm font-medium break-words">{server.name}</p>
+				<p class="text-sm font-medium break-words">
+					{server.name}
+					{#if server.test}<span class="font-normal text-muted-foreground">· test server</span>{/if}
+				</p>
 				<p class="text-xs text-muted-foreground">Joined {formatAgo(server.joined_at)}</p>
 			</div>
 		</div>
@@ -77,7 +80,9 @@
 	{@const { id, name } = removing}
 	<ConfirmDialog
 		title="Remove {bot.display_name} from {name}?"
-		text="Someone who manages the server can add it again."
+		text={bot.sandbox
+			? 'Whoever owns the server can add it again.'
+			: 'Someone who manages the server can add it again.'}
 		action="Remove"
 		run={() => removeBotFromServer(bot.did, id)}
 		onClose={() => (removing = null)}

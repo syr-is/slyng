@@ -22,6 +22,7 @@ import { WebhookService } from './webhook.service';
 		MessageModule
 	],
 	controllers: [BotController, WebhookController],
-	providers: [BotService, WebhookService, WebhookThrottlerGuard]
+	providers: [BotService, WebhookService, WebhookThrottlerGuard],
+	exports: [BotService]
 })
 export class IntegrationModule {}

@@ -126,6 +126,7 @@
 				<p class="max-w-full text-sm font-medium break-all">{ask.origin}</p>
 			{/if}
 			<p class="max-w-full text-sm break-words text-muted-foreground">
+				{#if ask.sandbox}This is the sandbox {ask.sandbox}, for trying things out.{/if}
 				{#if !ask.creator}Nobody knows who made it.
 				{:else if ask.creator.certain}Made by {ask.creator.name}
 				{:else if ask.creator.team}Made by a team that calls itself {ask.creator.name}

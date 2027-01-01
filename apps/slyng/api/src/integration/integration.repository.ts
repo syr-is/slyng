@@ -123,6 +123,15 @@ export class BotRepository extends BaseRepository<BotRow> {
 		);
 	}
 
+	/** Sandboxes whose end date has come, that are still to be switched off. */
+	async findEnding(): Promise<BotRow[]> {
+		const [rows] = await this.db.query<[BotRow[]]>(
+			`SELECT * FROM bot WHERE production_did IS NOT NONE AND type::is::datetime(ends_at)
+				AND ends_at <= time::now() AND ended != true`
+		);
+		return rows ?? [];
+	}
+
 	async withDashboard(dids: string[]): Promise<BotWithDashboard[]> {
 		const [rows] = await this.db.query<[BotWithDashboard[]]>(
 			`SELECT * FROM bot WHERE did IN $dids AND type::is::object(dashboard)`,
@@ -160,6 +169,14 @@ export class BotTokenRepository extends BaseRepository<BotTokenRow> {
 	protected tableName = 'bot_token';
 	constructor(db: DbService) {
 		super(db);
+	}
+
+	/** Replaced ones whose time is over. */
+	async findEnded(): Promise<BotTokenRow[]> {
+		const [rows] = await this.db.query<[BotTokenRow[]]>(
+			`SELECT * FROM bot_token WHERE type::is::datetime(ends_at) AND ends_at <= time::now()`
+		);
+		return rows ?? [];
 	}
 }
 

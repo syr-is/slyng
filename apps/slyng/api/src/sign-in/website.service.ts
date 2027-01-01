@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { WEBSITE_SECRETS, type BotWebsite, type BotWebsiteView } from '@slyng/types';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { hashToken, newToken } from '../common/access-token';
+import { isOff } from '../bot-access/bot-access.service';
 import { BotNewsService } from '../bot-access/bot-news.service';
 import { IdentityAliasRepository } from '../idp/identity-alias.repository';
 import { BotRepository, type BotRow } from '../integration/integration.repository';
@@ -31,9 +32,10 @@ export class WebsiteService {
 
 	async save(actor: string, did: string, website: BotWebsite): Promise<BotWebsiteView> {
 		const bot = await this.bot(did);
-		const { redirect_uris, backchannel_logout_uri } = website;
+		const { redirect_uris, backchannel_logout_uri, client_type } = website;
+		const own = bot.production_did ? 'websites' : client_type === 'public' ? 'programs' : 'nothing';
 		const problem =
-			redirect_uris.map((uri) => websiteProblem(uri, this.config, 'redirect')).find(Boolean) ??
+			redirect_uris.map((uri) => websiteProblem(uri, this.config, 'redirect', own)).find(Boolean) ??
 			(backchannel_logout_uri && websiteProblem(backchannel_logout_uri, this.config, 'logout'));
 		if (problem) throw new BadRequestException(problem);
 		const saved = await this.bots.merge(bot.id, {
@@ -88,7 +90,7 @@ export class WebsiteService {
 	/** By its client ID, which may be the one the bot had before. */
 	async find(clientId: string): Promise<BotWithWebsite | null> {
 		const bot = await this.bots.findOne({ did: this.aliases.current(clientId) });
-		return bot?.website ? (bot as BotWithWebsite) : null;
+		return bot?.website && !isOff(bot) ? (bot as BotWithWebsite) : null;
 	}
 
 	/** Without a secret it has to be a website that can't have one. */

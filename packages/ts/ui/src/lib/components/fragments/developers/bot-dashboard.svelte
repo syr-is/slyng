@@ -75,7 +75,7 @@
 						bind:value={$data.url}
 						inputmode="url"
 						autocomplete="off"
-						placeholder="https://dash.example.com/slyng"
+						placeholder={bot.sandbox ? 'http://localhost:3000' : 'https://dash.example.com/slyng'}
 					/>
 				{/snippet}
 			</Form.Control>

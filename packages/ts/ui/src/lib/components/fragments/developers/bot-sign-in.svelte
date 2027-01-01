@@ -142,7 +142,9 @@
 							autocomplete="off"
 							autocapitalize="off"
 							spellcheck="false"
-							placeholder="https://bot.example.com/signed-in"
+							placeholder={bot.sandbox
+								? 'http://localhost:3000/signed-in'
+								: 'https://bot.example.com/signed-in'}
 							class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base shadow-xs md:text-sm"
 						></textarea>
 					{/snippet}

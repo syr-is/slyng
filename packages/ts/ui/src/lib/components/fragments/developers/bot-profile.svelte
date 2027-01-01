@@ -21,6 +21,12 @@
 	let avatar = $state(bot.avatar_url);
 	let deleting = $state(false);
 
+	const others = $derived.by(() => {
+		const names = (bot.sandboxes ?? []).map(({ name }) => name);
+		if (!names.length) return '';
+		return ` Its sandboxes are deleted too, with their test servers: ${names.join(', ')}.`;
+	});
+
 	const form = superForm(defaults(start, zod4(BotProfileSchema)), {
 		SPA: true,
 		resetForm: false,
@@ -88,14 +94,14 @@
 	</div>
 </dl>
 
-{#if mayWith(bot, 'delete')}
+{#if mayWith(bot, 'delete') && !bot.sandbox}
 	<Button variant="destructive" class="mt-8" onclick={() => (deleting = true)}>Delete bot</Button>
 {/if}
 
 {#if deleting}
 	<ConfirmDialog
 		title="Delete {bot.display_name}?"
-		text="It leaves every server and its tokens stop working. Its messages stay."
+		text={'It leaves every server and its tokens stop working. Its messages stay.' + others}
 		action="Delete"
 		run={async () => {
 			await deleteBot(bot.did);

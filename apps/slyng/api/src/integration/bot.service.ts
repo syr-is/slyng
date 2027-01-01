@@ -13,6 +13,10 @@ import {
 	BOTS_PER_TEAM,
 	mayWithBot,
 	mayWithTeam,
+	SANDBOXES_PER_BOT,
+	TOKEN_PREFIXES,
+	type BotKind,
+	type SandboxView,
 	Permissions,
 	TOKENS_PER_BOT,
 	stringToRecordId,
@@ -27,7 +31,7 @@ import {
 	type UpdateBot
 } from '@slyng/types';
 import { AccountDeletionService } from '../account-deletion/account-deletion.service';
-import { BotAccessService, type BotAccess } from '../bot-access/bot-access.service';
+import { BotAccessService, isOff, type BotAccess } from '../bot-access/bot-access.service';
 import { BotTeamRepository } from '../bot-access/bot-access.repository';
 import { BotNewsService } from '../bot-access/bot-news.service';
 import { BotLeaversService } from '../bot-team/bot-leavers.service';
@@ -107,7 +111,7 @@ export class BotService {
 		if (!team) await this.assertRoomFor(actor);
 		const did = await this.newAccount(username, display_name);
 		const now = new Date();
-		const { token, token_hash } = newToken();
+		const { token, token_hash } = newToken(TOKEN_PREFIXES.production);
 		let row: BotRow;
 		try {
 			row = await this.bots.create({ did, owner_id: actor, created_by: actor, created_at: now });
@@ -217,7 +221,10 @@ export class BotService {
 	async update(actor: string, did: string, input: UpdateBot): Promise<BotView> {
 		let bot = await this.bot(did);
 		const { is_public, listed, install_permissions, description, dashboard, ...profile } = input;
-		const problem = dashboard && dashboardProblem(dashboard.url, this.config);
+		if (bot.production_did && (is_public || listed)) {
+			throw new BadRequestException("A sandbox can't be public. Only its makers can add it");
+		}
+		const problem = dashboard && dashboardProblem(dashboard.url, this.config, !!bot.production_did);
 		if (problem) throw new BadRequestException(problem);
 		const before = this.settingsOf(bot, await this.publicProfiles.getPublicProfile(did));
 		const isPublic = is_public ?? before.is_public;
@@ -336,7 +343,7 @@ export class BotService {
 		if ((await this.tokens.count({ bot_did: did })) >= TOKENS_PER_BOT) {
 			throw new ConflictException(`A bot can have up to ${TOKENS_PER_BOT} tokens`);
 		}
-		const { token, token_hash } = newToken();
+		const { token, token_hash } = newToken(TOKEN_PREFIXES[kindOf(bot)]);
 		const row = await this.tokens.create({
 			bot_did: did,
 			name,
@@ -422,7 +429,8 @@ export class BotService {
 					id,
 					name: s.name,
 					icon_url: s.icon_url ?? null,
-					joined_at: new Date(joined.get(id) as Date).toISOString()
+					joined_at: new Date(joined.get(id) as Date).toISOString(),
+					...(s.sandbox_did === did && { test: true })
 				};
 			})
 		};
@@ -448,7 +456,18 @@ export class BotService {
 		const audience = await this.botAccess.audience(bot);
 		const { name } = await this.news.person(did);
 		await this.deletion.deleteBot(did);
-		this.news.record(bot.team_id, { by: actor, action: 'bot_delete', target: did, details: name });
+		const production = bot.production_did ? await this.bot(bot.production_did) : null;
+		if (production) {
+			const details = bot.sandbox_name;
+			await this.news.about(production, { by: actor, action: 'bot_sandbox_delete', details });
+		} else {
+			this.news.record(bot.team_id, {
+				by: actor,
+				action: 'bot_delete',
+				target: did,
+				details: name
+			});
+		}
 		this.news.refresh([...audience, actor]);
 		if (bot.listed) this.listChanged();
 	}
@@ -466,6 +485,8 @@ export class BotService {
 		const servers = await this.servers.findByIds(mine.map((m) => m.server_id));
 		const choices = await Promise.all(
 			servers.map(async (server) => {
+				if (bot.production_did && server.owner_id !== actor) return [];
+				if (server.sandbox_did && server.sandbox_did !== did) return [];
 				const id = stringToRecordId.encode(server.id);
 				if (!(await this.roles.hasPermission(actor, id, Permissions.MANAGE_SERVER))) return [];
 				return {
@@ -485,6 +506,7 @@ export class BotService {
 			description: profile.bio ?? '',
 			avatar_url: profile.avatar_url ?? null,
 			maker: await this.makerOf(bot),
+			sandbox: bot.sandbox_name ?? null,
 			permissions: bot.install_permissions ?? '0',
 			commands: commands.flatMap(({ name, bot_permissions }) =>
 				bot_permissions ? [{ name, bot_permissions }] : []
@@ -504,6 +526,13 @@ export class BotService {
 		permissions: bigint
 	): Promise<void> {
 		const bot = await this.installable(actor, did);
+		const server = await this.servers.findById(serverId);
+		if (bot.production_did && server?.owner_id !== actor) {
+			throw new ForbiddenException('A sandbox can only be added to servers you own');
+		}
+		if (server?.sandbox_did && server.sandbox_did !== did) {
+			throw new ForbiddenException('Other bots cannot be added to a test server');
+		}
 		if (permissions & ~(await this.grantable(actor, serverId))) {
 			throw new ForbiddenException('You can only give a bot permissions you can give a role');
 		}
@@ -569,6 +598,12 @@ export class BotService {
 		return maker ? { ...maker, members: people.map((person) => person.name) } : undefined;
 	}
 
+	/** How many the site allows for each bot. */
+	get sandboxLimit(): number {
+		const set = Number(this.config.get('SLYNG_SANDBOXES_PER_BOT') || SANDBOXES_PER_BOT);
+		return Number.isInteger(set) && set >= 0 ? set : SANDBOXES_PER_BOT;
+	}
+
 	private async viewFor(actor: string, bot: BotRow): Promise<BotView | null> {
 		const access = await this.botAccess.with(actor, bot);
 		return access && this.view(access);
@@ -589,10 +624,15 @@ export class BotService {
 	}
 
 	private async view({ bot, production, kind, role }: BotAccess): Promise<BotView> {
-		const [profile, server_count, team] = await Promise.all([
+		const [profile, server_count, team, its, sandboxes] = await Promise.all([
 			this.publicProfiles.getPublicProfile(bot.did),
 			this.members.count({ user_id: bot.did }),
-			production.team_id ? this.teamRows.findById(production.team_id) : null
+			production.team_id ? this.teamRows.findById(production.team_id) : null,
+			bot === production ? null : this.publicProfiles.getPublicProfile(production.did),
+			this.bots.findMany(
+				{ production_did: production.did },
+				{ sort: { field: 'created_at', order: 'asc' } }
+			)
 		]);
 		return {
 			did: bot.did,
@@ -600,7 +640,11 @@ export class BotService {
 			server_count,
 			team: team && { id: stringToRecordId.encode(team.id), name: team.name },
 			role,
-			can: BOT_ACTIONS.filter((action) => mayWithBot(role, kind, action))
+			can: BOT_ACTIONS.filter((action) => mayWithBot(role, kind, action)),
+			sandbox: bot.production_did ? sandboxOf(bot) : null,
+			production: its && { did: production.did, display_name: its.display_name ?? '' },
+			sandboxes: sandboxes.map(sandboxOf),
+			sandbox_limit: this.sandboxLimit
 		};
 	}
 
@@ -614,5 +658,13 @@ export class BotService {
 		};
 	}
 }
+
+const kindOf = (bot: BotRow): BotKind => (bot.production_did ? 'sandbox' : 'production');
+const sandboxOf = (bot: BotRow): SandboxView => ({
+	did: bot.did,
+	name: bot.sandbox_name ?? 'Sandbox',
+	ends_at: bot.ends_at ? new Date(bot.ends_at).toISOString() : null,
+	off: isOff(bot)
+});
 
 type PublicProfile = Awaited<ReturnType<IdpPublicService['getPublicProfile']>>;

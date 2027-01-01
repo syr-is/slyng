@@ -40,6 +40,16 @@ const hooks = (serverId: string, id?: string) =>
   `/servers/${encodeURIComponent(serverId)}/webhooks${id ? `/${encodeURIComponent(id)}` : ""}`;
 
 export const listBots = () => idpJson<BotView[]>("/bots");
+/** Null if there is none, or none that they may see. */
+export async function getBot(did: string): Promise<BotView | null> {
+  try {
+    return await idpJson<BotView>(bot(did));
+  } catch (err) {
+    if (!(err instanceof RequestError) || err.status !== 404) throw err;
+    // A site from before 1.4.1 only knows the whole list.
+    return (await listBots()).find((one) => one.did === did) ?? null;
+  }
+}
 export const createBot = (input: CreateBot) =>
   idpJson<{ bot: BotView; token: string }>("/bots", post(input));
 export const updateBot = (did: string, input: UpdateBot) =>

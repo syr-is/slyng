@@ -16,6 +16,7 @@ function setup() {
 	const servers: Record<string, string[]> = {};
 	const sent: { to: string; op: number; state?: DmState }[] = [];
 	const blocked = { now: false };
+	const strangers = new Set<string>();
 	const pair = (a: string, b: string) => [a, b].sort().join(' ');
 
 	const channelRepo = {
@@ -28,7 +29,10 @@ function setup() {
 			const id = new RecordId('channel', `c${channels.length}`);
 			const row = { id, type: 'direct', dm_pair: pair(from, to) } as unknown as ChannelRow;
 			channels.push(row);
-			for (const [user_id, own] of [[from, undefined], [to, state]] as const) {
+			for (const [user_id, own] of [
+				[from, undefined],
+				[to, state]
+			] as const) {
 				const side = { id: new RecordId('p', sides.length), channel_id: id, user_id, state: own };
 				sides.push(side as unknown as ChannelParticipantRow);
 			}
@@ -57,7 +61,10 @@ function setup() {
 				(servers[user_id] ?? []).map((id) => ({ server_id: new RecordId('server', id) }))
 		} as never,
 		{ findByIds: async (ids: RecordId[]) => ids.map((id) => ({ name: String(id.id) })) } as never,
-		{ findOne: async ({ did }: { did: string }) => (did.startsWith(BOT) ? { did } : null) } as never,
+		{
+			findOne: async ({ did }: { did: string }) => (did.startsWith(BOT) ? { did } : null)
+		} as never,
+		{ canUse: async (did: string, bot: string) => !(bot === BOT && strangers.has(did)) } as never,
 		{
 			emitToUser: (to: string, { op, d }: { op: number; d: { state?: DmState } }) =>
 				sent.push({ to, op, state: d.state })
@@ -73,7 +80,19 @@ function setup() {
 	const stateOf = (channel: ChannelRow, did: string) =>
 		sides.find((s) => enc(s.channel_id) === enc(channel.id) && s.user_id === did)?.state ??
 		'accepted';
-	return { service, channels, sides, friends, servers, sent, blocked, pair, say, stateOf };
+	return {
+		service,
+		channels,
+		sides,
+		friends,
+		servers,
+		sent,
+		blocked,
+		strangers,
+		pair,
+		say,
+		stateOf
+	};
 }
 
 describe('message requests', () => {
@@ -179,6 +198,16 @@ describe('message requests', () => {
 		await expect(t.service.admit(dm, BOT)).rejects.toThrow('share a server');
 		await t.service.replied(enc(dm.id), MAREN);
 		await t.say(dm, BOT);
+	});
+
+	it('is not possible with a sandbox somebody else tries out, in either direction', async () => {
+		t.servers[BOT] = t.servers[MAREN] = ['repair'];
+		const dm = await t.service.open(MAREN, BOT);
+		t.strangers.add(MAREN);
+		await expect(t.service.open(MAREN, BOT)).rejects.toThrow('sandbox');
+		await expect(t.service.open(BOT, MAREN)).rejects.toThrow('sandbox');
+		await expect(t.say(dm, MAREN)).rejects.toThrow('sandbox');
+		await expect(t.say(dm, BOT)).rejects.toThrow('sandbox');
 	});
 
 	it('is never a request to a bot, which may then answer', async () => {

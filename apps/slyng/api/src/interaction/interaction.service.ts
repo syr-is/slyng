@@ -31,6 +31,7 @@ import {
 import { MemberAccessService } from '../auth/member-access.service';
 import { MissingPermission } from '../auth/missing-permission';
 import { UserRepository } from '../auth/user.repository';
+import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { RateLimit } from '../common/rate-limit';
 import {
 	ChannelParticipantRepository,
@@ -120,7 +121,8 @@ export class InteractionService {
 		private readonly roles: RoleService,
 		private readonly relations: RelationService,
 		private readonly requests: DmRequestService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly botAccess: BotAccessService
 	) {}
 
 	// ── From a person ───────────────────────────────────────────────────────
@@ -137,6 +139,9 @@ export class InteractionService {
 		}
 
 		const used = await this.check(channel, channelId, user, input);
+		if (!(await this.botAccess.canUse(user, used.bot))) {
+			throw new ForbiddenException(SANDBOX_ONLY);
+		}
 		if (!(await this.canRead(used.bot, channelId))) {
 			throw new NotFoundException('This bot is no longer here');
 		}

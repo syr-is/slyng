@@ -198,7 +198,9 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		const forwards = order === 'oldest';
 		const bindings: Record<string, unknown> = { at: after.at, end };
 		const where = [
-			forwards ? 'created_at >= $at AND created_at < $end' : 'created_at <= $at AND created_at > $end',
+			forwards
+				? 'created_at >= $at AND created_at < $end'
+				: 'created_at <= $at AND created_at > $end',
 			'deleted != true',
 			'encrypted = NONE'
 		];
@@ -410,6 +412,23 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		return result[0] ?? [];
 	}
 
+	/** Empties channels: the rows stay, without what was in them. */
+	async clearChannels(
+		channels: RecordId[],
+		by: string
+	): Promise<{ id: RecordId; channel_id: RecordId }[]> {
+		const [rows] = await this.db.query<[{ id: RecordId; channel_id: RecordId }[]]>(
+			`UPDATE ${this.tableName} SET content = '', encrypted = NONE, attachments = [], embeds = [],
+				components = NONE, mentions = [], poll = NONE, kinds = [], deleted = true,
+				deleted_at = deleted_at ?? time::now(), deleted_by = deleted_by ?? $by,
+				updated_at = time::now()
+			 WHERE channel_id IN $channels RETURN id, channel_id;
+			 DELETE pinned_message WHERE channel_id IN $channels;`,
+			{ channels, by }
+		);
+		return rows ?? [];
+	}
+
 	/**
 	 * Messages in `channelRefs` that mention `did` (directly or via
 	 * `@everyone`), newest first, excluding the reader's own. Bounded by
@@ -462,10 +481,10 @@ export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 	}
 
 	async takeBack(message_id: RecordId, user_id: string): Promise<void> {
-		await this.db.query(
-			`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`,
-			{ message_id, user_id }
-		);
+		await this.db.query(`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`, {
+			message_id,
+			user_id
+		});
 	}
 
 	async findVoters(

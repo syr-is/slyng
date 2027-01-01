@@ -56,6 +56,13 @@ describe('the address of a dashboard', () => {
 		expect(dashboardProblem('http://dash.example', development)).toBeTruthy();
 	});
 
+	it('allows this computer for a sandbox of a live site', () => {
+		expect(dashboardProblem('http://localhost:3000', live, true)).toBeNull();
+		expect(dashboardProblem('http://127.0.0.1:3000', live, true)).toBeNull();
+		expect(dashboardProblem('http://localhost:3000', live)).toBeTruthy();
+		expect(dashboardProblem('http://dash.example', live, true)).toBeTruthy();
+	});
+
 	it("isn't in development when NODE_ENV is missing on a site with https", () => {
 		const forgot = config({ PUBLIC_URL: 'https://chat.example' });
 		expect(dashboardProblem('http://localhost:3000', forgot)).toBeTruthy();

@@ -23,6 +23,9 @@ pub struct Server {
 	/// Whether bots that are installed here may act for members. They may unless this is false.
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub bots_for_members: Option<bool>,
+	/// The sandbox of a bot that it was made to try out. Strangers can't join it.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub sandbox_did: Option<String>,
 	pub owner_id: String,
 	#[serde(default)]
 	pub member_count: u32,

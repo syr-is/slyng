@@ -45,7 +45,7 @@ describe('asking someone', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		state = { siteAllows: true, isNew: true, url: 'https://bot.example/dashboard' };
+		state = { stranger: '', siteAllows: true, isNew: true, url: 'https://bot.example/dashboard' };
 		const used = new Set<string>();
 		const server = (name: string) => ({ id: new RecordId('server', name), name });
 		service = new RequestsService(
@@ -82,7 +82,8 @@ describe('asking someone', () => {
 			{ record: vi.fn() } as any,
 			{ emitToUser } as any,
 			{ changed: vi.fn() } as any,
-			{ makerOf: async () => ({ name: 'Maren', team: false }) } as any
+			{ makerOf: async () => ({ name: 'Maren', team: false }) } as any,
+			{ canUse: async (did: string) => did !== state.stranger } as any
 		);
 	});
 
@@ -151,6 +152,10 @@ describe('asking someone', () => {
 		await expect(service.show(TEO, id)).rejects.toThrow('somebody else');
 		await expect(service.allow(TEO, id, answer())).rejects.toThrow('somebody else');
 		await expect(service.refuse(TEO, id)).rejects.toThrow('somebody else');
+		// A sandbox, and she doesn't test it anymore.
+		state.stranger = INES;
+		await expect(service.show(INES, id)).rejects.toThrow('sandbox');
+		await expect(service.allow(INES, id, answer())).rejects.toThrow('sandbox');
 	});
 
 	it('refuses requests that are wrong, old or copied', async () => {

@@ -67,7 +67,9 @@ export class BotTesterService {
 
 	private async end(bot: BotRow, user_id: string): Promise<void> {
 		await this.testers.deleteWhere({ bot_did: bot.did, user_id });
-		await this.leavers.endUse(user_id, bot.did);
+		// Somebody who also makes the bot can go on using it.
+		await this.leavers.clearUpSandbox(bot);
+		await this.leavers.commandsChanged(bot.did);
 	}
 
 	async invited(did: string): Promise<BotInvitation[]> {
@@ -100,6 +102,7 @@ export class BotTesterService {
 		if (!row || !bot || row.user_id !== did || row.state !== 'invited') throw gone();
 		if (!accept) await this.testers.delete(row.id);
 		else if (!(await this.testers.accept(row.id, did))) throw gone();
+		await this.leavers.commandsChanged(bot.did);
 		await this.news.about(bot, {
 			by: did,
 			...(accept && { action: 'bot_tester_join' as const })

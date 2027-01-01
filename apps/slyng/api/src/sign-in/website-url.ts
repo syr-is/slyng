@@ -8,6 +8,10 @@ const TAKEN = ['code', 'state', 'iss', 'error', 'error_description'];
 
 export const isLoopback = (address: string): boolean => LOOPBACK.test(address);
 
+/** Also as `http://localhost`, which only sandboxes can have on a live site. */
+export const isOnTheirComputer = (address: string): boolean =>
+	isLoopback(address) || /^http:\/\/localhost(?=[:/?]|$)/.test(address);
+
 /** As registered, character by character. Only on the person's own computer the port may differ. */
 export function isRegistered(asked: string, registered: string[]): boolean {
 	if (!URL.canParse(asked)) return false;
@@ -24,7 +28,9 @@ export function isRegistered(asked: string, registered: string[]): boolean {
 export function websiteProblem(
 	address: string,
 	config: ConfigService,
-	use: 'redirect' | 'logout'
+	use: 'redirect' | 'logout',
+	/** What may be on the person's own computer: nothing, a program on it, or also a website. */
+	own: 'nothing' | 'programs' | 'websites' = 'programs'
 ): string | null {
 	const url = URL.canParse(address) ? new URL(address) : null;
 	const say = (problem: string) => `${address.slice(0, 80)}: ${problem}`;
@@ -37,11 +43,13 @@ export function websiteProblem(
 		if (TAKEN.some((name) => url.searchParams.has(name))) {
 			return say(`it can't contain ${TAKEN.join(', ')}, which Slyng adds`);
 		}
-		if (isLoopback(address)) return null;
+		if (own !== 'nothing' && isLoopback(address)) return null;
 	}
 	const testing = developing(config);
 	const local = ['localhost', '127.0.0.1'].includes(url.hostname);
-	if (url.protocol !== 'https:' && !(testing && local && url.protocol === 'http:')) {
+	// The site itself would write to the one for logouts, so that one can't be local.
+	const trying = testing || (use === 'redirect' && own === 'websites');
+	if (url.protocol !== 'https:' && !(trying && local && url.protocol === 'http:')) {
 		return say('it has to start with https://');
 	}
 	if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(url.hostname)) return say("this domain can't be used");

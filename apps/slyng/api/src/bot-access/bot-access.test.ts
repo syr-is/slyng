@@ -122,7 +122,17 @@ const BOT_ROUTES: Record<string, [BotRole | null, BotRole | null, 'password'?]> 
 	'PUT bots/:did/website': ['admin', 'developer'],
 	'DELETE bots/:did/website': ['admin', 'developer'],
 	'POST bots/:did/website/secrets': ['admin', 'developer', 'password'],
-	'DELETE bots/:did/website/secrets/:id': ['admin', 'developer']
+	'DELETE bots/:did/website/secrets/:id': ['admin', 'developer'],
+	'POST bots/:did/sandboxes': ['developer', null],
+	'PATCH bots/:did/sandbox': ['admin', 'developer'],
+	'POST bots/:did/reset': ['admin', 'developer'],
+	'GET bots/:did/testers': ['viewer', 'viewer'],
+	'POST bots/:did/testers': ['admin', 'developer'],
+	'DELETE bots/:did/testers/:person': ['admin', 'developer'],
+	'GET bots/:did/test-servers': ['viewer', 'viewer'],
+	'POST bots/:did/test-servers': ['admin', 'developer'],
+	'POST bots/:did/test-servers/:testServer/reset': ['admin', 'developer'],
+	'DELETE bots/:did/test-servers/:testServer': ['admin', 'developer']
 };
 const TEAM_ROUTES: Record<string, [BotRole, 'password'?]> = {
 	'GET bot-teams/:teamId': ['viewer'],

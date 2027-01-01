@@ -87,6 +87,7 @@ function site() {
 		current: (id: string) => moved[id] ?? id,
 		former: (id: string) => Object.keys(moved).find((old) => moved[old] === id) ?? null
 	};
+	const strangers = new Set<string>();
 	const gateway: any = { emitToUser: vi.fn() };
 	const audit: any = { record: vi.fn() };
 	const profiles: any = {
@@ -153,7 +154,8 @@ function site() {
 		profiles,
 		kv,
 		siteKey,
-		news
+		news,
+		{ canUseBot: async () => !strangers.has(user.did) } as any
 	);
 	const logout = new LogoutService(config, connections, websites, claims, aliases, siteKey);
 	return {
@@ -167,6 +169,7 @@ function site() {
 		rows,
 		servers,
 		moved,
+		strangers,
 		stored
 	};
 }
@@ -412,6 +415,13 @@ it('ends tokens with the connection, the website, and when the website asks', as
 	expect(await works(again)).toBe('fine');
 	on.bot.website = null;
 	expect(await works(again)).toBe('invalid_token');
+});
+
+it('lets nobody sign in to a sandbox they neither make nor test', async () => {
+	on.strangers.add(user.did);
+	await expect(on.signIn.ask(user, query())).rejects.toThrow('sandbox');
+	await expect(approve()).rejects.toThrow('sandbox');
+	expect(on.rows).toHaveLength(0);
 });
 
 it('refuses another account than the one that was asked, and a no gives nothing', async () => {

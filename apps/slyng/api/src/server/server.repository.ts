@@ -35,7 +35,7 @@ export interface ServerRow extends Record<string, unknown> {
 	/** Whether installed bots may act for members. Only `false` stops them. */
 	bots_for_members?: boolean;
 	/** The sandbox bot it was made to try out. Nobody else's bot comes here. */
-	sandbox_did?: string;
+	sandbox_did?: string | null;
 	created_at: Date;
 	updated_at: Date;
 }

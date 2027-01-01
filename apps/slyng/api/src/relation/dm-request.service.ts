@@ -22,6 +22,7 @@ import {
 	type ChannelParticipantRow,
 	type ChannelRow
 } from '../channel/channel.repository';
+import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { BotRepository } from '../integration/integration.repository';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
@@ -45,6 +46,7 @@ export class DmRequestService {
 		private readonly members: ServerMemberRepository,
 		private readonly servers: ServerRepository,
 		private readonly bots: BotRepository,
+		private readonly botAccess: BotAccessService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -54,6 +56,7 @@ export class DmRequestService {
 
 	/** The conversation between these two, made if there is none yet. */
 	async open(from: string, to: string): Promise<ChannelRow> {
+		await this.assertMayMeet(from, to);
 		const existing = await this.reopen(from, to);
 		if (existing) return existing;
 		await this.assertBotMayWrite(from, to);
@@ -89,6 +92,7 @@ export class DmRequestService {
 	async admit(channel: ChannelRow, sender: string): Promise<void> {
 		const { other } = await this.sides(channel.id, sender);
 		if (!other) return;
+		await this.assertMayMeet(sender, other.user_id);
 		const check = await this.policy.canDM(sender, other.user_id);
 		if (!check.allowed) throw new ForbiddenException(dmRefusal(check.reason));
 		if (isAccepted(other)) return;
@@ -163,13 +167,18 @@ export class DmRequestService {
 		}
 	}
 
+	/** A sandbox talks with nobody but those who make or test it, whoever writes first. */
+	private async assertMayMeet(a: string, b: string): Promise<void> {
+		if (!(await this.botAccess.canUse(a, b)) || !(await this.botAccess.canUse(b, a))) {
+			throw new ForbiddenException(SANDBOX_ONLY);
+		}
+	}
+
 	/** Bots can't go looking for people. Says whether the sender is one. */
 	private async assertBotMayWrite(from: string, to: string): Promise<boolean> {
 		if (!(await this.isBot(from))) return false;
 		if (!(await this.serversInCommon(from, to)).length) {
-			throw new ForbiddenException(
-				'Bots can only write first to people they share a server with'
-			);
+			throw new ForbiddenException('Bots can only write first to people they share a server with');
 		}
 		return true;
 	}

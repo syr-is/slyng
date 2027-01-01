@@ -23,6 +23,7 @@ import {
 	type PermissionAsk
 } from '@slyng/types';
 import { MemberAccessService } from '../auth/member-access.service';
+import { BotAccessService, SANDBOX_ONLY } from '../bot-access/bot-access.service';
 import { BotNewsService } from '../bot-access/bot-news.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { ConnectionsService } from '../grants/connections.service';
@@ -90,7 +91,8 @@ export class RequestsService {
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway,
 		private readonly readers: ReadersService,
-		private readonly news: BotNewsService
+		private readonly news: BotNewsService,
+		private readonly botAccess: BotAccessService
 	) {}
 
 	// ── The bot ─────────────────────────────────────────────────────────
@@ -162,6 +164,7 @@ export class RequestsService {
 			avatar_url: its?.avatar_url ?? null,
 			// The account is certain. Who is behind it, nobody has checked.
 			creator: maker && { name: maker.name, certain: false, ...(maker.team && { team: true }) },
+			sandbox: bot.sandbox_name ?? null,
 			origin: null,
 			identity: request.identity,
 			abilities: request.abilities,
@@ -257,6 +260,9 @@ export class RequestsService {
 		if (isOver) throw new NotFoundException('This request has run out, or was answered already');
 		if (this.pairOf(open.bot_did, open.request.person) !== this.pairOf(open.bot_did, did)) {
 			throw new ForbiddenException('The bot asked somebody else. Ask it for a link of your own');
+		}
+		if (!(await this.botAccess.canUse(did, open.bot_did))) {
+			throw new ForbiddenException(SANDBOX_ONLY);
 		}
 		return open;
 	}

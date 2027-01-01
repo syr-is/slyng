@@ -38,26 +38,32 @@
 </script>
 
 <h1 class="mb-4 text-xl font-semibold">Install</h1>
-<div class="mb-4 rounded-lg border border-border bg-card px-3">
-	<SwitchRow
-		label="Public"
-		hint={bot.is_public
-			? 'Anyone with the link can add it to a server they manage.'
-			: bot.team
-				? 'Only admins of your team can add it to a server.'
-				: 'Only you can add it to a server.'}
-		checked={bot.is_public}
-		disabled={locked}
-		onChange={(is_public) => save({ is_public })}
-	/>
-	<SwitchRow
-		label="On the list of public bots"
-		hint={listHint}
-		checked={bot.listed}
-		disabled={locked || (!bot.listed && !listable)}
-		onChange={(listed) => save({ listed })}
-	/>
-</div>
+{#if bot.sandbox}
+	<p class="mb-4 text-sm text-muted-foreground">
+		A sandbox is never public. People who make it can add it to servers they own.
+	</p>
+{:else}
+	<div class="mb-4 rounded-lg border border-border bg-card px-3">
+		<SwitchRow
+			label="Public"
+			hint={bot.is_public
+				? 'Anyone with the link can add it to a server they manage.'
+				: bot.team
+					? 'Only admins of your team can add it to a server.'
+					: 'Only you can add it to a server.'}
+			checked={bot.is_public}
+			disabled={locked}
+			onChange={(is_public) => save({ is_public })}
+		/>
+		<SwitchRow
+			label="On the list of public bots"
+			hint={listHint}
+			checked={bot.listed}
+			disabled={locked || (!bot.listed && !listable)}
+			onChange={(listed) => save({ listed })}
+		/>
+	</div>
+{/if}
 <h2 class="mb-2 text-sm font-medium">Install link</h2>
 <CopyBlock text={botInstallLink(bot.did)} label="install link" />
 

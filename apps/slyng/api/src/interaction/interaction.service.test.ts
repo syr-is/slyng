@@ -64,6 +64,7 @@ const buttons = [
 let sent: { to: string; op: number; d: any }[];
 let readable: Record<string, string[]>;
 let online: boolean;
+let trying: boolean;
 let botPermissions: bigint;
 let needs: string | undefined;
 let stored: Record<string, any>;
@@ -76,6 +77,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	sent = [];
 	online = true;
+	trying = false;
 	botPermissions = ~0n;
 	needs = undefined;
 	stored = {};
@@ -141,7 +143,8 @@ beforeEach(() => {
 		{
 			isOnline: () => online,
 			emitToUser: (to: string, { op, d }: any) => sent.push({ to, op, d: structuredClone(d) })
-		} as never
+		} as never,
+		{ canUse: async (did: string) => did !== MAREN || !trying } as never
 	);
 });
 afterEach(() => {
@@ -163,6 +166,19 @@ const say = (content: string, extra: object = {}, ephemeral = false) =>
 	({ type: 'message', body: { content, ...extra }, ephemeral }) as never;
 
 describe('using a command', () => {
+	it('of a sandbox is only for those who make or test it, also by its buttons', async () => {
+		trying = true;
+		stored['message:form'] = {
+			id: 'message:form',
+			channel_id: CHANNEL,
+			sender_id: BOT,
+			content: 'Go?',
+			components: buttons
+		};
+		await expect(service.use(CHANNEL, MAREN, click('message:form'))).rejects.toThrow('sandbox');
+		expect(sent).toHaveLength(0);
+	});
+
 	it('reaches only its bot, and the answer says what it answers', async () => {
 		const { id } = await service.use(CHANNEL, TEO, roll([{ name: 'sides', value: 6 }]));
 		expect(sent).toHaveLength(1);

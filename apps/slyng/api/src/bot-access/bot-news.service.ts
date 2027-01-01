@@ -42,6 +42,11 @@ export class BotNewsService {
 			this.record(production?.team_id, { ...news, target: bot.did, name: bot.sandbox_name });
 	}
 
+	/** Something did by itself, so there is nobody to name. */
+	async changed(bot: BotRow): Promise<void> {
+		this.refresh(await this.access.audience(bot));
+	}
+
 	/** Pages of these people fetch again what they show. */
 	refresh(people: string[], event: Record<string, unknown> = {}): void {
 		for (const did of new Set(people)) {

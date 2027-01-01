@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { stringToRecordId } from '@slyng/types';
+import { stringToRecordId, WsOp } from '@slyng/types';
 import { BotAccessService } from '../bot-access/bot-access.service';
 import { BotProposalRepository, BotTesterRepository } from '../bot-access/bot-access.repository';
+import { DashboardVisitRepository } from '../dashboard/dashboard.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { ConnectionRepository, KeyGrantRepository } from '../grants/grants.repository';
 import { GrantsService } from '../grants/grants.service';
@@ -26,6 +27,7 @@ export class BotLeaversService {
 		private readonly tokens: BotTokenRepository,
 		private readonly keys: KeyGrantRepository,
 		private readonly connections: ConnectionRepository,
+		private readonly visits: DashboardVisitRepository,
 		private readonly testers: BotTesterRepository,
 		private readonly proposals: BotProposalRepository,
 		private readonly servers: ServerRepository,
@@ -47,10 +49,11 @@ export class BotLeaversService {
 		}
 		for (const sandbox of await this.bots.findMany({ production_did: production.did })) {
 			await this.clearUpSandbox(sandbox);
+			await this.commandsChanged(sandbox.did);
 		}
 	}
 
-	private async clearUpSandbox(sandbox: BotRow): Promise<void> {
+	async clearUpSandbox(sandbox: BotRow): Promise<void> {
 		const { did } = sandbox;
 		const isOut = async (maker: string | undefined) =>
 			!!maker && !(await this.access.may(maker, sandbox, 'secrets'));
@@ -78,6 +81,7 @@ export class BotLeaversService {
 		for (const tester of await this.testers.findMany({ bot_did: did, state: 'invited' })) {
 			if (await isOut(tester.invited_by)) await this.testers.delete(tester.id);
 		}
+		await this.checkTestServers(sandbox);
 		for (const { server_id } of await this.memberships.findMany({ user_id: did })) {
 			await this.checkServer(sandbox, stringToRecordId.encode(server_id));
 		}
@@ -86,7 +90,7 @@ export class BotLeaversService {
 			...(await this.keys.findLive({ bot_did: did }))
 		].map((row) => row.did);
 		for (const user of new Set(users)) {
-			if (user !== did && !(await this.access.canUseBot(user, sandbox))) {
+			if (user !== did && !(await this.access.isAmong(user, sandbox))) {
 				await this.endUse(user, did);
 			}
 		}
@@ -99,6 +103,30 @@ export class BotLeaversService {
 		await this.members.leave(serverId, sandbox.did);
 	}
 
+	/** Whoever isn't among its makers and testers anymore can't stay in its test servers. */
+	private async checkTestServers(sandbox: BotRow): Promise<void> {
+		for (const server of await this.servers.findMany({ sandbox_did: sandbox.did })) {
+			const id = stringToRecordId.encode(server.id);
+			if (!(await this.access.may(server.owner_id, sandbox, 'write'))) {
+				// Theirs to keep, as a server like any other. The bot leaves it below.
+				await this.servers.merge(server.id, { sandbox_did: null });
+				continue;
+			}
+			for (const { user_id } of await this.memberships.findMany({ server_id: server.id })) {
+				if (user_id === sandbox.did || (await this.access.isAmong(user_id, sandbox))) continue;
+				await this.members.leave(id, user_id);
+			}
+		}
+	}
+
+	/** People who may use a sandbox see its commands, and others don't. */
+	async commandsChanged(did: string): Promise<void> {
+		for (const row of await this.memberships.findMany({ user_id: did })) {
+			const server_id = stringToRecordId.encode(row.server_id);
+			this.gateway.emitToServer(server_id, { op: WsOp.COMMANDS_UPDATE, d: { server_id } });
+		}
+	}
+
 	/** What someone allowed a sandbox, and its website, when they may not use it anymore. */
 	async endUse(did: string, sandbox: string): Promise<void> {
 		for (const row of await this.connections.findMany({ did, bot_did: sandbox })) {
@@ -108,5 +136,7 @@ export class BotLeaversService {
 			});
 		}
 		await this.grants.endForBot(sandbox, { did });
+		await this.visits.deleteWhere({ user_id: did, bot_did: sandbox });
+		this.gateway.emitToUser(did, { op: WsOp.DASHBOARD_UPDATE, d: { bot_did: sandbox } });
 	}
 }

@@ -1,0 +1,58 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
+import { stringToRecordId } from '@slyng/types';
+import { BotNewsService } from '../bot-access/bot-news.service';
+import { describeError } from '../common/describe-error';
+import { ChatGateway } from '../gateway/chat.gateway';
+import { BotRepository, BotTokenRepository } from '../integration/integration.repository';
+import { SandboxService } from './sandbox.service';
+
+const EVERY_MS = 15_000;
+
+/**
+ * Cuts off what is still signed in when its time has come. Signing in anew is refused
+ * from that very moment, whenever this runs.
+ */
+@Injectable()
+export class BotClockService {
+	private readonly logger = new Logger(BotClockService.name);
+	private busy = false;
+
+	constructor(
+		private readonly bots: BotRepository,
+		private readonly tokens: BotTokenRepository,
+		private readonly sandboxes: SandboxService,
+		private readonly news: BotNewsService,
+		private readonly gateway: ChatGateway
+	) {}
+
+	@Interval(EVERY_MS)
+	async tick(): Promise<void> {
+		if (this.busy) return;
+		this.busy = true;
+		try {
+			for (const token of await this.tokens.findEnded()) {
+				await this.tokens.delete(token.id);
+				await this.gateway.endBotToken(
+					token.bot_did,
+					stringToRecordId.encode(token.id),
+					'This token was replaced.'
+				);
+				await this.refresh(token.bot_did);
+			}
+			for (const bot of await this.bots.findEnding()) {
+				await this.sandboxes.switchOff(bot);
+				await this.refresh(bot.did);
+			}
+		} catch (err) {
+			this.logger.warn(`Could not end what has run out: ${describeError(err)}`);
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	private async refresh(did: string): Promise<void> {
+		const bot = await this.bots.findOne({ did });
+		if (bot) await this.news.changed(bot);
+	}
+}

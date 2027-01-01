@@ -45,6 +45,20 @@ it('allows http on this computer only for developing, and never to tell about re
 	expect(problem('http://127.0.0.1:3000/a', 'logout')).not.toBeNull();
 });
 
+it('allows a website on this computer in a sandbox, and in Production only a program', () => {
+	const at = (
+		address: string,
+		own: 'nothing' | 'websites',
+		use: 'redirect' | 'logout' = 'redirect'
+	) => websiteProblem(address, live, use, own);
+	expect(at('http://localhost:3000/back', 'websites')).toBeNull();
+	expect(at('http://127.0.0.1:3000/back', 'websites')).toBeNull();
+	expect(at('http://bot.example/back', 'websites')).not.toBeNull();
+	expect(at('http://localhost.evil.example/back', 'websites')).not.toBeNull();
+	expect(at('http://localhost:3000/left', 'websites', 'logout')).not.toBeNull();
+	expect(at('http://127.0.0.1:3000/back', 'nothing')).not.toBeNull();
+});
+
 it('compares whole addresses, and leaves out the port only on this computer', () => {
 	const registered = ['https://bot.example/back', 'http://127.0.0.1/back', 'http://[::1]:1/back'];
 	const known = (address: string) => isRegistered(address, registered);
