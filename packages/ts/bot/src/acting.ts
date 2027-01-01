@@ -35,6 +35,9 @@ type Call = <M extends CallName>(
 	place?: Place
 ) => Promise<wire.Methods[M][1]>;
 
+/** What can be set up for someone in a role. */
+export type RoleLook = Pick<RoleOptions, 'name' | 'color'>;
+
 /**
  * Does things for someone, as far as they allowed it: `client.as(grant)`. Everything
  * is signed with the key of that grant. What isn't covered throws a `GrantError`.
@@ -251,11 +254,11 @@ class ActingServers {
 		const request = { categoryId: idOf(category) };
 		await this.#call('DeleteCategory', request, { serverId: idOf(server) });
 	}
-	createRole(server: Ref, role: RoleOptions & { name: string }): Promise<wire.Role> {
+	/** Roles without permissions: those would still be there after the grant ends. */
+	createRole(server: Ref, role: RoleLook & { name: string }): Promise<wire.Role> {
 		return this.#call('CreateRole', { serverId: idOf(server), ...roleToWire(role) });
 	}
-	/** Not what everyone or a bot may do: that would still be there after the grant ends. */
-	editRole(server: Ref, role: Ref, changes: RoleOptions): Promise<wire.Role> {
+	editRole(server: Ref, role: Ref, changes: RoleLook): Promise<wire.Role> {
 		const request = { roleId: idOf(role), ...roleToWire(changes) };
 		return this.#call('UpdateRole', request, { serverId: idOf(server) });
 	}

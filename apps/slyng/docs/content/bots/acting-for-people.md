@@ -74,13 +74,15 @@ await ines.servers.timeout(server, member, 10 * 60_000, 'Spam');
 
 Each call is signed with the key of the grant, and the site checks that the signature fits exactly what is asked. The bot can never do more than the person may do at that moment, or go into an encrypted conversation.
 
-| Under      | What it can do                                                                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `channels` | `send`, `edit`, `delete`, `remove`, `pin`, `unpin`, `react`, `removeReaction`, `vote`, `startThread`, `editThread`, `fetchMessages`, `fetchMessage`, `fetchPins`             |
-| `directs`  | `fetch`, `open`                                                                                                                                                              |
-| `servers`  | `fetch`, `kick`, `ban`, `unban`, `timeout`, `removeTimeout`, `edit`, `createChannel`, `editChannel`, `deleteChannel`, `orderChannels`, and the same for categories and roles |
+| Under      | What it can do                                                                                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `channels` | `send`, `edit`, `delete`, `remove`, `pin`, `unpin`, `react`, `removeReaction`, `vote`, `startThread`, `editThread`, `fetchMessages`, `fetchMessage`, `fetchPins` |
+| `directs`  | `fetch`, `open`                                                                                                                                                  |
+| `servers`  | `fetch`, `kick`, `ban`, `unban`, `timeout`, `edit`, `createChannel`, `editChannel`, `deleteChannel`, `orderChannels`, and the same for categories and roles      |
 
 - `edit` and `delete` only work on messages that this bot sent for them. `remove` is for a moderator who takes down somebody else's message.
+- `timeout` with `null` instead of a time ends it.
+- `createRole` and `editRole` can set a name and a colour for someone, but no permissions. Those would stay after the grant has ended.
 - To edit a message later, keep its `id`, `channelId` and `actionId`. The last one changes with each edit.
 - For a channel that the bot can't see itself, pass `{ id, serverId }`. Without the server it counts as a direct message.
 - Embeds, buttons and menus are only for the bot itself.

@@ -235,3 +235,22 @@ it('tells which bot a reaction came through', async () => {
 	});
 	expect((await added)[0].viaBot).toBe('did:syr:other');
 });
+
+it('does it without a signature if its own did not fit, but never for someone else', async () => {
+	const { fake, client } = await connected({ key: newBotKey() });
+	site(fake);
+	const channel = client.channels.cache.get('channel:general')!;
+	fake.on.SendMessage = () => {
+		if (fake.calls.at(-1)!.action) {
+			throw new Refusal(status.PERMISSION_DENIED, 'No', undefined, undefined, 'action_invalid');
+		}
+		return message({ content: 'hi' });
+	};
+	await channel.send('hi');
+	expect(fake.asked('SendMessage')).toHaveLength(2);
+	const acting = client.as(given());
+	await expect(
+		acting.channels.send({ id: 'channel:general', serverId: 'server:1' }, 'hi')
+	).rejects.toBeInstanceOf(GrantError);
+	expect(fake.asked('SendMessage')).toHaveLength(3);
+});

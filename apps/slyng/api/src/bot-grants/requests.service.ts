@@ -122,7 +122,8 @@ export class RequestsService {
 		if (request.abilities.length && !(await this.instance.botsMayActForMembers())) {
 			throw new GrantError('server_not_allowed');
 		}
-		if (await this.kv.has('grant_refused', this.pairOf(bot_did, request.person))) {
+		// Only if it asked in these words. Else it could try DIDs to find out whose private ID refused.
+		if (await this.kv.has('grant_refused', askedAs(bot_did, request.person))) {
 			throw new GrantError('request_refused');
 		}
 		if (!(await this.nonces.use(request.key, request.nonce, new Date(to + SKEW_MS)))) {
@@ -231,7 +232,9 @@ export class RequestsService {
 	async refuse(did: string, id: string): Promise<PermissionAnswered> {
 		const { bot_did, request } = await this.openFor(did, id);
 		await this.take(id);
-		await this.kv.set('grant_refused', this.pairOf(bot_did, did), true, REFUSED_S);
+		for (const key of [this.pairOf(bot_did, did), askedAs(bot_did, request.person)]) {
+			await this.kv.set('grant_refused', key, true, REFUSED_S);
+		}
 		await this.tell(did, bot_did, id, { state: 'refused', request: id, code: 'request_refused' });
 		void this.audit.record({
 			actorDid: did,
@@ -376,3 +379,5 @@ function backTo({ return_to, state }: GrantRequest): PermissionAnswered {
 	if (state !== undefined) url.searchParams.set('state', state);
 	return { return_to: url.href };
 }
+
+const askedAs = (bot_did: string, person: string) => `asked ${bot_did} ${person}`;

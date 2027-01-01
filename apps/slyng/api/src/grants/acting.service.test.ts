@@ -29,9 +29,7 @@ function world() {
 			sender_id: INES,
 			via_bot: BOT as string | undefined,
 			action_id: 'sha256-before'
-		},
-		role: { is_default: false },
-		members: [] as any[]
+		}
 	};
 	const accept = vi.fn(async ({ action }: any, caller: any, doing: any) => ({
 		action,
@@ -52,9 +50,7 @@ function world() {
 		{ resolveRouteServerId: async () => state.server } as any,
 		{ findById: async () => ({ encrypted: state.encrypted }) } as any,
 		{ findById: async () => state.message } as any,
-		{ findMany: async () => state.members } as any,
-		{ findById: async () => state.role } as any,
-		{ findMany: async () => [{ did: BOT }] } as any
+		{ findMany: async () => [] } as any
 	);
 	service.onModuleInit();
 	const admit = gate.answerWith.mock.calls[0][0];
@@ -152,17 +148,18 @@ describe('what a bot does for someone', () => {
 
 	it('gives no bot more power that would stay', async () => {
 		const w = world();
-		const more = { params: { roleId: 'role:x' }, body: { permissions_allow: '1073741824' } };
-		await expect(w.run('UpdateRole', more, 'servers.manage')).resolves.toBeDefined();
-		w.state.members = [{ user_id: BOT, role_ids: [new RecordId('role', 'x')] }];
-		await expect(w.run('UpdateRole', more, 'servers.manage')).rejects.toEqual(
-			refused('role_of_a_bot')
-		);
-		w.state.members = [];
-		w.state.role.is_default = true;
-		await expect(w.run('UpdateRole', more, 'servers.manage')).rejects.toEqual(
-			refused('role_of_a_bot')
-		);
+		// It could give itself any of these roles later, without the grant.
+		for (const field of ['permissions_allow', 'permissions_deny']) {
+			const more = { [field]: '1073741824' };
+			for (const [call, request] of [
+				['CreateRole', { body: { name: 'Helpers', ...more } }],
+				['UpdateRole', { params: { roleId: 'role:x' }, body: more }]
+			] as const) {
+				await expect(w.run(call, request, 'servers.manage')).rejects.toEqual(
+					refused('role_permissions')
+				);
+			}
+		}
 		const name = { params: { roleId: 'role:x' }, body: { name: 'Helpers' } };
 		await expect(w.run('UpdateRole', name, 'servers.manage')).resolves.toBeDefined();
 	});

@@ -209,6 +209,25 @@ describe('asking someone', () => {
 		await expect(service.show(INES, open)).rejects.toThrow('answered already');
 	});
 
+	it("doesn't tell whose private ID it was that refused", async () => {
+		const pid = await service.allow(
+			INES,
+			(await service.ask(BOT, await request({ identity: 'private', abilities: [] }))).id,
+			answer({ identity: 'private', abilities: [] })
+		);
+		expect(pid).toBeDefined();
+		const { person } = JSON.parse(emitToUser.mock.calls[0][1].d.statement);
+		const { id } = await service.ask(BOT, await request({ person }));
+		await service.refuse(INES, id);
+		await expect(service.ask(BOT, await request({ person }))).rejects.toMatchObject({
+			code: 'request_refused'
+		});
+		// By the DID it goes out like any other, and nobody gets to see it.
+		const byDid = await service.ask(BOT, await request());
+		expect(await service.answerTo(BOT, byDid.id)).toBeNull();
+		await expect(service.show(INES, byDid.id)).rejects.toThrow('run out');
+	});
+
 	it('gives a signed word on who someone is, without their DID', async () => {
 		const { id } = await service.ask(BOT, await request({ identity: 'private', abilities: [] }));
 		await service.allow(INES, id, answer({ identity: 'private', abilities: [] }));
@@ -239,7 +258,11 @@ describe("a bot's own key", () => {
 					void rows.push({ key, grant_id: `g${rows.length}`, statement: { issued_at: 'now' } }),
 				endOne
 			} as any,
-			{ findMany: async () => rows } as any,
+			{
+				findMany: async () => rows,
+				freeKey: async (id: string) =>
+					rows.filter((row) => row.grant_id === id).forEach((row) => (row.key += `#${id}`))
+			} as any,
 			{ findOne: async () => ({ did: BOT, owner_id: OWNER }) } as any,
 			{ origin: SITE } as any,
 			{ getPublicProfile: async () => ({ display_name: 'Scorekeeper' }) } as any,
@@ -263,6 +286,15 @@ describe("a bot's own key", () => {
 		await service.register(BOT, bot, { proof });
 		expect(emitToUser.mock.calls[0]).toMatchObject([OWNER, { d: { new_key_for: 'Scorekeeper' } }]);
 		await expect(service.register(BOT, { owner: OWNER }, { proof })).rejects.toThrow('too long');
+	});
+
+	it('keeps its key when the bot gets a new ID', async () => {
+		const { service, rows, prove } = world();
+		const key = seedSigner(newSeed());
+		await service.register(BOT, bot, { proof: await prove(key) });
+		rows[0].end_reason = 'moved';
+		await service.register(BOT, bot, { proof: await prove(key) });
+		expect(rows.map((row) => row.key)).toEqual([`${key.key}#g0`, key.key]);
 	});
 
 	it('can only be replaced by the creator, also after it ended', async () => {

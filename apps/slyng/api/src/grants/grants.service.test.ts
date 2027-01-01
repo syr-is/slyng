@@ -146,6 +146,7 @@ async function world() {
 		servers as any,
 		{
 			getActiveDelegation: async () => (approval.revoked_at ? null : approval),
+			revoked: new Subject(),
 			signStatement: async (_: string, statement: any) => ({
 				...statement,
 				signature: encodeMultibase(await sign(canonicalize(statement), delegate.privateKey))

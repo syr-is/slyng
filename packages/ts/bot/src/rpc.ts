@@ -11,7 +11,7 @@ import {
 import { fromJSON } from '@grpc/proto-loader';
 import { ACTION_METADATA } from '@slyng/key-trees';
 import { BOT_PROTO } from './bot-proto';
-import { SlyngError, toSlyngError } from './errors';
+import { GrantError, SlyngError, toSlyngError } from './errors';
 import { sleep } from './sleep';
 import type { ClientFrame, Methods, ServerFrame } from './wire';
 
@@ -144,8 +144,9 @@ export class Rpc {
 		method: M,
 		request: Request<Methods[M][0]> = {} as Request<Methods[M][0]>,
 		/** Signs it for someone. Asked each time, as a signature only works once. */
-		sign = () => this.sign?.(method, request)
+		signFor?: () => Promise<Uint8Array | undefined>
 	): Promise<Methods[M][1]> {
+		let sign = signFor ?? (() => this.sign?.(method, request));
 		const isRead = /^(Get|List|Search)/.test(method);
 		for (let attempt = 1; ; attempt++) {
 			if (this.#closed.signal.aborted)
@@ -154,10 +155,18 @@ export class Rpc {
 				return await this.#once(method, request, await sign());
 			} catch (e) {
 				const error = e as ServiceError;
+				// What it does as itself also works without, and nothing was done yet. An edit a moment
+				// ago or a wrong clock is enough for a signature not to fit.
+				const failed = toSlyngError(error, this.#token, method);
+				if (!signFor && failed instanceof GrantError) {
+					signFor = async () => undefined;
+					sign = signFor;
+					continue;
+				}
 				let wait = retryAfter(error);
 				if (isRead && error.code === status.UNAVAILABLE) wait = 250 * 2 ** attempt;
 				if (wait === undefined || attempt === ATTEMPTS) {
-					throw toSlyngError(error, this.#token, method);
+					throw failed;
 				}
 				await sleep(wait, this.#closed.signal);
 			}

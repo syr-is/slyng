@@ -110,6 +110,15 @@ export class KeyGrantRepository extends BaseRepository<KeyGrantRow> {
 		return ended;
 	}
 
+	/** Lets an ended grant's key be used again. The statement still has it, for checking what it signed. */
+	async freeKey(grant_id: string): Promise<void> {
+		await this.db.query(
+			`UPDATE key_grant SET key = string::concat(key, '#', grant_id)
+				WHERE grant_id = $grant_id AND ended_at IS NOT NONE`,
+			{ grant_id }
+		);
+	}
+
 	/** The ones an ID took along when it moved, and nobody was told about yet. */
 	async findMoved(did: string): Promise<KeyGrantRow[]> {
 		const [rows] = await this.db.query<[KeyGrantRow[]]>(

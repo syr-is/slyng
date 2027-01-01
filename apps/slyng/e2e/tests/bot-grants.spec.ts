@@ -255,6 +255,14 @@ test('what a bot did shows its key, and Remove in the settings stops it', async 
 		expect.objectContaining({ via_bot: did, action_id: timeout.action_id })
 	]);
 
+	// Written anew by herself it is hers, and the bot has no say in it.
+	const other = await as.channels.send(lounge, 'Ines lost');
+	await ines.ok('PATCH', `/channels/${lounge}/messages/${other.id}`, { content: 'I let her win' });
+	const hers = row(page, 'I let her win');
+	await expect(hers).toBeVisible();
+	await expect(hers.getByTestId('through-bot')).toHaveCount(0);
+	await expect(as.channels.delete(other)).rejects.toMatchObject({ grantCode: 'ability_missing' });
+
 	const settings = await ines.open(browser, '/settings');
 	await settings.getByRole('button', { name: 'Connections' }).click();
 	await settings.getByRole('button', { name: 'Remove Scorekeeper' }).click();

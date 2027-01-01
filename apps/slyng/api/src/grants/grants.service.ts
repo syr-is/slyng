@@ -173,6 +173,7 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 			this.gateway.leftServer.subscribe(({ server_id, user_id }) =>
 				quietly(this.endForServer(server_id, user_id))
 			),
+			this.platform.revoked.subscribe((key) => quietly(this.endBelow(key))),
 			this.upgrades.moved.subscribe(({ to }) => quietly(this.afterMove(to)))
 		);
 	}
@@ -443,6 +444,15 @@ export class GrantsService implements OnModuleInit, OnModuleDestroy {
 		await this.end(await this.grants.findLive({ did }), { reason: 'account_deleted' });
 		await this.end(await this.grants.findLive({ bot_did: did }), { reason: 'bot_deleted' });
 		await this.connections.dropAll(did);
+	}
+
+	/** The site's key for someone was revoked, and everything it signed goes with it. */
+	private async endBelow({ did, public_key }: { did: string; public_key: string }): Promise<void> {
+		const rows = await this.grants.findLive({ did });
+		await this.end(
+			rows.filter((row) => row.statement.issuer === public_key),
+			{ reason: 'removed' }
+		);
 	}
 
 	private async endSession(sessionId: string): Promise<void> {

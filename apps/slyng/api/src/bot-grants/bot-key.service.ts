@@ -68,10 +68,12 @@ export class BotKeyService {
 		if (!(await this.kv.consumeMatching('bot_key_challenge', proof.challenge, { bot_did }))) {
 			throw new BadRequestException('That took too long. Start again');
 		}
-		if (!(await this.grants.isNewKey(proof.key))) {
+		const own = await this.rows.findMany({ did: bot_did, bot_did });
+		// A new ID ended its grant, but the bot still holds the key and nobody else does.
+		const before = own.find((row) => row.key === proof.key && row.end_reason === 'moved');
+		if (!before && !(await this.grants.isNewKey(proof.key))) {
 			throw new ConflictException('This key was used before. Make a new one');
 		}
-		const own = await this.rows.findMany({ did: bot_did, bot_did });
 		// A token can be stolen. Then whoever has it must not get to sign as the bot too.
 		if ('bot' in by && (replace || own.some((row) => row.end_reason !== 'moved'))) {
 			throw new ForbiddenException(
@@ -82,6 +84,7 @@ export class BotKeyService {
 			if (!replace) throw new ConflictException('This bot has a key already');
 			await this.end(bot_did, { reason: 'replaced', ...compromised(compromised_since) });
 		}
+		if (before) await this.rows.freeKey(before.grant_id);
 		await this.grants.createBotKey(bot_did, proof.key);
 		await this.changed(bot_did, by, proof.key);
 		return (await this.get(bot_did)) as BotKeyView;

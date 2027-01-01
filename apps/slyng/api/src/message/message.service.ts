@@ -915,6 +915,8 @@ export class MessageService {
 				...(content === undefined && !encrypted ? {} : { edited_at: new Date() }),
 				// What signed the text before says nothing about this one.
 				action_id: signed?.action_id,
+				// Nor is it the bot's anymore, once the person wrote it anew.
+				via_bot: markOf(signed).via_bot,
 				updated_at: new Date()
 			},
 			await this.grants.alongside(signed, messageId)
@@ -971,7 +973,9 @@ export class MessageService {
 
 		const where = about({ server_id: serverId }, chId, messageId);
 		const signed = await sign?.(
-			isOwn ? { ...where, body: { kind: 'delete' } } : moderating(where, 'delete', 'MANAGE_MESSAGES')
+			isOwn
+				? { ...where, body: { kind: 'delete' } }
+				: moderating(where, 'delete', 'MANAGE_MESSAGES')
 		);
 		const now = new Date();
 		await this.messages.merge(

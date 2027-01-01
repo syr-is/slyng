@@ -28,9 +28,8 @@ import { REQUIRE_PERMISSION_KEY } from '../auth/require-permission.decorator';
 import { ChannelRepository } from '../channel/channel.repository';
 import { acting } from '../common/acting';
 import { describeError } from '../common/describe-error';
-import { BotRepository } from '../integration/integration.repository';
 import { MessageRepository } from '../message/message.repository';
-import { ServerMemberRepository, ServerRoleRepository } from '../server/server.repository';
+import { ServerMemberRepository } from '../server/server.repository';
 import { GrantError } from './grant-error';
 import { GrantsService, type Accepted } from './grants.service';
 import { SigningService } from './signing.service';
@@ -70,9 +69,7 @@ export class ActingService implements OnModuleInit, NestInterceptor {
 		private readonly access: MemberAccessService,
 		private readonly channels: ChannelRepository,
 		private readonly messages: MessageRepository,
-		private readonly members: ServerMemberRepository,
-		private readonly roles: ServerRoleRepository,
-		private readonly bots: BotRepository
+		private readonly members: ServerMemberRepository
 	) {}
 
 	onModuleInit(): void {
@@ -137,7 +134,7 @@ export class ActingService implements OnModuleInit, NestInterceptor {
 			}
 			edits = message.action_id ?? null;
 		}
-		if (signed.did !== bot_did) await this.assertNothingStays(name, fields, server);
+		if (signed.did !== bot_did) this.assertNothingStays(name, fields);
 
 		const required = this.reflector.get<PermissionName | undefined>(
 			REQUIRE_PERMISSION_KEY,
@@ -151,26 +148,17 @@ export class ActingService implements OnModuleInit, NestInterceptor {
 		};
 	}
 
-	/** Nothing a bot sets up for someone may still help it once the grant has ended. */
-	private async assertNothingStays(
-		name: CallName,
-		fields: Fields,
-		server: string | null
-	): Promise<void> {
+	/**
+	 * Nothing a bot sets up for someone may still help it once the grant has ended.
+	 * It could give itself any role it changes later, with no grant at all.
+	 */
+	private assertNothingStays(name: CallName, fields: Fields): void {
 		if (name === 'CreateChannel' && !['text', 'voice', undefined].includes(fields.type as string)) {
 			throw new GrantError('ability_missing', 'not_offered');
 		}
-		if (name !== 'UpdateRole' || !server) return;
-		if (!('permissions_allow' in fields) && !('permissions_deny' in fields)) return;
-		const id = fields.role_id as string;
-		const role = await this.roles.findById(id);
-		const members = await this.members.findMany({ server_id: stringToRecordId.decode(server) });
-		const holders = members
-			.filter((m) => m.role_ids?.some((held) => stringToRecordId.encode(held) === id))
-			.map((m) => m.user_id);
-		// The default role is the one that every bot there has.
-		if (role?.is_default || (await this.bots.findMany()).some((b) => holders.includes(b.did))) {
-			throw new GrantError('ability_missing', 'role_of_a_bot');
+		const isRole = name === 'CreateRole' || name === 'UpdateRole';
+		if (isRole && ('permissions_allow' in fields || 'permissions_deny' in fields)) {
+			throw new GrantError('ability_missing', 'role_permissions');
 		}
 	}
 

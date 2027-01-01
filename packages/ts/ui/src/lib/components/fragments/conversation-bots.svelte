@@ -18,6 +18,7 @@
 	$effect(() => {
 		const id = channelId;
 		let left = false;
+		let wait = 5000;
 		let retry: ReturnType<typeof setTimeout> | undefined;
 		bots = [];
 		failed = false;
@@ -28,10 +29,12 @@
 				if (left) return;
 				bots = now;
 				failed = false;
+				wait = 5000;
 			} catch {
 				if (left) return;
 				failed = true;
-				retry = setTimeout(load, 5000);
+				retry = setTimeout(load, wait);
+				wait = Math.min(wait * 2, 60_000);
 			}
 		};
 		void load();
