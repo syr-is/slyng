@@ -58,7 +58,8 @@ test('a bot gets a dashboard, and a channel shows it to whoever opens it', async
 	});
 	const expected = { site: WEB_URL, audience: site.origin, bot: did, nonce: 'first-nonce' };
 	const launch = await verifyDashboardLaunch(init.statement, expected);
-	expect(launch.surface).toBe('channel');
+	expect(launch).toMatchObject({ surface: 'channel', server_id: space.id });
+	expect(launch.channel_id).toMatch(/^channel:/);
 	expect(JSON.stringify(init)).not.toContain(teo.did);
 	// The site's page isn't in the address it came from, and nothing else of his is sent.
 	expect(site.requests[0]).toEqual({
@@ -119,6 +120,11 @@ test('someone tells a dashboard who they are, and takes it back', async ({ brows
 	expect(box.width).toBeGreaterThan(330);
 	const ask = (nonce: string) =>
 		page.evaluate((nonce) => (window as any).ask('profile.request', { nonce }), nonce);
+
+	// The bot could look up whose conversation this is.
+	const { statement } = await page.evaluate(() => (window as any).init);
+	expect(statement.surface).toBe('dm');
+	expect(Object.keys(statement)).not.toContain('channel_id');
 
 	const question = around(his).getByRole('dialog');
 	let answer = ask('nonce-one');

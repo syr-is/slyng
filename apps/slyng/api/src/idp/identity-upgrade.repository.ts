@@ -31,6 +31,8 @@ const swap = (column: string) => `IF ${column} = $from { $to } ELSE { ${column} 
 const REWRITE: string[] = [
 	...Object.entries(SHORT_LIVED).map(([table, column]) => `DELETE ${table} WHERE ${column} = $from`),
 	`DELETE kv WHERE value.did = $from OR string::ends_with(<string>record::id(id), ':' + $from)`,
+	// Dashboards that are open.
+	`UPDATE kv SET value.bot_did = $to WHERE value.bot_did = $from RETURN NONE`,
 	...OWNED.flatMap((table) => [
 		`INSERT IGNORE INTO ${table} (
 			SELECT *, type::thing('${table}', { created_by: $to, id: id.id }) AS id FROM ${owned(table)}
@@ -139,7 +141,11 @@ export class IdentityUpgradeRepository {
 			const set = columns.map((c) => `${c} = ${swap(c)}`).join(', ');
 			await db
 				.query(`UPDATE $id SET ${set} RETURN NONE`, { id, from, to })
-				.catch(() => db.query('DELETE $id', { id }));
+				.catch((err) => {
+					if (!describeError(err).includes('already contains')) throw err;
+					return db.query('DELETE $id', { id });
+				})
+				.catch((err) => this.logger.warn(`A late row left: ${describeError(err)}`));
 		}
 	}
 

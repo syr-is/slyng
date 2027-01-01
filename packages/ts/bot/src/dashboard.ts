@@ -10,6 +10,9 @@ export interface DashboardLaunch {
 	/** The same each time this person opens something of this bot on this site. */
 	private_id: string;
 	surface: 'channel' | 'call' | 'dm';
+	/** Where it was opened. Not in direct messages, as that would say who opened it. */
+	server_id?: string;
+	channel_id?: string;
 	nonce: string;
 	issued_at: string;
 	expires_at: string;
@@ -63,6 +66,7 @@ const REQUIRED = [
 	'expires_at',
 	'signature'
 ];
+const OPTIONAL = ['server_id', 'channel_id'];
 const LONGEST_MS = 5 * 60_000;
 /** How far the clocks of the two servers may be apart. */
 const CLOCK_MS = 30_000;
@@ -119,7 +123,9 @@ function shape(statement: unknown): DashboardLaunch {
 	if (fields.type !== TYPE || REQUIRED.some((name) => typeof fields[name] !== 'string')) {
 		throw invalid();
 	}
-	if (Object.keys(fields).some((name) => name !== 'profile' && !REQUIRED.includes(name))) {
+	if (OPTIONAL.some((name) => name in fields && typeof fields[name] !== 'string')) throw invalid();
+	const known = ['profile', ...REQUIRED, ...OPTIONAL];
+	if (Object.keys(fields).some((name) => !known.includes(name))) {
 		throw invalid();
 	}
 	if ('profile' in fields) {

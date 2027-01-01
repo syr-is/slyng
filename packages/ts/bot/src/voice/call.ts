@@ -24,6 +24,7 @@ import {
 	claimsOf,
 	isFinal,
 	LiveKitConnection,
+	NotAllowed,
 	type OutgoingTrack,
 	type RemoteTrack
 } from './livekit';
@@ -107,6 +108,8 @@ interface Outgoing {
 	kind: Kind;
 	track: OutgoingTrack;
 	sender?: RTCRtpSender;
+	/** The server is thinking about it. */
+	asking?: boolean;
 	onKeyframeNeeded?(): void;
 	onWatched?(watched: boolean): void;
 }
@@ -225,6 +228,7 @@ export class Call extends EventEmitter<CallEvents> {
 					if (sender && livekit.sidOf(sender) === sid) onWatched?.(watched);
 				}
 			})
+			.on('rights', () => this.followRights(livekit))
 			// What was sent to us before this is gone.
 			.on('reachable', () => keys.reconnected())
 			.on('resumed', () => keys.reconnected())
@@ -339,9 +343,34 @@ export class Call extends EventEmitter<CallEvents> {
 		});
 	}
 
+	/** Stop what we may not send anymore, and go on with what we may send again. */
+	private followRights(livekit: LiveKitConnection): void {
+		if (livekit !== this.livekit || !this.isConnected) return;
+		for (const out of this.outgoing) {
+			const { sender } = out;
+			if (livekit.maySend(out.track.source)) {
+				if (!sender) void this.publish(out).catch(() => {});
+			} else if (sender) {
+				out.sender = undefined;
+				out.onWatched?.(false);
+				void livekit.unpublish(sender).catch(() => {});
+			}
+		}
+	}
+
 	private async publish(out: Outgoing): Promise<void> {
 		const { livekit } = this;
-		const sender = await livekit.publish(out.kind, out.track);
+		if (out.asking) return;
+		out.asking = true;
+		const sender = await livekit
+			.publish(out.kind, out.track)
+			.catch((error: unknown) => {
+				// Nobody hears or sees it for now, and it goes on once we may again.
+				if (error instanceof NotAllowed) return null;
+				throw error;
+			})
+			.finally(() => (out.asking = false));
+		if (!sender) return out.onWatched?.(false);
 		// Closed or reconnected while the server was thinking about it.
 		if (!this.outgoing.has(out)) return livekit.unpublish(sender);
 		if (livekit !== this.livekit) return;

@@ -40,7 +40,12 @@ export default defineConfig({
 			use: {
 				...devices['Desktop Chrome'],
 				launchOptions: {
-					args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+					args: [
+						'--use-fake-device-for-media-stream',
+						'--use-fake-ui-for-media-stream',
+						// Tests listen inside the page. A laptop with its lid closed has no output.
+						'--disable-audio-output'
+					]
 				}
 			}
 		}

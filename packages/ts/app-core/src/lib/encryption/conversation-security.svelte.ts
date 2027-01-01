@@ -147,7 +147,7 @@ async function load(channel: string): Promise<Context> {
 	let peerReady = !!them?.logs.length;
 	if (me && them) {
 		if (context.encrypted && !known) await saveConversation(did, { channel, peer: them.did });
-		context.peer = await meetPerson(did, them, context.encrypted);
+		context.peer = await meetPerson(did, them, context.encrypted, known?.peer);
 		await openEpochs(context, me, context.peer);
 		const theirs = context.peer.offered.at(-1) ?? context.peer.logs.at(-1);
 		peerReady = theirs?.version === 2;

@@ -216,7 +216,7 @@ async function liveALot(who: Person, friend: Person, other: Person) {
 	// The new owner signs in again and moves later.
 	const given = await makeServer(who, [friend]);
 	await who.ok('POST', `/servers/${given.id}/transfer-ownership`, { new_owner_id: friend.did });
-	return { own, theirs, lounge, dm, post: postId, bot, group, attachment, role };
+	return { own, theirs, lounge, dm, post: postId, bot, group, attachment, role, poll };
 }
 
 /** What of a row says this ID, by the path to it. */
@@ -299,6 +299,13 @@ test('after moving, nothing says the older ID that has no reason to', async () =
 	});
 	await say(moved, life.lounge, 'Still here');
 	await say(moved, life.dm, 'Here too');
+	// The vote from before is still theirs, not somebody else's.
+	const vote = `/channels/${life.lounge}/polls/${life.poll.id}/vote`;
+	const [, no] = life.poll.poll.options;
+	const changed = await moved.ok('PUT', vote, { options: [no.id] });
+	expect(changed.poll_results.voters).toBe(1);
+	const none = await moved.ok('PUT', vote, { options: [] });
+	expect(none.poll_results.voters).toBe(0);
 	expect((await friend.ok('POST', '/users/@me/channels', { recipient_id: maren.did })).id).toBe(
 		life.dm
 	);

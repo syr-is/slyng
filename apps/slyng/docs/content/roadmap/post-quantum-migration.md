@@ -60,7 +60,7 @@ It all happens in one database transaction, so that it either works completely o
 4. Sign the [statement](/specs/post-quantum#moving-from-an-older-id) that says where the older ID went, and keep it.
 5. End the approvals of other sites.
 
-Something that began just before, such as a message being sent, can still arrive with the older ID. The site corrects those a few seconds later, and looks again during the first day.
+Something that began just before, such as a message being sent, can still arrive with the older ID. The site corrects those a few seconds later, and looks again during the next hours.
 
 If anything fails, the account stays as it was and the person is signed in as usual. The site tries again next time.
 

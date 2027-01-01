@@ -279,3 +279,49 @@ test('a person shares a video file and their screen', async ({ browser }) => {
 		expect(rates).toContain(15);
 	});
 });
+
+test('a moderator ends deafening and muting, and streams go on where they were', async ({
+	browser
+}) => {
+	test.setTimeout(180_000);
+	const { people, space, token } = await setUp(['Maren', 'Teo']);
+	const [maren, teo] = people;
+	const [hers, his] = await Promise.all(people.map((p) => p.open(browser, space.url('Cinema'))));
+	const limit = (method: string, what: string) =>
+		maren.ok(method, `/servers/${space.id}/members/${encodeURIComponent(teo.did)}/${what}`);
+	await join(his);
+
+	await test.step('a bot, for someone who was deafened', async () => {
+		const bot = startCallBot(token, space.channels.Cinema, {
+			SOURCE: film,
+			VERSIONS: JSON.stringify(VERSIONS)
+		});
+		try {
+			await shows(his, 426);
+			await limit('PUT', 'deafen');
+			await expect(his.getByText('A moderator deafened you')).toBeVisible();
+			await expect.poll(async () => (await picture(his)).moving, { timeout: 15_000 }).toBe(0);
+			await limit('DELETE', 'deafen');
+			await shows(his, 426);
+			await hears(his, ENGLISH);
+		} finally {
+			bot.kill();
+		}
+	});
+
+	await test.step('the sound of a file, from someone who was muted', async () => {
+		await join(hers);
+		await his.getByRole('button', { name: 'Share' }).click();
+		await his.getByRole('combobox', { name: 'Quality' }).selectOption('480p');
+		const chooser = his.waitForEvent('filechooser');
+		await his.getByRole('button', { name: 'Share a video file' }).click();
+		await (await chooser).setFiles(makeClip());
+		await shows(hers, 853);
+		await hears(hers, ENGLISH);
+		await limit('PUT', 'mute');
+		await expect.poll(() => tones(hers)).toEqual([]);
+		await shows(hers, 853);
+		await limit('DELETE', 'mute');
+		await hears(hers, ENGLISH);
+	});
+});

@@ -25,8 +25,7 @@ import { TransferRepository } from './transfer.repository';
 const CONFIG = 'instance_config';
 const MODE = 'identity_move';
 const ATTEMPTS = 3;
-/** How long something that began under the older ID could still be writing. */
-const LATE_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * Moves accounts from an older ID, which contains the key that has to be
@@ -41,6 +40,7 @@ export class IdentityUpgradeService implements OnApplicationBootstrap {
 	/** Someone who signs in twice at once moves once. */
 	private readonly underWay = new Map<string, Promise<string>>();
 	private movingBots = false;
+	private sweeping = false;
 
 	constructor(
 		private readonly config: ConfigService,
@@ -63,7 +63,7 @@ export class IdentityUpgradeService implements OnApplicationBootstrap {
 
 	onApplicationBootstrap(): void {
 		// Not awaited: a large site shouldn't start later because of it.
-		void this.sweepLate();
+		void this.sweepSince(24);
 		void this.moveBots();
 	}
 
@@ -237,12 +237,25 @@ export class IdentityUpgradeService implements OnApplicationBootstrap {
 		}
 	}
 
-	@Interval(10 * 60 * 1000)
-	async sweepLate(): Promise<void> {
-		const recent = (await this.aliases.findMany()).filter(
-			(alias) => Date.now() - new Date(alias.created_at).getTime() < LATE_MS
-		);
-		for (const { did, to } of recent) await this.repo.sweep(did, to);
+	/** It reads all messages for each account, so not often. */
+	@Interval(HOUR_MS)
+	sweepLate(): Promise<void> {
+		return this.sweepSince(3);
+	}
+
+	private async sweepSince(hours: number): Promise<void> {
+		if (this.sweeping) return;
+		this.sweeping = true;
+		try {
+			const recent = (await this.aliases.findMany()).filter(
+				(alias) => Date.now() - new Date(alias.created_at).getTime() < hours * HOUR_MS
+			);
+			for (const { did, to } of recent) await this.repo.sweep(did, to);
+		} catch (err) {
+			this.logger.warn(`Couldn't look for late rows: ${describeError(err)}`);
+		} finally {
+			this.sweeping = false;
+		}
 	}
 
 	private here(): string {

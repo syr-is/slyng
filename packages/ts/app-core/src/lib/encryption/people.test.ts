@@ -206,9 +206,21 @@ describe('a log that takes over', () => {
 		await meetPerson(ME, served(TEO, [teo.log]), true);
 		await meetPerson(ME, served(MALLORY, [mallory.log]), true);
 		for (const logs of [[mallory.log], [teo.log, mallory.log]]) {
-			const { offered } = await meetPerson(ME, served(MALLORY, logs, TEO), true);
+			const { offered } = await meetPerson(ME, served(MALLORY, logs, TEO), true, TEO);
 			expect(entriesOf(offered)).toEqual([mallory.log]);
 		}
+	});
+
+	it('cannot turn someone we know into someone else we know', async () => {
+		const MALLORY = 'did:mallory';
+		const [teo, mallory] = await Promise.all([begin(TEO), begin(MALLORY)]);
+		await meetPerson(ME, served(TEO, [teo.log]), true);
+		await meetPerson(ME, served(MALLORY, [mallory.log]), true);
+		const lie = served(TEO, [mallory.log], MALLORY);
+		const { logs, offered } = await meetPerson(ME, lie, true, TEO);
+		expect(entriesOf(logs)).toEqual([teo.log]);
+		expect(entriesOf(offered)).toEqual([mallory.log]);
+		expect(known.get(TEO)?.logs).toEqual([teo.log]);
 	});
 
 	it('is never one from before the new keys', async () => {

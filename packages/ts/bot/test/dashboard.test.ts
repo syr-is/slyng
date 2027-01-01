@@ -74,6 +74,8 @@ it('gives back a statement that is right, with or without a profile', async () =
 	const profile = { avatar: 'https://a.example/ü.png', did: 'did:syr:me', display_name: 'Zoë "Z"' };
 	const shared = await verifyDashboardLaunch(launch({ profile }), expected());
 	expect(shared.profile).toEqual(profile);
+	const where = { server_id: 'server:1', channel_id: 'channel:1' };
+	expect(await verifyDashboardLaunch(launch(where), expected())).toMatchObject(where);
 	expect(fetched).toHaveBeenCalledTimes(1);
 });
 
@@ -88,7 +90,8 @@ it.each([
 	['expired', { issued_at: 'soon' }],
 	['invalid', { type: 'slyng.dashboard-launch/9' }],
 	['invalid', { admin: 'yes' }],
-	['invalid', { profile: 'me' }]
+	['invalid', { profile: 'me' }],
+	['invalid', { server_id: 1 }]
 ])('refuses a signed one: %s %o', async (code, changes) => {
 	await expect(verifyDashboardLaunch(launch(changes), expected())).rejects.toMatchObject({ code });
 });

@@ -203,7 +203,7 @@ The statement is signed by the site, with an Ed25519 key that the site made for 
 
 `private_id` is the same each time this person opens something of this bot, and different for every other bot. It is all a dashboard learns about the person without asking.
 
-`server_id` and `channel_id` say where it was opened, so that the bot knows which of its servers this is about. To look up the person's roles there, it also needs their profile, since the bot API doesn't know private IDs. In a call outside a server or a direct message there is only `channel_id`, and in a tab neither.
+`server_id` and `channel_id` say where it was opened, so that the bot knows which of its servers this is about. To look up the person's roles there, it also needs their profile, since the bot API doesn't know private IDs. In a tab they name the place it was opened from. In a direct message the site leaves both out: the bot could look up who is in that conversation, before the person agreed to say who they are.
 
 It MUST stay the same when the person or the bot gets a [newer ID](/specs/post-quantum). Slyng makes it from the oldest ID of both, with a secret of the site. `bot` is the ID the bot has now.
 

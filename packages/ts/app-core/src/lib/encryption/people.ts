@@ -43,19 +43,25 @@ export async function accepted(known: KnownPerson | undefined): Promise<DeviceLo
 	return logs.filter((log) => log !== null);
 }
 
-/** What we accepted from this person, under this ID or the one they had before. */
+/**
+ * What we accepted from this person, under this ID or the one they had before.
+ * `peer`: the ID a conversation was encrypted with. Whatever the server says
+ * about earlier IDs, they have to go on from the one we know by that name.
+ */
 async function before(
 	me: string,
-	{ did, former }: ServedPerson
+	{ did, former }: ServedPerson,
+	peer?: string
 ): Promise<{ logs: DeviceLog[]; moved: boolean } | null> {
 	const [now, then] = await Promise.all([
 		loadPerson(me, did).then(accepted),
 		former ? loadPerson(me, former).then(accepted) : null
 	]);
-	// A server that names somebody else as their former self gets no further than
-	// this: they have to go on from the one we know by that name.
 	const root = then?.at(-1)?.root;
-	if (then && root && !now?.some((log) => log.root === root)) return { logs: then, moved: true };
+	const goesOn = !!root && !!now?.some((log) => log.root === root);
+	if (then && root && !goesOn && (!now?.length || peer === former)) {
+		return { logs: then, moved: true };
+	}
 	return now && { logs: now, moved: false };
 }
 
@@ -73,11 +79,12 @@ async function lineOf(seen: DeviceLog[]): Promise<DeviceLog[]> {
 export async function meetPerson(
 	me: string,
 	served: ServedPerson,
-	hold: boolean
+	hold: boolean,
+	peer?: string
 ): Promise<Person> {
 	const { did, former } = served;
 	const [known, seen] = await Promise.all([
-		before(me, served),
+		before(me, served, peer),
 		readAll(former ? [did, former] : [did], served.logs)
 	]);
 	if (!known) {

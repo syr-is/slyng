@@ -156,7 +156,7 @@ export class DashboardService {
 
 	/** Says who opened it, as far as this bot may know, for the next five minutes. */
 	async statement(grant: string, nonce: string) {
-		const { did, bot, surface, origin } = await this.granted(grant);
+		const { did, bot, surface, where, origin } = await this.granted(grant);
 		this.limit(this.statements, `${did} ${bot.did}`);
 		const now = Date.now();
 		const visit = await this.visits.findOne({ user_id: did, bot_did: bot.did });
@@ -166,6 +166,7 @@ export class DashboardService {
 			bot: bot.did,
 			private_id: await this.privateId(did, bot.did),
 			surface,
+			...where,
 			nonce,
 			issued_at: new Date(now).toISOString(),
 			expires_at: new Date(now + STATEMENT_MS).toISOString(),
@@ -239,19 +240,21 @@ export class DashboardService {
 	private async place(
 		did: string,
 		channelId: string
-	): Promise<{ surface: DashboardSurface | null; present: string[] }> {
+	): Promise<{ surface: DashboardSurface | null; present: string[]; server?: string }> {
 		const nowhere = { surface: null, present: [] };
 		const channel = await this.channels.findById(channelId);
 		if (!channel || channel.deleted) return nowhere;
 		if (!(await this.access.canReadChannels(did, [channelId])).has(channelId)) return nowhere;
 		if (channel.type === 'dashboard' && channel.server_id && channel.bot_did) {
 			const bot = channel.bot_did;
-			const there = await this.access.isAllowed(bot, stringToRecordId.encode(channel.server_id));
-			return { surface: 'channel', present: there ? [bot] : [] };
+			const server = stringToRecordId.encode(channel.server_id);
+			const there = await this.access.isAllowed(bot, server);
+			return { surface: 'channel', present: there ? [bot] : [], server };
 		}
 		if (channel.type === 'voice') {
 			const people = this.voice.getChannelUsers(channelId).map((user) => user.user_id);
-			return { surface: 'call', present: people.includes(did) ? people : [] };
+			const server = channel.server_id ? stringToRecordId.encode(channel.server_id) : undefined;
+			return { surface: 'call', present: people.includes(did) ? people : [], server };
 		}
 		if (channel.type === 'direct') {
 			return { surface: 'dm', present: await this.access.participantsOf(channelId) };
@@ -272,13 +275,13 @@ export class DashboardService {
 	}
 
 	private async find(did: string, channelId: string, botDid: string) {
-		const { surface, present } = await this.place(did, channelId);
+		const { surface, present, server } = await this.place(did, channelId);
 		if (!surface || !present.includes(botDid)) {
 			throw refuse(403, 'bot_not_here', "This bot isn't here anymore.");
 		}
 		const [bot] = await this.withDashboard([botDid], surface);
 		if (!bot) throw refuse(403, 'not_registered', "This bot doesn't have a dashboard for here.");
-		return { bot, surface };
+		return { bot, surface, server };
 	}
 
 	private async granted(grant: string) {
@@ -293,11 +296,13 @@ export class DashboardService {
 		if (!session || new Date(session.token_expires_at) < new Date()) {
 			throw refuse(401, 'expired', 'You signed out. Open it again from the app.');
 		}
-		const { bot, surface } = await this.find(session.did, pass.channel_id, pass.bot_did);
+		const { bot, surface, server } = await this.find(session.did, pass.channel_id, pass.bot_did);
 		if (new URL(bot.dashboard.url).origin !== pass.origin) {
 			throw refuse(409, 'not_registered', 'This dashboard has moved. Open it again from the app.');
 		}
-		return { did: session.did, bot, surface, origin: pass.origin };
+		// The bot can look up who is in a direct message, and nobody agreed to that yet.
+		const where = server ? { server_id: server, channel_id: pass.channel_id } : {};
+		return { did: session.did, bot, surface, where, origin: pass.origin };
 	}
 
 	private async remember(did: string, botDid: string, origin: string): Promise<void> {

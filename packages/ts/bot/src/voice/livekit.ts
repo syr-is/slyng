@@ -32,6 +32,7 @@ import {
 	VideoQuality,
 	type JoinResponse,
 	type ParticipantInfo,
+	type ParticipantPermission,
 	type TrackInfo
 } from '@livekit/protocol';
 import {
@@ -103,6 +104,8 @@ interface Events {
 	reachable: [];
 	/** Back with the server after a moment without it. The media went on. */
 	resumed: [];
+	/** What we may send changed. */
+	rights: [];
 	/** Whether anyone is watching this picture of ours. */
 	watched: [sid: string, watched: boolean];
 	/** This connection is done for. `final` when joining again won't be allowed. */
@@ -179,6 +182,9 @@ export function isFinal(error: unknown): error is Error {
 const isWorthHaving = (name: string) =>
 	!name.startsWith(STREAM_TRACK) || /^(v|a)1$/.test(name.slice(STREAM_TRACK.length));
 
+/** We may not send this, because of a role or a moderator. */
+export class NotAllowed extends Error {}
+
 /** The server answered, and the answer was no. */
 class Refused extends Error {}
 
@@ -250,6 +256,7 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	private readonly unsent: SignalRequest['message'][] = [];
 	/** Which visit of ours this is, for getting back to it. */
 	private sid = '';
+	private rights?: ParticipantPermission;
 
 	private constructor(
 		private ws: WebSocket,
@@ -382,7 +389,16 @@ export class LiveKitConnection extends EventEmitter<Events> {
 		this.reliable.send(Buffer.from(packet.toBinary()));
 	}
 
+	/** The server never answers when we ask to send what we may not. */
+	maySend(source: TrackSource): boolean {
+		if (!this.rights) return true;
+		const { canPublish, canPublishSources } = this.rights;
+		return canPublish && (!canPublishSources.length || canPublishSources.includes(source));
+	}
+
+	/** Throws `NotAllowed` if we may not, or not anymore while we wait. */
 	async publish(kind: Kind, options: OutgoingTrack): Promise<RTCRtpSender> {
+		if (!this.maySend(options.source)) throw new NotAllowed();
 		const transceiver = this.publisher.pc.addTransceiver(new MediaStreamTrack({ kind }), {
 			direction: 'sendonly',
 			// Without one the offer doesn't say which track is which, and the server guesses.
@@ -413,7 +429,19 @@ export class LiveKitConnection extends EventEmitter<Events> {
 						})
 			})
 		});
-		const track = await this.orClosed(accepted);
+		let onRights = () => {};
+		const refused = new Promise<null>((resolve) => {
+			onRights = () => !this.maySend(source) && resolve(null);
+			this.on('rights', onRights);
+		});
+		const track = await this.orClosed(Promise.race([accepted, refused])).finally(() =>
+			this.off('rights', onRights)
+		);
+		if (!track) {
+			this.published.delete(cid);
+			this.publisher.pc.removeTrack(sender);
+			throw new NotAllowed();
+		}
 		this.outgoing.set(sender, new TrackPublishedResponse({ cid, track }));
 		await this.negotiate();
 		return sender;
@@ -447,6 +475,7 @@ export class LiveKitConnection extends EventEmitter<Events> {
 
 	private start(join: JoinResponse): void {
 		this.sid = join.participant?.sid ?? '';
+		this.rights = join.participant?.permission;
 		for (const person of join.otherParticipants) this.people.set(person.sid, person);
 
 		const local = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(this.base).hostname);
@@ -601,6 +630,11 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	}
 
 	private update(person: ParticipantInfo): void {
+		if (person.sid === this.sid) {
+			this.rights = person.permission ?? this.rights;
+			this.emit('rights');
+			return;
+		}
 		const known = this.people.get(person.sid);
 		if (person.state === ParticipantInfo_State.DISCONNECTED) {
 			if (this.people.delete(person.sid)) this.emit('left', person);
@@ -612,7 +646,6 @@ export class LiveKitConnection extends EventEmitter<Events> {
 	}
 
 	private subscribe({ sid, tracks }: ParticipantInfo): void {
-		if (sid === this.sid) return;
 		const trackSids = tracks
 			.filter(({ sid, name }) => !this.subscribed.has(sid) && isWorthHaving(name))
 			.map(({ sid }) => sid);

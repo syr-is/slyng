@@ -322,7 +322,7 @@ const shareEncoding = ({ height, fps }: ShareQuality) => ({
 });
 
 /** While a file is shared: how big, and what to do when that is over. */
-let sharedFile: { height: number; onStop(): void } | null = null;
+let sharedFile: { height: number; sound?: MediaStreamTrack; onStop(): void } | null = null;
 
 function fileStopped() {
 	const file = sharedFile;
@@ -363,28 +363,34 @@ export async function shareStream(
 	const { localParticipant } = room;
 	const [picture] = stream.getVideoTracks();
 	const [sound] = stream.getAudioTracks();
-	sharedFile = { height: quality.height, onStop };
+	sharedFile = { height: quality.height, sound, onStop };
 	try {
 		await localParticipant.publishTrack(picture, {
 			source: Track.Source.ScreenShare,
 			simulcast: false,
 			screenShareEncoding: shareEncoding(quality)
 		});
-		if (sound) {
-			await localParticipant.publishTrack(sound, {
-				source: Track.Source.ScreenShareAudio,
-				// It is not a voice, so silence and stereo matter.
-				dtx: false,
-				forceStereo: true,
-				audioPreset: AudioPresets.musicStereo
-			});
-		}
+		await publishFileSound();
 	} catch (err) {
 		await stopScreenShare();
 		throw err;
 	}
 	notifyVideoState();
 	dispatchLocalVideo();
+}
+
+/** Also after a moderator's mute, which ends the track that was sent. */
+async function publishFileSound(): Promise<void> {
+	const { sound } = sharedFile ?? {};
+	if (!room || !sound || !micAllowed()) return;
+	if (room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio)) return;
+	await room.localParticipant.publishTrack(sound.clone(), {
+		source: Track.Source.ScreenShareAudio,
+		// It is not a voice, so silence and stereo matter.
+		dtx: false,
+		forceStereo: true,
+		audioPreset: AudioPresets.musicStereo
+	});
 }
 
 /** A file can't be asked for a smaller picture, as a screen can. */
@@ -610,6 +616,7 @@ function wireRoomEvents(r: Room) {
 		if (!participant.isLocal || r !== room) return;
 		readRights(r);
 		applyMic();
+		void publishFileSound().catch(() => {});
 		// Being deafened ended what we had asked for.
 		if (!getVoiceState().rights.deafened) r.remoteParticipants.forEach(take);
 	});

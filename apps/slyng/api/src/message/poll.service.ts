@@ -50,10 +50,9 @@ export class PollService {
 		if (problem) throw new BadRequestException(problem);
 
 		const message_id = stringToRecordId.decode(messageId);
-		const id = voteId(messageId, userId);
 		if (options.length) {
 			const now = new Date();
-			await this.votes.put(id, {
+			await this.votes.put(voteId(messageId, userId), {
 				message_id,
 				user_id: userId,
 				options,
@@ -61,7 +60,7 @@ export class PollService {
 				updated_at: now
 			});
 		} else {
-			await this.votes.delete(id);
+			await this.votes.takeBack(message_id, userId);
 		}
 
 		const results = countVotes(poll, await this.votes.findForMessages([message_id]));

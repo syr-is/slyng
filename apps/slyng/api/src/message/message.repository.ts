@@ -444,10 +444,24 @@ export class PollVoteRepository extends BaseRepository<PollVoteRow> {
 
 	/**
 	 * Replace someone's vote in one statement. The id comes from the poll and
-	 * the person, so voting twice at once can't count twice.
+	 * the person, so voting twice at once can't count twice. A vote from before
+	 * the person got a new ID has another one.
 	 */
 	async put(id: RecordId, row: Omit<PollVoteRow, 'id'>): Promise<void> {
-		await this.db.query(`UPSERT $id CONTENT $row`, { id, row });
+		await this.db.query(
+			`BEGIN TRANSACTION;
+			 DELETE poll_vote WHERE message_id = $row.message_id AND user_id = $row.user_id AND id != $id;
+			 UPSERT $id CONTENT $row RETURN NONE;
+			 COMMIT TRANSACTION;`,
+			{ id, row }
+		);
+	}
+
+	async takeBack(message_id: RecordId, user_id: string): Promise<void> {
+		await this.db.query(
+			`DELETE poll_vote WHERE message_id = $message_id AND user_id = $user_id`,
+			{ message_id, user_id }
+		);
 	}
 
 	async findVoters(

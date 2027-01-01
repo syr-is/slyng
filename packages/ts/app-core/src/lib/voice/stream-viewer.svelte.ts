@@ -311,10 +311,13 @@ export class ViewedStream {
 		}
 	}
 	private readonly taken = new Set<string>();
+	/** What is on screen. The same version comes back as another one after being deafened. */
+	private shown: MediaStream | null = null;
 
 	/** The picture we were waiting for can be shown, so take it instead of the other. */
 	private change(stream: MediaStream): void {
 		this.picture = this.target;
+		this.shown = stream;
 		this.link.show(this.did, stream);
 		this.sync();
 	}
@@ -347,7 +350,7 @@ export class ViewedStream {
 		const { target } = this;
 		const track = this.publication(target?.track)?.track;
 		if (!target || !track) return;
-		const waiting = this.picture?.track !== target.track;
+		const waiting = this.picture?.track !== target.track || this.shown !== track.mediaStream;
 		const now = Date.now();
 		if (!waiting && now - this.checkedAt < ASK_EVERY_MS) return;
 		this.checkedAt = now;

@@ -105,8 +105,19 @@ test('a bot is held to the permission to speak', async ({ browser }) => {
 		await expect.poll(() => loudest(page)).toBeGreaterThan(0.05);
 		await setEveryone(maren, space, BASE);
 		await hearsNothing(page);
-		// Still there, and listening.
-		await expect.poll(async () => (await running.listen(maren.did)).peak).toBeGreaterThan(0.05);
+		// A bot that starts without it stays as well, and is heard once it may.
+		running.kill();
+		const quiet = startCallBot(bot.token, space.channels.Workbench);
+		try {
+			await page.waitForTimeout(18_000);
+			await hearsNothing(page);
+			await setEveryone(maren, space, BASE | Permissions.SPEAK);
+			await expect.poll(() => loudest(page)).toBeGreaterThan(0.05);
+			await setEveryone(maren, space, BASE);
+			await hearsNothing(page);
+		} finally {
+			quiet.kill();
+		}
 	} finally {
 		running.kill();
 		bot.close();
