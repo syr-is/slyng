@@ -27,6 +27,7 @@ from typing import (
     TypeVar,
     Unpack,
     cast,
+    get_args,
     overload,
 )
 
@@ -50,6 +51,7 @@ __all__ = [
     "Broadcast",
     "Call",
     "CallMember",
+    "ControlPress",
     "FfmpegInput",
     "MediaInfo",
     "Output",
@@ -79,6 +81,8 @@ VideoCodec = Literal["vp8", "vp9", "h264"]
 Source = Literal["microphone", "camera", "screen", "screen-audio", "unknown"]
 AudioKind = Literal["main", "commentary", "description", "dub"]
 SubtitleKind = Literal["subtitles", "captions", "forced"]
+StreamControl = Literal["pause", "seek", "next", "previous"]
+StreamAction = Literal["pause", "resume", "seek", "next", "previous"]
 
 
 # ── What to play ───────────────────────────────────────────────────────────
@@ -180,6 +184,11 @@ class PlayOptions(SourceRules, total=False):
     """How many minutes each viewer may go back in a live stream, for themselves. 0 is not at all.
     Without this, it is up to them.
     """
+    controls: Sequence[StreamControl]
+    """Buttons that viewers get on the picture. Pressing one only causes ``control``, and you
+    decide what comes of it. Without this there are none. ``pause`` and ``seek`` are left out for
+    what can't do that.
+    """
 
 
 _OPTIONS = frozenset(PlayOptions.__annotations__)
@@ -198,6 +207,8 @@ def _wire(options: PlayOptions) -> str:
     for name, value in options.items():
         if name in ("video", "audio", "subtitles"):
             wire[name] = [given(one) for one in cast(Sequence[object], value)]
+        elif name == "controls":
+            wire[name] = list(cast(Sequence[str], value or ()))
         elif name == "start":
             wire[name] = cast(float, value) * 1000
         elif value is not None:
@@ -208,6 +219,9 @@ def _wire(options: PlayOptions) -> str:
         raise ValueError(
             "The minutes to go back can only be a number from 0. Without it, it is up to the viewer"
         )
+    for control in options.get("controls") or ():
+        if control not in get_args(StreamControl):
+            raise ValueError(f"There is no control called {control!r}")
     return json.dumps(wire)
 
 
@@ -256,6 +270,18 @@ class Viewers:
 
     call: Call
     watching: bool
+
+
+@dataclass(frozen=True)
+class ControlPress:
+    """Someone pressed a button on the picture. Nothing has happened yet."""
+
+    call: Call
+    did: str
+    """Who it was. Check whether they may."""
+    action: StreamAction
+    position: float | None = None
+    """Where to, in seconds. Only for ``seek``."""
 
 
 @dataclass(frozen=True)
@@ -542,7 +568,7 @@ class Playback(_Events):
     _names = frozenset(
         {
             *("playing", "paused", "buffering", "ended", "error", "seeked"),
-            *("source_change", "attached", "detached", "viewers"),
+            *("source_change", "attached", "detached", "viewers", "control"),
         }
     )
     _native: NativePlayback
@@ -592,6 +618,12 @@ class Playback(_Events):
     def on(
         self, event: Literal["viewers"], listener: Listener[[Viewers]], /
     ) -> Listener[[Viewers]]: ...
+    @overload
+    def on(self, event: Literal["control"], /) -> Decorator[[ControlPress]]: ...
+    @overload
+    def on(
+        self, event: Literal["control"], listener: Listener[[ControlPress]], /
+    ) -> Listener[[ControlPress]]: ...
     def on(self, event: str, listener: Any = None, /) -> Any:
         """Calls a function whenever something happens.
 
@@ -603,6 +635,7 @@ class Playback(_Events):
         - ``attached`` and ``detached``: a call gets this, or doesn't anymore. The second has an
           error if nobody asked for that.
         - ``viewers``: someone in a call started to watch, or the last one stopped.
+        - ``control``: someone pressed one of the ``controls``. It is up to you whether they may.
         """
         return self._on(event, listener)
 
@@ -612,7 +645,7 @@ class Playback(_Events):
 
         native = self._native
         self._media.keep(self, native.source is not None or bool(native.calls))
-        if name in ("attached", "detached", "viewers"):
+        if name in ("attached", "detached", "viewers", "control"):
             call = self._media.find(values[0])
             if not isinstance(call, Call):
                 return
@@ -620,6 +653,9 @@ class Playback(_Events):
                 self._emit(name, call)
             elif name == "detached":
                 self._emit(name, call, why(values[1]) if values[1] else None)
+            elif name == "control":
+                _, did, action, to = values
+                self._emit(name, ControlPress(call, did, action, None if to is None else to / 1000))
             else:
                 self._emit(name, Viewers(call, values[1]))
         elif name == "error":

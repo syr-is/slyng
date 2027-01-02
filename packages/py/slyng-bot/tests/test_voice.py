@@ -17,7 +17,9 @@ import pytest
 from slyng import Client, OwnVoiceState, PlayerError, SlyngError, VoiceChannel, _native
 from slyng.voice import (
     AudioDecoder,
+    Broadcast,
     Call,
+    ControlPress,
     FfmpegInput,
     Output,
     Picture,
@@ -154,6 +156,9 @@ def test_options_as_rust_has_them() -> None:
         with pytest.raises(ValueError, match="can only be a number from 0"):
             _wire({"rewind": rewind})
     assert _wire({"rewind": 0}) == '{"rewind": 0}'
+    assert _wire({"controls": ("pause", "seek")}) == '{"controls": ["pause", "seek"]}'
+    with pytest.raises(ValueError, match="no control called 'dance'"):
+        _wire({"controls": ["dance"]})  # type: ignore[list-item]
 
 
 class FakeHost:
@@ -249,6 +254,27 @@ async def test_goes_on_after_something_unexpected(media: tuple[_Media, FakeHost]
     assert len(problems) == 1
 
 
+async def test_says_who_pressed_what(media: tuple[_Media, FakeHost]) -> None:
+    made, host = media
+    client = Client("https://slyng.example")
+    tv = object.__new__(Broadcast)
+    call = object.__new__(Call)
+    for one in (tv, call):
+        one._listeners = {}
+        one._client, one._media = client, made
+    tv._native = cast(Any, SimpleNamespace(source=1, calls=[call]))
+    key, place = made.add(tv), made.add(call)
+    heard: list[ControlPress] = []
+    tv.on("control", heard.append)
+    host.put(key, "control", place, "did:maren", "seek", 1500)
+    host.put(key, "control", place, "did:teo", "pause", None)
+    await until(lambda: len(heard) == 2)
+    assert heard == [
+        ControlPress(call, "did:maren", "seek", 1.5),
+        ControlPress(call, "did:teo", "pause"),
+    ]
+
+
 # ── With it ────────────────────────────────────────────────────────────────
 
 
@@ -306,7 +332,7 @@ async def test_a_broadcast_tells_what_happens(film: str) -> None:
     await tv.play(sound, audio_only=True)
     assert (tv.state, tv.source) == ("playing", sound)
     await until(lambda: "ended" in said)
-    await tv.play(film, allow_files=True)
+    await tv.play(film, allow_files=True, controls=["pause", "seek"])
     assert (tv.can_seek, tv.can_pause, tv.is_live, tv.calls) == (True, True, False, [])
     assert tv.duration and 9.9 < tv.duration < 10.1
     # Listeners have heard of it when these return.

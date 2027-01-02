@@ -10,7 +10,7 @@ use tokio::time::sleep;
 
 use super::*;
 use crate::call::fake::{FakeCall, Seen};
-use crate::call::{ASK_TOPIC, WANT_TOPIC};
+use crate::call::{ASK_TOPIC, CONTROL_TOPIC, WANT_TOPIC};
 
 /// What the tests play, made once.
 fn dir() -> &'static PathBuf {
@@ -90,6 +90,9 @@ fn listener() -> (Events, OnPlayerEvent) {
             PlayerEvent::Attached(_) => "attached".into(),
             PlayerEvent::Detached(_, error) => format!("detached {:?}", error.map(|e| e.code)),
             PlayerEvent::Viewers(_, watching) => format!("viewers {watching}"),
+            PlayerEvent::Control(_, did, press) => {
+                format!("{did} {} {:?}", press.action, press.position)
+            }
         };
         list.lock().unwrap().push(text);
     });
@@ -223,6 +226,37 @@ async fn plays_a_file_in_real_time_and_tells_where_it_is() {
     call.with(|seen| assert_eq!(seen.tracks[0].size, (428, 240)));
     player.stop().await;
     assert!(call.open().is_empty());
+}
+
+#[tokio::test]
+async fn keeps_the_picture_there_while_paused_also_after_a_jump() {
+    let _turn = BUSY.acquire().await;
+    let call = FakeCall::new();
+    let (player, _) = player(&call);
+    player.play(file("film.mp4"), small(), 1).await.unwrap();
+    wait(500).await;
+    player.pause().unwrap();
+    let paused = call.count(true);
+    until("the same again", || call.count(true) > paused + 2).await;
+    // Someone may come at any time, so there is always another keyframe.
+    let stills = call.pictures().split_off(paused);
+    assert!(stills[0].keyframe && stills[1..].iter().any(|own| own.keyframe));
+    wait(700).await;
+    assert!(call.count(true) <= paused + 4);
+
+    let jumped = call.count(true);
+    player.seek(20_000.0).unwrap();
+    until("the picture there", || call.count(true) > jumped + 1).await;
+    assert_eq!(player.state(), PlayerState::Paused);
+
+    let resumed = call.count(true);
+    player.resume();
+    wait(700).await;
+    let all = call.pictures();
+    assert!(all.len() > resumed + 8);
+    assert!(all[resumed..].iter().take(2).any(|own| own.keyframe));
+    assert!(all.windows(2).all(|two| two[1].at > two[0].at));
+    player.stop().await;
 }
 
 #[tokio::test]
@@ -565,6 +599,84 @@ async fn offers_every_version_in_its_own_format() {
 }
 
 #[tokio::test]
+async fn tells_where_it_is_and_what_viewers_press() {
+    let _turn = BUSY.acquire().await;
+    let call = FakeCall::new();
+    let (player, events) = player(&call);
+    let wanted = PlayOptions {
+        controls: vec!["next".into(), "pause".into(), "seek".into()],
+        ..small()
+    };
+    player.play(file("film.mkv"), wanted, 1).await.unwrap();
+    let manifest = call.manifest();
+    assert_eq!(manifest["controls"], json!(["pause", "seek", "next"]));
+    let states = |who: Option<&str>| -> Vec<(String, f64)> {
+        call.with(|seen| {
+            let told = seen.told.iter();
+            let mine = told
+                .filter(|(to, topic, _)| to.as_deref() == who && *topic == "slyng.stream.state");
+            mine.map(|(.., state)| {
+                assert!(state["duration"].as_f64().unwrap() > 1000.0);
+                let position = state["position"].as_f64().unwrap();
+                (state["state"].as_str().unwrap().into(), position)
+            })
+            .collect()
+        })
+    };
+    until("playing", || {
+        states(None).last().is_some_and(|last| last.0 == "playing")
+    })
+    .await;
+    // It goes out a moment later.
+    let last = async |who: Option<&str>, is_so: &dyn Fn(&(String, f64)) -> bool| {
+        until("the state", || states(who).last().is_some_and(is_so)).await;
+    };
+    player.pause().unwrap();
+    last(None, &|now| now.0 == "paused").await;
+    player.seek(5000.0).unwrap();
+    last(None, &|now| *now == ("paused".into(), 5000.0)).await;
+    call.say("late", ASK_TOPIC, Value::Null);
+    last(Some("late"), &|now| *now == ("paused".into(), 5000.0)).await;
+
+    let press = |who: &str, action: &str, position: Value| {
+        let control = json!({
+            "type": "slyng.stream-control/0.1",
+            "stream": manifest["stream"],
+            "action": action,
+            "position": position,
+        });
+        call.say(who, CONTROL_TOPIC, control);
+    };
+    events.lock().unwrap().clear();
+    press("maren", "resume", Value::Null);
+    press("maren", "seek", json!(3000));
+    press("maren", "seek", json!(1e12));
+    // Not offered, and nothing that makes sense.
+    press("maren", "previous", Value::Null);
+    press("maren", "stop", Value::Null);
+    press("maren", "seek", json!(-1));
+    press("maren", "seek", json!("1"));
+    for _ in 0..20 {
+        press("teo", "next", Value::Null);
+    }
+    let end = player.duration();
+    let heard = std::mem::take(&mut *events.lock().unwrap());
+    let seek = format!("maren seek {end:?}");
+    assert_eq!(
+        heard[..3],
+        ["maren resume None", "maren seek Some(3000.0)", &seek]
+    );
+    assert_eq!(heard[3..], vec!["teo next None"; 10]);
+    // It is up to the bot, so nothing has happened.
+    assert_eq!(player.state(), PlayerState::Paused);
+    player.stop().await;
+
+    let wanted = options(json!({ "controls": ["dance"] }));
+    let error = player.play(file("film.mkv"), wanted, 2).await.unwrap_err();
+    assert_eq!(error.code, "invalid");
+}
+
+#[tokio::test]
 async fn sends_subtitles_to_those_who_want_them() {
     let _turn = BUSY.acquire().await;
     let call = FakeCall::new();
@@ -650,8 +762,22 @@ async fn a_broadcast_is_read_and_encoded_once_for_all_its_calls() {
     let before = calls[0].count(true);
     calls[0].call.resume();
     until("the first again", || calls[0].count(true) > before + 5).await;
-    let back = &calls[0].pictures()[before];
-    assert!(back.keyframe && calls[1].pictures().iter().any(|own| Arc::ptr_eq(own, back)));
+    let (own, others) = (calls[0].pictures(), calls[1].pictures());
+    let is_shared = |own: &&Arc<Frame>| others.iter().any(|other| Arc::ptr_eq(own, other));
+    assert!(own[before..].iter().find(is_shared).unwrap().keyframe);
+
+    // Also if what it gets then is older than the picture it stood at.
+    calls[0].call.pause().unwrap();
+    for feed in &mut tv.lock().session.as_mut().unwrap().feeds {
+        if feed.call == calls[0].call {
+            feed.pictures[0].last_at = now() + 60_000.0;
+        }
+    }
+    calls[0].call.resume();
+    let before = calls[0].count(true);
+    until("the first once more", || calls[0].count(true) > before + 20).await;
+    let own = calls[0].pictures();
+    assert!(own.windows(2).all(|two| two[1].time > two[0].time));
     assert!(!calls[0].call.can_seek());
     assert_eq!(code(calls[0].call.seek(1000.0)), "shared");
 

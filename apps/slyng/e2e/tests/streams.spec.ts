@@ -101,7 +101,8 @@ test('a bot offers formats, sizes, sound tracks and subtitles, and each viewer p
 	await join(hers);
 	const bot = startCallBot(token, space.channels.Cinema, {
 		SOURCE: film,
-		VERSIONS: JSON.stringify(VERSIONS)
+		VERSIONS: JSON.stringify(VERSIONS),
+		CONTROLS: 'pause,seek'
 	});
 	const runs = (...encoders: string[]) =>
 		expect.poll(() => bot.encoders(), { timeout: 25_000 }).toEqual(encoders);
@@ -170,6 +171,25 @@ test('a bot offers formats, sizes, sound tracks and subtitles, and each viewer p
 			expect(Math.abs(await subtitleDelay(hers, 'English'))).toBeLessThan(IN_TIME);
 			await choose(hers, 'Subtitles', 'Off');
 			await expect(hers.getByTestId('subtitles')).toHaveCount(0);
+		});
+
+		await test.step('the buttons on the picture, which work for everyone', async () => {
+			await hers.keyboard.press('Escape');
+			const [bar, other] = [hers, his].map((page) => page.getByRole('group', { name: 'Playback' }));
+			await bar.getByRole('button', { name: 'Pause' }).click();
+			await expect(other.getByRole('button', { name: 'Play' })).toBeVisible();
+			await expect.poll(() => bot.last?.state).toBe('paused');
+			await bar.getByRole('slider', { name: 'Position' }).fill('30');
+			await hers.screenshot({ path: test.info().outputPath('controls.png') });
+			// His picture is too small for the slider until he makes it bigger.
+			await his.screenshot({ path: test.info().outputPath('controls-small.png') });
+			await his.getByTitle('Expand').first().click({ force: true });
+			await expect(other.getByRole('slider', { name: 'Position' })).toHaveValue('30');
+			await his.getByTitle('Fullscreen').click({ force: true });
+			await his.getByTitle('Leave fullscreen').click();
+			await bar.getByRole('button', { name: 'Play' }).click();
+			await expect.poll(() => bot.last?.state).toBe('playing');
+			await shows(hers, 1280);
 		});
 
 		await test.step('on a phone and with the keyboard', async () => {

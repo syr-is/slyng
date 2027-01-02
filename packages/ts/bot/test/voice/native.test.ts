@@ -37,7 +37,8 @@ describe('calls in Rust', () => {
 			...['activeFeeds', 'prepare', 'launch', 'readSubtitles', 'read', 'share', 'begin', 'offer'],
 			...['isFed', 'keep', 'tellViewers', 'encodeWatched', 'sendPicture', 'write', 'stopEncoders'],
 			...['sendSound', 'encode', 'scale', 'tick', 'finished', 'watch', 'later', 'kill', 'fail'],
-			...['drop', 'unshare', 'set']
+			...['drop', 'unshare', 'set', 'isPaused', 'keepStill', 'needsStill', 'writePicture'],
+			...['press', 'left', 'stateIn', 'sendState', 'controls']
 		];
 		// These only put others of them together.
 		const both = ['broadcast', 'play', 'position', 'isLive', 'stop'];
@@ -63,6 +64,12 @@ describe.skipIf(!isThere)('a broadcast in Rust', { timeout: 20_000 }, () => {
 	});
 	afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+	it('refuses buttons that do not exist, as the other one does', async () => {
+		const tv = await new Client({ url, media: 'native' }).createBroadcast();
+		const controls = ['dance'] as never;
+		await expect(tv.play(film, { allowFiles: true, controls })).rejects.toThrow(RangeError);
+	});
+
 	it('tells what happens the way the other one does', async () => {
 		const client = new Client({ url, media: 'native' });
 		const tv = await client.createBroadcast();
@@ -77,7 +84,7 @@ describe.skipIf(!isThere)('a broadcast in Rust', { timeout: 20_000 }, () => {
 		await tv.play(source, { audioOnly: true });
 		expect([tv.state, tv.source]).toEqual(['playing', source]);
 		await new Promise<void>((done) => tv.once('ended', done));
-		await tv.play(film, { allowFiles: true });
+		await tv.play(film, { allowFiles: true, controls: ['pause', 'seek'] });
 		expect([tv.canSeek, tv.canPause, tv.isLive, tv.calls]).toEqual([true, true, false, []]);
 		expect(tv.duration).toBeGreaterThan(9_900);
 		// Listeners have heard of it when these return.

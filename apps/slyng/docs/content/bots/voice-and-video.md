@@ -210,7 +210,7 @@ function rejoin(call: VoiceConnection, broadcast: Broadcast) {
 
 ### Who controls it
 
-That is up to your bot. Slyng has no buttons or commands for playing, and decides nothing about them. A broadcast belongs to no call, so you can make and control it from anywhere: a command in another channel or server, a button, a timer or your own website. It also goes on when no call is attached.
+That is up to your bot. Slyng has no commands for playing and decides nothing about who may pause or jump. It can show [buttons on the picture](#buttons-on-the-picture) if you ask for them, and tells your bot who pressed one. A broadcast belongs to no call, so you can make and control it from anywhere: a command in another channel or server, a button, a timer or your own website. It also goes on when no call is attached.
 
 One possibility is a master channel. Here, what people write in the text channel `control-room` changes the broadcast for every voice channel that shows it:
 
@@ -282,19 +282,20 @@ A `Player` and a `Broadcast` have the same methods, properties and events. A cal
 | `player.canSeek`, `canPause`  | Whether `seek()` and `pause()` work with what is on               |
 | `player.isWatched()`          | Whether anyone watches the picture                                |
 
-Seeking works for files and web addresses with a known length. For anything else it throws a `PlayerError` with the code `not_seekable`. Pausing works for everything except live sources that can't be opened again, such as a Node.js stream with `live: true`. Those throw `not_pausable`. Someone who joins while a video is paused sees no picture until it goes on.
+Seeking works for files and web addresses with a known length. For anything else it throws a `PlayerError` with the code `not_seekable`. Pausing works for everything except live sources that can't be opened again, such as a Node.js stream with `live: true`. Those throw `not_pausable`. While a video is paused, the picture stays there, also for someone who joins. The library sends it again once a second for that.
 
 On a call these are `call.playerState`, `position`, `isLive`, `canSeek` and `canPause`. `call.broadcast` is the broadcast it shows, or `null`.
 
-| Event                            | When                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `playing`, `paused`, `buffering` | The state changed                                                           |
-| `seeked`, with the position      | `seek()` was called                                                         |
-| `sourceChange`, with the source  | Something else was put on, or `null` when nothing is on anymore             |
-| `ended`                          | It played to the end                                                        |
-| `error`                          | It broke off for good                                                       |
-| `attached`, `detached`           | A call gets this now, or doesn't anymore. `detached` may come with an error |
-| `viewers`, `{ call, watching }`  | Someone in this call started to watch the picture, or the last one stopped  |
+| Event                            | When                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `playing`, `paused`, `buffering` | The state changed                                                            |
+| `seeked`, with the position      | `seek()` was called                                                          |
+| `sourceChange`, with the source  | Something else was put on, or `null` when nothing is on anymore              |
+| `ended`                          | It played to the end                                                         |
+| `error`                          | It broke off for good                                                        |
+| `attached`, `detached`           | A call gets this now, or doesn't anymore. `detached` may come with an error  |
+| `viewers`, `{ call, watching }`  | Someone in this call started to watch the picture, or the last one stopped   |
+| `control`                        | Someone pressed one of the [buttons on the picture](#buttons-on-the-picture) |
 
 For a queue, play the next one on `ended`. `sourceChange` also comes when the bot leaves the call or shows a broadcast there, and then `play()` is refused with `left` or `stopped`.
 
@@ -349,7 +350,59 @@ It is a request to the viewers' apps, not a protection. Whoever can watch a stre
 
 This is for live streams with a picture only. The library finds out by itself whether an address is live. Set `live: true` if you know better, for example for a camera that you read through a Node.js stream.
 
-A film or a playlist is different: everyone watches the same moment together, so viewers have no control of their own. If people should be able to jump in it, offer that in your bot, with a command, a button or a [dashboard](/bots/dashboards). Your bot decides who may, and calls `seek()`. That moves everyone in the call, or in all calls of a broadcast.
+A film or a playlist is different: everyone watches the same moment together, so nobody can jump in it just for themselves. If people should be able to jump in it, offer that in your bot, with [buttons on the picture](#buttons-on-the-picture), a command or a [dashboard](/bots/dashboards). Your bot decides who may, and calls `seek()`. That moves everyone in the call, or in all calls of a broadcast.
+
+## Buttons on the picture
+
+Viewers can get a bar on the picture, with buttons for pausing, jumping and changing to the next thing. Say which ones you want with `controls`. Without it there are none.
+
+Pressing one does nothing but cause the event `control` in your bot. You decide whether this person may, and then do it:
+
+```typescript
+import type { VoiceChannel } from '@slyng/bot';
+import { Broadcast } from '@slyng/bot/voice';
+
+async function filmNight(channel: VoiceChannel, films: string[]) {
+	const broadcast = new Broadcast();
+	broadcast.attach(await channel.join());
+	const next = async () => {
+		const film = films.shift();
+		if (film) await broadcast.play(film, { controls: ['pause', 'seek', 'next'] });
+		else await broadcast.stop();
+	};
+
+	broadcast.on('control', async ({ did, action, position }) => {
+		// Here, whoever is in the voice channel may.
+		if (!channel.voiceStates.has(did)) return;
+		try {
+			if (action === 'pause') broadcast.pause();
+			if (action === 'resume') broadcast.resume();
+			if (action === 'seek') broadcast.seek(position!);
+			if (action === 'next') await next();
+		} catch (error) {
+			console.error(error);
+		}
+	});
+	broadcast.on('ended', () => void next().catch(console.error));
+	broadcast.on('error', console.error);
+	await next();
+}
+```
+
+| In `controls` | What viewers get                                                               | `action`          |
+| ------------- | ------------------------------------------------------------------------------ | ----------------- |
+| `pause`       | A button to pause and go on                                                    | `pause`, `resume` |
+| `seek`        | 10 seconds back, 30 forward, and a slider with the time. `position` says where | `seek`            |
+| `next`        | A button for the next one                                                      | `next`            |
+| `previous`    | A button for the one before                                                    | `previous`        |
+
+The event also has `call`, which says where it was pressed. In a broadcast, `broadcast.pause()` pauses for everyone and `call.pause()` only there.
+
+- The library leaves out `pause` and `seek` if what is on can't do that. `next` and `previous` are always there if you ask for them.
+- The bar shows what your bot does, not what someone pressed. If you ignore a press, the app stops waiting after five seconds.
+- The library ignores what you didn't offer, and more than 10 presses by one person in 5 seconds.
+- In a live stream that viewers can go back in, the bar for [going back](#going-back-in-a-live-stream) takes this place. With `rewind: 0` they get your buttons instead.
+- Older apps don't show the buttons, so keep a command for the same things.
 
 ## Size and quality
 

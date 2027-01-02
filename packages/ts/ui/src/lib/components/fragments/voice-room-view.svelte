@@ -8,6 +8,7 @@
 	import CallMemberStatus from './call-member-status.svelte';
 	import PushToTalkButton from './push-to-talk-button.svelte';
 	import RewindBar from './rewind-bar.svelte';
+	import StreamBar from './stream-bar.svelte';
 	import StreamMenu from './stream-menu.svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
@@ -287,6 +288,7 @@
 	{@const fit = tile.kind === 'screen' && !tile.isSelf ? FITS[getFit()] : 'object-contain'}
 	{@const rewind = tile.kind === 'screen' && !tile.isSelf ? getRewind(tile.userId) : null}
 	{@const canRewind = !!rewind && (rewind.available >= MIN_REWIND || rewind.behind > 0)}
+	{@const remote = !canRewind && stream?.remote?.state ? stream.remote : null}
 	{@const text = rewind?.behind ? stream?.subtitles && rewind.text : stream?.text}
 	<div class="@container relative h-full w-full" use:measure={stream}>
 		{#if tile.stream}
@@ -304,12 +306,14 @@
 			<canvas class="absolute inset-0 h-full w-full bg-black {fit}" data-testid="rewound" use:rewind.show></canvas>
 		{/if}
 		{#if text}
-			<p class="pointer-events-none absolute inset-x-2 {canRewind ? 'bottom-20' : 'bottom-9'} text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
+			<p class="pointer-events-none absolute inset-x-2 {!canRewind && !remote ? 'bottom-9' : barStays ? 'bottom-28' : 'bottom-20'} text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
 				<span class="whitespace-pre-line rounded bg-black/75 box-decoration-clone px-2 py-0.5">{text}</span>
 			</p>
 		{/if}
 		{#if rewind && canRewind}
 			<RewindBar {rewind} class="inset-x-2 mx-auto max-w-xl {barPlace} {barStays || rewind.behind ? '' : `${ON_HOVER} focus-within:opacity-100`}" />
+		{:else if remote}
+			<StreamBar {remote} class="inset-x-2 mx-auto max-w-xl {barPlace} {barStays || remote.waiting || remote.state?.state === 'paused' ? '' : `${ON_HOVER} focus-within:opacity-100`}" />
 		{/if}
 	</div>
 {/snippet}

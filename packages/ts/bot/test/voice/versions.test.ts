@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STREAM_TOPICS, type StreamManifest } from '@slyng/call-keys';
+import { readStreamState, STREAM_TOPICS, type StreamManifest } from '@slyng/call-keys';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Call, VideoOptions } from '../../src/voice/call';
 import { isKeyframe } from '../../src/voice/frame-crypto';
@@ -185,6 +185,50 @@ describe('versions of a stream', { timeout: 20_000, retry: process.env.CI ? 2 : 
 			to: null,
 			message: { type: 'slyng.stream-end/0.1', stream: call.manifest.stream }
 		});
+	});
+
+	it('tells where it is, and what viewers press', async () => {
+		await player.play(film, { ...files, height: 120, controls: ['next', 'seek', 'pause'] });
+		const { stream, controls } = call.manifest;
+		expect(controls).toEqual(['pause', 'seek', 'next']);
+		const states = (to: string | null = null) =>
+			call.told
+				.filter((t) => t.to === to && t.topic === STREAM_TOPICS.state)
+				.map((t) => readStreamState(t.message)!);
+		expect(states().at(-1)).toMatchObject({ stream, state: 'playing' });
+		expect(states().at(-1)!.duration).toBeGreaterThan(7000);
+		player.pause();
+		expect(states().at(-1)).toMatchObject({ state: 'paused' });
+		player.seek(5000);
+		expect(states().at(-1)).toMatchObject({ state: 'paused', position: 5000 });
+		call.viewers.emit('message', 'late', STREAM_TOPICS.ask, null);
+		expect(states('late')).toMatchObject([{ state: 'paused', position: 5000 }]);
+
+		const heard: unknown[] = [];
+		player.on('control', ({ call: _, ...press }) => heard.push(press));
+		const press = (did: string, action: string, more = {}) =>
+			call.viewers.emit('message', did, STREAM_TOPICS.control, {
+				type: 'slyng.stream-control/0.1',
+				stream,
+				action,
+				...more
+			});
+		press('maren', 'resume');
+		press('maren', 'seek', { position: 3000 });
+		press('maren', 'seek', { position: 1e12 });
+		// Not offered, of another stream, and nothing that makes sense.
+		press('maren', 'previous');
+		press('maren', 'pause', { stream: 'x'.repeat(24) });
+		press('maren', 'seek');
+		for (let i = 0; i < 20; i++) press('teo', 'next');
+		expect(heard).toEqual([
+			{ did: 'maren', action: 'resume' },
+			{ did: 'maren', action: 'seek', position: 3000 },
+			{ did: 'maren', action: 'seek', position: player.duration },
+			...Array.from({ length: 10 }, () => ({ did: 'teo', action: 'next' }))
+		]);
+		// It is up to the bot, so nothing has happened.
+		expect(player.state).toBe('paused');
 	});
 
 	it('refuses what it can not offer', async () => {

@@ -7,7 +7,10 @@
 
 import { EventEmitter } from 'node:events';
 import {
+	STREAM_CONTROLS,
 	STREAM_LIMITS,
+	type StreamAction,
+	type StreamControls,
 	type StreamPicture,
 	type StreamSound,
 	type StreamSubtitles
@@ -94,6 +97,22 @@ export interface PlayOptions extends SourceOptions {
 	 * 0 is not at all. Without this, it is up to them. Nothing for anything else.
 	 */
 	rewind?: number;
+	/**
+	 * Buttons that viewers get on the picture. Pressing one only causes `control`,
+	 * and you decide what comes of it. Without this there are none. `pause` and
+	 * `seek` are left out for what can't do that.
+	 */
+	controls?: StreamControls[];
+}
+
+/** Someone pressed a button on the picture. Nothing has happened yet. */
+export interface ControlPress {
+	call: Call;
+	/** Who it was. Check whether they may. */
+	did: string;
+	action: StreamAction;
+	/** Where to, in milliseconds. Only for `seek`. */
+	position?: number;
 }
 
 export type PlayerState = 'idle' | 'buffering' | 'playing' | 'paused';
@@ -117,6 +136,8 @@ export interface PlayerEvents {
 	detached: [call: Call, error: PlayerError | null];
 	/** Someone in this call started to watch the picture, or the last one stopped. */
 	viewers: [change: { call: Call; watching: boolean }];
+	/** Someone pressed one of the `controls`. It is up to you whether they may. */
+	control: [press: ControlPress];
 }
 
 const PACKET_MS = 20;
@@ -129,6 +150,8 @@ const MAX_RETRIES = 8;
 const STEADY_MS = 30_000;
 /** Older sound than this is of no use anymore. */
 const LATE_MS = 500;
+/** How often a picture that stands still is sent. Every second one is a keyframe. */
+const STILL_MS = 1000;
 const PICTURE = 'picture';
 const NO_PICTURE =
 	'There is no picture from here on. Start earlier, or play only the sound of this';
@@ -157,6 +180,32 @@ interface FeedPicture {
 	watched?: boolean;
 	/** It has had a keyframe to build on. */
 	begun: boolean;
+	/** When the last picture was for. The next one can't be before it. */
+	lastAt: number;
+}
+
+/**
+ * The picture a paused call stands still at. It is sent again and again, for
+ * those who come later or whose app takes another version.
+ */
+class Still {
+	readonly encoders: (PictureEncoder | undefined)[] = [];
+	private count = 0;
+
+	constructor(readonly item: Encoded) {}
+
+	/** Once more, in the versions there are encoders for. */
+	repeat(): void {
+		const time = this.count++ * STILL_MS;
+		for (const encoder of this.encoders) {
+			encoder?.feed({ data: this.item.data, time });
+			encoder?.show(time, performance.now());
+		}
+	}
+
+	stop(): void {
+		for (const encoder of this.encoders.splice(0)) encoder?.stop();
+	}
 }
 
 /** What one call gets of a session. */
@@ -170,6 +219,8 @@ interface Feed {
 	sharing: boolean;
 	/** As last told with `viewers`. */
 	watching: boolean;
+	/** Until it goes on, and the first picture after that is there. */
+	still?: Still;
 }
 
 /** A call that gets this, also while nothing plays. */
@@ -215,8 +266,14 @@ interface Session {
 	/** The one whose first picture is there, which is never `decoded` right after a seek. */
 	ready?: Decoded;
 	playout?: Playout;
+	/** Where a seek goes, until `playout` is there as well. */
+	goal?: number;
 	/** Readers waiting for room. */
 	waiting: (() => void)[];
+	/** The bare picture that was due last. */
+	shown?: Encoded;
+	stills: Set<Still>;
+	stillTimer?: NodeJS.Timeout;
 	lastData: number;
 	playingSince: number;
 	failures: number;
@@ -340,6 +397,7 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		// It goes on with what is on by then, which needs a keyframe.
 		for (const picture of session?.feeds.get(call)?.pictures ?? []) picture.begun = false;
 		if (session) this.encodeWatched(session);
+		session?.feeds.get(call)?.sender.sendState();
 	}
 
 	/** @internal */
@@ -408,6 +466,8 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 				'The minutes to go back can only be a number from 0. Without it, it is up to the viewer'
 			);
 		}
+		const unknown = options.controls?.find((control) => !STREAM_CONTROLS.includes(control));
+		if (unknown !== undefined) throw new RangeError(`There is no control called ${unknown}`);
 		const single = { codec: 'vp8' as const, width, height, fps: options.fps };
 		const versions = options.audioOnly
 			? []
@@ -429,6 +489,7 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			duration: null,
 			paused: false,
 			waiting: [],
+			stills: new Set(),
 			lastData: performance.now(),
 			playingSince: 0,
 			failures: 0,
@@ -463,6 +524,12 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		session.paused = true;
 		session.playout?.hold('paused');
 		if (session.live && session.input.remote) this.kill(session);
+		// They are ahead already. It goes on with new ones, from a keyframe.
+		this.stopEncoders(session);
+		for (const { pictures } of session.feeds.values()) {
+			for (const picture of pictures) picture.begun = false;
+		}
+		this.keepStill(session);
 		this.set('paused');
 	}
 
@@ -473,6 +540,7 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		session.lastData = performance.now();
 		this.set('buffering');
 		if (session.decoded) {
+			this.encodeWatched(session);
 			session.playout?.release('paused');
 			this.tick();
 		} else if (session.playout) {
@@ -494,8 +562,11 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		this.kill(session);
 		for (const timer of session.timers) clearTimeout(timer);
 		session.timers.clear();
-		if (!session.paused) this.set('buffering');
 		const to = Math.min(Math.max(0, position), session.duration!);
+		session.goal = to;
+		// Otherwise `set` tells the viewers.
+		if (session.paused || this.current === 'buffering') this.sendState(session);
+		if (!session.paused) this.set('buffering');
 		this.launch(session, to);
 		this.emit('seeked', to);
 	}
@@ -533,6 +604,7 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		const { picture, sounds, subtitles, options, input } = session;
 		clearTimeout(session.retry);
 		this.stopEncoders(session);
+		session.shown = undefined;
 		const inside = subtitles.filter(({ options }) => 'index' in options);
 		for (const track of inside) track.cues = [];
 		const { stream, env, anyInput } = input;
@@ -563,10 +635,14 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 				bulky: PICTURE,
 				send: (name, item, at) => {
 					if (name !== PICTURE) this.sendSound(session, names.indexOf(name), item, at);
-					else for (const { encoder } of session.versions) encoder?.show(item.time, at);
+					else {
+						session.shown = item;
+						for (const { encoder } of session.versions) encoder?.show(item.time, at);
+					}
 				}
 			});
 			session.playout = playout;
+			session.goal = undefined;
 			playout.hold('outputs');
 			if (session.paused) playout.hold('paused');
 			const isAway = [...this.attached.keys()].some((call) => !call.isConnected);
@@ -674,8 +750,14 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		const watched = isLate ? undefined : true;
 		const feed: Feed = {
 			call,
-			sender: new StreamSender(call),
-			pictures: session.versions.map(() => ({ watched, begun: false })),
+			sender: new StreamSender(call, {
+				state: () => this.stateIn(session, call),
+				pressed: (did, action, position) => {
+					const where = position === undefined ? {} : { position };
+					this.emit('control', { call, did, action, ...where });
+				}
+			}),
+			pictures: session.versions.map(() => ({ watched, begun: false, lastAt: 0 })),
 			sounds: session.sounds.map(() => ({})),
 			sharing: false,
 			watching: false
@@ -695,6 +777,22 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		this.encodeWatched(session);
 		// It may have moved on to another part of the source meanwhile.
 		this.begin(session);
+	}
+
+	private stateIn(session: Session, call: Call) {
+		const state = this._isPausedIn(call) ? 'paused' : this.current;
+		if (this.session !== session || state === 'idle') return null;
+		return { state, position: session.goal ?? this.position, duration: this.duration };
+	}
+
+	private sendState(session: Session): void {
+		for (const { sender } of session.feeds.values()) sender.sendState();
+	}
+
+	/** Without those that what is on can't do. */
+	private controls({ options }: Session): StreamControls[] {
+		const can = { pause: this.canPause, seek: this.canSeek, next: true, previous: true };
+		return STREAM_CONTROLS.filter((control) => can[control] && options.controls?.includes(control));
 	}
 
 	private isFed(session: Session, feed: Feed): boolean {
@@ -738,7 +836,8 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			subtitles: subtitles.map(({ options }, i) => {
 				return { id: `s${i + 1}`, ...about(options), kind: options.kind ?? 'subtitles' };
 			}),
-			...(session.live && { live: true, rewind: session.options.rewind })
+			...(session.live && { live: true, rewind: session.options.rewind }),
+			...(session.options.controls && { controls: this.controls(session) })
 		};
 		if (!this.isFed(session, feed)) return;
 		sender.start(offer);
@@ -766,6 +865,7 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 
 	/** Encodes what somebody watches in any of the calls, and nothing else. */
 	private encodeWatched(session: Session): void {
+		if (session.paused) return this.keepStill(session);
 		const { size, playout, versions, options } = session;
 		if (this.session !== session || !session.decoded || !size || !playout) return;
 		// After a seek, what is there until the first picture is from before.
@@ -793,6 +893,71 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 				for (const item of playout.queued(PICTURE)) offered.encoder.feed(item);
 			}
 		});
+		this.keepStill(session);
+	}
+
+	private isPaused(session: Session, { call }: Feed): boolean {
+		return session.paused || !!this.attached.get(call)?.paused;
+	}
+
+	/** Sends paused calls the picture they stand at, until they have a new one. */
+	private keepStill(session: Session): void {
+		clearTimeout(session.stillTimer);
+		const { size, versions, options, playout, stills } = session;
+		if (this.session !== session || !size) return;
+		const isReady = session.ready === session.decoded;
+		const now = session.shown ?? (isReady ? playout?.queued(PICTURE)[0] : undefined);
+		const feeds = [...session.feeds.values()];
+		for (const feed of feeds) {
+			if (!this.isPaused(session, feed)) {
+				if (feed.pictures.every((p) => p.begun || !p.watched)) feed.still = undefined;
+				continue;
+			}
+			// Jumping moves those that are paused together, but not a call of its own.
+			const isAlone = this.attached.get(feed.call)?.paused;
+			if (!now || (feed.still && (isAlone || feed.still.item === now))) continue;
+			feed.still = [...stills].find(({ item }) => item === now) ?? new Still(now);
+			stills.add(feed.still);
+		}
+		for (const still of stills) {
+			const mine = feeds.filter((feed) => feed.still === still);
+			versions.forEach(({ version }, i) => {
+				const isWanted = mine.some((feed) => this.needsStill(session, feed, i));
+				if (!isWanted) {
+					still.encoders[i]?.stop();
+					still.encoders[i] = undefined;
+				}
+				still.encoders[i] ??= !isWanted
+					? undefined
+					: new PictureEncoder(
+							size,
+							{ ...fitted(version, size), fps: 1000 / STILL_MS },
+							(data, at) => {
+								for (const feed of session.feeds.values()) {
+									if (feed.still !== still || !this.needsStill(session, feed, i)) continue;
+									this.writePicture(feed.pictures[i], data, at);
+								}
+							},
+							// What is already on the screen stays there.
+							() => {},
+							options.ffmpeg
+						);
+			});
+			if (mine.length) still.repeat();
+			else {
+				still.stop();
+				stills.delete(still);
+			}
+		}
+		if (stills.size) {
+			session.stillTimer = setTimeout(() => this.keepStill(session), STILL_MS);
+			session.stillTimer.unref();
+		}
+	}
+
+	private needsStill(session: Session, feed: Feed, version: number): boolean {
+		const { output, watched, begun } = feed.pictures[version];
+		return !!output && watched !== false && (this.isPaused(session, feed) || !begun);
 	}
 
 	/**
@@ -807,8 +972,13 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 			const picture = pictures[version];
 			if (!picture.output || picture.watched === false) continue;
 			if (!picture.begun && !(keyframe ??= isKeyframe(data, codec))) continue;
-			picture.begun = this.write(picture.output, data, at);
+			picture.begun = this.writePicture(picture, data, at);
 		}
+	}
+
+	private writePicture(picture: FeedPicture, data: Uint8Array, at: number): boolean {
+		picture.lastAt = Math.max(at, picture.lastAt + 1);
+		return this.write(picture.output!, data, picture.lastAt);
 	}
 
 	/** Trouble in one call is no reason to keep it from the others. */
@@ -967,6 +1137,9 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 		this.kill(session);
 		for (const timer of session.timers) clearTimeout(timer);
 		clearTimeout(this.tickTimer);
+		clearTimeout(session.stillTimer);
+		for (const still of session.stills) still.stop();
+		session.stills.clear();
 		this.session = null;
 		for (const feed of session.feeds.values()) this.unshare(feed);
 		session.feeds.clear();
@@ -998,7 +1171,9 @@ export abstract class Playback extends EventEmitter<PlayerEvents> {
 	private set(state: PlayerState): void {
 		if (this.current === state) return;
 		this.current = state;
-		if (state !== 'idle') this.emit(state);
+		if (state === 'idle') return;
+		if (this.session) this.sendState(this.session);
+		this.emit(state);
 	}
 }
 

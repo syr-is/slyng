@@ -450,7 +450,7 @@ export class Call extends EventEmitter<CallEvents> {
 
 	private async hear(from: string, topic: string | undefined, payload: Uint8Array): Promise<void> {
 		if (topic === STREAM_TOPICS.ask) this.viewers.emit('message', from, topic, null);
-		if (topic !== STREAM_TOPICS.want) return;
+		if (topic !== STREAM_TOPICS.want && topic !== STREAM_TOPICS.control) return;
 		const message = await this.box.open(from, topic, payload);
 		if (message) this.viewers.emit('message', from, topic, message);
 	}

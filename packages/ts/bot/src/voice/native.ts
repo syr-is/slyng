@@ -349,7 +349,10 @@ abstract class PlaybackInRust extends Playback implements Target {
 		else if (name === 'attached') values = [call()];
 		else if (name === 'detached') values = [call(), values[1] ? why(values[1]) : null];
 		else if (name === 'viewers') values = [{ call: call(), watching: values[1] }];
-		else if (name === 'sourceChange') {
+		else if (name === 'control') {
+			const [, did, action, position] = values;
+			values = [{ call: call(), did, action, ...(position !== null && { position }) }];
+		} else if (name === 'sourceChange') {
 			const source = this.putOn.get(values[0] as number) ?? null;
 			for (const tag of this.putOn.keys()) {
 				if (tag !== this.native.source) this.putOn.delete(tag);
