@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
-	import { Volume2, Maximize2, Minimize2 } from '@lucide/svelte';
+	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
+	import { Portal } from 'bits-ui';
+	import { Volume2, Maximize2, Minimize2, RotateCwSquare } from '@lucide/svelte';
+	import { awake } from './awake';
 	import DashboardButton from './dashboards/dashboard-button.svelte';
 	import CallEncryption from './call-encryption.svelte';
 	import CallMemberMenu from './call-member-menu.svelte';
@@ -103,7 +105,12 @@
 		return result;
 	});
 
-	const ON_HOVER = 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 tap:opacity-100';
+	// Without a mouse, a tap on the picture shows these for a while. See `awake.ts`.
+	const ON_TAP = 'tap:pointer-events-none tap:in-data-awake:pointer-events-auto tap:in-data-awake:opacity-100';
+	const ON_HOVER = `opacity-0 transition-opacity focus-visible:opacity-100 has-[:focus-visible]:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 ${ON_TAP}`;
+	/** Always there with a mouse. */
+	const STAYS = `transition-opacity tap:opacity-0 has-[:focus-visible]:tap:opacity-100 ${ON_TAP}`;
+	const hasMouse = () => !matchMedia('(hover: none)').matches;
 	/** In seconds. With less, there is nothing to go back to yet. */
 	const MIN_REWIND = 5;
 	const FITS = { contain: 'object-contain', cover: 'object-cover', fill: 'object-fill' };
@@ -129,18 +136,43 @@
 		if (fullscreenTileId === tileId) {
 			fullscreenTileId = null;
 			expandedTileId = null;
-		} else if (expandedTileId === tileId) {
-			fullscreenTileId = tileId;
+		} else if (expandedTileId === tileId || !wide.current) {
+			// A phone has no room for the others beside it.
+			fillScreen(tileId);
 		} else {
 			expandedTileId = tileId;
 			fullscreenTileId = null;
 		}
 	}
 
+	const wide = new MediaQuery('(min-width: 40rem)', true);
+	const upright = new MediaQuery('(hover: none) and (orientation: portrait)', false);
+	/** Lies across an upright phone, for those who have it locked that way. */
+	let sideways = $state(false);
+
+	function fillScreen(tileId: string) {
+		fullscreenTileId = tileId;
+		sideways = false;
+		// The whole page, as menus open outside of this. iPhones can't, and it fills the page there.
+		document.documentElement.requestFullscreen?.().catch(() => {});
+	}
+
 	function exitFullscreen() {
 		fullscreenTileId = null;
 		expandedTileId = null;
+		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 	}
+	onDestroy(() => {
+		if (fullscreenTileId) exitFullscreen();
+	});
+
+	const filling = $derived(
+		tiles.find((t) => t.id === fullscreenTileId && (t.stream || getStream(t.userId))) ?? null
+	);
+	// The stream ended, and nothing else would lead out of the full screen.
+	$effect(() => {
+		if (fullscreenTileId && !tiles.some((t) => t.id === fullscreenTileId)) exitFullscreen();
+	});
 
 	const expandedTile = $derived(tiles.find((t) => t.id === expandedTileId) ?? null);
 	const sidebarTiles = $derived(expandedTileId ? tiles.filter((t) => t.id !== expandedTileId) : []);
@@ -154,6 +186,13 @@
 		}
 	}
 </script>
+
+<!-- Escape, or going back on a phone, ends it without asking here. -->
+<svelte:document
+	onfullscreenchange={() => {
+		if (!document.fullscreenElement && fullscreenTileId) exitFullscreen();
+	}}
+/>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-background" data-call-view={joined || undefined}>
 	{#if !embedded}
@@ -195,20 +234,26 @@
 			</div>
 		{:else}
 			<!-- Fullscreen overlay -->
-			{#if fullscreenTileId}
-				{@const ft = tiles.find((t) => t.id === fullscreenTileId)}
-				{#if ft && (ft.stream || getStream(ft.userId))}
+			{#if filling}
+				{@const ft = filling}
 					{@const profile = resolveProfile(ft.userId, undefined)}
 					{@const name = displayName(profile, ft.userId)}
+				<!-- On a phone the page is moved sideways between its parts, and nothing in it can fill the screen. -->
+				<Portal>
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<div class="fixed inset-0 z-50 flex items-center justify-center bg-black" onclick={exitFullscreen}>
+					<div role="group" aria-label="{name}, full screen" class="fixed z-50 {sideways && upright.current ? 'top-1/2 left-1/2 h-[100vw] w-[100dvh] -translate-x-1/2 -translate-y-1/2 rotate-90' : 'inset-0'} flex items-center justify-center bg-black" onclick={() => hasMouse() && exitFullscreen()} {@attach awake}>
 						{@render video(ft, 'bottom-16', true)}
-						<button type="button" onclick={(e) => { e.stopPropagation(); exitFullscreen(); }} class="absolute right-4 top-4 rounded-full bg-black/60 p-2 text-white hover:bg-black/80" title="Leave fullscreen">
+						<button type="button" onclick={(e) => { e.stopPropagation(); exitFullscreen(); }} class="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] rounded-full bg-black/60 p-2 tap:p-3 text-white hover:bg-black/80 {STAYS}" title="Leave fullscreen">
 							<Minimize2 class="h-5 w-5" />
 						</button>
-						{@render menu(ft, 'absolute right-16 top-4 rounded-full bg-black/60 p-2')}
-						<div class="absolute bottom-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm text-white">
+						{#if upright.current}
+							<button type="button" aria-pressed={sideways} aria-label="Turn sideways" onclick={() => (sideways = !sideways)} class="absolute left-4 top-[max(1rem,env(safe-area-inset-top))] rounded-full bg-black/60 p-3 text-white {STAYS}">
+								<RotateCwSquare class="h-5 w-5" />
+							</button>
+						{/if}
+						{@render menu(ft, `absolute right-16 top-[max(1rem,env(safe-area-inset-top))] rounded-full bg-black/60 p-2 tap:right-18 tap:p-3.5 ${STAYS}`)}
+						<div class="absolute bottom-4 left-4 flex items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-sm text-white {STAYS}">
 							<Avatar.Root class="h-6 w-6">
 								{#if profile.avatar_url}<Avatar.Image src={proxied(profile.avatar_url)} alt="" />{/if}
 								<Avatar.Fallback class="text-[9px]">{name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
@@ -217,7 +262,7 @@
 							<span class="rounded bg-white/20 px-1.5 py-0.5 text-[10px] uppercase">{ft.kind}</span>
 						</div>
 					</div>
-				{/if}
+				</Portal>
 			{/if}
 
 			<!-- Expanded: main + sidebar -->
@@ -225,7 +270,7 @@
 				{@const expProfile = resolveProfile(expandedTile.userId, undefined)}
 				{@const expName = displayName(expProfile, expandedTile.userId)}
 				<div class="flex h-full gap-3">
-					<div class="group relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30">
+					<div class="group relative flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/30" {@attach awake}>
 						{#if expandedTile.kind !== 'avatar'}
 							{@render video(expandedTile, 'bottom-11')}
 						{:else}
@@ -234,11 +279,11 @@
 								<Avatar.Fallback class="text-2xl">{expName.slice(0, 2).toUpperCase()}</Avatar.Fallback>
 							</Avatar.Root>
 						{/if}
-						<button type="button" onclick={() => handleExpand(expandedTile.id)} class="absolute right-2 top-2 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100" title="Fullscreen">
+						<button type="button" onclick={() => handleExpand(expandedTile.id)} class="absolute right-2 top-2 rounded bg-black/50 p-1 text-white tap:p-3 {ON_HOVER}" title="Fullscreen">
 							<Maximize2 class="h-4 w-4" />
 						</button>
-						{@render menu(expandedTile, `absolute right-10 top-2 ${ON_HOVER}`)}
-						<div class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 py-2">
+						{@render menu(expandedTile, `absolute right-10 top-2 tap:right-14 tap:p-3.5 ${ON_HOVER}`)}
+						<div class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 py-2 {expandedTile.kind === 'screen' ? STAYS : ''}">
 							<Avatar.Root class="h-6 w-6">
 								{#if expProfile.avatar_url}<Avatar.Image src={proxied(expProfile.avatar_url)} alt={expName} />{/if}
 								<Avatar.Fallback class="text-[9px]">{expName.slice(0, 2).toUpperCase()}</Avatar.Fallback>
@@ -289,6 +334,7 @@
 	{@const rewind = tile.kind === 'screen' && !tile.isSelf ? getRewind(tile.userId) : null}
 	{@const canRewind = !!rewind && (rewind.available >= MIN_REWIND || rewind.behind > 0)}
 	{@const remote = !canRewind && stream?.remote?.state ? stream.remote : null}
+	{@const barWaits = !!remote && (!!remote.waiting || remote.state?.state === 'paused')}
 	{@const text = rewind?.behind ? stream?.subtitles && rewind.text : stream?.text}
 	<div class="@container relative h-full w-full" use:measure={stream}>
 		{#if tile.stream}
@@ -306,14 +352,14 @@
 			<canvas class="absolute inset-0 h-full w-full bg-black {fit}" data-testid="rewound" use:rewind.show></canvas>
 		{/if}
 		{#if text}
-			<p class="pointer-events-none absolute inset-x-2 {!canRewind && !remote ? 'bottom-9' : barStays ? 'bottom-28' : 'bottom-20'} text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
+			<p class="pointer-events-none absolute inset-x-2 {!canRewind && !remote ? 'bottom-9' : barStays ? 'bottom-28' : 'bottom-20'} {barWaits ? '' : barStays ? 'tap:bottom-9 tap:in-data-awake:bottom-28' : 'tap:bottom-9 tap:in-data-awake:bottom-20'} text-center text-[clamp(0.65rem,2.5cqw,1.75rem)] leading-snug text-white" data-testid="subtitles">
 				<span class="whitespace-pre-line rounded bg-black/75 box-decoration-clone px-2 py-0.5">{text}</span>
 			</p>
 		{/if}
 		{#if rewind && canRewind}
-			<RewindBar {rewind} class="inset-x-2 mx-auto max-w-xl {barPlace} {barStays || rewind.behind ? '' : `${ON_HOVER} focus-within:opacity-100`}" />
+			<RewindBar {rewind} class="inset-x-2 mx-auto max-w-xl {barPlace} {barStays || rewind.behind ? STAYS : ON_HOVER}" />
 		{:else if remote}
-			<StreamBar {remote} class="inset-x-2 mx-auto max-w-xl {barPlace} {barStays || remote.waiting || remote.state?.state === 'paused' ? '' : `${ON_HOVER} focus-within:opacity-100`}" />
+			<StreamBar {remote} class="inset-x-2 mx-auto max-w-xl {barPlace} {barWaits ? '' : barStays ? STAYS : ON_HOVER}" />
 		{/if}
 	</div>
 {/snippet}
@@ -326,15 +372,16 @@
 		class="group relative flex items-center justify-center overflow-hidden rounded-lg border bg-muted/30 transition-all
 			{compact ? '' : 'aspect-video'}
 			{speaking ? 'border-green-500 ring-2 ring-green-500/60' : 'border-border'}"
+		{@attach awake}
 	>
 		{#if tile.kind !== 'avatar'}
 			{@render video(tile, 'bottom-9')}
-			<button type="button" onclick={() => handleExpand(tile.id)} class="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100" title="Expand">
-				<Maximize2 class="h-3.5 w-3.5" />
+			<button type="button" onclick={() => handleExpand(tile.id)} class="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-white tap:right-1 tap:top-1 tap:p-3 {ON_HOVER}" title={wide.current ? 'Expand' : 'Fullscreen'}>
+				<Maximize2 class="h-3.5 w-3.5 tap:h-5 tap:w-5" />
 			</button>
-			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute left-1 top-1 bg-black/50 text-white" />
-			{@render menu(tile, `absolute right-8 top-1.5 ${ON_HOVER}`)}
-			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-[11px] text-white">
+			<CallMemberMenu {channelId} userId={tile.userId} {name} class="absolute left-1 top-1 bg-black/50 text-white {STAYS}" />
+			{@render menu(tile, `absolute right-8 top-1.5 tap:right-13 tap:top-1 tap:p-3.5 ${ON_HOVER}`)}
+			<div class="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-[11px] text-white {tile.kind === 'screen' ? STAYS : ''}">
 				<span class="flex items-center gap-1.5 truncate">
 					<Avatar.Root class="h-5 w-5 shrink-0">
 						{#if profile.avatar_url}<Avatar.Image src={proxied(profile.avatar_url)} alt={name} />{/if}
