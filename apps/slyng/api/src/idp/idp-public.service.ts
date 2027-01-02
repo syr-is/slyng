@@ -300,7 +300,7 @@ export class IdpPublicService {
 		return { did, slides };
 	}
 
-	private uploadToSlide(u: LibraryUploadRow): PublicStorySlide {
+	uploadToSlide(u: LibraryUploadRow): PublicStorySlide {
 		const meta = (u.metadata ?? {}) as Record<string, unknown>;
 		const posInt = (v: unknown) =>
 			typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;

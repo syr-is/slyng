@@ -70,6 +70,32 @@ export interface CloseFriendRow extends Record<string, unknown> {
 export class CloseFriendRepository extends BaseRepository<CloseFriendRow> {
 	protected tableName = 'close_friend';
 	constructor(db: DbService) { super(db); }
+
+	async closeFriendsOf(did: string): Promise<string[]> {
+		return (await this.findMany({ user_id: did })).map((r) => r.friend_id);
+	}
+
+	/** Those of `others` who have `did` on their list. */
+	async listing(did: string, others: string[]): Promise<string[]> {
+		if (!others.length) return [];
+		const rows = await this.findMany({ friend_id: did });
+		return rows.map((r) => r.user_id).filter((other) => others.includes(other));
+	}
+
+	/** Says whose lists changed. */
+	async endBetween(a: string, b: string): Promise<string[]> {
+		const pairs = [
+			{ user_id: a, friend_id: b },
+			{ user_id: b, friend_id: a }
+		];
+		const ended: string[] = [];
+		for (const pair of pairs) {
+			if (!(await this.findOne(pair))) continue;
+			await this.deleteWhere(pair);
+			ended.push(pair.user_id);
+		}
+		return ended;
+	}
 }
 
 @Injectable()

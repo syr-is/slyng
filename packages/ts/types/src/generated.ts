@@ -1161,7 +1161,8 @@ export type UpdateMyselfInput = z.infer<typeof UpdateMyselfInputSchema>;
 export const UpdateMyselfPolicyInputSchema = z.object({
   trusted_domains: z.array(z.string()).optional(),
   allow_dms: z.enum(['open', 'friends_only', 'closed']).optional(),
-  allow_friend_requests: z.enum(['open', 'mutual', 'closed']).optional()
+  allow_friend_requests: z.enum(['open', 'mutual', 'closed']).optional(),
+  suggest_me: z.boolean().optional()
 });
 export type UpdateMyselfPolicyInput = z.infer<typeof UpdateMyselfPolicyInputSchema>;
 

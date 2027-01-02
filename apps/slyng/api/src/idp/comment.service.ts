@@ -9,6 +9,7 @@ import {
 	type OwnedComment,
 	type PublicComment
 } from '@slyng/types';
+import { UserBlockRepository } from '../relation/relation.repository';
 import { IdpAuditService } from './idp-audit.service';
 import { PlatformService } from './platform.service';
 import { CommentRepository, type CommentRow } from './idp-interaction.repository';
@@ -31,7 +32,8 @@ export class CommentService {
 		private readonly config: ConfigService,
 		private readonly comments: CommentRepository,
 		private readonly platform: PlatformService,
-		private readonly audit: IdpAuditService
+		private readonly audit: IdpAuditService,
+		private readonly blocks: UserBlockRepository
 	) {}
 
 	private publicUrl(): string {
@@ -41,6 +43,11 @@ export class CommentService {
 	// ── owner CRUD ──
 
 	async create(did: string, body: CommentCreate): Promise<OwnedComment> {
+		// The post's author, and whoever wrote the comments this one answers.
+		const authors = (body.ancestor_chain ?? []).map((key) => key.slice(0, key.lastIndexOf(':')));
+		if (await this.blocks.anyBetween(did, [body.post_did, ...authors])) {
+			throw new HttpException('You cannot comment here', 403);
+		}
 		const now = new Date();
 		const data: Partial<CommentRow> = {
 			post_did: body.post_did,

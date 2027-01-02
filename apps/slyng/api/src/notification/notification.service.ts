@@ -243,7 +243,7 @@ export class NotificationService {
 		serverId: string | null,
 		channelId: string
 	): Promise<boolean> {
-		if (await this.relations.isBlocked(did, sender)) return false;
+		if (await this.relations.isBlockedByEither(did, sender)) return false;
 		if (await this.relations.isIgnored(did, sender)) return false;
 		if (reason !== 'message' || !serverId) return true;
 		const server_id = stringToRecordId.decode(serverId);

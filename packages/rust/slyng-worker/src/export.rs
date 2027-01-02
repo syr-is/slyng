@@ -376,6 +376,11 @@ impl Assets {
                 self.keys.insert(key.to_owned());
             }
         }
+        // A story for friends has no address, only a place in the storage.
+        let inside = |key: &&str| self.folders.iter().any(|f| crate::storage::is_inside(f, key));
+        if let Some(key) = row["key"].as_str().filter(inside) {
+            self.keys.insert(key.to_owned());
+        }
     }
 }
 
