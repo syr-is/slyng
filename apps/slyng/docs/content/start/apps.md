@@ -54,6 +54,8 @@ If that is too much work, open the site in Safari and add it to your Home Screen
 
 The releases have an Android package, but it isn't signed, and Android refuses to install unsigned packages. Use the site in your browser.
 
+If you build and sign the app yourself, it can also [notify you while it's closed](/using/messages#in-the-android-app).
+
 ## Choose your site
 
 The first time an app opens, it asks which Slyng site to use. Type the address in **Server address** and press **Test & continue**. For a site without HTTPS, start the address with `http://`. The app remembers sites you used before, and **Change server** on the sign-in page brings you back to this screen.

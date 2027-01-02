@@ -1,6 +1,6 @@
 {
 	"name": "@slyng/bot",
-	"version": "1.4.3",
+	"version": "1.4.4",
 	"description": "Make bots for Slyng: messages, commands, buttons, forms and calls.",
 	"license": "MIT",
 	"homepage": "https://github.com/syr-is/slyng/tree/main/packages/ts/bot#readme",

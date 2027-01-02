@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as webpush from 'web-push';
 import type { PushMessage } from '@slyng/types';
+import { postPublic } from '../common/post-public';
 import { isPublicHost, privateHostsAllowed } from '../common/public-host';
 import { IdpCryptoService } from '../idp/idp-crypto.service';
 import { KvService } from '../idp/kv.service';
@@ -9,11 +10,11 @@ import { seal, unseal } from '../idp/server-secret';
 import { PushSubscriptionRepository, type PushSubscriptionRow } from './notification.repository';
 
 const DAY_SECONDS = 24 * 60 * 60;
-const TIMEOUT_MS = 10_000;
 
 /**
- * Sends Web Push messages. They travel through the browser maker's servers,
- * encrypted for the one browser that asked for them.
+ * Sends Web Push messages. They travel through the servers of the browser's maker,
+ * or through those that someone picked for the Android app with UnifiedPush, and
+ * are encrypted for the one device that asked for them.
  */
 @Injectable()
 export class PushSenderService {
@@ -31,7 +32,10 @@ export class PushSenderService {
 		return (await this.vapidKeys()).publicKey;
 	}
 
-	/** Whether the server may send to an address a browser gave us. */
+	/**
+	 * Whether an address a device gave us looks right. Where its name leads to is
+	 * checked each time something is sent, as that can change.
+	 */
 	allowed(endpoint: string): boolean {
 		const url = new URL(endpoint);
 		const allowPrivate = privateHostsAllowed(this.config);
@@ -52,16 +56,15 @@ export class PushSenderService {
 					urgency: 'high'
 				}
 			);
-			const res = await fetch(to.endpoint, {
-				method: 'POST',
-				headers: headers as Record<string, string>,
-				body: new Uint8Array(body as Buffer),
-				redirect: 'manual',
-				signal: AbortSignal.timeout(TIMEOUT_MS)
+			const status = await postPublic(new URL(to.endpoint), body as Buffer, {
+				allowPrivate: privateHostsAllowed(this.config),
+				headers: headers as Record<string, string>
 			});
 			// Gone for good, or made for a key this server no longer has.
-			if ([403, 404, 410].includes(res.status)) await this.subscriptions.delete(to.id);
-			else if (!res.ok) this.logger.warn(`Push refused by ${this.host(to)}: ${res.status}`);
+			if ([403, 404, 410].includes(status)) await this.subscriptions.delete(to.id);
+			else if (status < 200 || status >= 300) {
+				this.logger.warn(`Push refused by ${this.host(to)}: ${status}`);
+			}
 		} catch (err) {
 			this.logger.warn(`Push failed to ${this.host(to)}: ${(err as Error).message}`);
 		}

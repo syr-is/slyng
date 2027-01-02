@@ -3700,6 +3700,7 @@ dependencies = [
  "tauri-plugin-oauth",
  "tauri-plugin-opener",
  "tauri-plugin-store",
+ "tauri-plugin-unified-push",
  "tauri-plugin-updater",
  "tokio",
  "url",
@@ -4249,6 +4250,16 @@ dependencies = [
  "thiserror 2.0.27",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "tauri-plugin-unified-push"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

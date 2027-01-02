@@ -85,4 +85,18 @@ To get notifications while Slyng is closed, open **Settings**, then **Notificati
 
 Notifications don't show what was written unless you turn on **Show message text**. They pass through the servers of your browser's maker, encrypted for your browser.
 
+### In the Android app
+
+Android apps can't wait for messages themselves without using up the battery. One app on the phone does it for all the others, and you choose which. Slyng uses an open standard for this, [UnifiedPush](https://unifiedpush.org/users/distributors/).
+
+- **With Google's services**, turn on **Notify me on this device** and you're done. Google delivers the notifications.
+- **Without Google**, install an app such as Sunup or ntfy first and open it once. If you have one, Slyng prefers it over Google.
+- **With more than one**, choose under **Delivered by** which one to use.
+
+Whoever delivers can see that something arrived and when, but not what it says. It's encrypted for the app on your phone.
+
+If you remove the app that delivers, open Slyng once so that it can sign up with another one.
+
+### When you get none
+
 You get no notifications while your status is **Do Not Disturb**, and none from people you blocked or ignored.

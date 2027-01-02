@@ -1,6 +1,6 @@
 [package]
 name = "slyng-bot-core"
-version = "1.4.3"
+version = "1.4.4"
 edition = "2021"
 description = "What the Slyng bot libraries for TypeScript and Python share: signing, the live connection's rules, retries, errors and checks. No sockets, clock or randomness of its own."
 license = "MIT"

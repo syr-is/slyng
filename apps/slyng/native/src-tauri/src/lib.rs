@@ -3,6 +3,7 @@ mod commands;
 mod dashboard;
 #[cfg(desktop)]
 mod desktop;
+mod push;
 mod realtime;
 mod session_store;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -26,6 +27,8 @@ pub fn run() {
 	let builder = builder
 		.plugin(tauri_plugin_deep_link::init())
 		.plugin(tauri_plugin_dashboard_sheet::init());
+	#[cfg(target_os = "android")]
+	let builder = builder.plugin(tauri_plugin_unified_push::init(MAIN));
 
 	let builder = builder
 		.manage(auth::ClientHandle::new())
@@ -210,6 +213,11 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
 		// Dashboards of bots.
 		dashboard::dashboard_show,
 		dashboard::dashboard_open,
+		// Notifications on Android.
+		push::push_ways,
+		push::push_enable,
+		push::push_disable,
+		push::push_opened,
 	]);
 	move |invoke| {
 		if invoke.message.webview_ref().label() != MAIN {

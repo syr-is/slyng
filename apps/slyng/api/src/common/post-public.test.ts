@@ -51,6 +51,24 @@ it('sends a form, and leaves a redirect alone', async () => {
 	expect(got).toEqual(['POST /out logout_token=a.b']);
 });
 
+it('sends bytes with their own headers', async () => {
+	const seen: unknown[] = [];
+	const server = createServer(async (req, res) => {
+		const chunks: Buffer[] = [];
+		for await (const chunk of req) chunks.push(chunk as Buffer);
+		seen.push(req.headers.ttl, req.headers['content-type'], [...Buffer.concat(chunks)]);
+		res.writeHead(201).end();
+	}).listen(0, '127.0.0.1');
+	servers.push(server);
+	await once(server, 'listening');
+	const url = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+	const headers = { TTL: '60', 'Content-Type': 'application/octet-stream' };
+	expect(await postPublic(url, Buffer.from([0, 255, 128]), { allowPrivate: true, headers })).toBe(
+		201
+	);
+	expect(seen).toEqual(['60', 'application/octet-stream', [0, 255, 128]]);
+});
+
 it('looks at what a name leads to, when it connects', async () => {
 	const { got, port } = await listen();
 	// A public name for 127.0.0.1 passes every check of the name alone.

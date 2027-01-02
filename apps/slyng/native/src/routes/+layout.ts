@@ -5,17 +5,20 @@ import { setApi } from '@slyng/app-core/api';
 import { setRealtime } from '@slyng/app-core/realtime';
 import { setSessionTokenProvider } from '@slyng/app-core/idp-fetch';
 import { setDashboardOpener } from '@slyng/app-core/stores/dashboards.svelte';
+import { setPushDevice } from '@slyng/app-core/stores/notifications.svelte';
 import { setDownloadOpener } from '@slyng/app-core/upload/identity-migration';
 import { getStoredHost, getStoredHostSync } from '$lib/host-store';
 import { dashboardOpener, openInBrowser } from '$lib/dashboards';
 import { createNativeApi } from '$lib/native-api';
 import { createNativeRealtime } from '$lib/native-realtime';
+import { androidPush, isAndroid } from '$lib/push';
 
 export const ssr = false;
 export const prerender = false;
 
 setDownloadOpener(openInBrowser);
 setDashboardOpener(dashboardOpener);
+if (isAndroid()) setPushDevice(androidPush);
 
 let wiredHost: string | null = null;
 

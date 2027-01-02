@@ -111,4 +111,8 @@ commands.allow = [
 	"realtime_send_typing",
 	"dashboard_show",
 	"dashboard_open",
+	"push_ways",
+	"push_enable",
+	"push_disable",
+	"push_opened",
 ]
