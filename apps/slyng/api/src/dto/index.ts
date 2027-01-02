@@ -140,6 +140,7 @@ import {
 	PollVoteSchema,
 	ReportCloseSchema,
 	ReportCreateSchema,
+	SiteReportCreateSchema,
 	TimeoutMemberSchema,
 	EndBotKeySchema,
 	PermissionAnswerSchema,
@@ -297,6 +298,7 @@ export class BanMemberDto extends dto(BanMemberInputSchema) {}
 export class PurgeMessagesDto extends dto(PurgeMessagesInputSchema) {}
 export class TimeoutMemberDto extends dto(TimeoutMemberSchema) {}
 export class ReportCreateDto extends dto(ReportCreateSchema) {}
+export class SiteReportCreateDto extends dto(SiteReportCreateSchema) {}
 export class ReportCloseDto extends dto(ReportCloseSchema) {}
 export class MarkChannelReadDto extends dto(MarkChannelReadInputSchema) {}
 

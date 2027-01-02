@@ -60,7 +60,8 @@ import {
 	IdpProfileRepository
 } from '../idp/idp.repository';
 import { LibraryUploadRepository, FolderRepository } from '../idp/idp-content.repository';
-import { PostRepository } from '../idp/idp-post.repository';
+import { PostMentionRepository, PostRepository } from '../idp/idp-post.repository';
+import { SiteReportRepository } from '../site-report/site-report.repository';
 import { EmojiRepository, GifRepository } from '../idp/idp-media.repository';
 import {
 	ServerEmojiRepository,
@@ -139,6 +140,8 @@ const repositories = [
 	LibraryUploadRepository,
 	FolderRepository,
 	PostRepository,
+	PostMentionRepository,
+	SiteReportRepository,
 	EmojiRepository,
 	GifRepository,
 	ServerEmojiRepository,

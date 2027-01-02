@@ -117,7 +117,9 @@ export const OwnedPostSchema = z.object({
 	updated_at: z.string(),
 	content_signature: z.string().optional(),
 	signed_payload_json: z.string().optional(),
-	signing_device_public_key: z.string().optional()
+	signing_device_public_key: z.string().optional(),
+	/** An admin of the site hid it. Only its author gets to see this. */
+	hidden: z.boolean().optional()
 });
 export type OwnedPost = z.infer<typeof OwnedPostSchema>;
 

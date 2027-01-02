@@ -99,6 +99,12 @@ export interface PostMention {
 	created_at: string;
 }
 
+/** Mentions, newest first. */
+export interface PostMentionPage {
+	items: PostMention[];
+	next: string | null;
+}
+
 /** Body of a report to the admins of the site, about a post or a server on the public list. */
 export const SiteReportCreateSchema = z.object({
 	kind: z.enum(['post', 'server']),
@@ -121,4 +127,6 @@ export interface SiteReport extends Pick<
 	target_id: string;
 	/** What it said when it was reported. */
 	content: string | null;
+	/** Of a post: whether it is hidden now, or `gone`. */
+	post_state?: 'shown' | 'hidden' | 'gone';
 }
