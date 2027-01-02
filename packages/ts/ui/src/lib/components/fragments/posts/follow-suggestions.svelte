@@ -30,9 +30,10 @@
 		class="rounded-2xl border border-border bg-card p-4 shadow-xs"
 	>
 		<h2 class={big ? 'text-lg font-semibold' : 'text-sm font-medium'}>People to follow</h2>
-		{#if large}
+		{#if big}
 			<p class="mt-1 text-sm text-muted-foreground">
-				You don't follow anyone yet. Pick some people, and what they post shows up here.
+				{large ? "You don't follow anyone yet. Pick some" : 'Good start! You can pick some more'} people, and
+				what they post shows up here.
 			</p>
 		{/if}
 		<ul

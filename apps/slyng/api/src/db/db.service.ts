@@ -354,6 +354,7 @@ export class DbService implements OnModuleDestroy {
 		try {
 			await this.db.query(`
 				DEFINE INDEX IF NOT EXISTS idx_library_upload_created_by ON TABLE library_upload COLUMNS id.created_by;
+					DEFINE INDEX IF NOT EXISTS idx_post_created_by ON TABLE post COLUMNS id.created_by;
 					DEFINE INDEX IF NOT EXISTS idx_emoji_created_by ON TABLE emoji COLUMNS id.created_by;
 					DEFINE INDEX IF NOT EXISTS idx_gif_created_by ON TABLE gif COLUMNS id.created_by;
 					DEFINE INDEX IF NOT EXISTS idx_comment_created_by ON TABLE comment COLUMNS id.created_by;

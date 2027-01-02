@@ -180,15 +180,6 @@ export class MemberService {
 		);
 		const now = new Date();
 
-		// Remove existing membership if any (silent if already out of server)
-		const member = await this.members.findOne({ server_id: ref, user_id: targetUserId });
-		if (member) {
-			await this.members.delete(member.id);
-			await this.servers.merge(serverId, {
-				member_count: Math.max(0, (server.member_count ?? 1) - 1)
-			});
-		}
-
 		// Each ban is its own audit-log row. Deactivate any older active row
 		// (from a previous, uncleared session), then insert a fresh one — the
 		// history is then visible via the moderation view.
@@ -218,6 +209,16 @@ export class MemberService {
 			},
 			await this.grants.alongside(signed)
 		);
+
+		// Remove existing membership if any (silent if already out of server). After
+		// the ban is stored, so that nobody can let them in meanwhile.
+		const member = await this.members.findOne({ server_id: ref, user_id: targetUserId });
+		if (member) {
+			await this.members.delete(member.id);
+			await this.servers.merge(serverId, {
+				member_count: Math.max(0, (server.member_count ?? 1) - 1)
+			});
+		}
 
 		const open = await this.applications.findOpen(ref, targetUserId);
 		const closed =

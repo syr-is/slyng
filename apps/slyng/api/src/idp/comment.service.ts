@@ -43,12 +43,7 @@ export class CommentService {
 	// ── owner CRUD ──
 
 	async create(did: string, body: CommentCreate): Promise<OwnedComment> {
-		// The post's author, and whoever wrote the comment this one answers.
-		const answered = body.ancestor_chain?.[body.ancestor_chain.length - 1];
-		const author = answered?.slice(0, answered.lastIndexOf(':'));
-		if (await this.blocks.anyBetween(did, [body.post_did, ...(author ? [author] : [])])) {
-			throw new HttpException('You cannot comment here', 403);
-		}
+		await this.requireWelcome(did, body);
 		const now = new Date();
 		const data: Partial<CommentRow> = {
 			post_did: body.post_did,
@@ -83,7 +78,9 @@ export class CommentService {
 	}
 
 	async update(did: string, localId: string, patch: CommentUpdate): Promise<OwnedComment> {
-		await this.requireOwn(did, localId);
+		const own = await this.requireOwn(did, localId);
+		// Taking it back is always fine.
+		if (patch.content !== undefined) await this.requireWelcome(did, own);
 		const merge: Partial<CommentRow> = { updated_at: new Date() };
 		if (patch.content !== undefined) merge.content = patch.content;
 		if (patch.visibility !== undefined) merge.visibility = patch.visibility;
@@ -100,6 +97,18 @@ export class CommentService {
 			targetId: localId
 		});
 		return this.toOwned(row);
+	}
+
+	/** Not across a block with the post's author, or whoever wrote the comment this one answers. */
+	private async requireWelcome(
+		did: string,
+		{ post_did, ancestor_chain }: { post_did: string; ancestor_chain?: string[] }
+	): Promise<void> {
+		const answered = ancestor_chain?.at(-1);
+		const author = answered?.slice(0, answered.lastIndexOf(':'));
+		if (await this.blocks.anyBetween(did, [post_did, ...(author ? [author] : [])])) {
+			throw new HttpException('You cannot comment here', 403);
+		}
 	}
 
 	async remove(did: string, localId: string): Promise<void> {

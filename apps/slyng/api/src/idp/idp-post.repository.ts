@@ -105,7 +105,7 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 		did: string,
 		options: { limit?: number; offset?: number } = {}
 	): Promise<{ data: PostRow[]; total: number }> {
-		const where = `FROM post WHERE id.created_by = $did AND ${VISIBLE}`;
+		const where = `FROM post WITH INDEX idx_post_created_by WHERE id.created_by = $did AND ${VISIBLE}`;
 		const limit = Math.max(0, Math.floor(options.limit ?? 100));
 		const [data, counted] = await this.db.query<[PostRow[], { total: number }[]]>(
 			`SELECT * ${where} ORDER BY created_at DESC
@@ -131,19 +131,37 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 		limit: number;
 	}): Promise<CountedPost[]> {
 		const { authors, tag, after } = options;
+		// Left to itself the database takes the index of `status`, which is nearly every post.
+		const index = authors ? 'idx_post_created_by' : tag ? 'idx_post_tags' : 'idx_post_created';
 		const where = [
 			VISIBLE,
 			authors && 'id.created_by IN $authors',
-			tag && 'tags CONTAINS $tag',
+			tag && 'tags CONTAINSANY [$tag]',
 			options.without?.length && 'id.created_by NOT IN $without',
-			after && '(created_at < $at OR (created_at = $at AND id.id < $id))'
+			after && '(created_at < $at OR (created_at = $at AND id.id < $id))',
+			after && 'created_at <= $at'
 		].filter(Boolean);
-		const [rows] = await this.db.query<[PostRow[]]>(
-			`SELECT *, id.id AS local FROM post WHERE ${where.join(' AND ')}
-				ORDER BY created_at DESC, local DESC LIMIT ${Math.max(1, Math.floor(options.limit))}`,
-			{ authors, tag, without: options.without, at: after?.at, id: after?.id }
-		);
-		return this.counted(rows ?? [], options.silent, options.me);
+		const limit = Math.max(1, Math.floor(options.limit));
+		const find = async (since?: Date) => {
+			const all = since ? [...where, 'created_at > $since'] : where;
+			const [rows] = await this.db.query<[PostRow[]]>(
+				`SELECT *, id.id AS local FROM post ${authors || tag || since ? `WITH INDEX ${index}` : ''}
+					WHERE ${all.join(' AND ')} ORDER BY created_at DESC, local DESC LIMIT ${limit}`,
+				{ authors, tag, without: options.without, at: after?.at, id: after?.id, since }
+			);
+			return rows ?? [];
+		};
+		let rows: PostRow[] = [];
+		if (!authors && !tag) {
+			// It can't stop early at the newest ones, so look no further back than needed.
+			const from = after?.at.getTime() ?? Date.now();
+			for (const days of [7, 60, 500]) {
+				rows = await find(new Date(from - days * 24 * 60 * 60 * 1000));
+				if (rows.length === limit) break;
+			}
+		}
+		if (rows.length < limit) rows = await find();
+		return this.counted(rows, options.silent, options.me);
 	}
 
 	/** How many comments and reactions each has, in the same order. */
@@ -226,7 +244,7 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 		const result = await this.db.query<[{ cnt: number; latest: string | Date | null }[]]>(
 			`SELECT count() AS cnt, math::max(updated_at) AS latest
 			 FROM post
-			 WHERE id.created_by = $did AND status = 'completed'
+			 WHERE id.created_by = $did AND status = 'completed' AND hidden != true
 			 GROUP ALL`,
 			{ did }
 		);

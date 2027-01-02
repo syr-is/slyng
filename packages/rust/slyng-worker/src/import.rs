@@ -363,11 +363,25 @@ impl Batch<'_> {
         if rows.is_empty() {
             return Ok(());
         }
-        let result = guarded(
-            self.job,
+        // What an admin hid stays hidden, whatever the file says. The API looks for the
+        // hashtags again, and nothing goes to the top by being from the future.
+        let statement = if self.table == "post" {
+            "FOR $row IN $rows {
+                LET $post = type::thing($table, { created_by: $did, id: $row.id });
+                LET $hidden = (SELECT VALUE hidden FROM $post)[0];
+                UPSERT $post MERGE $row.data RETURN NONE;
+                UPDATE $post SET hidden = $hidden, tags = NONE,
+                    created_at = IF created_at > time::now() { time::now() } ELSE { created_at }
+                    RETURN NONE
+             }"
+        } else {
             "FOR $row IN $rows {
                 UPSERT type::thing($table, { created_by: $did, id: $row.id }) MERGE $row.data RETURN NONE
-             }",
+             }"
+        };
+        let result = guarded(
+            self.job,
+            statement,
             vec![
                 ("table", self.table.into()),
                 ("did", self.did.into()),

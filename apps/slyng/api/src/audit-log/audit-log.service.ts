@@ -102,6 +102,7 @@ export class AuditLogService {
 			since?: Date;
 			until?: Date;
 			q?: string;
+			applications?: boolean;
 		} = {},
 		actorUserId?: string
 	): Promise<{ items: any[]; total: number }> {
@@ -111,6 +112,10 @@ export class AuditLogService {
 		if (options.actor_id) filters.actor_id = options.actor_id;
 		if (options.target_user_id) filters.target_user_id = options.target_user_id;
 		if (options.channel_id) filters.channel_id = options.channel_id;
+		// Apps from before 1.4.3 can't read a page with one of these in it.
+		if (!options.applications && !options.action) {
+			filters.without = ['application_accept', 'application_decline'] satisfies AuditAction[];
+		}
 
 		// Pagination + search via BaseRepository, then in-memory date-range filter
 		// (SurrealDB range filters via BaseRepository's equality builder aren't
@@ -142,7 +147,13 @@ export class AuditLogService {
 	async listForUser(
 		serverId: string,
 		userId: string,
-		options: { limit?: number; offset?: number; action?: AuditAction; q?: string } = {},
+		options: {
+			limit?: number;
+			offset?: number;
+			action?: AuditAction;
+			q?: string;
+			applications?: boolean;
+		} = {},
 		actorUserId?: string
 	): Promise<{ items: any[]; total: number }> {
 		return this.listForServer(serverId, { ...options, target_user_id: userId }, actorUserId);

@@ -424,7 +424,9 @@ async fn one_bad_record_does_not_stop_the_rest() {
     let posts: Vec<_> = (0..500)
         .map(|n| {
             let title = if n % 200 == 7 { "bad" } else { "good" };
-            json!({ "local_id": format!("{n:04}"), "record": { "title": title } })
+            json!({ "local_id": format!("{n:04}"), "record": {
+                "title": title, "hidden": false, "tags": ["fake"], "created_at": "2999-01-01T00:00:00Z",
+            } })
         })
         .collect();
     let file = super::files::v1(
@@ -433,6 +435,7 @@ async fn one_bad_record_does_not_stop_the_rest() {
     );
     put(&worker, "transfers/bad.zip", &file).await;
     let account = "CREATE local_account SET did = $did;
+        CREATE type::thing('post', { created_by: $did, id: '0000' }) SET hidden = true, tags = ['real'];
         DEFINE FIELD title ON post ASSERT $value != 'bad'";
     run_sql(&worker, account, json!({ "did": did })).await;
     let fields = json!({ "kind": "import", "did": did, "active": did, "key": "transfers/bad.zip" });
@@ -445,4 +448,9 @@ async fn one_bad_record_does_not_stop_the_rest() {
     assert_eq!(done["result"]["imported"]["posts"], 497, "{done}");
     let stored = run_sql(&worker, "SELECT count() FROM post GROUP ALL", json!({})).await;
     assert_eq!(stored[0]["count"], 497);
+    // What the site decides isn't taken from the file.
+    let odd = "SELECT count() FROM post WHERE tags != NONE OR created_at > time::now() GROUP ALL;";
+    assert_eq!(run_sql(&worker, odd, json!({})).await, json!([]));
+    let hidden = "SELECT VALUE id.id FROM post WHERE hidden = true";
+    assert_eq!(run_sql(&worker, hidden, json!({})).await, json!(["0000"]));
 }

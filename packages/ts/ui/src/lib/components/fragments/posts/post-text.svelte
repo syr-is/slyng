@@ -114,8 +114,12 @@
 		border-radius: 0.75rem;
 		margin: 0.8em 0;
 	}
+	/* The theme's main colour is close to that of text. */
 	.post-body :global(a[href]) {
-		color: var(--primary);
+		color: oklch(0.5 0.13 245);
+	}
+	:global(.dark) .post-body :global(a[href]) {
+		color: oklch(0.75 0.13 235);
 	}
 	.post-body :global(a[href]:hover) {
 		text-decoration: underline;

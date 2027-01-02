@@ -9,10 +9,17 @@ export const MAX_POST_TAGS = 10;
 export const MAX_TAG_LENGTH = 50;
 export const MAX_POST_MENTIONS = 20;
 
-const LINK = /!?\[(?:\\.|[^\]\\])*\]\([^)\s]*(?:\s+"[^"]*")?\)/g;
-const PROFILE_LINK = /(?<!!)\[@(?:\\.|[^\]\\])*\]\((\S+?\/u\/(did(?::|%3A)[^)\s?#/]+))[^)\s]*\)/gi;
+// Everything in these has a limit. Without one, a post of nothing but brackets takes hours.
+const LINK = /!?\[(?:\\.|[^\]\\]){0,300}\]\([^)\s]{0,1000}(?:\s{1,10}"[^"]{0,300}")?\)/g;
+const MENTION = /(?<!!)\[@(?:\\.|[^\]\\]){0,300}\]\(([^)\s]{1,1000})\)/g;
+const PROFILE = /\/u\/(did(?::|%3A)[^?#/]+)/i;
+/** What is further back in a post isn't searched. */
+const MAX_SEARCHED = 100_000;
 const withoutCode = (text: string) =>
-	text.replace(/^(```|~~~)[\s\S]*?(?:^\1|$(?![\s\S]))/gm, ' ').replace(/(`+)[\s\S]*?\1/g, ' ');
+	text
+		.slice(0, MAX_SEARCHED)
+		.replace(/^(```|~~~)[\s\S]*?(?:^\1|$(?![\s\S]))/gm, ' ')
+		.replace(/(`+)[\s\S]*?\1/g, ' ');
 
 /** As it is stored and looked up: `#Café` and `#café` are the same. Null if it can't be one. */
 export function normalizeTag(tag: string): string | null {
@@ -49,7 +56,9 @@ export function mentionLink(name: string, did: string, site: string): string {
 /** The IDs of those mentioned in a post's Markdown. */
 export function mentionsIn(markdown: string): string[] {
 	const dids = new Set<string>();
-	for (const [, , param] of withoutCode(markdown).matchAll(PROFILE_LINK)) {
+	for (const [, url] of withoutCode(markdown).matchAll(MENTION)) {
+		const param = PROFILE.exec(url)?.[1];
+		if (!param) continue;
 		try {
 			dids.add(decodeURIComponent(param));
 		} catch {

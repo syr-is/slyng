@@ -48,6 +48,7 @@ export function describePost(
 	preview: boolean
 ): PushMessage {
 	const text = (post.title || post.description || post.content || '')
+		.slice(0, 2000)
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
 		.replace(/\s+/g, ' ')

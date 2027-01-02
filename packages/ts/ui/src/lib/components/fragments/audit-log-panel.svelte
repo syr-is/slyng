@@ -67,12 +67,14 @@
 						limit: params.limit,
 						offset: params.offset,
 						q: params.q,
-						action
+						action,
+						applications: true
 					})
 				: api.servers.auditLog(serverId, {
 						limit: params.limit,
 						offset: params.offset,
 						q: params.q,
+						applications: true,
 						channel_id: mode === 'channel' ? channelId : undefined,
 						action,
 						actor_id: (params.filters.actor_id as string | undefined) || undefined,

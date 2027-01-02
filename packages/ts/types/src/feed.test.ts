@@ -27,3 +27,14 @@ it('reads back the mentions it writes, whatever the name', () => {
 it('reads hashtags as an editor writes them', () => {
 	expect(tagsIn('\\#one #two\\_three')).toEqual(['one', 'two_three']);
 });
+
+it('is done quickly with a post that is made to be slow', () => {
+	const unit = ['[', '[@', '[](', '[@](', '[@a](/u/did:', '[](a "', '`', '``a`', '```\n', '\\[', '#a'];
+	for (const part of unit) {
+		const text = part.repeat(2_000_000 / part.length);
+		const before = performance.now();
+		tagsIn(text);
+		mentionsIn(text);
+		expect(performance.now() - before, part).toBeLessThan(1500);
+	}
+});
