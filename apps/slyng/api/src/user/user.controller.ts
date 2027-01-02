@@ -51,7 +51,8 @@ export class UserController {
 			trusted_domains: user.trusted_domains ?? [],
 			allow_dms: (user.allow_dms as AllowDms | undefined) ?? 'open',
 			allow_friend_requests:
-				(user.allow_friend_requests as AllowFriendRequests | undefined) ?? 'open'
+				(user.allow_friend_requests as AllowFriendRequests | undefined) ?? 'open',
+			suggest_me: user.suggest_me !== false
 		};
 	}
 
@@ -144,6 +145,11 @@ export class UserController {
 			policyChanged = true;
 		}
 
+		if (body.suggest_me !== undefined) {
+			merge.suggest_me = body.suggest_me;
+			policyChanged = true;
+		}
+
 		await this.users.mergeWhere({ did }, merge);
 		const updated = await this.users.findOne({ did });
 		// findOne is nullable; the previous cast let a missing row reach the
@@ -156,7 +162,8 @@ export class UserController {
 			trusted_domains: updated.trusted_domains ?? [],
 			allow_dms: (updated.allow_dms as AllowDms | undefined) ?? 'open',
 			allow_friend_requests:
-				(updated.allow_friend_requests as AllowFriendRequests | undefined) ?? 'open'
+				(updated.allow_friend_requests as AllowFriendRequests | undefined) ?? 'open',
+			suggest_me: updated.suggest_me !== false
 		};
 
 		// Broadcast DM policy changes to all of the user's own sockets so other
@@ -167,7 +174,8 @@ export class UserController {
 				op: WsOp.DM_POLICY_UPDATE,
 				d: {
 					allow_dms: result.allow_dms,
-					allow_friend_requests: result.allow_friend_requests
+					allow_friend_requests: result.allow_friend_requests,
+					suggest_me: result.suggest_me
 				}
 			});
 		}

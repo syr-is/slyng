@@ -2,6 +2,7 @@ import {
 	ForbiddenException,
 	HttpException,
 	Injectable,
+	Logger,
 	NotFoundException,
 	Optional
 } from '@nestjs/common';
@@ -37,6 +38,7 @@ const HOUR = 60 * 60 * 1000;
  */
 @Injectable()
 export class DmRequestService {
+	private readonly logger = new Logger(DmRequestService.name);
 	private readonly turns = new Map<string, Promise<unknown>>();
 
 	constructor(
@@ -102,10 +104,14 @@ export class DmRequestService {
 		}
 	}
 
-	/** An edit reaches them too. */
+	/** An edit or a reaction reaches them too. */
 	async admitEdit(channel: ChannelRow, sender: string): Promise<void> {
 		const { other } = await this.sides(channel.id, sender);
-		if (other) await this.assertMayMeet(sender, other.user_id);
+		if (!other) return;
+		await this.assertMayMeet(sender, other.user_id);
+		if (await this.policy.isBlockedByEither(sender, other.user_id)) {
+			throw new ForbiddenException(dmRefusal('blocked'));
+		}
 	}
 
 	/** Call once a message is stored, with the channel as it was before. */
@@ -168,6 +174,12 @@ export class DmRequestService {
 		for (const { id } of await this.channels.findDirect(actor, target)) {
 			const { mine } = await this.sides(id, actor);
 			if (mine?.state === 'request') await this.settle(mine, 'declined');
+			for (const did of [actor, target]) {
+				// The block counts, whether or not the call server answers.
+				void this.gateway
+					?.hangUp(did, stringToRecordId.encode(id))
+					.catch((err: Error) => this.logger.error(`Call not ended: ${err.message}`));
+			}
 		}
 	}
 

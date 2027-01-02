@@ -151,7 +151,7 @@
 {#if blocking}
 	<ConfirmDialog
 		title="Block {name}?"
-		text="They can't message you or send you friend requests. You can unblock them in Settings."
+		text="You won't be able to write to each other or see each other's posts and stories. They will see that you blocked them. You can undo it under Blocked."
 		action="Block"
 		run={block}
 		onClose={() => (blocking = false)}

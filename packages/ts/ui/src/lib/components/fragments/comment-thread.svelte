@@ -48,7 +48,6 @@
 	const auth = getAuth();
 	const myDid = $derived(auth.identity?.did);
 	const myInstance = $derived(auth.identity?.syr_instance_url);
-	const canReact = $derived(!!myDid);
 
 	// Block/ignore masking, mirroring `message-item.svelte`: a comment from a
 	// blocked/ignored identity is collapsed behind a "hidden by your
@@ -59,7 +58,7 @@
 	const revealed = new SvelteSet<string>();
 
 	function hiddenReason(did: string): 'blocked' | 'ignored' | null {
-		if (relations.isBlocked(did)) return 'blocked';
+		if (relations.isCutOff(did)) return 'blocked';
 		if (relations.isIgnored(did)) return 'ignored';
 		return null;
 	}
@@ -78,7 +77,8 @@
 	let fanout: FanoutTarget[] = [];
 	const rkey = (type: ReactionParentType, did: string, id: string) => `${type}:${did}:${id}`;
 	function reactionsFor(type: ReactionParentType, did: string, id: string): PublicReaction[] {
-		return reactionMap.get(rkey(type, did, id)) ?? [];
+		const all = reactionMap.get(rkey(type, did, id)) ?? [];
+		return all.filter((r) => !relations.isCutOff(r.did));
 	}
 
 	let newContent = $state('');
@@ -100,8 +100,16 @@
 			if (parent) parent.children.push(n);
 			else roots.push(n);
 		}
-		return roots;
+		return roots.filter(isShown);
 	});
+	/** Someone blocked only leaves a mark where others answered. */
+	function isShown(n: Node): boolean {
+		n.children = n.children.filter(isShown);
+		return n.children.length > 0 || !relations.isCutOff(n.comment.did);
+	}
+	const shownCount = $derived(comments.filter((c) => !relations.isCutOff(c.did)).length);
+	const mayComment = $derived(!!myDid && !relations.isCutOff(postDid));
+	const canReact = $derived(mayComment);
 
 	async function load() {
 		if (!hostBase || !postDid || !postId) {
@@ -278,7 +286,7 @@
 		{#if masked}
 			<div class="flex items-center gap-2 rounded bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
 				<EyeOff class="size-3.5 shrink-0" />
-				<span class="italic">Hidden by your preferences</span>
+				<span class="italic">{reason === 'blocked' ? 'Blocked message' : 'Hidden by your preferences'}</span>
 				<span class="truncate font-mono text-[10px] opacity-70" title={c.did}>
 					{c.did.slice(0, 16)}…
 				</span>
@@ -293,7 +301,7 @@
 		{:else}
 		{#if reason}
 			<div class="mb-1 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-				<span>Shown from {reason === 'blocked' ? 'a blocked' : 'an ignored'} user</span>
+				<span>From someone {reason === 'ignored' ? 'you ignore' : relations.isBlocked(c.did) ? 'you blocked' : 'who blocked you'}</span>
 				<button
 					type="button"
 					class="inline-flex items-center gap-0.5 rounded px-1 py-0.5 hover:bg-accent hover:text-foreground"
@@ -336,9 +344,9 @@
 						parentDid={c.did}
 						parentId={c.local_id}
 						onToggle={handleToggle}
-						{canReact}
+						canReact={canReact && reason !== 'blocked'}
 					/>
-					{#if myDid}
+					{#if mayComment && reason !== 'blocked'}
 						<button
 							type="button"
 							class="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
@@ -400,13 +408,15 @@
 <section class="mt-8 border-t pt-6">
 	<h2 class="mb-4 flex items-center gap-2 text-sm font-semibold">
 		<MessageSquare class="size-4" />
-		Comments{comments.length ? ` (${comments.length})` : ''}
+		Comments{shownCount ? ` (${shownCount})` : ''}
 	</h2>
 
-	{#if myDid}
+	{#if mayComment}
 		<div class="mb-4">
 			{@render composer(newContent, (v) => (newContent = v), submitRoot, 'Comment')}
 		</div>
+	{:else if myDid}
+		<p class="mb-4 text-sm text-muted-foreground">You can't comment here because of a block.</p>
 	{:else}
 		<p class="mb-4 text-sm text-muted-foreground">Sign in to join the conversation.</p>
 	{/if}

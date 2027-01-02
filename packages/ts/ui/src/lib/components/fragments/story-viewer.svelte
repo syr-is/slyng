@@ -2,9 +2,9 @@
 	import { onMount, onDestroy } from 'svelte';
 	import * as Dialog from '@slyng/ui/dialog';
 	import * as Avatar from '@slyng/ui/avatar';
-	import { X, ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX } from '@lucide/svelte';
+	import { X, ChevronLeft, ChevronRight, Pause, Play, Star, Users, Volume2, VolumeX } from '@lucide/svelte';
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
-	import { resolveStories } from '@slyng/app-core/stores/stories.svelte';
+	import { resolveStories, storyMedia } from '@slyng/app-core/stores/stories.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 
 	const IMAGE_DURATION_MS = 5000;
@@ -37,6 +37,26 @@
 	let rafId: number | null = null;
 
 	const currentSlide = $derived(slides[index]);
+
+	// Links are renewed while this is open. A video would start over with the
+	// new one, so a slide keeps the one it began with for as long as it works.
+	let media = $state<{ id: string; src: string } | null>(null);
+	$effect(() => {
+		if (!currentSlide || media?.id === currentSlide.id) return;
+		media = { id: currentSlide.id, src: storyMedia(currentSlide) };
+	});
+	function renewMedia() {
+		if (!currentSlide) return;
+		const src = storyMedia(currentSlide);
+		if (media?.src !== src) media = { id: currentSlide.id, src };
+	}
+
+	// Taken down, expired or not for you any more, while it was open.
+	let hadSlides = false;
+	$effect(() => {
+		if (currentSlide) hadSlides = true;
+		else if (open && hadSlides && !stories.loading) close();
+	});
 	const isVideo = $derived(!!currentSlide?.mime_type.startsWith('video/'));
 	const durationMs = $derived(
 		isVideo && currentSlide?.duration_seconds
@@ -214,6 +234,16 @@
 						<p class="truncate font-mono text-[11px] text-white/60">
 							{handle} · {relativeTime(currentSlide.published_at)}
 						</p>
+						{#if currentSlide.audience === 'close_friends'}
+							<p class="flex items-center gap-1 text-[11px] font-medium text-green-400">
+								<Star class="h-3 w-3 fill-current" /> Close friends
+							</p>
+						{:else if currentSlide.audience}
+							<p class="flex items-center gap-1 text-[11px] text-white/80">
+								<Users class="h-3 w-3" />
+								{currentSlide.audience === 'friends' ? 'Friends' : 'Followers and friends'}
+							</p>
+						{/if}
 					</div>
 					<button
 						type="button"
@@ -256,7 +286,8 @@
 					{#if isVideo}
 						<video
 							bind:this={videoEl}
-							src={proxied(currentSlide.url)}
+							src={media?.src}
+							onerror={renewMedia}
 							class="max-h-full max-w-full rounded-lg object-contain"
 							autoplay
 							playsinline
@@ -268,7 +299,8 @@
 						</video>
 					{:else}
 						<img
-							src={proxied(currentSlide.url)}
+							src={media?.src}
+							onerror={renewMedia}
 							alt=""
 							class="max-h-full max-w-full rounded-lg object-contain"
 							draggable={false}

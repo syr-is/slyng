@@ -47,6 +47,22 @@ export class StoryController {
 	}
 
 	@SkipServerAccess()
+	@Get('stories/feed')
+	@Header('Cache-Control', 'private, no-store')
+	@ApiOperation({ summary: 'Active stories of you, your friends and people you follow here' })
+	async feed(@Req() req: Request) {
+		return { status: 'success', data: await this.stories.visibleFeed(this.requireDid(req)) };
+	}
+
+	@SkipServerAccess()
+	@Get('stories/of/:did')
+	@Header('Cache-Control', 'private, no-store')
+	@ApiOperation({ summary: 'Active stories of one person that you may see' })
+	async visibleOf(@Req() req: Request, @Param('did') did: string) {
+		return { status: 'success', data: await this.stories.visibleOf(this.requireDid(req), did) };
+	}
+
+	@SkipServerAccess()
 	@Post('stories/presign')
 	@ApiOperation({ summary: 'Presigned PUT for a new story slide' })
 	async presign(@Req() req: Request, @Body() body: StoryPresignDto) {

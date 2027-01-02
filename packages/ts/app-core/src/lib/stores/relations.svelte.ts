@@ -8,10 +8,11 @@
  */
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { WsOp } from '@slyng/types';
+import { WsOp, type BlockedByUpdate, type CloseFriendUpdate } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 import { getAuth } from './auth.svelte';
 import { api } from '../api';
+import { idpJson } from '../idp-fetch';
 import { followIds } from '../utils/rename-id';
 
 type AllowDms = 'open' | 'friends_only' | 'closed';
@@ -20,6 +21,9 @@ type AllowFriendRequests = 'open' | 'mutual' | 'closed';
 const friends = new SvelteSet<string>();
 const blocked = new SvelteSet<string>();
 const ignored = new SvelteSet<string>();
+/** Who blocked you. */
+const blockedBy = new SvelteSet<string>();
+const closeFriends = new SvelteSet<string>();
 const incoming = new SvelteMap<string, { created_at: string }>();
 const outgoing = new SvelteMap<string, { created_at: string }>();
 // did → syr_instance_url for any DID we've seen through the relations
@@ -31,6 +35,7 @@ const outgoing = new SvelteMap<string, { created_at: string }>();
 const instances = new SvelteMap<string, string>();
 let allowDms = $state<AllowDms>('open');
 let allowFriendRequests = $state<AllowFriendRequests>('open');
+let suggestMe = $state(true);
 let loaded = $state(false);
 
 function rememberInstance(did: string, url: string | null | undefined) {
@@ -43,16 +48,30 @@ export function getRelations() {
 		get friends() { return friends; },
 		get blocked() { return blocked; },
 		get ignored() { return ignored; },
+		get blockedBy() { return blockedBy; },
+		get closeFriends() { return closeFriends; },
 		get incoming() { return incoming; },
 		get outgoing() { return outgoing; },
 		get allowDms() { return allowDms; },
 		get allowFriendRequests() { return allowFriendRequests; },
+		/** Shown to new people as someone to follow. */
+		get suggestMe() { return suggestMe; },
 		get loaded() { return loaded; },
 		isFriend(did: string): boolean {
 			return friends.has(did);
 		},
 		isBlocked(did: string): boolean {
 			return blocked.has(did);
+		},
+		isBlockedBy(did: string): boolean {
+			return blockedBy.has(did);
+		},
+		/** Whoever of the two did it: neither sees what the other writes. */
+		isCutOff(did: string): boolean {
+			return blocked.has(did) || blockedBy.has(did);
+		},
+		isCloseFriend(did: string): boolean {
+			return closeFriends.has(did);
 		},
 		isIgnored(did: string): boolean {
 			return ignored.has(did);
@@ -88,6 +107,43 @@ export function getRelations() {
 	};
 }
 
+/** What the client made in Rust doesn't know of yet. Servers before 1.4.3 have none of it. */
+async function loadMore(): Promise<void> {
+	const [lists, me] = await Promise.all([
+		idpJson<{ blocked_by: string[]; close_friends: string[]; instances: Record<string, string> }>(
+			'/users/@me/relation-lists'
+		),
+		idpJson<{ suggest_me?: boolean }>('/users/@me')
+	]);
+	blockedBy.clear();
+	for (const did of lists.blocked_by) blockedBy.add(did);
+	closeFriends.clear();
+	for (const did of lists.close_friends) closeFriends.add(did);
+	for (const [did, url] of Object.entries(lists.instances)) rememberInstance(did, url);
+	suggestMe = me.suggest_me ?? true;
+}
+
+export async function setCloseFriend(did: string, close: boolean): Promise<void> {
+	await idpJson(`/users/@me/close-friends/${encodeURIComponent(did)}`, {
+		method: close ? 'PUT' : 'DELETE'
+	});
+	applyCloseFriend({ target: did, close });
+}
+
+export async function setSuggestMe(next: boolean): Promise<void> {
+	await idpJson('/users/@me', { method: 'PATCH', body: JSON.stringify({ suggest_me: next }) });
+	suggestMe = next;
+}
+
+/** Who blocked you, newest first. */
+export function listBlockedBy(params: { limit: number; offset: number; q?: string }) {
+	const qs = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) });
+	if (params.q) qs.set('q', params.q);
+	return idpJson<{ items: { blocker_id: string; created_at: string }[]; total: number }>(
+		`/users/@me/blocked-by?${qs}`
+	);
+}
+
 export async function loadRelations(): Promise<void> {
 	try {
 		const snap = await api.relations.snapshot();
@@ -121,6 +177,7 @@ export async function loadRelations(): Promise<void> {
 	} catch {
 		// Best-effort on bootstrap; UI surfaces the failure elsewhere.
 	}
+	await loadMore().catch((err) => console.warn('[relations]', err));
 }
 
 /** Record a DID → instance mapping from an external source (e.g. a DM channel
@@ -134,15 +191,40 @@ export function clearRelations() {
 	friends.clear();
 	blocked.clear();
 	ignored.clear();
+	blockedBy.clear();
+	closeFriends.clear();
 	incoming.clear();
 	outgoing.clear();
 	instances.clear();
 	allowDms = 'open';
 	allowFriendRequests = 'open';
+	suggestMe = true;
 	loaded = false;
 }
 
 // ── WS listeners ──
+
+// Back online: some of the events below may have been missed.
+onWsEvent(WsOp.READY, () => {
+	if (loaded) void loadRelations();
+});
+
+onWsEvent(WsOp.BLOCKED_BY_UPDATE, (data) => {
+	const { by, blocked: now, instance_url } = data as BlockedByUpdate;
+	if (!now) {
+		blockedBy.delete(by);
+		return;
+	}
+	rememberInstance(by, instance_url);
+	blockedBy.add(by);
+	closeFriends.delete(by);
+});
+
+function applyCloseFriend({ target, close }: CloseFriendUpdate) {
+	if (close) closeFriends.add(target);
+	else closeFriends.delete(target);
+}
+onWsEvent(WsOp.CLOSE_FRIEND_UPDATE, (data) => applyCloseFriend(data as CloseFriendUpdate));
 
 onWsEvent(WsOp.FRIEND_REQUEST_RECEIVE, (data) => {
 	const d = data as { from: string; created_at: string; instance_url?: string | null };
@@ -179,6 +261,7 @@ onWsEvent(WsOp.FRIEND_REQUEST_UPDATE, (data) => {
 	} else {
 		// declined / cancelled / removed → clear from all friend buckets.
 		friends.delete(other);
+		closeFriends.delete(other);
 		incoming.delete(other);
 		outgoing.delete(other);
 	}
@@ -193,6 +276,7 @@ onWsEvent(WsOp.BLOCK_UPDATE, (data) => {
 		// Block is exclusive of friend + ignore (backend already stripped them,
 		// echo the local state so the UI doesn't show stale badges).
 		friends.delete(d.target);
+		closeFriends.delete(d.target);
 		ignored.delete(d.target);
 		incoming.delete(d.target);
 		outgoing.delete(d.target);
@@ -216,9 +300,11 @@ onWsEvent(WsOp.DM_POLICY_UPDATE, (data) => {
 	const d = data as {
 		allow_dms?: AllowDms;
 		allow_friend_requests?: AllowFriendRequests;
+		suggest_me?: boolean;
 	};
 	if (d.allow_dms) allowDms = d.allow_dms;
 	if (d.allow_friend_requests) allowFriendRequests = d.allow_friend_requests;
+	if (d.suggest_me !== undefined) suggestMe = d.suggest_me;
 });
 
-followIds(() => [friends, blocked, ignored, incoming, outgoing, instances]);
+followIds(() => [friends, blocked, ignored, blockedBy, closeFriends, incoming, outgoing, instances]);

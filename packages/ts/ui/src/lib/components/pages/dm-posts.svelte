@@ -165,7 +165,7 @@
 	<Dialog.Content class="max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>Your stories</Dialog.Title>
-			<Dialog.Description>Add a slide or remove one — stories stay public for 24 hours.</Dialog.Description>
+			<Dialog.Description>Add one or remove one. They disappear after 24 hours.</Dialog.Description>
 		</Dialog.Header>
 		<StoryComposer onChanged={() => invalidateStories(did)} />
 	</Dialog.Content>

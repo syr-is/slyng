@@ -6,8 +6,25 @@ import {
 	Logger,
 	Optional
 } from '@nestjs/common';
-import { extractDid, extractLocalId, type OwnedStory, type UploadCreate } from '@slyng/types';
+import {
+	extractDid,
+	extractLocalId,
+	WsOp,
+	type OwnedStory,
+	type PersonStories,
+	type StoryAudience,
+	type StoryCreate,
+	type VisibleStory
+} from '@slyng/types';
 import { ChatGateway } from '../gateway/chat.gateway';
+import {
+	CloseFriendRepository,
+	FriendshipRepository,
+	UserBlockRepository
+} from '../relation/relation.repository';
+import { FollowRepository } from './idp-interaction.repository';
+import { IdpPublicService } from './idp-public.service';
+import { audienceOf, maySee, type Relation } from './story-audience';
 import { IdpStorageService } from './idp-storage.service';
 import { IdpAuditService } from './idp-audit.service';
 import { InstanceConfigService } from './instance-config.service';
@@ -19,13 +36,18 @@ import {
 
 const STORY_ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
 const MAX_STORY_BYTES = 50 * 1024 * 1024;
+const DAY = 24 * 60 * 60 * 1000;
+/** For a story that isn't public. Apps ask for a new link before it ends. */
+export const STORY_LINK_SECONDS = 10 * 60;
 
 /**
  * Owner-side story lifecycle for local accounts: presign → PUT → complete,
  * plus list + delete. Ported from syr's story upload flow
  * (upload.controller.ts::getStoryPutUrl and routes/api/stories/*). Stories
- * are `library_upload` rows flagged `is_story` + `is_public`; the public
- * 24h reel is served from IdpPublicService.
+ * are `library_upload` rows flagged `is_story`. Those for followers are also
+ * `is_public`, and the public 24h reel is served from IdpPublicService. Those
+ * for friends only have no address of their own: whoever may see them gets a
+ * link that ends.
  *
  * Every mutation that changes a DID's active story set broadcasts
  * PROFILE_UPDATE (connected clients re-resolve immediately) and records an
@@ -41,11 +63,23 @@ export class StoryService {
 		private readonly folders: FolderRepository,
 		private readonly audit: IdpAuditService,
 		private readonly instanceConfig: InstanceConfigService,
+		private readonly publicService: IdpPublicService,
+		private readonly friendships: FriendshipRepository,
+		private readonly closeFriends: CloseFriendRepository,
+		private readonly blocks: UserBlockRepository,
+		private readonly follows: FollowRepository,
 		@Optional() @Inject(forwardRef(() => ChatGateway)) private readonly gateway?: ChatGateway
 	) {}
 
-	/** Presigned PUT for a new story slide. Key: uploads/{did}/stories/{utcDay}/public/{ulid}. */
-	async presign(did: string, body: UploadCreate) {
+	/**
+	 * Presigned PUT for a new story slide. Key:
+	 * uploads/{did}/stories/{utcDay}/public/{ulid}, where anyone can read it, or
+	 * `private` in place of `public`.
+	 */
+	async presign(did: string, body: StoryCreate) {
+		const audience = body.audience ?? 'followers';
+		const isPublic = audience === 'followers';
+		const place = isPublic ? 'public' : 'private';
 		if (!STORY_ALLOWED_MIME.has(body.mime_type)) {
 			throw new HttpException('Story media must be JPEG, PNG, WebP, or MP4', 400);
 		}
@@ -57,7 +91,7 @@ export class StoryService {
 		// Logical folder nesting mirrors syr so P7's library sees the hierarchy.
 		const stories = await this.folders.findOrCreate(did, 'stories', null);
 		const dayFolder = await this.folders.findOrCreate(did, utcDay, stories.id);
-		const publicFolder = await this.folders.findOrCreate(did, 'public', dayFolder.id);
+		const folder = await this.folders.findOrCreate(did, place, dayFolder.id);
 
 		let row = await this.uploads.createWithCompositeId(did, {
 			filename: body.filename,
@@ -65,21 +99,22 @@ export class StoryService {
 			size: body.size,
 			sha256: body.sha256,
 			metadata: body.metadata,
-			folder_id: publicFolder.id,
+			folder_id: folder.id,
 			status: 'pending',
-			is_public: true,
+			is_public: isPublic,
 			is_story: true,
+			...(!isPublic && { audience }),
 			created_at: now,
 			updated_at: now
 		});
 
 		const localId = extractLocalId(row.id);
-		const key = `uploads/${did}/stories/${utcDay}/public/${localId}`;
-		const finalUrl = this.storage.buildUrl(key);
+		const key = `uploads/${did}/stories/${utcDay}/${place}/${localId}`;
+		const finalUrl = isPublic ? this.storage.buildUrl(key) : null;
 
 		row = await this.uploads.mergeByComposite(did, localId, {
 			key,
-			url: finalUrl,
+			...(finalUrl && { url: finalUrl }),
 			updated_at: new Date()
 		});
 
@@ -87,7 +122,8 @@ export class StoryService {
 
 		return {
 			signed_url: signedUrl,
-			final_url: finalUrl,
+			final_url: finalUrl ?? '',
+			audience,
 			upload_id: `${did}/${localId}`,
 			did,
 			local_id: localId,
@@ -132,7 +168,7 @@ export class StoryService {
 			updated_at: now
 		});
 
-		this.gateway?.broadcastProfileUpdate(did);
+		await this.announce(updated);
 		void this.audit.record({
 			actorDid: did,
 			action: 'story_publish',
@@ -147,7 +183,93 @@ export class StoryService {
 	/** Every story the owner has (any status), newest first. */
 	async listOwn(did: string): Promise<OwnedStory[]> {
 		const rows = await this.uploads.findAllStoriesByDid(did);
-		return rows.map((r) => this.toOwned(r));
+		return Promise.all(rows.map((r) => this.toOwned(r)));
+	}
+
+	/** What this person shows to whoever asks. */
+	async visibleOf(viewer: string, did: string): Promise<PersonStories> {
+		const [friends, listing, blocked] = await Promise.all([
+			this.friendships.friendsOf(viewer),
+			this.closeFriends.listing(viewer, [did]),
+			this.blocks.anyBetween(viewer, [did])
+		]);
+		const relation: Relation = {
+			self: did === viewer,
+			friend: friends.includes(did),
+			close: listing.includes(did),
+			blocked
+		};
+		const rows = await this.uploads.findActiveStoriesOf([did], new Date(Date.now() - DAY));
+		return this.bundle(
+			did,
+			rows.filter((r) => maySee(audienceOf(r), relation))
+		);
+	}
+
+	/** Your own, and those of friends and people you follow, the latest first. */
+	async visibleFeed(viewer: string): Promise<PersonStories[]> {
+		const [friends, follows, blocked] = await Promise.all([
+			this.friendships.friendsOf(viewer),
+			this.follows.findByFollower(viewer),
+			this.blocks.eitherWay(viewer)
+		]);
+		const people = [...new Set([viewer, ...friends, ...follows.map((f) => f.followed_did)])];
+		const [listing, rows] = await Promise.all([
+			this.closeFriends.listing(viewer, friends),
+			this.uploads.findActiveStoriesOf(people, new Date(Date.now() - DAY))
+		]);
+		const byPerson = new Map<string, LibraryUploadRow[]>();
+		for (const row of rows) {
+			const did = extractDid(row.id);
+			const relation: Relation = {
+				self: did === viewer,
+				friend: friends.includes(did),
+				close: listing.includes(did),
+				blocked: blocked.includes(did)
+			};
+			if (!maySee(audienceOf(row), relation)) continue;
+			byPerson.set(did, [...(byPerson.get(did) ?? []), row]);
+		}
+		// They come oldest first, so whoever was the last to add one is at the end.
+		const latest = (rows: LibraryUploadRow[]) => +new Date(rows[rows.length - 1].published_at ?? 0);
+		const sorted = [...byPerson].sort(([, a], [, b]) => latest(b) - latest(a));
+		return Promise.all(sorted.map(([did, rows]) => this.bundle(did, rows)));
+	}
+
+	private async bundle(did: string, rows: LibraryUploadRow[]): Promise<PersonStories> {
+		return {
+			did,
+			instance_url: this.publicService.getPublicUrl(),
+			for_close_friends: rows.some((r) => audienceOf(r) === 'close_friends'),
+			slides: await Promise.all(rows.map((r) => this.toVisible(r)))
+		};
+	}
+
+	private async toVisible(row: LibraryUploadRow): Promise<VisibleStory> {
+		const slide = this.publicService.uploadToSlide(row);
+		const audience = audienceOf(row) ?? 'close_friends';
+		if (audience === 'followers') return { ...slide, audience, expires_at: null };
+		const expires_at = new Date(Date.now() + STORY_LINK_SECONDS * 1000).toISOString();
+		return { ...slide, audience, url: await this.linkTo(row), expires_at };
+	}
+
+	private linkTo(row: LibraryUploadRow): Promise<string> {
+		return this.storage.presignGet(row.key as string, STORY_LINK_SECONDS);
+	}
+
+	/** Only those who may see it learn that there is something new. */
+	private async announce(row: LibraryUploadRow): Promise<void> {
+		const did = extractDid(row.id);
+		const audience = audienceOf(row);
+		if (audience === 'followers') {
+			this.gateway?.broadcastProfileUpdate(did);
+			return;
+		}
+		const friends = await this.friendships.friendsOf(did);
+		const close = audience === 'friends' ? friends : await this.closeFriends.closeFriendsOf(did);
+		for (const to of [did, ...close.filter((c) => friends.includes(c))]) {
+			this.gateway?.emitToUser(to, { op: WsOp.PROFILE_UPDATE, d: { did } });
+		}
 	}
 
 	async remove(did: string, localId: string): Promise<void> {
@@ -155,7 +277,7 @@ export class StoryService {
 		await this.uploads.deleteByComposite(did, localId);
 		if (row.key) await this.storage.deleteObject(row.key);
 
-		this.gateway?.broadcastProfileUpdate(did);
+		await this.announce(row);
 		void this.audit.record({
 			actorDid: did,
 			action: 'story_delete',
@@ -173,7 +295,9 @@ export class StoryService {
 		return row;
 	}
 
-	private toOwned(row: LibraryUploadRow): OwnedStory {
+	private async toOwned(row: LibraryUploadRow): Promise<OwnedStory> {
+		const audience: StoryAudience = audienceOf(row) ?? 'close_friends';
+		const isRestricted = audience !== 'followers';
 		const meta = (row.metadata ?? {}) as Record<string, unknown>;
 		const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 		return {
@@ -182,10 +306,11 @@ export class StoryService {
 			filename: row.filename,
 			mime_type: row.mime_type,
 			size: row.size,
-			url: row.url ?? null,
+			url: isRestricted && row.key ? await this.linkTo(row) : (row.url ?? null),
 			status: row.status,
 			is_public: row.is_public,
 			is_story: row.is_story,
+			audience,
 			published_at: row.published_at ? new Date(row.published_at).toISOString() : null,
 			created_at: new Date(row.created_at).toISOString(),
 			updated_at: new Date(row.updated_at).toISOString(),

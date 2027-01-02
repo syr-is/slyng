@@ -8,6 +8,7 @@ import {
 	type ReactionToggleResponse,
 	type PublicReaction
 } from '@slyng/types';
+import { UserBlockRepository } from '../relation/relation.repository';
 import { IdpAuditService } from './idp-audit.service';
 import { ReactionRepository, type ReactionRow } from './idp-interaction.repository';
 
@@ -25,7 +26,8 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, M
 export class ReactionService {
 	constructor(
 		private readonly reactions: ReactionRepository,
-		private readonly audit: IdpAuditService
+		private readonly audit: IdpAuditService,
+		private readonly blocks: UserBlockRepository
 	) {}
 
 	/** Toggle: create the reaction, or remove it if the caller already has it. */
@@ -49,6 +51,10 @@ export class ReactionService {
 				metadata: { parent_type: body.parent_type, parent_id: body.parent_id }
 			});
 			return { action: 'removed' };
+		}
+
+		if (await this.blocks.anyBetween(did, [body.parent_did])) {
+			throw new HttpException('You cannot react to this', 403);
 		}
 
 		const now = new Date();

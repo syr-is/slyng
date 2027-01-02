@@ -9,17 +9,22 @@ import {
 import {
 	WsOp,
 	type AllowDms,
-	type AllowFriendRequests
+	type AllowFriendRequests,
+	type BlockedByUpdate,
+	type CloseFriendUpdate,
+	type FollowUpdate
 } from '@slyng/types';
 
 import { DmPolicyService, type CanDmResult } from './dm-policy.service';
 import { DmRequestService } from './dm-request.service';
 import {
+	CloseFriendRepository,
 	FriendshipRepository,
 	UserBlockRepository,
 	UserIgnoreRepository
 } from './relation.repository';
 import { UserRepository } from '../auth/user.repository';
+import { FollowRepository } from '../idp/idp-interaction.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
 
 export interface RelationsSnapshot {
@@ -35,6 +40,13 @@ export interface RelationsSnapshot {
 	instances: Record<string, string>;
 }
 
+/** Apart from the snapshot, whose shape older apps check. */
+export interface RelationLists {
+	blocked_by: string[];
+	close_friends: string[];
+	instances: Record<string, string>;
+}
+
 @Injectable()
 export class RelationService {
 	private readonly logger = new Logger(RelationService.name);
@@ -46,6 +58,8 @@ export class RelationService {
 		private readonly users: UserRepository,
 		private readonly policy: DmPolicyService,
 		private readonly requests: DmRequestService,
+		private readonly closeFriends: CloseFriendRepository,
+		private readonly follows: FollowRepository,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -124,7 +138,7 @@ export class RelationService {
 			...blocked,
 			...ignored
 		]);
-		const instances = await this.lookupInstances([...allDids]);
+		const instances = await this.users.instancesOf([...allDids]);
 
 		return {
 			friends,
@@ -139,22 +153,14 @@ export class RelationService {
 		};
 	}
 
-	/**
-	 * Resolve `did → syr_instance_url` for a batch of DIDs. Returns only the
-	 * DIDs we have a local user row for — unknown DIDs are silently omitted
-	 * (clients fall back to truncated DID rendering).
-	 */
-	private async lookupInstances(dids: string[]): Promise<Record<string, string>> {
-		if (!dids.length) return {};
-		const all = await this.users.findMany();
-		const wanted = new Set(dids);
-		const out: Record<string, string> = {};
-		for (const u of all) {
-			const did = u.did as string | undefined;
-			const instance = u.syr_instance_url as string | undefined;
-			if (did && instance && wanted.has(did)) out[did] = instance;
-		}
-		return out;
+	async listsFor(userId: string): Promise<RelationLists> {
+		const [blockers, close_friends] = await Promise.all([
+			this.blocks.findMany({ blocked_id: userId }),
+			this.closeFriends.closeFriendsOf(userId)
+		]);
+		const blocked_by = blockers.map((b) => b.blocker_id);
+		const instances = await this.users.instancesOf([...blocked_by, ...close_friends]);
+		return { blocked_by, close_friends, instances };
 	}
 
 	private async instanceFor(did: string): Promise<string | null> {
@@ -279,10 +285,49 @@ export class RelationService {
 		}
 		const r = row as any;
 		await this.friendships.delete(r.id);
+		await this.endCloseFriends(actor, other);
 		const status = r.status === 'accepted' ? 'removed' : 'cancelled';
 		const payload = { pair: { a: lo, b: hi }, status, by: actor };
 		this.gateway?.emitToUser(actor, { op: WsOp.FRIEND_REQUEST_UPDATE, d: payload });
 		this.gateway?.emitToUser(other, { op: WsOp.FRIEND_REQUEST_UPDATE, d: payload });
+	}
+
+	// ── Close friends ──
+
+	/** Only whose list it is hears of it. */
+	async addCloseFriend(actor: string, friend: string): Promise<void> {
+		if (!(await this.areFriends(actor, friend))) {
+			throw new ForbiddenException('Only friends can be close friends');
+		}
+		const pair = { user_id: actor, friend_id: friend };
+		if (!(await this.closeFriends.findOne(pair))) {
+			try {
+				await this.closeFriends.create({ ...pair, created_at: new Date() });
+			} catch (err) {
+				// Another click was faster.
+				if (!(await this.closeFriends.findOne(pair))) throw err;
+			}
+		}
+		this.tellCloseFriend(actor, { target: friend, close: true });
+	}
+
+	async removeCloseFriend(actor: string, friend: string): Promise<void> {
+		await this.closeFriends.deleteWhere({ user_id: actor, friend_id: friend });
+		this.tellCloseFriend(actor, { target: friend, close: false });
+	}
+
+	private async endCloseFriends(a: string, b: string): Promise<void> {
+		for (const did of await this.closeFriends.endBetween(a, b)) {
+			this.tellCloseFriend(did, { target: did === a ? b : a, close: false });
+		}
+	}
+
+	private tellCloseFriend(did: string, d: CloseFriendUpdate): void {
+		this.gateway?.emitToUser(did, { op: WsOp.CLOSE_FRIEND_UPDATE, d });
+	}
+
+	private tellBlocked(did: string, d: BlockedByUpdate): void {
+		this.gateway?.emitToUser(did, { op: WsOp.BLOCKED_BY_UPDATE, d });
 	}
 
 	// ── Block ──
@@ -305,8 +350,18 @@ export class RelationService {
 		} as any);
 
 		await this.requests.blocked(actor, target);
+		await this.endCloseFriends(actor, target);
+		for (const did of await this.follows.endBetween(actor, target)) {
+			const d: FollowUpdate = { target: did === actor ? target : actor, following: false };
+			this.gateway?.emitToUser(did, { op: WsOp.FOLLOW_UPDATE, d });
+		}
 
 		const targetInstance = await this.instanceFor(target);
+		this.tellBlocked(target, {
+			by: actor,
+			blocked: true,
+			instance_url: await this.instanceFor(actor)
+		});
 		this.gateway?.emitToUser(actor, {
 			op: WsOp.BLOCK_UPDATE,
 			d: { target, blocked: true, instance_url: targetInstance }
@@ -336,6 +391,7 @@ export class RelationService {
 			op: WsOp.BLOCK_UPDATE,
 			d: { target, blocked: false }
 		});
+		this.tellBlocked(target, { by: actor, blocked: false });
 	}
 
 	// ── Ignore ──
@@ -381,6 +437,18 @@ export class RelationService {
 				limit: options.limit,
 				offset: options.offset,
 				search: options.q ? { fields: ['blocked_id'], query: options.q } : undefined
+			}
+		);
+	}
+
+	async listBlockedBy(userId: string, options: { limit?: number; offset?: number; q?: string } = {}) {
+		return this.blocks.findPage(
+			{ blocked_id: userId },
+			{
+				sort: { field: 'created_at', order: 'desc' },
+				limit: options.limit,
+				offset: options.offset,
+				search: options.q ? { fields: ['blocker_id'], query: options.q } : undefined
 			}
 		);
 	}

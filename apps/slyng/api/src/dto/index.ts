@@ -98,7 +98,7 @@ import {
 	StartImportSchema,
 	StartMoveSchema,
 	RotationRequestSchema,
-	UploadCreateSchema,
+	StoryCreateSchema,
 	UploadCompleteSchema,
 	PlatformChallengeRequestSchema,
 	PlatformConsentApproveSchema,
@@ -178,7 +178,7 @@ export class PushEndpointDto extends dto(PushEndpointSchema) {}
 
 export class FullProfilePatchDto extends dto(FullProfilePatchSchema) {}
 export class ProfileAssetPresignDto extends dto(ProfileAssetPresignSchema) {}
-export class StoryPresignDto extends dto(UploadCreateSchema) {}
+export class StoryPresignDto extends dto(StoryCreateSchema) {}
 export class StoryCompleteDto extends dto(UploadCompleteSchema) {}
 
 // ── Posts (IdP) ─────────────────────────────────────────────────────
