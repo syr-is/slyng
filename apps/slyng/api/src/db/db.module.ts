@@ -15,6 +15,7 @@ import { Global, Module } from '@nestjs/common';
 import { DbService } from './db.service';
 import {
 	ServerRepository,
+	ServerApplicationRepository,
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerInviteRepository,
@@ -97,6 +98,7 @@ const repositories = [
 	SignedActionRepository,
 	ConnectionRepository,
 	ServerRepository,
+	ServerApplicationRepository,
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerInviteRepository,

@@ -138,6 +138,9 @@ import {
 	MessageSearchQuerySchema,
 	PollCreateSchema,
 	PollVoteSchema,
+	ApplicationCreateSchema,
+	ApplicationDecisionSchema,
+	ServerListingSchema,
 	ReportCloseSchema,
 	ReportCreateSchema,
 	TimeoutMemberSchema,
@@ -241,6 +244,9 @@ export class IdentityMovePatchDto extends dto(IdentityMovePatchSchema) {}
 
 export class CreateServerDto extends dto(CreateServerInputSchema) {}
 export class UpdateServerDto extends dto(UpdateServerInputSchema) {}
+export class ServerListingDto extends dto(ServerListingSchema) {}
+export class ApplicationCreateDto extends dto(ApplicationCreateSchema) {}
+export class ApplicationDecisionDto extends dto(ApplicationDecisionSchema) {}
 export class TransferOwnershipDto extends dto(TransferOwnershipInputSchema) {}
 export class CreateInviteDto extends dto(CreateInviteInputSchema) {}
 export class UpdateInviteDto extends dto(UpdateInviteInputSchema) {}

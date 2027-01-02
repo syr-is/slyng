@@ -55,6 +55,8 @@ export type IdpAuditAction =
 	| 'bot_delete'
 	| 'bot_unlist'
 	| 'bot_list_allow'
+	| 'server_unlist'
+	| 'server_list_allow'
 	| 'dashboard_share'
 	| 'dashboard_unshare'
 	| 'dashboard_share_friends'
@@ -111,7 +113,8 @@ export type IdpAuditTargetKind =
 	| 'reaction'
 	| 'follow'
 	| 'registry'
-	| 'identity';
+	| 'identity'
+	| 'server';
 
 @Injectable()
 export class IdpAuditService {

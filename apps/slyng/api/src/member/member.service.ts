@@ -8,7 +8,8 @@ import {
 	ServerRoleRepository,
 	ServerBanRepository,
 	ServerTimeoutRepository,
-	ServerVoiceLimitRepository
+	ServerVoiceLimitRepository,
+	ServerApplicationRepository
 } from '../server/server.repository';
 import { ChannelRepository, ChannelReadStateRepository } from '../channel/channel.repository';
 import { MessageRepository } from '../message/message.repository';
@@ -18,6 +19,7 @@ import { GrantsService, type Accepted, type Doing } from '../grants/grants.servi
 import type { Sign } from '../grants/signing.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { ApplicationNewsService } from '../server/application-news.service';
 import { randomUUID } from 'node:crypto';
 
 const ALL_PERMISSION_COUNT = Object.keys(Permissions).length;
@@ -56,6 +58,8 @@ export class MemberService {
 		private readonly roleService: RoleService,
 		private readonly audit: AuditLogService,
 		private readonly grants: GrantsService,
+		private readonly applications: ServerApplicationRepository,
+		private readonly news: ApplicationNewsService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -214,6 +218,17 @@ export class MemberService {
 			},
 			await this.grants.alongside(signed)
 		);
+
+		const open = await this.applications.findOpen(ref, targetUserId);
+		const closed =
+			open &&
+			(await this.applications.close(open.id, {
+				status: 'declined',
+				decided_by: actorUserId,
+				decided_at: now,
+				updated_at: now
+			}));
+		if (closed) await this.news.changed(closed);
 
 		if (opts.deleteMessageSeconds !== undefined) {
 			await this.purgeMessages(

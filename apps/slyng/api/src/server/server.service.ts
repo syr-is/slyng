@@ -1,4 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+	ConflictException,
+	ForbiddenException,
+	Injectable,
+	Logger,
+	NotFoundException,
+	Optional
+} from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import { DEFAULT_PERMISSIONS, Permissions, WsOp, stringToRecordId } from '@slyng/types';
 import {
@@ -8,7 +15,12 @@ import {
 	ServerInviteRepository,
 	ServerBanRepository,
 	ServerTimeoutRepository,
-	ServerVoiceLimitRepository
+	ServerVoiceLimitRepository,
+	ServerApplicationRepository,
+	memberView,
+	type Admission,
+	type ServerInviteRow,
+	type ServerRow
 } from './server.repository';
 import { ReportRepository } from '../report/report.repository';
 import { ChannelRepository } from '../channel/channel.repository';
@@ -18,7 +30,7 @@ import { RoleService } from '../role/role.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { UserRepository } from '../auth/user.repository';
 import { AuditLogService } from '../audit-log/audit-log.service';
-import { Inject, Optional } from '@nestjs/common';
+import { ApplicationNewsService } from './application-news.service';
 
 @Injectable()
 export class ServerService {
@@ -39,6 +51,8 @@ export class ServerService {
 		private readonly userRepository: UserRepository,
 		private readonly audit: AuditLogService,
 		private readonly botAccess: BotAccessService,
+		private readonly applications: ServerApplicationRepository,
+		private readonly news: ApplicationNewsService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -110,7 +124,8 @@ export class ServerService {
 	}
 
 	async findById(serverId: string) {
-		return this.servers.findById(serverId);
+		const server = await this.servers.findById(serverId);
+		return server && memberView(server);
 	}
 
 	async update(
@@ -128,6 +143,12 @@ export class ServerService {
 		const server = await this.servers.findById(serverId);
 		if (!server) throw new Error('Server not found');
 		// Permission enforced at route layer via `@RequirePermission('MANAGE_SERVER')`.
+
+		if (server.listed && data.description !== undefined && !data.description.trim()) {
+			throw new Error(
+				'Servers on the public list need a description. Take yours off the list first.'
+			);
+		}
 
 		const merge: Record<string, unknown> = { updated_at: new Date() };
 		if (data.name !== undefined) merge.name = data.name;
@@ -147,8 +168,10 @@ export class ServerService {
 			targetId: serverId,
 			metadata: { changes: data }
 		});
-		const updated = await this.servers.findById(serverId);
+		const row = await this.servers.findById(serverId);
+		const updated = row && memberView(row);
 		this.gateway?.emitToServer(serverId, { op: WsOp.SERVER_UPDATE, d: updated });
+		if (row?.listed) this.listChanged();
 		this.logger.log(`Server updated: ${serverId}`);
 		return updated;
 	}
@@ -181,7 +204,9 @@ export class ServerService {
 				invite_background_url: (s.invite_background_url ?? null) as string | null,
 				description: (s.description ?? null) as string | null,
 				member_count: (s.member_count ?? 0) as number
-			}
+			},
+			application_required: !!server.applications,
+			questions: server.applications ? (server.questions ?? []) : []
 		};
 	}
 
@@ -249,10 +274,9 @@ export class ServerService {
 		}
 
 		// Step 3 — flip ownership.
-		const updated = await this.servers.merge(serverId, {
-			owner_id: newOwnerId,
-			updated_at: now
-		});
+		const updated = memberView(
+			await this.servers.merge(serverId, { owner_id: newOwnerId, updated_at: now })
+		);
 
 		// Step 4 — broadcasts. ROLE_CREATE first so clients have the role
 		// before MEMBER_UPDATE references it via role_ids.
@@ -316,7 +340,9 @@ export class ServerService {
 		const id = stringToRecordId.decode(serverId);
 		// Broadcast first so subscribers can react while topic subscriptions still resolve
 		this.gateway?.emitToServer(serverId, { op: WsOp.SERVER_DELETE, d: { id: serverId } });
+		await this.news.serverGone(server);
 		await Promise.all([
+			this.applications.deleteWhere({ server_id: id }),
 			this.channels.deleteWhere({ server_id: id }),
 			this.members.deleteWhere({ server_id: id }),
 			this.roles.deleteWhere({ server_id: id }),
@@ -329,6 +355,7 @@ export class ServerService {
 		]);
 		await this.servers.delete(serverId);
 		this.gateway?.leftServer?.next({ server_id: serverId });
+		if (server.listed) this.listChanged();
 
 		this.logger.log(`Server deleted: ${serverId}`);
 	}
@@ -337,7 +364,7 @@ export class ServerService {
 		const memberships = await this.members.findMany({ user_id: userId });
 		if (!memberships.length) return [];
 		const serverIds = memberships.map((m) => m.server_id as RecordId);
-		return this.servers.findByIds(serverIds);
+		return (await this.servers.findByIds(serverIds)).map(memberView);
 	}
 
 	/**
@@ -620,7 +647,8 @@ export class ServerService {
 		};
 	}
 
-	async joinByInvite(userId: string, code: string) {
+	/** Everything that decides whether this person may use it. */
+	async checkInvite(userId: string, code: string): Promise<ServerInviteRow> {
 		const invite = await this.invites.findOne({ code });
 		if (!invite) {
 			this.logger.warn(`join: invalid code=${code}`);
@@ -698,21 +726,51 @@ export class ServerService {
 			}
 		}
 
-		const existing = await this.members.findOne({ server_id: inv.server_id, user_id: userId });
-		if (existing) return { server_id: inv.server_id, already_member: true };
-		const { sandbox_did } = (await this.servers.findById(inv.server_id)) ?? {};
-		if (sandbox_did && !(await this.botAccess.canUse(userId, sandbox_did))) {
-			throw new Error('This is a test server, only for those who make or test its bot');
-		}
-
-		await this.addMember(inv.server_id, userId);
-		await this.invites.merge(inv.id as RecordId, { uses: inv.uses + 1, updated_at: new Date() });
-
-		return { server_id: inv.server_id, already_member: false };
+		return invite;
 	}
 
-	/** Whether they may join is for the caller to check. */
-	async addMember(server_id: RecordId, user_id: string): Promise<void> {
+	async joinByInvite(userId: string, code: string) {
+		const { server_id } = await this.checkInvite(userId, code);
+		const existing = await this.members.findOne({ server_id, user_id: userId });
+		if (existing) return { server_id, already_member: true };
+		const server = await this.servers.findById(server_id);
+		await this.checkSandbox(userId, server);
+		if (server?.applications) this.askToApply(server.questions ?? []);
+
+		const already_member = (await this.letIn(server_id, userId, { invite: code })) === 'already';
+		return { server_id, already_member };
+	}
+
+	async checkSandbox(userId: string, server: ServerRow | null): Promise<void> {
+		const sandbox = server?.sandbox_did;
+		if (sandbox && !(await this.botAccess.canUse(userId, sandbox))) {
+			throw new Error('This is a test server, only for those who make or test its bot');
+		}
+	}
+
+	/** Also read by apps that know nothing of applications, so the sentence has to say it all. */
+	private askToApply(questions: string[]): never {
+		throw new ForbiddenException({
+			statusCode: 403,
+			error: 'Forbidden',
+			message:
+				'You have to apply to join this server. Open the invite in the newest version of Slyng to do that.',
+			application_required: true,
+			questions
+		});
+	}
+
+	/** Whether the bot may join is for the caller to check. It never has to apply. */
+	async addBot(server_id: RecordId, did: string): Promise<void> {
+		await this.letIn(server_id, did, { bot: true });
+	}
+
+	/** The one place where somebody becomes a member. Refuses whoever has to apply first. */
+	async letIn(
+		server_id: RecordId,
+		user_id: string,
+		how: Admission
+	): Promise<'in' | 'already'> {
 		const now = new Date();
 		const timeout = await this.timeouts.findOne({ server_id, user_id });
 		const timeout_until = timeout?.until ?? null;
@@ -721,19 +779,36 @@ export class ServerService {
 			voice_muted: !!limit?.voice_muted,
 			voice_deafened: !!limit?.voice_deafened
 		};
-		await this.members.create({
-			server_id,
-			user_id,
-			nickname: null,
-			role_ids: [],
-			timeout_until,
-			...voice,
-			joined_at: now,
-			created_at: now,
-			updated_at: now
-		});
-		const server = await this.servers.findById(server_id);
-		await this.servers.merge(server_id, { member_count: (server?.member_count ?? 0) + 1 });
+		const open = 'application' in how ? null : await this.applications.findOpen(server_id, user_id);
+		const result = await this.members.admit(
+			{
+				server_id,
+				user_id,
+				nickname: null,
+				role_ids: [],
+				timeout_until,
+				...voice,
+				joined_at: now,
+				created_at: now,
+				updated_at: now
+			},
+			how
+		);
+		switch (result) {
+			case 'gone':
+				throw new NotFoundException('Server not found');
+			case 'applications':
+				return this.askToApply((await this.servers.findById(server_id))?.questions ?? []);
+			case 'banned':
+				throw new ForbiddenException('You cannot join this server');
+			case 'answered':
+				throw new ConflictException('This application was already answered');
+			case 'used_up':
+				throw new ForbiddenException('Invite has reached maximum uses');
+			case 'already':
+				return result;
+		}
+		if (open) await this.news.changed({ ...open, status: 'withdrawn' });
 
 		// Broadcast new member to all clients viewing this server. Without the address
 		// of their instance, nobody could look up their name.
@@ -751,6 +826,11 @@ export class ServerService {
 				joined_at: now.toISOString()
 			}
 		});
+		return result;
+	}
+
+	listChanged(): void {
+		this.gateway?.emitToEveryone({ op: WsOp.SERVER_LIST_UPDATE, d: {} });
 	}
 
 	private generateInviteCode(): string {

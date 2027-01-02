@@ -678,6 +678,31 @@ export class RoleService {
 		return hasPermission(perms, flag);
 	}
 
+	/** Everyone in a server who has a permission there. */
+	async peopleWith(serverId: string, flag: bigint): Promise<string[]> {
+		const server = await this.servers.findById(serverId);
+		if (!server) return [];
+		const [members, roles, overrides] = await Promise.all([
+			this.members.findMany({ server_id: server.id }),
+			this.roles.findMany({ server_id: server.id }),
+			this.permOverrides.findMany({ server_id: server.id })
+		]);
+		const has = await Promise.all(
+			members.map(async (member) => {
+				if (member.user_id === server.owner_id) return true;
+				const fold = await resolvePermissionFold({
+					userId: member.user_id,
+					roles,
+					assignedRoleIds: new Set((member.role_ids ?? []).map((r) => stringToRecordId.encode(r))),
+					timedOut: isTimedOut(member),
+					loadOverrides: async () => overrides
+				});
+				return hasPermission(fold.serverPermissions, flag);
+			})
+		);
+		return members.filter((_, i) => has[i]).map((m) => m.user_id);
+	}
+
 	/** For what a route can't check by itself. Says nothing else about a channel they can't see. */
 	async requirePermission(
 		userId: string,

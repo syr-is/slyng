@@ -8,7 +8,7 @@ import {
 	type ChannelRow
 } from '../channel/channel.repository';
 import { serializeForWire } from '../common/serialize';
-import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
+import { ServerMemberRepository, ServerRepository, memberView } from '../server/server.repository';
 import { VoiceService } from '../voice/voice.service';
 import type { Fields } from './wire';
 
@@ -52,7 +52,7 @@ export class SightService {
 		);
 		const mine = live.filter((c) => readable.has(key(c.id)));
 		const threads = await this.channels.findThreadsOf(mine.map((c) => c.id));
-		return { server: plain(server), channels: [...mine, ...threads].map(plain) };
+		return { server: plain(memberView(server)), channels: [...mine, ...threads].map(plain) };
 	}
 
 	async peopleIn(serverId: string): Promise<string[]> {

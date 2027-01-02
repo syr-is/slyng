@@ -202,6 +202,7 @@ export class InviteController {
 		try {
 			return await this.serverService.joinByInvite(userId, code);
 		} catch (err) {
+			if (err instanceof HttpException) throw err;
 			throw new HttpException(err instanceof Error ? err.message : 'Failed to join', 400);
 		}
 	}
