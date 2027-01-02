@@ -398,6 +398,8 @@ mod tests {
         let count = sent.clone();
         tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
+            // An answer that comes before the question isn't one, and is thrown away.
+            stream.read_u8().await.unwrap();
             stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await.unwrap();
             while stream.write_all(&vec![0; MB]).await.is_ok() {
                 count.fetch_add(MB, Ordering::Relaxed);
