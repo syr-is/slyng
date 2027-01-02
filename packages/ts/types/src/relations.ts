@@ -3,11 +3,12 @@ import { z } from 'zod';
 import type { PublicStorySlide } from './idp.js';
 
 /**
- * Who sees a story. `followers` is everyone who follows or is a friend, and as
- * anyone can follow, it is public: other sites read those without signing in.
- * The other two never leave through a public address.
+ * Who sees a story. Other sites read the `public` ones without signing in, and
+ * the others never leave through a public address. `followers` and `friends`
+ * are separate: a friend who doesn't follow doesn't see those for followers.
+ * Until 1.4.3, `followers` was what `public` is now.
  */
-export const StoryAudienceSchema = z.enum(['followers', 'friends', 'close_friends']);
+export const StoryAudienceSchema = z.enum(['public', 'followers', 'friends', 'close_friends']);
 export type StoryAudience = z.infer<typeof StoryAudienceSchema>;
 
 /** A story as shown to someone who is signed in. */

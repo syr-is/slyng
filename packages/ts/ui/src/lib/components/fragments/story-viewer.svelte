@@ -2,10 +2,11 @@
 	import { onMount, onDestroy } from 'svelte';
 	import * as Dialog from '@slyng/ui/dialog';
 	import * as Avatar from '@slyng/ui/avatar';
-	import { X, ChevronLeft, ChevronRight, Pause, Play, Star, Users, Volume2, VolumeX } from '@lucide/svelte';
+	import { X, ChevronLeft, ChevronRight, Pause, Play, Globe, Star, Users, Volume2, VolumeX } from '@lucide/svelte';
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
 	import { resolveStories, storyMedia } from '@slyng/app-core/stores/stories.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
+	import { audienceLabel } from './story-audiences';
 
 	const IMAGE_DURATION_MS = 5000;
 
@@ -240,8 +241,8 @@
 							</p>
 						{:else if currentSlide.audience}
 							<p class="flex items-center gap-1 text-[11px] text-white/80">
-								<Users class="h-3 w-3" />
-								{currentSlide.audience === 'friends' ? 'Friends' : 'Followers and friends'}
+								{#if currentSlide.audience === 'public'}<Globe class="h-3 w-3" />{:else}<Users class="h-3 w-3" />{/if}
+								{audienceLabel(currentSlide.audience)}
 							</p>
 						{/if}
 					</div>

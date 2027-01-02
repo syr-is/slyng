@@ -13039,6 +13039,7 @@
 					"audience": {
 						"type": "string",
 						"enum": [
+							"public",
 							"followers",
 							"friends",
 							"close_friends"

@@ -52,7 +52,7 @@ export class LibraryUploadRepository extends CompositeIdRepository<LibraryUpload
 			   AND url != NONE
 			   AND key != NONE
 			   AND is_story = true
-			   AND audience IN [NONE, NULL, 'followers']
+			   AND audience IN [NONE, NULL, 'public']
 			   AND published_at != NONE
 			   AND published_at >= $since`,
 			{ did, since }

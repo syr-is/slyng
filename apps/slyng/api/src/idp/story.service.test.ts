@@ -16,15 +16,15 @@ const PEOPLE = {
 	blocker: 'did:syr:blocker',
 	former: 'did:syr:former'
 };
-const ALL: StoryAudience[] = ['followers', 'friends', 'close_friends'];
+const ALL: StoryAudience[] = ['public', 'followers', 'friends', 'close_friends'];
 const SEES: Record<keyof typeof PEOPLE, StoryAudience[]> = {
-	stranger: ['followers'],
-	follower: ['followers'],
-	friend: ['followers', 'friends'],
-	close: ALL,
+	stranger: ['public'],
+	follower: ['public', 'followers'],
+	friend: ['public', 'friends'],
+	close: ['public', 'friends', 'close_friends'],
 	blocked: [],
 	blocker: [],
-	former: ['followers']
+	former: ['public']
 };
 
 let fake: FakeRelations;
@@ -81,7 +81,7 @@ beforeEach(async () => {
 		fake.followRepo as never,
 		fake.gateway as never
 	);
-	for (const audience of [undefined, 'friends', 'close_friends'] as const) await publish(audience);
+	for (const audience of [undefined, 'followers', 'friends', 'close_friends'] as const) await publish(audience);
 });
 
 async function publish(audience?: StoryAudience) {
@@ -142,8 +142,10 @@ it('tells only those who may see it', async () => {
 		expect(fake.sent.map((e) => e.to)).toEqual(published);
 		return published;
 	};
-	expect(await heard('followers')).toEqual(['*']);
+	expect(await heard('public')).toEqual(['*']);
 	// A block ends the friendship, which these leftovers stand against.
+	fake.followed.delete(`${PEOPLE.blocked} ${AUTHOR}`);
+	expect(await heard('followers')).toEqual([AUTHOR, PEOPLE.follower]);
 	fake.friends.delete(FakeRelations.pair(AUTHOR, PEOPLE.blocked));
 	fake.friends.delete(FakeRelations.pair(AUTHOR, PEOPLE.blocker));
 	expect(await heard('friends')).toEqual([AUTHOR, PEOPLE.friend, PEOPLE.close]);
