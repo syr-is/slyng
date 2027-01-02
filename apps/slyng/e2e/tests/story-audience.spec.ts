@@ -144,6 +144,8 @@ test('on a phone, stories go on to the next person, wait while held, and close w
 	await page.waitForTimeout(300);
 	await expect(title("Maren's story, 1 of 2")).toBeAttached();
 
+	// Otherwise they go on by themselves, which would look the same.
+	await viewer.getByRole('button', { name: 'Pause' }).tap();
 	await page.touchscreen.tap(300, 500);
 	await expect(title("Maren's story, 2 of 2")).toBeAttached();
 	await page.touchscreen.tap(60, 500);
@@ -153,6 +155,7 @@ test('on a phone, stories go on to the next person, wait while held, and close w
 	for (const x of [280, 220, 140]) await touch('touchMove', x, 500);
 	await touch('touchEnd');
 	await expect(title("Sam's story")).toBeAttached();
+	await viewer.getByRole('button', { name: 'Pause' }).tap();
 
 	await touch('touchStart', 200, 300);
 	for (const y of [340, 420, 520]) await touch('touchMove', 200, y);

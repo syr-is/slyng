@@ -296,7 +296,8 @@
 	const ARROW = `${BUTTON} z-10 hidden shrink-0 bg-white/10 roomy:flex`;
 </script>
 
-<svelte:window onkeydown={onKey} />
+<!-- A mouse can let go next to the card. -->
+<svelte:window onkeydown={onKey} onpointerup={onUp} />
 
 {#snippet beside(person: number, go: string)}
 	{#if person >= 0}
@@ -387,6 +388,7 @@
 							src={media.src}
 							bind:muted
 							onerror={renewMedia}
+							oncanplay={() => (ready = true)}
 							onplaying={() => (ready = true)}
 							onwaiting={() => (ready = false)}
 							ontimeupdate={onTime}
@@ -438,7 +440,6 @@
 				role="presentation"
 				onpointerdown={onDown}
 				onpointermove={onMove}
-				onpointerup={onUp}
 				onpointercancel={release}
 				onmousedown={(e) => e.preventDefault()}
 				oncontextmenu={(e) => e.preventDefault()}
