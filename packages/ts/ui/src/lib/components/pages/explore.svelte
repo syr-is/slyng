@@ -11,6 +11,8 @@
 	import FeedPosts from '../fragments/posts/feed-posts.svelte';
 	import PopularTags from '../fragments/posts/popular-tags.svelte';
 	import PublicServers from '../fragments/public-servers.svelte';
+	import SiteReportDialog from '../fragments/site-report-dialog.svelte';
+	import type { ListedServer } from '@slyng/types';
 
 	const TABS = [
 		{ value: 'posts', label: 'Posts' },
@@ -20,6 +22,7 @@
 	const asked = $derived(page.url.searchParams.get('tab'));
 	const tab = $derived(TABS.find((t) => t.value === asked)?.value ?? 'posts');
 	const feed = new FeedList({ kind: 'explore' });
+	let reporting = $state<ListedServer | null>(null);
 
 	onMount(() => void loadAdminStatus());
 
@@ -56,7 +59,7 @@
 				{/if}
 			</Tabs.Content>
 			<Tabs.Content value="servers">
-				{#if tab === 'servers'}<PublicServers />{/if}
+				{#if tab === 'servers'}<PublicServers onReport={(server) => (reporting = server)} />{/if}
 			</Tabs.Content>
 			<Tabs.Content value="hashtags">
 				{#if tab === 'hashtags'}<PopularTags />{/if}
@@ -64,3 +67,12 @@
 		</Tabs.Root>
 	</div>
 </main>
+
+{#if reporting}
+	<SiteReportDialog
+		kind="server"
+		id={reporting.id}
+		title={reporting.name}
+		onClose={() => (reporting = null)}
+	/>
+{/if}

@@ -313,6 +313,7 @@ export class AccountDeletionService {
 			 -- One by one: with an index over several columns, IN finds nothing.
 			 FOR $id IN $dids { ${byDid.map((t) => `DELETE ${t} WHERE did = $id;`).join('\n')} };
 			 DELETE post_mention WHERE post_did = $did;
+			 DELETE site_report WHERE target_did = $did AND kind = 'post';
 			 DELETE bot_token WHERE bot_did = $did;
 			 DELETE bot_command WHERE bot_did = $did;
 			 DELETE bot_day WHERE bot_did = $did;
