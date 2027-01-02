@@ -25,7 +25,7 @@
 	import ReportDialog from '@slyng/ui/fragments/report-dialog.svelte';
 	import { setRoles, clearRoles } from '@slyng/app-core/stores/roles.svelte';
 	import { loadFollowedThreads } from '@slyng/app-core/stores/threads.svelte';
-	import { setMembers, clearMembers, getMembers } from '@slyng/app-core/stores/members.svelte';
+	import { setMembers, refreshMembers, clearMembers, getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { clearMessages } from '@slyng/app-core/stores/messages.svelte';
 	import { watchProfiles, unwatchProfiles } from '@slyng/app-core/stores/profiles.svelte';
 	import { setChannelUsers, clearChannelUsers } from '@slyng/app-core/voice/voice-state.svelte';
@@ -218,7 +218,8 @@
 			unwatchProfiles(removed);
 		}
 
-		watchedDids = [...activeDids];
+		// Not those whose instance we don't know yet, or they would never be watched.
+		watchedDids = memberStore.list.filter((m) => m.syr_instance_url).map((m) => m.user_id);
 	});
 
 	// Tear down subscriptions + profile watches when the user leaves this
@@ -262,7 +263,9 @@
 			}),
 			// What changed while we were loading, or while the connection was down.
 			onWsEvent(WsOp.SUBSCRIBED, (data) => {
-				if ((data as { channel_ids: string[] }).channel_ids.includes(serverId)) refreshSoon();
+				if (!(data as { channel_ids: string[] }).channel_ids.includes(serverId)) return;
+				refreshSoon();
+				refreshMembers((id) => api.servers.members(id)).catch((err) => console.warn('[members]', err));
 			}),
 			onWsEvent(WsOp.PERMISSION_OVERRIDE_UPDATE, () => void refreshChannels()),
 			...[WsOp.ROLE_CREATE, WsOp.ROLE_UPDATE, WsOp.ROLE_DELETE].map((op) =>

@@ -14,7 +14,7 @@ Many defaults point at Slyng's own site. The ones marked **set this** have to be
 
 | Variable           | Default  | Meaning                                                                                                           | Secret |
 | ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------- | ------ |
-| `SLYNG_VERSION`    | `latest` | Which release to run, such as `1.4.2`. See [Upgrades](/hosting/upgrades).                                         | No     |
+| `SLYNG_VERSION`    | `latest` | Which release to run, such as `1.4.3`. See [Upgrades](/hosting/upgrades).                                         | No     |
 | `COMPOSE_PROFILES` | empty    | Turns on optional services. `landing` starts Slyng's public website and these docs, which your site doesn't need. | No     |
 
 ## Addresses

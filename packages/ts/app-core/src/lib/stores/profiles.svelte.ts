@@ -53,6 +53,8 @@ interface Manifest {
 const cache = new SvelteMap<string, Profile>();
 const manifestCache = new Map<string, Manifest>();
 const inflight = new Map<string, Promise<void>>();
+/** Those we couldn't look up, and where. They are tried again. */
+const failed = new Map<string, string>();
 
 function instanceHost(url: string): string {
 	try { return new URL(url).host; } catch { return url; }
@@ -196,9 +198,42 @@ async function fetchAndCache(did: string, instanceUrl: string) {
 	} catch (err) {
 		const gone = err instanceof AccountGone;
 		cache.set(did, { did, instance_url: instanceUrl, loading: false, error: true, gone });
+		if (!gone) {
+			failed.set(did, instanceUrl);
+			retryLater();
+		}
 	} finally {
 		inflight.delete(did);
 	}
+}
+
+const RETRY_MS = 5_000;
+const MAX_RETRY_MS = 5 * 60_000;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryWait = RETRY_MS;
+
+function retryLater() {
+	retryTimer ??= setTimeout(retryFailed, retryWait);
+}
+
+/** What is shown until then stays, also if it doesn't work this time either. */
+function retryFailed() {
+	clearTimeout(retryTimer);
+	retryTimer = undefined;
+	if (!failed.size) return;
+	retryWait = Math.min(retryWait * 2, MAX_RETRY_MS);
+	const again = [...failed];
+	failed.clear();
+	for (const [did, instanceUrl] of again) {
+		if (!inflight.has(did)) inflight.set(did, fetchAndCache(did, instanceUrl));
+	}
+}
+
+/** The connection is back, or someone looks at the app again. */
+function retryNow() {
+	if (!failed.size) return;
+	retryWait = RETRY_MS;
+	retryFailed();
 }
 
 /**
@@ -247,6 +282,7 @@ export function federatedHandle(profile: Profile | undefined, fallbackDid: strin
 export function invalidateProfile(did: string) {
 	cache.delete(did);
 	inflight.delete(did);
+	failed.delete(did);
 	// Also blow the manifest + rotation-chain cache entries for this DID
 	for (const key of manifestCache.keys()) {
 		if (key.endsWith(`::${did}`)) manifestCache.delete(key);
@@ -277,5 +313,12 @@ onWsEvent(WsOp.PROFILE_UPDATE, (raw) => {
 	const d = raw as { did?: string };
 	if (d?.did) invalidateProfile(d.did);
 });
+
+// After sleeping, a computer is often online only a moment after the app is.
+onWsEvent(WsOp.READY, retryNow);
+if (typeof window !== 'undefined') {
+	window.addEventListener('online', retryNow);
+	document.addEventListener('visibilitychange', () => document.hidden || retryNow());
+}
 
 followIds(() => [cache]);

@@ -1,1 +1,1 @@
-slyng-bot @ https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng_bot-1.4.2-py3-none-any.whl
+slyng-bot @ https://github.com/syr-is/slyng/releases/download/v1.4.3/slyng_bot-1.4.3-py3-none-any.whl

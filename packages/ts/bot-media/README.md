@@ -7,7 +7,7 @@ It is meant for bots that play in many calls at once: encrypting and sending hap
 It isn't on npm. Each [release](https://github.com/syr-is/slyng/releases) has a file for each system:
 
 ```sh
-npm install https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng-bot-media-1.4.2-linux-x64-gnu.tgz
+npm install https://github.com/syr-is/slyng/releases/download/v1.4.3/slyng-bot-media-1.4.3-linux-x64-gnu.tgz
 ```
 
 The systems are `darwin-arm64`, `darwin-x64`, `linux-x64-gnu`, `linux-arm64-gnu`, `linux-x64-musl`, `linux-arm64-musl` and `win32-x64`. It has to be the same version as `@slyng/bot`.
