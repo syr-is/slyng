@@ -27,6 +27,8 @@ export const TAG_IN_TEXT = /(?<![\p{L}\p{M}\p{N}_/#&])#([\p{L}\p{M}\p{N}_]+)/gu;
 /** The hashtags in a post's Markdown, without those in code and links. */
 export function tagsIn(markdown: string): string[] {
 	const text = withoutCode(markdown)
+		// Editors write `#a\_b`, which reads `#a_b`.
+		.replace(/\\([_#])/g, '$1')
 		.replace(LINK, ' ')
 		.replace(/\bhttps?:\/\/\S+/gi, ' ');
 	const tags = new Set<string>();
@@ -58,12 +60,17 @@ export function mentionsIn(markdown: string): string[] {
 	return [...dids];
 }
 
+/** What the heart below a post adds, an ordinary reaction. */
+export const LIKE = '❤️';
+
 /** A post in a list, with what it says in full and how many answered. */
 export interface FeedPost extends OwnedPost {
 	instance_url: string;
 	tags: string[];
 	comment_count: number;
 	reaction_count: number;
+	/** Whether whoever asked reacted with `LIKE`. */
+	liked?: boolean;
 }
 
 /** One page, newest first. `next` is for the page after it, null at the end. */
@@ -99,6 +106,12 @@ export interface PostMention {
 	created_at: string;
 }
 
+/** Mentions, newest first. */
+export interface PostMentionPage {
+	items: PostMention[];
+	next: string | null;
+}
+
 /** Body of a report to the admins of the site, about a post or a server on the public list. */
 export const SiteReportCreateSchema = z.object({
 	kind: z.enum(['post', 'server']),
@@ -121,4 +134,6 @@ export interface SiteReport extends Pick<
 	target_id: string;
 	/** What it said when it was reported. */
 	content: string | null;
+	/** Of a post: whether it is hidden now, or `gone`. */
+	post_state?: 'shown' | 'hidden' | 'gone';
 }

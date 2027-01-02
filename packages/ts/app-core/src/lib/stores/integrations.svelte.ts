@@ -149,7 +149,7 @@ export const refusePermission = (id: string) =>
   idpJson<PermissionAnswered>(`${request(id)}/refuse`, post());
 /** The pages of the app. Not those where another site sends people to sign in. */
 const PAGES =
-  /^\/(channels|posts|bots|developers|settings|invite|permissions|p|u)(\/|$)/;
+  /^\/(channels|posts|bots|developers|settings|invite|permissions|home|explore|tags|p|u)(\/|$)/;
 
 /** Whether an address is on the site the app is connected to. */
 export function isOurs(href: string): boolean {

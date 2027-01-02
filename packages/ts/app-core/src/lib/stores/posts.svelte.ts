@@ -24,6 +24,9 @@ export interface Post {
 	media_urls?: string[];
 	display_mode?: string;
 	content_type?: string;
+	content?: string;
+	/** An admin of the site hid it. Only in one's own list. */
+	hidden?: boolean;
 }
 
 export interface PostBundle {
@@ -41,6 +44,16 @@ type PostsResponse =
 	| { data: Post[]; pagination?: Pagination }
 	/** Slyng sites before 1.4.3. */
 	| { data: { posts: Post[]; pagination?: Pagination } };
+
+/** One page of someone's public posts with their text, from wherever they are. */
+export async function fetchPostPage(
+	did: string,
+	instanceUrl: string,
+	{ limit, offset }: { limit: number; offset: number }
+): Promise<{ posts: Post[]; total?: number }> {
+	const manifest = await resolveManifest(did, instanceUrl);
+	return readPage(`${manifest.endpoints.posts}?full=1&limit=${limit}&offset=${offset}`);
+}
 
 async function readPage(url: string): Promise<{ posts: Post[]; total?: number }> {
 	// no-store: this SvelteMap is the cache of record and this fetch only
@@ -60,9 +73,7 @@ const instanceUrls = new Map<string, string>();
 
 async function fetchAndCache(did: string, instanceUrl: string, limit = 30, offset = 0) {
 	try {
-		const manifest = await resolveManifest(did, instanceUrl);
-		const url = `${manifest.endpoints.posts}?limit=${limit}&offset=${offset}`;
-		const { posts, total } = await readPage(url);
+		const { posts, total } = await fetchPostPage(did, instanceUrl, { limit, offset });
 		cache.set(did, {
 			did,
 			posts,
@@ -94,9 +105,7 @@ export async function loadMorePosts(
 	offset: number
 ): Promise<Post[]> {
 	try {
-		const manifest = await resolveManifest(did, instanceUrl);
-		const url = `${manifest.endpoints.posts}?limit=30&offset=${offset}`;
-		const { posts, total } = await readPage(url);
+		const { posts, total } = await fetchPostPage(did, instanceUrl, { limit: 30, offset });
 		const existing = cache.get(did);
 		if (existing) {
 			cache.set(did, {

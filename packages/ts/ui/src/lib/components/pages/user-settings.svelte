@@ -85,6 +85,7 @@
 	import GifManager from '@slyng/ui/fragments/settings/gif-manager.svelte';
 	import InstanceIdentities from '@slyng/ui/fragments/settings/instance-identities.svelte';
 	import InstanceManager from '@slyng/ui/fragments/settings/instance-manager.svelte';
+	import SiteReports from '@slyng/ui/fragments/settings/site-reports.svelte';
 	import InstanceUsers from '@slyng/ui/fragments/settings/instance-users.svelte';
 	import DiscoveryPanel from '@slyng/ui/fragments/settings/discovery-panel.svelte';
 	import DevicesPanel from '@slyng/ui/fragments/settings/devices-panel.svelte';
@@ -650,6 +651,8 @@
 	{#if activeTab === 'instance' && isInstanceAdmin}
 		<h1 class="mb-4 text-xl font-semibold">Instance</h1>
 		<InstanceManager />
+		<Separator class="my-6" />
+		<SiteReports />
 		<Separator class="my-6" />
 		<InstanceIdentities />
 		<Separator class="my-6" />
