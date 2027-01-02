@@ -31,6 +31,9 @@ export type MediaDisplayMode = z.infer<typeof MediaDisplayModeSchema>;
 export const PostStatusSchema = z.enum(['draft', 'completed']);
 export type PostStatus = z.infer<typeof PostStatusSchema>;
 
+/** Room for 280 characters in which everyone is mentioned: a mention is a link, which is longer than it looks. */
+const MAX_DESCRIPTION = 4000;
+
 /**
  * Create body. The server owns id, timestamps, author, and the signature
  * triple, so those aren't accepted here. `blog` posts require a `content_type`;
@@ -41,7 +44,7 @@ export const PostCreateSchema = z
 		type: PostTypeSchema,
 		content_type: PostContentTypeSchema.optional(),
 		title: z.string().max(300).optional(),
-		description: z.string().max(280).optional(),
+		description: z.string().max(MAX_DESCRIPTION).optional(),
 		content: z.string().optional(),
 		media_urls: z.array(z.string()).optional(),
 		display_mode: MediaDisplayModeSchema.optional(),
@@ -79,7 +82,7 @@ export const PostUpdateSchema = z
 		type: PostTypeSchema.optional(),
 		content_type: PostContentTypeSchema.optional(),
 		title: z.string().max(300).optional(),
-		description: z.string().max(280).optional(),
+		description: z.string().max(MAX_DESCRIPTION).optional(),
 		content: z.string().optional(),
 		media_urls: z.array(z.string()).optional(),
 		display_mode: MediaDisplayModeSchema.optional(),

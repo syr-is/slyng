@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
-import { extractDid, extractLocalId } from '@slyng/types';
+import { extractDid, extractLocalId, LIKE } from '@slyng/types';
 import type {
 	MediaDisplayMode,
 	PostContentType,
@@ -58,6 +58,8 @@ export interface CountedPost {
 	row: PostRow;
 	comments: number;
 	reactions: number;
+	/** By whoever asked. */
+	liked: boolean;
 }
 
 @Injectable()
@@ -124,6 +126,7 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 		tag?: string;
 		without?: string[];
 		silent?: string[];
+		me?: string;
 		after?: PostCursor | null;
 		limit: number;
 	}): Promise<CountedPost[]> {
@@ -140,11 +143,11 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 				ORDER BY created_at DESC, local DESC LIMIT ${Math.max(1, Math.floor(options.limit))}`,
 			{ authors, tag, without: options.without, at: after?.at, id: after?.id }
 		);
-		return this.counted(rows ?? [], options.silent);
+		return this.counted(rows ?? [], options.silent, options.me);
 	}
 
 	/** How many comments and reactions each has, in the same order. */
-	async counted(rows: PostRow[], silent: string[] = []): Promise<CountedPost[]> {
+	async counted(rows: PostRow[], silent: string[] = [], me = ''): Promise<CountedPost[]> {
 		if (!rows.length) return [];
 		const of = (i: number) => `_did = $did${i} AND`;
 		const queries = rows.flatMap((_, i) => [
@@ -152,7 +155,9 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 				AND visibility = 'public' AND status = 'completed'
 				AND id.created_by NOT IN $silent GROUP ALL;`,
 			`SELECT count() AS n FROM reaction WHERE parent_type = 'post' AND parent${of(i)}
-				parent_id = $id${i} AND id.created_by NOT IN $silent GROUP ALL;`
+				parent_id = $id${i} AND id.created_by NOT IN $silent GROUP ALL;`,
+			`SELECT count() AS n FROM reaction WHERE parent_type = 'post' AND parent${of(i)}
+				parent_id = $id${i} AND id.created_by = $me AND value = $like GROUP ALL;`
 		]);
 		const ids = rows.flatMap((row, i) => [
 			[`did${i}`, extractDid(row.id)],
@@ -160,12 +165,15 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 		]);
 		const counts = await this.db.query<{ n: number }[][]>(queries.join('\n'), {
 			silent,
+			me,
+			like: LIKE,
 			...Object.fromEntries(ids)
 		});
 		return rows.map((row, i) => ({
 			row,
-			comments: counts[2 * i]?.[0]?.n ?? 0,
-			reactions: counts[2 * i + 1]?.[0]?.n ?? 0
+			comments: counts[3 * i]?.[0]?.n ?? 0,
+			reactions: counts[3 * i + 1]?.[0]?.n ?? 0,
+			liked: !!counts[3 * i + 2]?.[0]?.n
 		}));
 	}
 

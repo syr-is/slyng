@@ -141,7 +141,7 @@ export class FeedService implements OnApplicationBootstrap {
 		if (!row || !isVisible(row) || silent.includes(did)) {
 			throw new NotFoundException('Post not found');
 		}
-		return this.toFeed((await this.posts.counted([row], silent))[0]);
+		return this.toFeed((await this.posts.counted([row], silent, me))[0]);
 	}
 
 	async popularTags(me: string): Promise<PopularTag[]> {
@@ -184,7 +184,8 @@ export class FeedService implements OnApplicationBootstrap {
 		const shown = found.slice(0, size);
 		const counted = await this.posts.counted(
 			shown.map((f) => f.post),
-			silent
+			silent,
+			me
 		);
 		const last = shown.at(-1)?.mention;
 		return {
@@ -207,6 +208,7 @@ export class FeedService implements OnApplicationBootstrap {
 		const found = await this.posts.findVisible({
 			...which,
 			...(await this.unwanted(me)),
+			me,
 			after,
 			limit: size + 1
 		});
@@ -313,7 +315,7 @@ export class FeedService implements OnApplicationBootstrap {
 		return this.config.get<string>('PUBLIC_URL', 'http://localhost:5174').replace(/\/+$/, '');
 	}
 
-	private toFeed({ row, comments, reactions }: CountedPost): FeedPost {
+	private toFeed({ row, comments, reactions, liked }: CountedPost): FeedPost {
 		return {
 			did: extractDid(row.id),
 			local_id: extractLocalId(row.id),
@@ -329,6 +331,7 @@ export class FeedService implements OnApplicationBootstrap {
 			tags: row.tags ?? [],
 			comment_count: comments,
 			reaction_count: reactions,
+			liked,
 			created_at: new Date(row.created_at).toISOString(),
 			updated_at: new Date(row.updated_at).toISOString()
 		};

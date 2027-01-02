@@ -27,6 +27,8 @@ export const TAG_IN_TEXT = /(?<![\p{L}\p{M}\p{N}_/#&])#([\p{L}\p{M}\p{N}_]+)/gu;
 /** The hashtags in a post's Markdown, without those in code and links. */
 export function tagsIn(markdown: string): string[] {
 	const text = withoutCode(markdown)
+		// Editors write `#a\_b`, which reads `#a_b`.
+		.replace(/\\([_#])/g, '$1')
 		.replace(LINK, ' ')
 		.replace(/\bhttps?:\/\/\S+/gi, ' ');
 	const tags = new Set<string>();
@@ -58,12 +60,17 @@ export function mentionsIn(markdown: string): string[] {
 	return [...dids];
 }
 
+/** What the heart below a post adds, an ordinary reaction. */
+export const LIKE = '❤️';
+
 /** A post in a list, with what it says in full and how many answered. */
 export interface FeedPost extends OwnedPost {
 	instance_url: string;
 	tags: string[];
 	comment_count: number;
 	reaction_count: number;
+	/** Whether whoever asked reacted with `LIKE`. */
+	liked?: boolean;
 }
 
 /** One page, newest first. `next` is for the page after it, null at the end. */

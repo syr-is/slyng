@@ -23,3 +23,7 @@ it('reads back the mentions it writes, whatever the name', () => {
 	expect(mentionsIn('[B](https://y.example/u/did%3Asyr%3AzQmB)')).toEqual([]);
 	expect(tagsIn(mentionLink('#one', dids[0], 'https://x.example'))).toEqual([]);
 });
+
+it('reads hashtags as an editor writes them', () => {
+	expect(tagsIn('\\#one #two\\_three')).toEqual(['one', 'two_three']);
+});

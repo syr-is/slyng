@@ -36,9 +36,9 @@ function setup() {
 		mergeByComposite: async (did: string, id: string, data: object) => merge(did, id, data),
 		mergeWithUnset: async (did: string, id: string, data: object) => merge(did, id, data),
 		deleteByComposite: async (did: string, id: string) => void posts.delete(key(did, id)),
-		counted: async (rows: PostRow[]) => rows.map((row) => ({ row, comments: 0, reactions: 0 })),
+		counted: async (rows: PostRow[]) => rows.map((row) => ({ row, comments: 0, reactions: 0, liked: false })),
 		findVisible: vi.fn(async (_: { limit: number; without: string[] }) =>
-			[...posts.values()].map((row) => ({ row, comments: 0, reactions: 0 })).slice(0, _.limit)
+			[...posts.values()].map((row) => ({ row, comments: 0, reactions: 0, liked: false })).slice(0, _.limit)
 		)
 	};
 	const mentionRepo = {
