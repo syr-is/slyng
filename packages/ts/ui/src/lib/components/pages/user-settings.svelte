@@ -371,7 +371,7 @@
 			: []),
 		{ id: 'identity', label: 'Export and import', icon: Fingerprint },
 		{ id: 'security', label: 'Security', icon: LockKeyhole },
-		{ id: 'relations', label: 'Relations', icon: Handshake },
+		{ id: 'relations', label: 'Privacy', icon: Handshake },
 		{ id: 'audio', label: 'Audio', icon: Mic },
 		{ id: 'video', label: 'Video', icon: Video },
 		{ id: 'notifications', label: 'Notifications', icon: Bell },

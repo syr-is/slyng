@@ -47,15 +47,15 @@ export const postSuggestion = new PostSuggestionController();
 
 function insert(editor: Editor, sign: string, item: Item): void {
 	// From the text as it is now: the range that comes along can be an older one.
-	const { $from } = editor.state.selection;
-	const before = $from.parent.textBetween(
-		Math.max(0, $from.parentOffset - 100),
-		$from.parentOffset,
+	const { $from: at } = editor.state.selection;
+	const before = at.parent.textBetween(
+		Math.max(0, at.parentOffset - 100),
+		at.parentOffset,
 		'\n',
 		'￼'
 	);
 	const typed = before.slice(before.lastIndexOf(sign));
-	const range = { from: $from.pos - typed.length, to: $from.pos };
+	const range = { from: at.pos - typed.length, to: at.pos };
 	if (item.kind === 'tag') {
 		editor.chain().focus().insertContentAt(range, `#${item.tag} `).run();
 		return;
