@@ -51,7 +51,7 @@
 		try {
 			await api.servers.update(serverId, {
 				name: name.trim(),
-				description: description.trim() || undefined,
+				description: description.trim(),
 				icon_url: iconUrl,
 				banner_url: bannerUrl,
 				invite_background_url: inviteBgUrl

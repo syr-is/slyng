@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { User, Shield, Users, Ticket, Ban, Trash2, AlertTriangle, Hash, Smile, Webhook } from '@lucide/svelte';
+	import { User, Shield, Users, Ticket, Ban, Trash2, AlertTriangle, Hash, Smile, Webhook, Compass, ClipboardList } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import SettingsLayout from '@slyng/ui/fragments/settings/settings-layout.svelte';
@@ -15,10 +15,14 @@
 	import DangerPanel from '@slyng/ui/fragments/server-settings/danger-panel.svelte';
 	import ChannelsPanel from '@slyng/ui/fragments/server-settings/channels-panel.svelte';
 	import WebhooksPanel from '@slyng/ui/fragments/server-settings/webhooks-panel.svelte';
+	import DiscoveryPanel from '@slyng/ui/fragments/server-settings/discovery-panel.svelte';
+	import ApplicationsPanel from '@slyng/ui/fragments/server-settings/applications-panel.svelte';
 	import EmojiPanel from '@slyng/ui/fragments/server-settings/emoji-panel.svelte';
 
 	type Tab =
 		| 'profile'
+		| 'discovery'
+		| 'applications'
 		| 'channels'
 		| 'roles'
 		| 'members'
@@ -37,9 +41,16 @@
 	const isOwner = $derived(!!server && server.owner_id === auth.identity?.did);
 
 	let activeTab = $state<Tab>('profile');
+	// Links can open one, again too while this page is already there.
+	$effect(() => {
+		const wanted = page.url.searchParams.get('tab');
+		if (wanted) activeTab = wanted as Tab;
+	});
 
 	const tabs: { id: Tab; label: string; icon: typeof User; show: boolean; danger?: boolean }[] = $derived([
 		{ id: 'profile', label: 'Profile', icon: User, show: true },
+		{ id: 'discovery', label: 'Discovery', icon: Compass, show: perms.canManageServer },
+		{ id: 'applications', label: 'Applications', icon: ClipboardList, show: perms.canReviewApplications },
 		{ id: 'channels', label: 'Channels', icon: Hash, show: perms.canManageChannels },
 		{ id: 'roles', label: 'Roles', icon: Shield, show: true },
 		{ id: 'members', label: 'Members', icon: Users, show: true },
@@ -53,6 +64,7 @@
 
 	// If the route's first render lands on a tab the user can't see, fall back
 	$effect(() => {
+		if (perms.serverId !== serverId) return;
 		const allowed = tabs.find((t) => t.id === activeTab && t.show);
 		if (!allowed) activeTab = 'profile';
 	});
@@ -69,6 +81,12 @@
 	{#if activeTab === 'profile'}
 		<h1 class="mb-4 text-xl font-semibold">Server profile</h1>
 		<ProfilePanel {serverId} />
+	{:else if activeTab === 'discovery'}
+		<h1 class="mb-4 text-xl font-semibold">Discovery</h1>
+		<DiscoveryPanel {serverId} onApplications={() => (activeTab = 'applications')} />
+	{:else if activeTab === 'applications'}
+		<h1 class="mb-4 text-xl font-semibold">Applications</h1>
+		<ApplicationsPanel {serverId} />
 	{:else if activeTab === 'channels'}
 		<h1 class="mb-4 text-xl font-semibold">Channels</h1>
 		<ChannelsPanel {serverId} />

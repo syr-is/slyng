@@ -6,13 +6,27 @@
 	import { Button } from '@slyng/ui/button';
 	import { Loader2, Users } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
+	import { idpJson } from '@slyng/app-core/idp-fetch';
+	import {
+		applyAgainAt,
+		getApplications,
+		loadMyApplications
+	} from '@slyng/app-core/stores/applications.svelte';
+	import type { JoinAnswer } from '@slyng/types';
+	import ApplicationDialog from '../fragments/application-dialog.svelte';
+	import ApplicationStatus from '../fragments/application-status.svelte';
 	import { checkAuth } from '@slyng/app-core/stores/auth.svelte';
 	import { api } from '@slyng/app-core/api';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 
 	const code = $derived(page.params.code ?? '');
 
-	type Preview = Awaited<ReturnType<typeof api.invites.preview>>;
+	type Preview = Awaited<ReturnType<typeof api.invites.preview>> & {
+		/** Missing from servers before 1.4.3. */
+		application_required?: boolean;
+		questions?: string[];
+	};
+	const path = $derived(`/invites/${encodeURIComponent(code)}`);
 
 	let preview = $state<Preview | null>(null);
 	let loadingPreview = $state(true);
@@ -22,6 +36,13 @@
 	let joinError = $state<string | null>(null);
 	let joined = $state(false);
 	let joinedServerId = $state('');
+	let applying = $state(false);
+
+	const applications = getApplications();
+	const application = $derived(preview && applications.mine(preview.server.id));
+	const waits = $derived(application?.status === 'open');
+	/** They applied, and can't do it again yet. */
+	const answered = $derived(waits || !!applyAgainAt(application));
 
 	// The dedicated invite background is the hero when present; the banner
 	// is the fallback; otherwise a gradient stands in.
@@ -38,7 +59,8 @@
 		// auth-enforced server-side.
 		authed = (await checkAuth()) !== null;
 		try {
-			preview = await api.invites.preview(code);
+			preview = await idpJson<Preview>(path);
+			if (authed && preview.application_required) await loadMyApplications();
 		} catch (err) {
 			previewError = err instanceof Error ? err.message : 'Invalid invite';
 			toast.error(previewError);
@@ -50,15 +72,44 @@
 		joining = true;
 		joinError = null;
 		try {
-			const result = await api.invites.join(code);
+			const result = await idpJson<JoinAnswer>(path, { method: 'POST' });
 			joinedServerId = result.server_id;
 			joined = true;
 		} catch (err) {
+			// Switched on since the page was opened.
+			const body = (err as { body?: { application_required?: boolean; questions?: string[] } })
+				.body;
+			if (body?.application_required && preview) {
+				preview = { ...preview, application_required: true, questions: body.questions ?? [] };
+				await loadMyApplications().catch(() => {});
+				joining = false;
+				if (!answered) applying = true;
+				return;
+			}
 			joinError = err instanceof Error ? err.message : 'Failed to join';
 			toast.error(joinError);
 		}
 		joining = false;
 	}
+
+	// This page has no live connection, so ask now and then whether they were let in.
+	$effect(() => {
+		if (!waits) return;
+		const timer = setInterval(() => {
+			if (document.hidden) return;
+			loadMyApplications().catch((err) => console.warn('[applications]', err));
+		}, 5_000);
+		return () => clearInterval(timer);
+	});
+	$effect(() => {
+		if (application?.status !== 'accepted' || !wasWaiting) return;
+		joinedServerId = application.server_id;
+		joined = true;
+	});
+	let wasWaiting = $state(false);
+	$effect(() => {
+		if (waits) wasWaiting = true;
+	});
 
 	function continueToJoin() {
 		goto(`/login?redirect=${encodeURIComponent(`/invite/${code}`)}`);
@@ -201,7 +252,29 @@
 								</p>
 							{/if}
 
-							{#if authed}
+							{#if authed && application && answered}
+								<div class="flex justify-center">
+									<ApplicationStatus {application} serverName={preview.server.name ?? ''} />
+								</div>
+								{#if waits}
+									<p class="text-xs text-muted-foreground">
+										You'll get in as soon as someone accepts you. You can close this page.
+									</p>
+								{/if}
+								<Button
+									variant="outline"
+									class="w-full"
+									size="lg"
+									onclick={() => goto('/channels/@me')}>Go to Slyng</Button
+								>
+							{:else if authed && preview.application_required}
+								<Button class="w-full" size="lg" disabled={joining} onclick={join}>
+									<span class="truncate">Apply to join {preview.server.name}</span>
+								</Button>
+								<p class="text-xs text-muted-foreground">
+									Someone from this server has to accept you first.
+								</p>
+							{:else if authed}
 								<Button class="w-full" size="lg" disabled={joining} onclick={join}>
 									{#if joining}
 										<Loader2 class="h-4 w-4 animate-spin" />
@@ -227,3 +300,13 @@
 		{/if}
 	</div>
 </div>
+
+{#if applying && preview}
+	<ApplicationDialog
+		serverId={preview.server.id}
+		serverName={preview.server.name ?? 'this server'}
+		questions={preview.questions ?? []}
+		inviteCode={code}
+		onClose={() => (applying = false)}
+	/>
+{/if}

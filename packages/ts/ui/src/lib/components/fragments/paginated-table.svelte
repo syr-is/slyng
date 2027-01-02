@@ -41,11 +41,12 @@
 		| { key: string; kind: 'custom'; label: string };
 
 	const {
-		columns,
+		columns = [],
 		load,
 		rowKey,
 		cell,
 		actions,
+		card,
 		filters = [],
 		filterSlot,
 		searchPlaceholder = 'Search',
@@ -55,7 +56,7 @@
 		refreshSignal,
 		emptyLabel = 'No results'
 	}: {
-		columns: Column[];
+		columns?: Column[];
 		load: (params: {
 			limit: number;
 			offset: number;
@@ -66,8 +67,10 @@
 		}) => Promise<{ items: T[]; total: number }>;
 		rowKey: (row: T) => string;
 		/** Renders one cell. Parent switches on `key` to pick what to render. */
-		cell: Snippet<[row: T, key: string]>;
+		cell?: Snippet<[row: T, key: string]>;
 		actions?: Snippet<[row: T]>;
+		/** Shows the rows as a grid of cards instead of a table. */
+		card?: Snippet<[row: T]>;
 		filters?: FilterDef[];
 		/** Invoked for every filter whose `kind === 'custom'`. */
 		filterSlot?: Snippet<[filter: FilterDef, value: unknown, setValue: (v: unknown) => void]>;
@@ -103,6 +106,8 @@
 	let items = $state<T[]>([]);
 	let total = $state(0);
 	let loading = $state(false);
+	let failed = $state(false);
+	let retries = $state(0);
 
 	// Single shared debounce covering `q` AND every filter key. Flushing any
 	// resets pagination to page 1 so page numbers don't outrun the narrowed
@@ -153,6 +158,7 @@
 
 	$effect(() => {
 		void refreshSignal;
+		void retries;
 		void currentPageSize;
 		void offset;
 		void sort;
@@ -171,10 +177,12 @@
 			.then((r) => {
 				items = r.items;
 				total = r.total;
+				failed = false;
 			})
 			.catch(() => {
 				items = [];
 				total = 0;
+				failed = true;
 			})
 			.finally(() => {
 				loading = false;
@@ -218,6 +226,17 @@
 		filterValues = Object.fromEntries(filters.map((f) => [f.key, blankValueFor(f)]));
 	}
 </script>
+
+{#snippet nothing()}
+	{#if loading}
+		<Loader2 class="mx-auto h-5 w-5 animate-spin text-muted-foreground" aria-label="Loading" />
+	{:else if failed}
+		<p class="text-sm text-muted-foreground">That didn't load.</p>
+		<Button variant="outline" class="mt-3 h-9 tap:h-11" onclick={() => retries++}>Try again</Button>
+	{:else}
+		<p class="text-sm text-muted-foreground">{emptyLabel}</p>
+	{/if}
+{/snippet}
 
 <div class="space-y-3">
 	{#if filters.length > 0}
@@ -300,72 +319,77 @@
 		</div>
 	</div>
 
-	<div class="overflow-x-auto rounded-md border border-border">
-		<table class="w-full border-collapse text-sm">
-			<thead class="bg-muted/50 text-xs uppercase text-muted-foreground">
-				<tr>
-					{#each columns as col (col.key)}
-						<th class="px-3 py-2 text-left font-semibold {col.class ?? ''}">
-							{#if col.sortable}
-								<button
-									type="button"
-									onclick={() => toggleSort(col.key)}
-									class="inline-flex items-center gap-1 hover:text-foreground"
-								>
+	{#if card}
+		{#if items.length}
+			<ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+				{#each items as row (rowKey(row))}
+					<li class="min-w-0">{@render card(row)}</li>
+				{/each}
+			</ul>
+		{:else}
+			<div class="rounded-xl border border-border bg-card px-4 py-12 text-center">
+				{@render nothing()}
+			</div>
+		{/if}
+	{:else}
+		<div class="overflow-x-auto rounded-md border border-border">
+			<table class="w-full border-collapse text-sm">
+				<thead class="bg-muted/50 text-xs uppercase text-muted-foreground">
+					<tr>
+						{#each columns as col (col.key)}
+							<th class="px-3 py-2 text-left font-semibold {col.class ?? ''}">
+								{#if col.sortable}
+									<button
+										type="button"
+										onclick={() => toggleSort(col.key)}
+										class="inline-flex items-center gap-1 hover:text-foreground"
+									>
+										{col.label}
+										{#if sort === col.key && order === 'asc'}
+											<ArrowUp class="h-3 w-3" />
+										{:else if sort === col.key && order === 'desc'}
+											<ArrowDown class="h-3 w-3" />
+										{:else}
+											<ArrowUpDown class="h-3 w-3 opacity-40" />
+										{/if}
+									</button>
+								{:else}
 									{col.label}
-									{#if sort === col.key && order === 'asc'}
-										<ArrowUp class="h-3 w-3" />
-									{:else if sort === col.key && order === 'desc'}
-										<ArrowDown class="h-3 w-3" />
-									{:else}
-										<ArrowUpDown class="h-3 w-3 opacity-40" />
-									{/if}
-								</button>
-							{:else}
-								{col.label}
-							{/if}
-						</th>
-					{/each}
-					{#if actions}
-						<th class="w-20 px-2"></th>
-					{/if}
-				</tr>
-			</thead>
-			<tbody>
-				{#if loading && items.length === 0}
-					<tr>
-						<td colspan={columns.length + (actions ? 1 : 0)} class="px-3 py-8 text-center">
-							<Loader2 class="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
-						</td>
+								{/if}
+							</th>
+						{/each}
+						{#if actions}
+							<th class="w-20 px-2"></th>
+						{/if}
 					</tr>
-				{:else if items.length === 0}
-					<tr>
-						<td
-							colspan={columns.length + (actions ? 1 : 0)}
-							class="px-3 py-8 text-center text-sm text-muted-foreground"
-						>
-							{emptyLabel}
-						</td>
-					</tr>
-				{:else}
-					{#each items as row (rowKey(row))}
-						<tr class="border-t border-border transition-colors hover:bg-muted/30">
-							{#each columns as col (col.key)}
-								<td class="px-3 py-2 align-middle {col.class ?? ''}">
-									{@render cell(row, col.key)}
-								</td>
-							{/each}
-							{#if actions}
-								<td class="px-2 py-2 text-right align-middle">
-									{@render actions(row)}
-								</td>
-							{/if}
+				</thead>
+				<tbody>
+					{#if items.length === 0}
+						<tr>
+							<td colspan={columns.length + (actions ? 1 : 0)} class="px-3 py-8 text-center">
+								{@render nothing()}
+							</td>
 						</tr>
-					{/each}
-				{/if}
-			</tbody>
-		</table>
-	</div>
+					{:else}
+						{#each items as row (rowKey(row))}
+							<tr class="border-t border-border transition-colors hover:bg-muted/30">
+								{#each columns as col (col.key)}
+									<td class="px-3 py-2 align-middle {col.class ?? ''}">
+										{@render cell?.(row, col.key)}
+									</td>
+								{/each}
+								{#if actions}
+									<td class="px-2 py-2 text-right align-middle">
+										{@render actions(row)}
+									</td>
+								{/if}
+							</tr>
+						{/each}
+					{/if}
+				</tbody>
+			</table>
+		</div>
+	{/if}
 
 	<div class="flex items-center justify-end gap-1 text-xs">
 		<span class="mr-2 text-muted-foreground">Page {currentPage} of {totalPages}</span>
