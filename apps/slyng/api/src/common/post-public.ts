@@ -49,15 +49,22 @@ const checkedLookup =
 		});
 
 /**
- * Sends a form to an address that a stranger gave us, and says with which status
- * it answered. Never follows a redirect and doesn't read the answer.
+ * Sends a form, or bytes with `headers` that say what they are, to an address that
+ * a stranger gave us, and says with which status it answered. Never follows a
+ * redirect and doesn't read the answer.
  */
 export function postPublic(
 	url: URL,
-	form: Record<string, string>,
-	{ allowPrivate, timeoutMs = 10_000 }: { allowPrivate: boolean; timeoutMs?: number }
+	content: Record<string, string> | Buffer,
+	{
+		allowPrivate,
+		timeoutMs = 10_000,
+		headers = { 'Content-Type': 'application/x-www-form-urlencoded' }
+	}: { allowPrivate: boolean; timeoutMs?: number; headers?: Record<string, string> }
 ): Promise<number> {
-	const body = new URLSearchParams(form).toString();
+	const body = Buffer.isBuffer(content)
+		? content
+		: Buffer.from(new URLSearchParams(content).toString());
 	return new Promise((done, fail) => {
 		// An address instead of a name isn't looked up, so it is checked here.
 		const literal = url.hostname.replace(/^\[|\]$/g, '');
@@ -77,10 +84,7 @@ export function postPublic(
 				lookup: checkedLookup(allowPrivate),
 				// For all of it, however slowly it comes.
 				signal: AbortSignal.timeout(timeoutMs),
-				headers: {
-					'Content-Type': 'application/x-www-form-urlencoded',
-					'Content-Length': Buffer.byteLength(body)
-				}
+				headers: { ...headers, 'Content-Length': body.length }
 			},
 			(res) => {
 				done(res.statusCode ?? 0);

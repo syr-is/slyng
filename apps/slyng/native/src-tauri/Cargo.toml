@@ -33,6 +33,9 @@ slyng-types = { path = "../../../../packages/rust/slyng-types" }
 tauri-plugin-deep-link = "2"
 tauri-plugin-dashboard-sheet = { path = "plugins/dashboard-sheet" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-unified-push = { path = "plugins/unified-push" }
+
 # Desktop only: tauri-plugin-oauth depends on tiny_http which doesn't
 # build for Android / iOS. We bind a loopback HTTP server on a random
 # port for the duration of each handshake; the OAuth redirect_uri is

@@ -233,6 +233,17 @@
 		isLocalAccount = await isLocalIdentity(auth.identity?.syr_instance_url);
 		isInstanceAdmin = await loadAdminStatus();
 		await loadTrustedDomains();
+	});
+
+	// Devices only have names once the camera and microphone are allowed. Nobody
+	// who came for something else is asked for that.
+	let askedForDevices = false;
+	$effect(() => {
+		if (askedForDevices || (activeTab !== 'audio' && activeTab !== 'video')) return;
+		askedForDevices = true;
+		void askForDevices();
+	});
+	async function askForDevices() {
 		try {
 			await primeDevicePermissions();
 			permissionsPrimed = true;
@@ -240,7 +251,7 @@
 			if (err instanceof MediaUnavailableError) mediaError = err.message;
 		}
 		await refreshDevices();
-	});
+	}
 
 	async function refreshDevices() {
 		try {

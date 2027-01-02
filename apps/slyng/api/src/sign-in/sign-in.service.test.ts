@@ -477,7 +477,7 @@ it('tells a website when someone removes it, under both IDs of the bot, and trie
 	expect(send).toHaveBeenCalledTimes(2);
 	const [url, form, options] = send.mock.calls[1];
 	expect([url.href, options]).toEqual(['https://bot.example/out', { allowPrivate: false }]);
-	const [header, claims] = form.logout_token
+	const [header, claims] = (form as Record<string, string>).logout_token
 		.split('.')
 		.slice(0, 2)
 		.map((part) => JSON.parse(Buffer.from(part, 'base64url').toString()));

@@ -80,13 +80,13 @@ Many defaults point at Slyng's own site. The ones marked **set this** have to be
 
 ## Files and other websites
 
-| Variable                  | Default              | Meaning                                                                                     | Secret |
-| ------------------------- | -------------------- | ------------------------------------------------------------------------------------------- | ------ |
-| `UPLOAD_MAX_BYTES`        | `524288000` (500 MB) | The highest size any file in chat can have.                                                 | No     |
-| `ACCOUNT_FILE_MAX_BYTES`  | `2147483648` (2 GB)  | The biggest [account file](/using/exports) people can import.                               | No     |
-| `PROXY_MAX_BYTES`         | `104857600` (100 MB) | The biggest file the site fetches from elsewhere to show it.                                | No     |
-| `PROXY_TIMEOUT_MS`        | `10000`              | How long the site waits for another website, in milliseconds.                               | No     |
-| `PROXY_ALLOW_PRIVATE_IPS` | off                  | `true` lets the site fetch from private network addresses. Leave it off on a public server. | No     |
+| Variable                  | Default              | Meaning                                                                                                                                                        | Secret |
+| ------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `UPLOAD_MAX_BYTES`        | `524288000` (500 MB) | The highest size any file in chat can have.                                                                                                                    | No     |
+| `ACCOUNT_FILE_MAX_BYTES`  | `2147483648` (2 GB)  | The biggest [account file](/using/exports) people can import.                                                                                                  | No     |
+| `PROXY_MAX_BYTES`         | `104857600` (100 MB) | The biggest file the site fetches from elsewhere to show it.                                                                                                   | No     |
+| `PROXY_TIMEOUT_MS`        | `10000`              | How long the site waits for another website, in milliseconds.                                                                                                  | No     |
+| `PROXY_ALLOW_PRIVATE_IPS` | off                  | `true` lets the site fetch from private network addresses, and send notifications to them, such as to an ntfy server at home. Leave it off on a public server. | No     |
 
 The normal limit for one file (100 MB) and the storage for each account (5 GB) are in the app, in **Settings** under **Instance**. The API can also read them from `SLYNG_MAX_FILE_SIZE_MB` and `SLYNG_STORAGE_LIMIT_GB`, but the production Compose file doesn't pass those two on.
 
