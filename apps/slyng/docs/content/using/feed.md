@@ -48,10 +48,20 @@ A story disappears after 24 hours. When you add one, you choose who can see it.
 
 | Audience      | Who sees it                                                               |
 | ------------- | ------------------------------------------------------------------------- |
-| Public        | Anyone, also on other sites and without an account                       |
-| Followers     | Only people who follow you. Anyone on your site can follow you           |
+| Public        | Anyone, also on other sites and without an account                        |
+| Followers     | Only people who follow you. Anyone on your site can follow you            |
 | Friends       | Only people whose friend request was accepted, whether they follow or not |
-| Close friends | Only the friends you marked with a star. They have a green ring          |
+| Close friends | Only the friends you marked with a star. They have a green ring           |
+
+To watch, press someone's picture in the row of stories. When theirs are over, the next person's follow.
+
+| On a phone         | With a keyboard | What it does                                    |
+| ------------------ | --------------- | ----------------------------------------------- |
+| Tap the right side | Right arrow     | Next story                                      |
+| Tap the left side  | Left arrow      | The one before                                  |
+| Hold               | Space           | Pauses. Holding also hides the name and buttons |
+| Swipe sideways     |                 | Next or previous person                         |
+| Swipe down         | Escape          | Closes                                          |
 
 Followers and friends are separate. A friend who doesn't follow you doesn't see a story for followers.
 

@@ -62,6 +62,12 @@
 	);
 
 	let viewing = $state<string | null>(null);
+	/** Yours are on their own. The others go on to whoever is next in the row. */
+	const queue = $derived(
+		viewing === me
+			? undefined
+			: withStories.map((did) => ({ did, instanceUrl: instanceOf(did) }))
+	);
 	let adding = $state(false);
 </script>
 
@@ -112,6 +118,7 @@
 		open={true}
 		did={viewing}
 		instanceUrl={viewing === me ? home : instanceOf(viewing)}
+		{queue}
 		onClose={() => (viewing = null)}
 	/>
 {/if}

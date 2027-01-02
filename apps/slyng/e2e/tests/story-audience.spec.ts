@@ -105,3 +105,57 @@ test('a friend gets to see it in the app, and sees who it is for', async ({ brow
 		.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
 		.toBeGreaterThan(0);
 });
+
+test('on a phone, stories go on to the next person, wait while held, and close with a swipe', async ({
+	browser
+}) => {
+	const [teo, maren, sam] = await Promise.all(['Teo', 'Maren', 'Sam'].map((n) => signUp(n)));
+	await befriend(maren, teo);
+	await befriend(sam, teo);
+	await publish(sam, 'friends');
+	await publish(maren, 'friends');
+	await publish(maren, 'friends');
+	const page = await teo.open(browser, '/home', {
+		viewport: { width: 390, height: 844 },
+		hasTouch: true,
+		isMobile: true
+	});
+	const finger = await page.context().newCDPSession(page);
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+		finger.send('Input.dispatchTouchEvent', {
+			type,
+			touchPoints: type === 'touchEnd' ? [] : [{ x, y }]
+		});
+	const viewer = page.getByRole('dialog');
+	const title = (text: string) => viewer.getByRole('heading', { name: text });
+
+	await page.getByRole('button', { name: "Maren's story" }).tap();
+	await expect(title("Maren's story, 1 of 2")).toBeAttached();
+	// The whole screen, whatever the page around it does.
+	await expect.poll(() => viewer.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+
+	// Longer than a picture stays by itself.
+	await touch('touchStart', 300, 500);
+	await expect(viewer.getByText('Maren', { exact: true })).toBeVisible();
+	await page.waitForTimeout(6000);
+	await expect(title("Maren's story, 1 of 2")).toBeAttached();
+	await touch('touchEnd');
+	// Letting go isn't a tap.
+	await page.waitForTimeout(300);
+	await expect(title("Maren's story, 1 of 2")).toBeAttached();
+
+	await page.touchscreen.tap(300, 500);
+	await expect(title("Maren's story, 2 of 2")).toBeAttached();
+	await page.touchscreen.tap(60, 500);
+	await expect(title("Maren's story, 1 of 2")).toBeAttached();
+
+	await touch('touchStart', 320, 500);
+	for (const x of [280, 220, 140]) await touch('touchMove', x, 500);
+	await touch('touchEnd');
+	await expect(title("Sam's story")).toBeAttached();
+
+	await touch('touchStart', 200, 300);
+	for (const y of [340, 420, 520]) await touch('touchMove', 200, y);
+	await touch('touchEnd');
+	await expect(viewer).toBeHidden();
+});
