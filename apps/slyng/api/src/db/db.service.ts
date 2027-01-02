@@ -379,6 +379,13 @@ export class DbService implements OnModuleDestroy {
 			};
 			COMMIT TRANSACTION;
 		`);
+		// Blocking someone didn't end following each other before 1.4.3.
+		await this.db.query(`
+			FOR $b IN (SELECT blocker_id, blocked_id FROM user_block) {
+				DELETE user_follow WHERE id.created_by = $b.blocker_id AND followed_did = $b.blocked_id;
+				DELETE user_follow WHERE id.created_by = $b.blocked_id AND followed_did = $b.blocker_id;
+			};
+		`);
 		await this.db.query(`UPDATE message SET deleted = false WHERE deleted = NONE;`);
 		await this.db.query(`UPDATE channel SET deleted = false WHERE deleted = NONE;`);
 		await this.db.query(`UPDATE server_role SET deleted = false WHERE deleted = NONE;`);

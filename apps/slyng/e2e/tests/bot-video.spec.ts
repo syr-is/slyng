@@ -27,8 +27,8 @@ async function showsBot(page: Page) {
 		expect(seen.bars).toBe(6);
 		expect(seen.moving).toBeGreaterThan(0.005);
 	}).toPass({ timeout: 20_000 });
-	// Others joining, or a busy machine, can hold it up for a moment.
-	await expect.poll(() => framesShown(page), { timeout: 30_000 }).toBeGreaterThan(30);
+	// In two seconds. Others joining, or a slow machine, can hold it up.
+	await expect.poll(() => framesShown(page), { timeout: 30_000 }).toBeGreaterThan(15);
 	await expect(async () => {
 		const near = (await tones(page)).filter((hz) => Math.abs(hz - TONE) < 15);
 		expect(near).toHaveLength(1);

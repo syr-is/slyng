@@ -1,5 +1,11 @@
 """Make bots for Slyng: messages, commands, buttons, forms and moderation."""
 
+import os
+
+# gRPC would get ready to go on in a copy of this process each time a program such as
+# ffmpeg is started, and abort the bot if it is busy. It reads this when it is imported.
+os.environ.setdefault("GRPC_ENABLE_FORK_SUPPORT", "false")
+
 from ._messages import Ref
 from ._tables import Ability, GrantErrorCode, Permissions
 from .acting import Acting, ChannelRef, MessageRef
