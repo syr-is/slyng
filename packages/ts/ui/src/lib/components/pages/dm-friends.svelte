@@ -206,6 +206,7 @@
 		open={true}
 		did={viewerDid}
 		instanceUrl={viewerInstance}
+		queue={friendsWithStories.map((did) => ({ did, instanceUrl: relations.instanceFor(did) }))}
 		onClose={() => (viewerOpen = false)}
 	/>
 {/if}
