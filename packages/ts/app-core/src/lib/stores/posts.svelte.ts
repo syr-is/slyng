@@ -5,7 +5,7 @@
  */
 
 import { SvelteMap } from 'svelte/reactivity';
-import { WsOp } from '@slyng/types';
+import { WsOp, type MediaSize } from '@slyng/types';
 import { onWsEvent } from './ws.svelte';
 import { resolveManifest } from './profiles.svelte';
 import { proxied } from '../utils/proxy';
@@ -22,6 +22,7 @@ export interface Post {
 	created_at: string;
 	updated_at: string;
 	media_urls?: string[];
+	media_sizes?: MediaSize[];
 	display_mode?: string;
 	content_type?: string;
 	content?: string;

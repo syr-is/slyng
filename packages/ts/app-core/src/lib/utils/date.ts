@@ -31,3 +31,11 @@ export function formatAgo(iso: string): string {
 	const d = Math.floor(h / 24);
 	return `${d}d ago`;
 }
+
+/** `0:42` or `1:03:07`, as players show it. */
+export function formatLength(seconds: number): string {
+	const all = Math.max(0, Math.floor(seconds));
+	const [h, m, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
+	const two = (n: number) => String(n).padStart(2, '0');
+	return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+}

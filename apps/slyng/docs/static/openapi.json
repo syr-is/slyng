@@ -13110,6 +13110,34 @@
 							"type": "string"
 						}
 					},
+					"media_sizes": {
+						"maxItems": 200,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"url": {
+									"type": "string",
+									"maxLength": 2048
+								},
+								"width": {
+									"type": "integer",
+									"minimum": 1,
+									"maximum": 100000
+								},
+								"height": {
+									"type": "integer",
+									"minimum": 1,
+									"maximum": 100000
+								}
+							},
+							"required": [
+								"url",
+								"width",
+								"height"
+							]
+						}
+					},
 					"display_mode": {
 						"type": "string",
 						"enum": [
@@ -13177,6 +13205,34 @@
 						"type": "array",
 						"items": {
 							"type": "string"
+						}
+					},
+					"media_sizes": {
+						"maxItems": 200,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"url": {
+									"type": "string",
+									"maxLength": 2048
+								},
+								"width": {
+									"type": "integer",
+									"minimum": 1,
+									"maximum": 100000
+								},
+								"height": {
+									"type": "integer",
+									"minimum": 1,
+									"maximum": 100000
+								}
+							},
+							"required": [
+								"url",
+								"width",
+								"height"
+							]
 						}
 					},
 					"display_mode": {

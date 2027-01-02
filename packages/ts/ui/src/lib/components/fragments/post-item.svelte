@@ -116,10 +116,7 @@
 	{/if}
 
 	<div class="space-y-3 px-4 pt-2 pb-1">
-		<div
-			class="relative overflow-hidden"
-			style={cut ? `max-height: ${TALL - 60}px` : undefined}
-		>
+		<div class="relative overflow-hidden" style={cut ? `max-height: ${TALL - 60}px` : undefined}>
 			<div bind:clientHeight={height} class="space-y-1.5 text-sm">
 				{#if post.title}
 					<h3 class="text-base font-semibold [overflow-wrap:anywhere]">
@@ -156,10 +153,18 @@
 				onclick={() => (open = !open)}>{open ? 'Show less' : 'Show more'}</Button
 			>
 		{/if}
-		{#if post.type === 'media' && post.media_urls?.length}
-			<PostMedia urls={post.media_urls} title={post.title} mode={post.display_mode} {author} />
-		{/if}
 	</div>
+	{#if post.type === 'media' && post.media_urls?.length}
+		<div class="pt-2 pb-1">
+			<PostMedia
+				urls={post.media_urls}
+				sizes={post.media_sizes}
+				title={post.title}
+				mode={post.display_mode}
+				{author}
+			/>
+		</div>
+	{/if}
 
 	<footer class="flex items-center gap-1 px-2 pb-2 text-muted-foreground">
 		<Button

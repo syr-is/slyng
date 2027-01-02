@@ -366,6 +366,7 @@ export class IdpPublicService {
 			if (!summary && row.content !== undefined) base.content = row.content;
 		} else {
 			base.media_urls = row.media_urls ?? [];
+			if (row.media_sizes?.length) base.media_sizes = row.media_sizes;
 			if (row.display_mode) base.display_mode = row.display_mode;
 		}
 		if (row.content_signature) base.content_signature = row.content_signature;

@@ -5,6 +5,7 @@ import {
 	extractLocalId,
 	ulid,
 	type MediaDisplayMode,
+	type MediaSize,
 	type OwnedPost,
 	type PostAssetPresign,
 	type PostCreate,
@@ -64,6 +65,7 @@ export class PostService {
 			content_type: body.content_type,
 			content: body.content,
 			media_urls: body.media_urls,
+			media_sizes: body.media_sizes,
 			display_mode: body.display_mode
 		});
 		if (body.title?.trim()) data.title = body.title.trim();
@@ -102,13 +104,14 @@ export class PostService {
 
 		// Type switch clears the columns that don't belong to the new type.
 		const keysToUnset: string[] = [];
-		if (nextType === 'blog') keysToUnset.push('media_urls', 'display_mode');
+		if (nextType === 'blog') keysToUnset.push('media_urls', 'media_sizes', 'display_mode');
 		else keysToUnset.push('content_type', 'content');
 
 		const merge: Partial<PostRow> = this.buildTypeFields(nextType, {
 			content_type: patch.content_type ?? existing.content_type,
 			content: patch.content ?? existing.content,
 			media_urls: patch.media_urls ?? existing.media_urls,
+			media_sizes: patch.media_sizes ?? existing.media_sizes,
 			display_mode: patch.display_mode ?? existing.display_mode
 		});
 		merge.type = nextType;
@@ -212,6 +215,7 @@ export class PostService {
 			content_type?: PostRow['content_type'];
 			content?: string;
 			media_urls?: string[];
+			media_sizes?: MediaSize[];
 			display_mode?: MediaDisplayMode;
 		}
 	): Partial<PostRow> {
@@ -221,8 +225,10 @@ export class PostService {
 				content: fields.content ?? ''
 			};
 		}
+		const media_urls = (fields.media_urls ?? []).map((u) => u.trim()).filter((u) => u.length > 0);
 		return {
-			media_urls: (fields.media_urls ?? []).map((u) => u.trim()).filter((u) => u.length > 0),
+			media_urls,
+			media_sizes: (fields.media_sizes ?? []).filter(({ url }) => media_urls.includes(url)),
 			display_mode: fields.display_mode ?? DEFAULT_DISPLAY_MODE
 		};
 	}
@@ -298,6 +304,7 @@ export class PostService {
 			if (row.content !== undefined) base.content = row.content;
 		} else {
 			base.media_urls = row.media_urls ?? [];
+			if (row.media_sizes?.length) base.media_sizes = row.media_sizes;
 			if (row.display_mode) base.display_mode = row.display_mode;
 		}
 		if (row.content_signature) base.content_signature = row.content_signature;
