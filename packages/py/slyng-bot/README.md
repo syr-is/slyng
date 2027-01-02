@@ -11,7 +11,7 @@ Needs Python 3.11 or later. Made for `asyncio`, and typed throughout. MIT licens
 3. Install the library and run this:
 
 ```sh
-pip install https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng_bot-1.4.2-py3-none-any.whl
+pip install https://github.com/syr-is/slyng/releases/download/v1.4.3/slyng_bot-1.4.3-py3-none-any.whl
 ```
 
 ```python
