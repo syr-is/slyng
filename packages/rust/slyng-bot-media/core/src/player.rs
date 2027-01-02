@@ -399,12 +399,23 @@ struct FeedPicture {
 }
 
 impl FeedPicture {
+    /// What comes late is moved rather than left out. Otherwise a call that goes
+    /// on would never begin again, as the picture it stood at is always newer.
     fn write(&mut self, frame: &Arc<Frame>, at: f64) -> bool {
-        let Some(output) = self.output.as_ref().filter(|_| at > self.last_at) else {
+        let Some(output) = &self.output else {
+            return false;
+        };
+        if at > self.last_at {
+            self.last_at = at;
+            output.write(frame);
+            return true;
+        }
+        let at = self.last_at + 1.0;
+        let Some(moved) = Frame::new(frame.codec, frame.data.clone(), at, instant(at)) else {
             return false;
         };
         self.last_at = at;
-        output.write(frame);
+        output.write(&Arc::new(moved));
         true
     }
 }

@@ -765,6 +765,19 @@ async fn a_broadcast_is_read_and_encoded_once_for_all_its_calls() {
     let (own, others) = (calls[0].pictures(), calls[1].pictures());
     let is_shared = |own: &&Arc<Frame>| others.iter().any(|other| Arc::ptr_eq(own, other));
     assert!(own[before..].iter().find(is_shared).unwrap().keyframe);
+
+    // Also if what it gets then is older than the picture it stood at.
+    calls[0].call.pause().unwrap();
+    for feed in &mut tv.lock().session.as_mut().unwrap().feeds {
+        if feed.call == calls[0].call {
+            feed.pictures[0].last_at = now() + 60_000.0;
+        }
+    }
+    calls[0].call.resume();
+    let before = calls[0].count(true);
+    until("the first once more", || calls[0].count(true) > before + 20).await;
+    let own = calls[0].pictures();
+    assert!(own.windows(2).all(|two| two[1].time > two[0].time));
     assert!(!calls[0].call.can_seek());
     assert_eq!(code(calls[0].call.seek(1000.0)), "shared");
 
