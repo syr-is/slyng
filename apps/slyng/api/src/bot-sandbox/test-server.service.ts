@@ -12,7 +12,7 @@ import {
 	type BotRow
 } from '../integration/integration.repository';
 import { MessageRepository } from '../message/message.repository';
-import { ServerRepository, type ServerRow } from '../server/server.repository';
+import { ServerRepository, memberView, type ServerRow } from '../server/server.repository';
 import { ServerService } from '../server/server.service';
 
 /** Small servers of their own for a sandbox, where only its makers and testers can join. */
@@ -61,9 +61,10 @@ export class TestServerService {
 			await this.serverService.delete(id, actor);
 			throw err;
 		}
-		this.gateway.emitToUser(actor, { op: WsOp.SERVER_UPDATE, d: await this.servers.findById(id) });
+		const server = (await this.servers.findById(id)) as ServerRow;
+		this.gateway.emitToUser(actor, { op: WsOp.SERVER_UPDATE, d: memberView(server) });
 		await this.news.about(bot, { by: actor, action: 'bot_test_server_create' });
-		return this.view(actor, (await this.servers.findById(id)) as ServerRow);
+		return this.view(actor, server);
 	}
 
 	async reset(actor: string, did: string, serverId: string): Promise<void> {

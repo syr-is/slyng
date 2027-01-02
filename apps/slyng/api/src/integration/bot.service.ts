@@ -585,7 +585,7 @@ export class BotService {
 		if (await this.access.isMember(did, serverId)) {
 			throw new ConflictException('This bot is already there');
 		}
-		await this.serverService.addMember(stringToRecordId.decode(serverId), did);
+		await this.serverService.addBot(stringToRecordId.decode(serverId), did);
 		this.gateway.emitToServer(serverId, { op: WsOp.COMMANDS_UPDATE, d: { server_id: serverId } });
 		void this.audit.record({
 			serverId,
