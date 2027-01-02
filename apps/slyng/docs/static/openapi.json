@@ -11335,7 +11335,7 @@
 	"info": {
 		"title": "Slyng HTTP API",
 		"description": "The API behind the Slyng app. Bots should use the bot API instead.",
-		"version": "1.4.1",
+		"version": "1.4.2",
 		"contact": {}
 	},
 	"tags": [

@@ -9,7 +9,7 @@
     "start": "node --env-file=.env index.js"
   },
   "dependencies": {
-    "@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng-bot.tgz"
+    "@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng-bot.tgz"
   },
   "engines": {
     "node": ">=22"

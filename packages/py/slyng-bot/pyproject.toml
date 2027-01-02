@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "slyng-bot"
-version = "1.4.1"
+version = "1.4.2"
 description = "Make bots for Slyng: messages, commands, buttons, forms and moderation."
 readme = "README.md"
 license = "MIT"
@@ -27,7 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Made in packages/py/slyng-bot-media, for each system.
-calls = ["slyng-bot-media==1.4.1"]
+calls = ["slyng-bot-media==1.4.2"]
 
 [project.urls]
 Homepage = "https://docs.slyng.gg/bots/python"

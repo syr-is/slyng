@@ -475,7 +475,7 @@ Someone in a chat may have picked the address, so the player is careful:
 It is a package of its own, with one file for each system on the [release](https://github.com/syr-is/slyng/releases), and has to be the same version as `@slyng/bot`:
 
 ```bash
-npm install https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng-bot-media-1.4.1-linux-x64-gnu.tgz
+npm install https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng-bot-media-1.4.2-linux-x64-gnu.tgz
 ```
 
 The other names end in `linux-arm64-gnu`, `linux-x64-musl`, `linux-arm64-musl`, `darwin-arm64`, `darwin-x64` and `win32-x64`. `musl` is for Alpine. Then ask for it when you make the client:

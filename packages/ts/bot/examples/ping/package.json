@@ -7,6 +7,6 @@
 		"key": "node -e \"import('@slyng/bot').then((b) => console.log(b.newBotKey()))\""
 	},
 	"dependencies": {
-		"@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng-bot.tgz"
+		"@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng-bot.tgz"
 	}
 }

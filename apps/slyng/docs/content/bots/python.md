@@ -16,7 +16,7 @@ First [make the bot account](/bots/quick-start#1-make-the-bot-account) and copy 
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng_bot-1.4.1-py3-none-any.whl
+.venv/bin/pip install https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng_bot-1.4.2-py3-none-any.whl
 ```
 
 ```python file=bot.py
@@ -159,7 +159,7 @@ A string in `files` is a path on your computer. Never pass on one that someone s
 Joining calls and playing things there needs the package `slyng-bot-media`, which comes as one file for each system. It is new in 1.4.1 and has to be the same version as `slyng-bot`. Pick yours from the [release](https://github.com/syr-is/slyng/releases), for example for Linux on an Intel or AMD processor:
 
 ```bash
-.venv/bin/pip install https://github.com/syr-is/slyng/releases/download/v1.4.1/slyng_bot_media-1.4.1-cp311-abi3-manylinux_2_28_x86_64.whl
+.venv/bin/pip install https://github.com/syr-is/slyng/releases/download/v1.4.2/slyng_bot_media-1.4.2-cp311-abi3-manylinux_2_28_x86_64.whl
 ```
 
 There are files for macOS, Windows on x64, and Linux on x64 and arm64, where Alpine needs the ones with `musllinux` in their name. To play anything you also need [ffmpeg](/bots/voice-and-video#what-you-need). Without the package, `join()` raises a `SlyngError` with the code `voice_unavailable`, and the rest of your bot works.
