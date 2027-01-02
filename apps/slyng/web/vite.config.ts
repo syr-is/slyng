@@ -1,6 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, searchForWorkspaceRoot } from 'vite';
+import { createLogger, defineConfig, searchForWorkspaceRoot } from 'vite';
 
 const workspaceRoot = searchForWorkspaceRoot(process.cwd());
 
@@ -9,7 +9,18 @@ const workspaceRoot = searchForWorkspaceRoot(process.cwd());
 // the API on the Docker host (e.g. http://host.docker.internal:5175).
 const apiProxy = process.env.SLYNG_API_PROXY || 'http://localhost:5175';
 
+// A browser that closes a tab drops its WebSocket without saying goodbye. Vite's
+// proxy reports that as two errors with stack traces, which hid the real ones.
+const logger = createLogger();
+const report = logger.error;
+logger.error = (message, options) => {
+	const code = (options?.error as NodeJS.ErrnoException | null | undefined)?.code ?? '';
+	if (message.includes('ws proxy') && ['ECONNRESET', 'EPIPE'].includes(code)) return;
+	report(message, options);
+};
+
 export default defineConfig({
+	customLogger: logger,
 	envDir: workspaceRoot,
 	plugins: [tailwindcss(), sveltekit()],
 	server: {

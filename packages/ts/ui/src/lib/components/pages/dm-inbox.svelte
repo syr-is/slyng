@@ -101,7 +101,7 @@
 									{#each renderEmojis(entry.content, undefined) as tok, i (i)}
 										{#if tok.kind === 'text'}{tok.value}
 										{:else if tok.kind === 'mention'}<MentionChip did={tok.did} />
-										{:else if tok.kind === 'link'}<span class="text-primary">{tok.url}</span>
+										{:else if tok.kind === 'link'}<span class="text-primary">{tok.label ?? tok.url}</span>
 										{:else if tok.kind === 'emoji' || tok.kind === 'sticker'}:{tok.shortcode}:
 										{:else if tok.kind === 'unknown_shortcode'}:{tok.shortcode}:{/if}
 									{/each}

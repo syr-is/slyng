@@ -12,6 +12,8 @@ Type and press Enter. To send files, drop them on the window, paste them, or use
 
 Links get a preview by themselves. Your site fetches it, so the other website doesn't see your address.
 
+A link to another website shows you the address and asks before it opens. Links to your own site, such as invites, open in the app.
+
 ## Do something with a message
 
 Move the pointer over a message, or tap it on a phone.

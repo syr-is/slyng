@@ -8,11 +8,12 @@
  *   - Emoji:    `:shortcode:`    (single colons, inline with text)
  */
 
+import { findLinks, type TextLink } from '@slyng/types';
 import type { EmojiEntry } from '../stores/emojis.svelte';
 
 export type RenderToken =
 	| { kind: 'text'; value: string }
-	| { kind: 'link'; url: string }
+	| { kind: 'link'; url: string; label?: string }
 	| { kind: 'mention'; did: string }
 	| { kind: 'emoji'; entry: EmojiEntry; shortcode: string }
 	| { kind: 'sticker'; entry: EmojiEntry; shortcode: string }
@@ -29,6 +30,7 @@ type Match = {
 	shortcode: string;
 	sticker: boolean;
 	mention?: boolean;
+	link?: TextLink;
 };
 
 export function renderEmojis(
@@ -53,23 +55,28 @@ export function renderEmojis(
 			mention: true
 		});
 	}
-	const overlapsMention = (s: number, e: number) =>
-		matches.some((x) => x.mention && s < x.end && e > x.start);
+	// Links next, as an address can have colons or `::` in it too.
+	for (const link of findLinks(content)) {
+		if (matches.some((x) => link.start < x.end && link.end > x.start)) continue;
+		matches.push({ start: link.start, end: link.end, shortcode: '', sticker: false, link });
+	}
+	const overlapsTaken = (s: number, e: number) =>
+		matches.some((x) => (x.mention || x.link) && s < x.end && e > x.start);
 	// Stickers first so `::x::` isn't greedy-swallowed by the single-colon
 	// pattern's `:x:` half.
 	STICKER_RE.lastIndex = 0;
 	while ((m = STICKER_RE.exec(content)) !== null) {
 		const s = m.index;
 		const e = m.index + m[0].length;
-		if (overlapsMention(s, e)) continue;
+		if (overlapsTaken(s, e)) continue;
 		matches.push({ start: s, end: e, shortcode: m[1], sticker: true });
 	}
 	EMOJI_RE.lastIndex = 0;
 	while ((m = EMOJI_RE.exec(content)) !== null) {
 		const s = m.index;
 		const e = m.index + m[0].length;
-		// Drop emoji matches that overlap an already-captured sticker or mention span
-		if (overlapsMention(s, e)) continue;
+		// Drop emoji matches that overlap an already-captured sticker, mention or link
+		if (overlapsTaken(s, e)) continue;
 		if (matches.some((x) => x.sticker && s >= x.start && e <= x.end)) continue;
 		matches.push({ start: s, end: e, shortcode: m[1], sticker: false });
 	}
@@ -80,6 +87,12 @@ export function renderEmojis(
 	for (const match of matches) {
 		if (match.start > cursor) {
 			tokens.push({ kind: 'text', value: content.slice(cursor, match.start) });
+		}
+		if (match.link) {
+			const { url, label } = match.link;
+			tokens.push(label === undefined ? { kind: 'link', url } : { kind: 'link', url, label });
+			cursor = match.end;
+			continue;
 		}
 		if (match.mention) {
 			tokens.push({ kind: 'mention', did: match.shortcode });
@@ -104,37 +117,7 @@ export function renderEmojis(
 	if (cursor < content.length) {
 		tokens.push({ kind: 'text', value: content.slice(cursor) });
 	}
-	return linkifyTextTokens(tokens);
-}
-
-const URL_RE = /https?:\/\/[^\s<>]+/g;
-
-/** Split text tokens that contain URLs into text + link + text sequences. */
-function linkifyTextTokens(tokens: RenderToken[]): RenderToken[] {
-	const out: RenderToken[] = [];
-	for (const token of tokens) {
-		if (token.kind !== 'text') {
-			out.push(token);
-			continue;
-		}
-		let cursor = 0;
-		URL_RE.lastIndex = 0;
-		let match: RegExpExecArray | null;
-		while ((match = URL_RE.exec(token.value)) !== null) {
-			if (match.index > cursor) {
-				out.push({ kind: 'text', value: token.value.slice(cursor, match.index) });
-			}
-			out.push({ kind: 'link', url: match[0] });
-			cursor = match.index + match[0].length;
-		}
-		if (cursor === 0) {
-			// No URLs found — keep original token
-			out.push(token);
-		} else if (cursor < token.value.length) {
-			out.push({ kind: 'text', value: token.value.slice(cursor) });
-		}
-	}
-	return out;
+	return tokens;
 }
 
 /** True if the message is only sticker references (+ whitespace). */
