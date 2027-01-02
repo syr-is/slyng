@@ -13,7 +13,7 @@ let revision = $state(0);
 
 export function getSiteReports() {
 	return {
-		/** Changes whenever the reports do. Only admins hear of it. */
+		/** Changes whenever the reports do. Only admins hear of new ones. */
 		get revision() {
 			return revision;
 		}

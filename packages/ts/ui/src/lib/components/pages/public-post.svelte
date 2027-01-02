@@ -90,6 +90,11 @@
 		void load();
 	});
 
+	/** The link to the comments comes before the post has loaded. */
+	function arrive(el: HTMLElement) {
+		if (page.url.hash === '#comments') el.scrollIntoView();
+	}
+
 	function formatDate(iso: string): string {
 		try {
 			return new Date(iso).toLocaleDateString(undefined, {
@@ -154,7 +159,7 @@
 		{/if}
 
 		{#if instanceUrl}
-			<div id="comments">
+			<div id="comments" {@attach arrive}>
 				<CommentThread postDid={did} postId={localId} hostBase={instanceUrl} />
 			</div>
 		{/if}

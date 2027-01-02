@@ -446,7 +446,10 @@ export class FeedList {
 				];
 			})
 		);
-		if (run === this.#run) this.#version++;
+		if (run !== this.#run) return;
+		this.#version++;
+		// Nothing is there that they could push away.
+		if (this.#waiting.length && !this.items.length && !this.more) this.showNew();
 	}
 
 	#find(key: string): FeedItem | undefined {

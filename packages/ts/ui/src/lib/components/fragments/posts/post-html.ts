@@ -56,7 +56,7 @@ export function renderPost(text: string, type: 'markdown' | 'html' = 'markdown')
 		USE_PROFILES: { html: true },
 		ALLOW_DATA_ATTR: false,
 		ALLOW_ARIA_ATTR: false,
-		FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'dialog', 'map'],
+		FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'dialog', 'map', 'track'],
 		FORBID_ATTR: [
 			...['style', 'class', 'id', 'name', 'role', 'tabindex', 'contenteditable', 'popover'],
 			...['srcset', 'poster', 'background', 'autoplay', 'usemap', 'ping']

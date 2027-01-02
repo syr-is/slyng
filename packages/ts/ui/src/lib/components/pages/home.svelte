@@ -10,6 +10,12 @@
 
 	const feed = new FeedList({ kind: 'home' });
 
+	// It stays while the feed loads again.
+	let ready = $state(false);
+	$effect(() => {
+		if (!feed.loading) ready = true;
+	});
+
 	onMount(() => void loadAdminStatus());
 
 	async function posted({ did, local_id }: { did: string; local_id: string }) {
@@ -31,7 +37,7 @@
 	<div class="mx-auto max-w-2xl space-y-4 p-3 pb-24 sm:p-6 sm:pb-24">
 		<StoryRings />
 		<QuickPost onPosted={posted} />
-		{#if !feed.loading}<FollowSuggestions large={feed.followsNobody} />{/if}
+		{#if ready}<FollowSuggestions large={feed.followsNobody} />{/if}
 		<FeedPosts
 			{feed}
 			emptyTitle="Nothing here yet"

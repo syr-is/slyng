@@ -118,7 +118,6 @@
 		<div
 			class="relative overflow-hidden"
 			style={cut ? `max-height: ${TALL - 60}px` : undefined}
-			data-cut={cut}
 		>
 			<div bind:clientHeight={height} class="space-y-1.5 text-sm">
 				{#if post.title}
