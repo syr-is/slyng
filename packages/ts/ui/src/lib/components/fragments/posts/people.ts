@@ -1,7 +1,12 @@
 import { getAuth } from '@slyng/app-core/stores/auth.svelte';
 import { ensureFollowGraph } from '@slyng/app-core/stores/follows.svelte';
 import { loadPopularTags, loadSuggestions } from '@slyng/app-core/stores/feed.svelte';
-import { displayName, federatedHandle, resolveProfile } from '@slyng/app-core/stores/profiles.svelte';
+import {
+	displayName,
+	federatedHandle,
+	loadProfile,
+	resolveProfile
+} from '@slyng/app-core/stores/profiles.svelte';
 import { getRelations } from '@slyng/app-core/stores/relations.svelte';
 import { idpJson } from '@slyng/app-core/idp-fetch';
 import { mentionLink, type PopularTag, type PublicProfileData } from '@slyng/types';
@@ -43,14 +48,15 @@ let people: Promise<Map<string, string>> | null = null;
 /** Fetches again what it suggests from. Call it when someone starts to write. */
 export function prepareSuggestions(): void {
 	people = Promise.all([ensureFollowGraph(), loadSuggestions().catch(() => [])]).then(
-		([follows, active]) => {
+		async ([follows, active]) => {
 			const found = new Map<string, string>();
 			for (const f of follows) {
 				if (f.followed_provider_url) found.set(f.followed_did, f.followed_provider_url);
 			}
 			for (const { did, instance_url } of active) found.set(did, instance_url);
-			// Starts loading their names, so that they can be found by them.
-			for (const [did, site] of [...found].slice(0, 100)) resolveProfile(did, site);
+			// They are found by name, so wait for those. A slow site must not hold up the rest.
+			const names = [...found].slice(0, 100).map(([did, site]) => loadProfile(did, site));
+			await Promise.race([Promise.allSettled(names), new Promise((done) => setTimeout(done, 1500))]);
 			return found;
 		}
 	);
@@ -96,6 +102,8 @@ async function suggestPeople(query: string, limit: number): Promise<Suggestion[]
 	const found = [...known]
 		.filter(([did]) => did !== auth.identity?.did)
 		.filter(([did]) => !relations.isBlocked(did) && !relations.isIgnored(did))
+		// Until then only the ID is known, which must not end up in a post as a name.
+		.filter(([did, site]) => hasName(resolveProfile(did, site)))
 		.map(([did, site]) => person(did, site))
 		.filter((p) => p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q))
 		.sort((a, b) => rank(a, q) - rank(b, q) || a.name.localeCompare(b.name))
@@ -103,10 +111,13 @@ async function suggestPeople(query: string, limit: number): Promise<Suggestion[]
 	if (query.length >= 2 && !found.some((p) => p.handle.toLowerCase().split('@')[0] === q)) {
 		const did = await byUsername(query);
 		const site = did && did !== auth.identity?.did && !relations.isBlocked(did) && (await homeOf(did));
-		if (did && site && !found.some((p) => p.did === did)) found.push(person(did, site));
+		if (did && site && !found.some((p) => p.did === did)) {
+			if (hasName(await loadProfile(did, site))) found.push(person(did, site));
+		}
 	}
 	return found;
 }
+const hasName = (p: { loading: boolean; error?: boolean }) => !p.loading && !p.error;
 const rank = (p: { name: string }, q: string) => (p.name.toLowerCase().startsWith(q) ? 0 : 1);
 
 async function suggestTags(query: string, limit: number): Promise<Suggestion[]> {

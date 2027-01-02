@@ -260,6 +260,13 @@ export function resolveProfile(did: string, instanceUrl?: string): Profile {
 	return { did, instance_url: instanceUrl ?? '', loading: !!instanceUrl };
 }
 
+/** The same for code that needs the name right away, and can't show it later. */
+export async function loadProfile(did: string, instanceUrl: string): Promise<Profile> {
+	resolveProfile(did, instanceUrl);
+	await inflight.get(did);
+	return resolveProfile(did, instanceUrl);
+}
+
 export function getProfileFor(did: string, instanceUrl?: string): Profile {
 	return resolveProfile(did, instanceUrl);
 }

@@ -102,7 +102,7 @@ async function signInFrom(browser: Browser, who: Person) {
 	await page.waitForURL(/platform-consent/);
 	await page.locator('input[type=password]').fill(who.password);
 	await page.getByRole('button', { name: 'Authorize' }).click();
-	await page.waitForURL(new RegExp(`${WEB_URL}/channels/`));
+	await page.waitForURL(`${WEB_URL}/home`);
 	const me = await page.evaluate(async () => (await fetch('/api/auth/me')).json());
 	expect(JSON.stringify(me)).toContain(who.did);
 }

@@ -513,7 +513,7 @@ test('an export from before the move comes back, and the account can leave for g
 	await other.getByRole('button', { name: 'Import & sign in' }).click();
 	await other.getByText("I've saved it somewhere safe").click();
 	await other.getByRole('button', { name: 'Continue' }).click();
-	await other.waitForURL(/\/channels\//);
+	await other.waitForURL('**/home');
 	const theirs = await signIn(maren.username, maren.password, undefined, OTHER_API_URL);
 	expect(theirs.did).toBe(moved.did);
 });
@@ -754,7 +754,7 @@ test('signing in is enough to move, and a passkey goes on working', async ({ bro
 		await page.evaluate(() => localStorage.clear());
 		await typeLogin(page, maren.username, maren.password);
 		await page.getByRole('button', { name: 'Continue with your passkey' }).click();
-		await expect(page).toHaveURL(/\/channels\/@me/);
+		await expect(page).toHaveURL(/\/home$/);
 		ids.push((await maren.ok('GET', '/auth/me')).did);
 	}
 	expect(ids[0]).toMatch(/^did:syr:zQm/);

@@ -55,8 +55,8 @@ test('each story is only for those it was made for', async () => {
 	// Nothing of the other two shows on the outside.
 	expect(await hash()).toEqual(before);
 	expect((await reel()).map((s: { id: string }) => s.id)).toEqual([open]);
-	expect((await request('GET', `/stories/of/${enc(maren.did)}`)).status).toBe(401);
-	expect((await request('GET', '/stories/feed')).status).toBe(401);
+	expect((await request('GET', `/stories/of/${enc(maren.did)}`)).status).toBe(403);
+	expect((await request('GET', '/stories/feed')).status).toBe(403);
 	const uploads = await request('GET', `/public/uploads/${enc(maren.did)}`);
 	expect(uploads.body.data).toEqual([]);
 
