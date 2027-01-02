@@ -43,6 +43,21 @@ export function setMembers(serverId: string | null, list: ServerMember[]) {
 	members = list.map(normalizeMember);
 }
 
+/** How many changes we have heard of. A list asked for before the latest may be older. */
+let events = 0;
+
+/** For what happened while the connection was down. */
+export async function refreshMembers(load: (serverId: string) => Promise<ServerMember[]>) {
+	const serverId = activeServerId;
+	// Not without end in a server where people come and go all the time.
+	for (let tries = 0; serverId && tries < 3; tries++) {
+		const before = events;
+		const list = await load(serverId);
+		if (serverId !== activeServerId) return;
+		if (before === events) return setMembers(serverId, list);
+	}
+}
+
 export function clearMembers() {
 	activeServerId = null;
 	members = [];
@@ -56,6 +71,7 @@ function matchesActive(serverIdField: unknown): boolean {
 onWsEvent(WsOp.MEMBER_UPDATE, (data) => {
 	const m = data as MemberData;
 	if (!matchesActive(m.server_id)) return;
+	events++;
 	// Normalize RecordId fields: WS payloads may carry raw RecordId objects
 	// ({ tb, id }) while the initial HTTP load already stringified them.
 	// Without this, the mod sheet's derived comparisons break.
@@ -77,6 +93,7 @@ onWsEvent(WsOp.MEMBER_UPDATE, (data) => {
 onWsEvent(WsOp.MEMBER_REMOVE, (data) => {
 	const { user_id, server_id } = data as { user_id: string; server_id: string };
 	if (!matchesActive(server_id)) return;
+	events++;
 	members = members.filter((m) => m.user_id !== user_id);
 });
 

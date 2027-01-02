@@ -126,7 +126,7 @@ export class LibraryUploadRepository extends CompositeIdRepository<LibraryUpload
 		}
 		const q = options.search?.trim().toLowerCase();
 		if (q) {
-			clauses.push('string::lowercase(filename) CONTAINS $q');
+			clauses.push(`string::lowercase(filename ?? '') CONTAINS $q`);
 			vars.q = q;
 		}
 		return { where: clauses.join(' AND '), vars };

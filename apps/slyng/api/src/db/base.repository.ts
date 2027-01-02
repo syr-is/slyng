@@ -66,8 +66,8 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 	 * Returns an empty string when there's nothing to filter by.
 	 *
 	 *  - `filters`: `key = $key` AND-joined
-	 *  - `search` : `(field1 ~ $__q OR field2 ~ $__q …)` appended under AND,
-	 *    case-insensitive via SurrealDB's fuzzy-match operator (`~`).
+	 *  - `search` : whether any of the fields contains it, in any case, appended
+	 *    under AND. Fields may be empty, which `string::lowercase` can't take.
 	 */
 	protected buildWhere(
 		filters: Record<string, unknown> = {},
@@ -79,7 +79,9 @@ export abstract class BaseRepository<T extends Record<string, unknown> = Record<
 		const q = search?.query?.trim();
 		if (q && search?.fields?.length) {
 			bindings.__q = q.toLowerCase();
-			const inner = search.fields.map((f) => `string::lowercase(${f}) CONTAINS $__q`).join(' OR ');
+			const inner = search.fields
+				.map((f) => `string::lowercase(${f} ?? '') CONTAINS $__q`)
+				.join(' OR ');
 			clauses.push(`(${inner})`);
 		}
 		return {

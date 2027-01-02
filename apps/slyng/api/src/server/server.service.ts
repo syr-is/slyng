@@ -735,13 +735,16 @@ export class ServerService {
 		const server = await this.servers.findById(server_id);
 		await this.servers.merge(server_id, { member_count: (server?.member_count ?? 0) + 1 });
 
-		// Broadcast new member to all clients viewing this server
+		// Broadcast new member to all clients viewing this server. Without the address
+		// of their instance, nobody could look up their name.
+		const user = await this.userRepository.findOne({ did: user_id });
 		const serverId = stringToRecordId.encode(server_id);
 		this.gateway?.emitToServer(serverId, {
 			op: WsOp.MEMBER_UPDATE,
 			d: {
 				server_id: serverId,
 				user_id,
+				syr_instance_url: user?.syr_instance_url,
 				role_ids: [],
 				timeout_until,
 				...voice,

@@ -290,7 +290,7 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		}
 		if (filters.q?.trim()) {
 			bindings.q = filters.q.trim().toLowerCase();
-			where.push('string::lowercase(content) CONTAINS $q');
+			where.push(`string::lowercase(content ?? '') CONTAINS $q`);
 		}
 		const result = await this.db.query<[MessageRow[]]>(
 			`SELECT * FROM ${this.tableName} WHERE ${where.join(' AND ')} ORDER BY created_at DESC`,
@@ -320,15 +320,15 @@ export class MessageRepository extends BaseRepository<MessageRow> {
 		}
 		if (filters.q?.trim()) {
 			bindings.q = filters.q.trim().toLowerCase();
-			where.push('string::lowercase(content) CONTAINS $q');
+			where.push(`string::lowercase(content ?? '') CONTAINS $q`);
 		}
 		if (filters.sender_id?.trim()) {
 			bindings.sender = filters.sender_id.trim().toLowerCase();
-			where.push('string::lowercase(sender_id) CONTAINS $sender');
+			where.push(`string::lowercase(sender_id ?? '') CONTAINS $sender`);
 		}
 		if (filters.deleted_by?.trim()) {
 			bindings.deleter = filters.deleted_by.trim().toLowerCase();
-			where.push('string::lowercase(deleted_by) CONTAINS $deleter');
+			where.push(`string::lowercase(deleted_by ?? '') CONTAINS $deleter`);
 		}
 		if (filters.since) {
 			bindings.since = filters.since;
