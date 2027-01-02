@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A post in a list. Short ones show in full, long ones can be opened up.
+	// A post in a list. A few words are set large, pictures come before their caption, and
+	// an article shows its cover and how it begins. Other long ones can be opened up.
 	import * as Avatar from '@slyng/ui/avatar';
 	import { Button } from '@slyng/ui/button';
 	import { EyeOff, Heart, MessageCircle } from '@lucide/svelte';
@@ -16,6 +17,7 @@
 	import ProfileHoverCard from './profile-hover-card.svelte';
 	import PostMedia from './posts/post-media.svelte';
 	import PostMenu from './posts/post-menu.svelte';
+	import { gistOf } from './posts/post-html';
 	import PostText from './posts/post-text.svelte';
 
 	const {
@@ -28,8 +30,25 @@
 		instanceUrl?: string;
 	} = $props();
 
+	const media = $derived(post.type === 'media' && !!post.media_urls?.length);
+	const format = $derived(post.content_type === 'html' ? 'html' : 'markdown');
+	const gist = $derived(
+		post.type === 'blog' && post.content
+			? gistOf(post.content, format)
+			: gistOf(post.description ?? '', 'plain')
+	);
+	const article = $derived(
+		post.type === 'blog' && !!post.title && (gist.length > 400 || !!gist.cover)
+	);
+	const large = $derived(
+		!media && !post.title && gist.brief && !(post.content && post.description)
+	);
+	let broken = $state<string | null>(null);
+
 	/** As high as the text may be before it is cut, in pixels. */
-	const TALL = 420;
+	const tall = $derived(media ? 150 : 420);
+
+	const LARGE = 'text-xl leading-snug sm:text-2xl sm:leading-snug';
 
 	const auth = getAuth();
 	const profile = $derived(resolveProfile(did, instanceUrl));
@@ -47,7 +66,7 @@
 
 	let height = $state(0);
 	let open = $state(false);
-	const cut = $derived(!open && height > TALL);
+	const cut = $derived(!open && height > tall);
 
 	const href = $derived(
 		`/p/${encodeURIComponent(did)}/${encodeURIComponent(post.local_id)}` +
@@ -115,47 +134,8 @@
 		</p>
 	{/if}
 
-	<div class="space-y-3 px-4 pt-2 pb-1">
-		<div class="relative overflow-hidden" style={cut ? `max-height: ${TALL - 60}px` : undefined}>
-			<div bind:clientHeight={height} class="space-y-1.5 text-sm">
-				{#if post.title}
-					<h3 class="text-base font-semibold [overflow-wrap:anywhere]">
-						<a {href} class="hover:underline">{post.title}</a>
-					</h3>
-				{/if}
-				{#if post.description}
-					<PostText
-						text={post.description}
-						type="plain"
-						class={post.content ? 'text-muted-foreground' : ''}
-					/>
-				{/if}
-				{#if post.type === 'blog' && post.content}
-					<PostText
-						text={post.content}
-						type={post.content_type === 'html' ? 'html' : 'markdown'}
-						{author}
-					/>
-				{/if}
-			</div>
-			{#if cut}
-				<div
-					class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card"
-				></div>
-			{/if}
-		</div>
-		{#if height > TALL}
-			<Button
-				variant="link"
-				size="sm"
-				class="h-8 px-0 tap:h-11"
-				aria-expanded={open}
-				onclick={() => (open = !open)}>{open ? 'Show less' : 'Show more'}</Button
-			>
-		{/if}
-	</div>
-	{#if post.type === 'media' && post.media_urls?.length}
-		<div class="pt-2 pb-1">
+	{#if media && post.media_urls}
+		<div class="pt-3">
 			<PostMedia
 				urls={post.media_urls}
 				sizes={post.media_sizes}
@@ -163,6 +143,70 @@
 				mode={post.display_mode}
 				{author}
 			/>
+		</div>
+	{/if}
+
+	{#if article}
+		<a
+			{href}
+			class="group block outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+		>
+			{#if gist.cover && gist.cover !== broken}
+				<img
+					src={proxied(gist.cover)}
+					alt=""
+					loading="lazy"
+					class="mt-3 aspect-[2/1] w-full bg-muted object-cover"
+					onerror={() => (broken = gist.cover)}
+				/>
+			{/if}
+			<div class="px-4 pt-3 pb-1 [overflow-wrap:anywhere]">
+				<h3 class="text-xl leading-snug font-semibold text-balance group-hover:underline">
+					{post.title}
+				</h3>
+				{#if post.description || gist.opening}
+					<p class="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
+						{post.description || gist.opening}
+					</p>
+				{/if}
+				<p class="mt-2 text-xs font-medium text-muted-foreground">{gist.minutes} min read</p>
+			</div>
+		</a>
+	{:else if media || post.title || post.description || post.content}
+		<div class="space-y-1 px-4 pt-2.5 pb-1">
+			<div class="relative overflow-hidden" style={cut ? `max-height: ${tall - 50}px` : undefined}>
+				<div bind:clientHeight={height} class="space-y-1.5 text-sm">
+					{#if post.title}
+						<h3 class="text-base font-semibold [overflow-wrap:anywhere]">
+							<a {href} class="hover:underline">{post.title}</a>
+						</h3>
+					{/if}
+					{#if post.description}
+						<PostText
+							text={post.description}
+							type="plain"
+							class={large ? LARGE : post.content ? 'text-muted-foreground' : ''}
+						/>
+					{/if}
+					{#if post.type === 'blog' && post.content}
+						<PostText text={post.content} type={format} class={large ? LARGE : ''} {author} />
+					{/if}
+				</div>
+				{#if cut}
+					<div
+						class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card"
+					></div>
+				{/if}
+			</div>
+			{#if height > tall}
+				<Button
+					variant="link"
+					size="sm"
+					class="h-8 px-0 tap:h-11"
+					aria-expanded={open}
+					onclick={() => (open = !open)}>{open ? 'Show less' : 'Show more'}</Button
+				>
+			{/if}
 		</div>
 	{/if}
 

@@ -147,3 +147,32 @@ function linkTags(nodes: DocumentFragment): void {
 		if (at) node.replaceWith(...parts, text.slice(at));
 	}
 }
+
+export interface PostGist {
+	/** The address of its first picture, as it was written. */
+	cover: string | null;
+	/** How it begins, without headings, code and tables. */
+	opening: string;
+	/** How many characters there are to read. */
+	length: number;
+	minutes: number;
+	/** Nothing but one or two lines of words, which can be set large. */
+	brief: boolean;
+}
+
+/** What a list needs to know of a post before showing it. */
+export function gistOf(text: string, type: 'markdown' | 'html' | 'plain' = 'markdown'): PostGist {
+	const { nodes } = type === 'plain' ? renderPlain(text) : renderPost(text, type);
+	const all = nodes.textContent?.trim() ?? '';
+	const words = all.split(/\s+/).filter(Boolean).length;
+	const cover = nodes.querySelector('img[data-url]')?.getAttribute('data-url') ?? null;
+	const special = 'img, video, audio, h1, h2, h3, h4, h5, h6, pre, table, ul, ol, blockquote, hr';
+	const brief =
+		all.length > 0 &&
+		all.length <= 120 &&
+		all.split('\n').length <= 3 &&
+		!nodes.querySelector(special);
+	for (const el of nodes.querySelectorAll('h1, h2, h3, h4, h5, h6, pre, table')) el.remove();
+	const opening = (nodes.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+	return { cover, opening, length: all.length, minutes: Math.max(1, Math.round(words / 220)), brief };
+}
