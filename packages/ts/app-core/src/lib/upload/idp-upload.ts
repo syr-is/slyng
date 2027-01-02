@@ -171,7 +171,7 @@ async function readDimensions(
 /** Presign → PUT → complete. Returns the finalized story. */
 export async function uploadStory(
 	file: File,
-	audience: StoryAudience = 'followers'
+	audience: StoryAudience = 'public'
 ): Promise<OwnedStory> {
 	const dims = await readDimensions(file);
 	const presign = (
@@ -191,14 +191,16 @@ export async function uploadStory(
 					filename: file.name,
 					mime_type: file.type,
 					size: file.size,
-					audience,
+					// Public is what every server makes of a story without one.
+					...(audience !== 'public' && { audience }),
 					...(Object.keys(dims).length ? { metadata: dims } : {})
 				})
 			}
 		)
 	).data;
-	// A server before 1.4.3 would show it to everyone.
-	if ((presign.audience ?? 'followers') !== audience) {
+	// A server before 1.4.3 would show it to everyone, and so would 1.4.3 itself
+	// with one for followers. Only public ones get an address that stays.
+	if (audience !== 'public' && (presign.audience !== audience || presign.final_url)) {
 		throw new Error("This server can't limit who sees a story yet");
 	}
 	await putToSignedUrl(presign.signed_url, file, file.type);

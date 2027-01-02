@@ -4,6 +4,7 @@
 	import { Button } from '@slyng/ui/button';
 	import { Loader2, Plus, Trash2, Clock } from '@lucide/svelte';
 	import type { StoryAudience } from '@slyng/types';
+	import { audienceLabel, STORY_AUDIENCES } from '../story-audiences';
 	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { storyMedia } from '@slyng/app-core/stores/stories.svelte';
 	import {
@@ -26,35 +27,25 @@
 	let removing = $state<string | null>(null);
 	let fileInput: HTMLInputElement | undefined = $state();
 
-	const AUDIENCES: { value: StoryAudience; label: string; about: string }[] = [
-		{
-			value: 'followers',
-			label: 'Followers and friends',
-			about: 'Anyone can follow you, so anyone can see it.'
-		},
-		{ value: 'friends', label: 'Friends', about: 'Only your friends see it.' },
-		{
-			value: 'close_friends',
-			label: 'Close friends',
-			about: 'Only friends you marked with a star see it.'
-		}
-	];
-	const LAST = 'slyng:story-audience';
+	const LAST = 'slyng:story-audience:v2';
+	/** From when "followers" meant everyone, so that one isn't taken over. */
+	const BEFORE = 'slyng:story-audience';
 	const relations = getRelations();
 
 	function lastAudience(): StoryAudience {
 		try {
-			const kept = localStorage.getItem(LAST);
-			return AUDIENCES.find((a) => a.value === kept)?.value ?? 'followers';
+			const before = localStorage.getItem(BEFORE);
+			const kept = localStorage.getItem(LAST) ?? (before === 'followers' ? null : before);
+			return STORY_AUDIENCES.find((a) => a.value === kept)?.value ?? 'public';
 		} catch {
-			return 'followers';
+			return 'public';
 		}
 	}
 	let audience = $state(lastAudience());
-	const chosen = $derived(AUDIENCES.find((a) => a.value === audience) ?? AUDIENCES[0]);
+	const chosen = $derived(STORY_AUDIENCES.find((a) => a.value === audience) ?? STORY_AUDIENCES[0]);
 
 	function pickAudience(next: string) {
-		audience = AUDIENCES.find((a) => a.value === next)?.value ?? 'followers';
+		audience = STORY_AUDIENCES.find((a) => a.value === next)?.value ?? 'public';
 		try {
 			localStorage.setItem(LAST, audience);
 		} catch {
@@ -62,9 +53,9 @@
 		}
 	}
 	const audienceName = (s: OwnedStory) =>
-		s.audience === 'close_friends' ? 'Close friends' : s.audience === 'friends' ? 'Friends' : null;
+		s.audience && s.audience !== 'public' ? audienceLabel(s.audience) : null;
 
-	/** Those for friends have a link that ends, which the public ones don't. */
+	/** All but the public ones have a link that ends. */
 	const mediaOf = (s: OwnedStory) =>
 		storyMedia({ url: s.url ?? '', expires_at: audienceName(s) ? 'soon' : null });
 
@@ -156,7 +147,7 @@
 			disabled={uploading}
 			class="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
 		>
-			{#each AUDIENCES as a (a.value)}
+			{#each STORY_AUDIENCES as a (a.value)}
 				<option value={a.value}>{a.label}</option>
 			{/each}
 		</select>

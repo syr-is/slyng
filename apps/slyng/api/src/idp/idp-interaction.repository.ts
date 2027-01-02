@@ -7,6 +7,7 @@ import type {
 	ReactionParentType
 } from '@slyng/types';
 import { CompositeIdRepository } from '../db/composite.repository';
+import { extractDid } from '@slyng/types';
 import { DbService } from '../db/db.service';
 
 /**
@@ -282,6 +283,15 @@ export class FollowRepository extends CompositeIdRepository<FollowRow> {
 			vars
 		);
 		return result[0]?.[0] ?? null;
+	}
+
+	/** Everyone on this site who follows them. */
+	async followersOf(did: string): Promise<string[]> {
+		const [rows] = await this.db.query<[FollowRow[]]>(
+			'SELECT * FROM user_follow WHERE followed_did = $did',
+			{ did }
+		);
+		return [...new Set((rows ?? []).map((row) => extractDid(row.id)))];
 	}
 
 	/** End what there is in both directions. Says who followed. */

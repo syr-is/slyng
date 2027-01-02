@@ -42,13 +42,16 @@ Type `@` and pick a person. Their name becomes a link to their profile. If they 
 
 A story disappears after 24 hours. When you add one, you choose who can see it.
 
-| Audience              | Who sees it                                                           |
-| --------------------- | --------------------------------------------------------------------- |
-| Followers and friends | Everyone who follows you. Anyone can follow, so treat these as public |
-| Friends               | Only people whose friend request was accepted                         |
-| Close friends         | Only the friends you marked with a star. They have a green ring       |
+| Audience      | Who sees it                                                               |
+| ------------- | ------------------------------------------------------------------------- |
+| Public        | Anyone, also on other sites and without an account                       |
+| Followers     | Only people who follow you. Anyone on your site can follow you           |
+| Friends       | Only people whose friend request was accepted, whether they follow or not |
+| Close friends | Only the friends you marked with a star. They have a green ring          |
 
-Slyng remembers your last choice. Friends with an account on another site see the last two kinds only while they are signed in here.
+Followers and friends are separate. A friend who doesn't follow you doesn't see a story for followers.
+
+Slyng remembers your last choice. Friends with an account on another site see stories for friends only while they are signed in here. Followers with an account on another site only see your public ones.
 
 ## Explore
 

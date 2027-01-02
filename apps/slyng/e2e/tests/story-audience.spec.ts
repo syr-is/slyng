@@ -49,10 +49,11 @@ test('each story is only for those it was made for', async () => {
 		(await request('GET', `/public/stories/${enc(maren.did)}`)).body.data.slides;
 	const open = await publish(maren);
 	const before = await hash();
+	await publish(maren, 'followers');
 	await publish(maren, 'friends');
 	await publish(maren, 'close_friends');
 
-	// Nothing of the other two shows on the outside.
+	// Nothing of the others shows on the outside.
 	expect(await hash()).toEqual(before);
 	expect((await reel()).map((s: { id: string }) => s.id)).toEqual([open]);
 	expect((await request('GET', `/stories/of/${enc(maren.did)}`)).status).toBe(403);
@@ -60,13 +61,16 @@ test('each story is only for those it was made for', async () => {
 	const uploads = await request('GET', `/public/uploads/${enc(maren.did)}`);
 	expect(uploads.body.data).toEqual([]);
 
-	expect(await seen(stranger, maren)).toEqual(['followers']);
-	expect(await seen(follower, maren)).toEqual(['followers']);
-	expect(await seen(friend, maren)).toEqual(['followers', 'friends']);
-	expect(await seen(close, maren)).toEqual(['followers', 'friends', 'close_friends']);
+	expect(await seen(stranger, maren)).toEqual(['public']);
+	expect(await seen(follower, maren)).toEqual(['public', 'followers']);
+	expect(await seen(friend, maren)).toEqual(['public', 'friends']);
+	expect(await seen(close, maren)).toEqual(['public', 'friends', 'close_friends']);
 	expect(await feed(stranger)).toEqual([]);
 	expect(await feed(friend)).toMatchObject([{ did: maren.did, for_close_friends: false }]);
 	expect(await feed(close)).toMatchObject([{ did: maren.did, for_close_friends: true }]);
+
+	await follower.ok('DELETE', `/follows?followed_did=${enc(maren.did)}`);
+	expect(await seen(follower, maren)).toEqual(['public']);
 
 	// The file opens with the link that ends, and not without what signs it.
 	const [, restricted] = (await feed(friend))[0].slides;
@@ -76,9 +80,9 @@ test('each story is only for those it was made for', async () => {
 	expect(restricted.url.split('?')[0]).not.toContain('/public/');
 
 	await maren.ok('DELETE', `/users/@me/close-friends/${enc(close.did)}`);
-	expect(await seen(close, maren)).toEqual(['followers', 'friends']);
+	expect(await seen(close, maren)).toEqual(['public', 'friends']);
 	await maren.ok('DELETE', `/users/@me/friends/${enc(friend.did)}`);
-	expect(await seen(friend, maren)).toEqual(['followers']);
+	expect(await seen(friend, maren)).toEqual(['public']);
 	await maren.ok('POST', '/users/@me/blocklist', { user_id: close.did });
 	expect(await seen(close, maren)).toEqual([]);
 	expect(await seen(maren, close)).toEqual([]);

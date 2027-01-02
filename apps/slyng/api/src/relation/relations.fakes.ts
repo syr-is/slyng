@@ -65,6 +65,10 @@ export class FakeRelations {
 	readonly followRepo = {
 		findByFollower: async (did: string) =>
 			[...this.followed].flatMap((p) => (p.startsWith(`${did} `) ? [{ followed_did: p.split(' ')[1] }] : [])),
+		findByFollowerAndFollowed: async (a: string, b: string) =>
+			this.followed.has(`${a} ${b}`) ? { followed_did: b } : null,
+		followersOf: async (did: string) =>
+			[...this.followed].flatMap((p) => (p.endsWith(` ${did}`) ? [p.split(' ')[0]] : [])),
 		endBetween: async (a: string, b: string) => this.end(this.followed, a, b)
 	};
 
