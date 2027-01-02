@@ -10,6 +10,8 @@ order: 3
 
 Type and press Enter. To send files, drop them on the window, paste them, or use **Attach file**. **From my syr uploads** picks a file you already have in your library. If your site has a GIF service set up, you can search it next to the emoji button.
 
+Pictures and videos of a message form one album. Sounds play right there, and other files are listed below with a button to download them all.
+
 Links get a preview by themselves. Your site fetches it, so the other website doesn't see your address.
 
 A link to another website shows you the address and asks before it opens. Links to your own site, such as invites, open in the app.

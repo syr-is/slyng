@@ -11,10 +11,12 @@ const MAX_SHOWN = 25 * 1024 * 1024;
 /** SVG is left out: it can carry scripts. */
 const isMedia = ({ mime_type }: Attachment) => /^(image|video)\/(?!svg)/.test(mime_type);
 
-async function open(file: Attachment, type: string): Promise<string> {
+/** Where its content is in this browser, decrypted if it has a key. */
+export async function open(file: Attachment, type: string): Promise<string> {
 	const res = await fetch(proxied(file.url));
 	if (!res.ok) throw new Error("Couldn't download this file");
-	const bytes = await openFile(await res.arrayBuffer(), file.key ?? '');
+	const data = await res.arrayBuffer();
+	const bytes = file.key ? await openFile(data, file.key) : data;
 	return URL.createObjectURL(new Blob([bytes], { type }));
 }
 

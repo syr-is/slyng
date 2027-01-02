@@ -39,7 +39,9 @@
 </script>
 
 <div
-	class="relative max-w-md rounded-md border-l-4 border-primary bg-muted/30 p-3 [overflow-wrap:anywhere]"
+	class="relative max-w-md [overflow-wrap:anywhere] {fromBot
+		? 'rounded-xl border-l-4 border-primary bg-muted/30 p-3'
+		: 'overflow-hidden rounded-xl border border-border bg-card p-3'}"
 	style={color ? `border-left-color: ${color}` : ''}
 >
 	{#if onClear}
@@ -52,7 +54,7 @@
 		</button>
 	{/if}
 	{#if embed.site_name}
-		<div class="text-[11px] text-muted-foreground">{embed.site_name}</div>
+		<div class="mb-0.5 truncate pr-6 text-xs text-muted-foreground">{embed.site_name}</div>
 	{/if}
 	<div class="flex items-start gap-3">
 		<div class="min-w-0 flex-1">
@@ -84,15 +86,15 @@
 					class="mt-0.5 text-sm text-foreground/90"
 				/>
 			{:else if embed.description}
-				<p class="mt-0.5 line-clamp-3 text-xs text-muted-foreground">{embed.description}</p>
+				<p class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{embed.description}</p>
 			{/if}
 		</div>
-		{#if fromBot && embed.thumbnail_url}
+		{#if embed.thumbnail_url && !embed.embed_url}
 			<img
 				src={proxied(embed.thumbnail_url)}
 				alt=""
 				loading="lazy"
-				class="size-16 shrink-0 rounded object-cover sm:size-20"
+				class="size-16 shrink-0 rounded-lg object-cover sm:size-20"
 			/>
 		{/if}
 	</div>
@@ -114,7 +116,8 @@
 		</dl>
 	{/if}
 	{#if embed.embed_url}
-		<div class="mt-2 aspect-video max-w-md overflow-hidden rounded">
+		<!-- Here the picture is the point, so it gets all of the width. -->
+		<div class="aspect-video overflow-hidden {fromBot ? 'mt-2 rounded-lg' : '-mx-3 mt-3 -mb-3'}">
 			<iframe
 				src={embed.embed_url}
 				title={embed.title ?? 'Video'}
@@ -124,8 +127,6 @@
 				allowfullscreen
 			></iframe>
 		</div>
-	{:else if embed.thumbnail_url && !fromBot}
-		<img src={proxied(embed.thumbnail_url)} alt="" class="mt-2 max-h-40 rounded" />
 	{/if}
 	{#if embed.image_url}
 		{@const url = embed.image_url}

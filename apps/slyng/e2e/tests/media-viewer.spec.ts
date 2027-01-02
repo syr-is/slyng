@@ -115,7 +115,8 @@ test('pictures inside a blog post open in the viewer, and the feed stays alive',
 	const maren = await signUp('Maren');
 	const space = await makeServer(maren);
 	const files = [];
-	for (const name of ['a.png', 'b.png']) files.push(await upload(maren, space.channels.lounge, name));
+	for (const name of ['a.png', 'b.png'])
+		files.push(await upload(maren, space.channels.lounge, name));
 	await maren.ok('POST', '/posts', {
 		type: 'blog',
 		content_type: 'markdown',
@@ -152,6 +153,10 @@ test('a post says how large its media are, and only its own', async () => {
 	const at = `/public/posts/${encodeURIComponent(post.did)}/${post.local_id}`;
 	expect((await maren.ok('GET', at)).data.media_sizes).toEqual([size]);
 	const patch = { media_urls: ['https://example.com/b.png'] };
-	const { data: changed } = await maren.ok('PATCH', `/posts/${encodeURIComponent(post.did)}/${post.local_id}`, patch);
+	const { data: changed } = await maren.ok(
+		'PATCH',
+		`/posts/${encodeURIComponent(post.did)}/${post.local_id}`,
+		patch
+	);
 	expect(changed.media_sizes ?? []).toEqual([]);
 });
