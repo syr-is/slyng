@@ -12,17 +12,23 @@
 		createPost,
 		updatePost,
 		getOwnPost,
-		uploadPostAsset,
+		uploadPostMedia,
 		type OwnedPost
 	} from '@slyng/app-core/upload/idp-post';
+	import type { MediaSize } from '@slyng/types';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import { Input } from '@slyng/ui/input';
-	import { ArrowLeft, LoaderCircle, Eye, Pencil, ImagePlus, X, FileText, Images, Play } from '@lucide/svelte';
+	import { ArrowLeft, LoaderCircle, Eye, Pencil, ImagePlus, X, FileText, Images, Play, LayoutGrid, GalleryHorizontal } from '@lucide/svelte';
 	import ImageLightbox from '../fragments/image-lightbox.svelte';
 	import PostEditor from '../fragments/post-editor/post-editor.svelte';
 	import { captionOf, picturesIn } from '../fragments/posts/caption';
+
+	const LOOKS = [
+		{ swipe: false, name: 'Album', hint: 'All at once', icon: LayoutGrid },
+		{ swipe: true, name: 'Swipe', hint: 'One after the other', icon: GalleryHorizontal }
+	];
 
 	const auth = getAuth();
 
@@ -41,6 +47,7 @@
 	let visibility = $state<'public' | 'unlisted' | 'private'>('public');
 	let content = $state(''); // markdown (blog) — the initial value loaded into the editor
 	let mediaUrls = $state<string[]>([]);
+	let mediaSizes: MediaSize[] = [];
 	let displayMode = $state<'gallery' | 'masonry' | 'carousel' | 'cards'>('gallery');
 	let status = $state<'draft' | 'completed'>('draft');
 	let previewMode = $state(false);
@@ -85,6 +92,7 @@
 		content = p.content ?? '';
 		editorContent = p.content ?? '';
 		mediaUrls = p.media_urls ?? [];
+		mediaSizes = p.media_sizes ?? [];
 		displayMode = (p.display_mode as typeof displayMode) ?? 'gallery';
 		status = p.status;
 	}
@@ -134,6 +142,7 @@
 				patch.content = editorContent;
 			} else {
 				patch.media_urls = mediaUrls;
+				patch.media_sizes = mediaSizes.filter(({ url }) => mediaUrls.includes(url));
 				patch.display_mode = displayMode;
 			}
 			const p = await updatePost(did, localId, patch);
@@ -154,7 +163,8 @@
 		uploadingMedia = true;
 		try {
 			for (const file of files) {
-				const url = await uploadPostAsset(localId, file);
+				const { url, size } = await uploadPostMedia(localId, file);
+				if (size) mediaSizes.push(size);
 				mediaUrls = [...mediaUrls, url];
 			}
 		} catch (err) {
@@ -379,19 +389,28 @@
 					}}
 				/>
 				{#if mediaUrls.length > 1}
-					<label class="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-						Show as
-						<select
-							bind:value={displayMode}
-							class="h-9 rounded-md border bg-background px-2 text-sm text-foreground tap:h-11"
-						>
-							<option value="gallery">Grid</option>
-							<option value="carousel">Row to scroll through</option>
-							{#if displayMode === 'masonry' || displayMode === 'cards'}
-								<option value={displayMode}>As it was made</option>
-							{/if}
-						</select>
-					</label>
+					<fieldset class="mt-4">
+						<legend class="mb-2 text-sm text-muted-foreground">Show them as</legend>
+						<div class="grid grid-cols-2 gap-2 sm:max-w-md">
+							{#each LOOKS as { swipe, name, hint, icon: Icon } (name)}
+								{@const on = (displayMode === 'carousel') === swipe}
+								<button
+									type="button"
+									aria-pressed={on}
+									class="flex items-center gap-3 rounded-xl border p-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring {on
+										? 'border-primary bg-accent/60'
+										: 'hover:bg-accent/40'}"
+									onclick={() => (displayMode = swipe ? 'carousel' : 'gallery')}
+								>
+									<Icon class="size-5 shrink-0 text-muted-foreground" />
+									<span class="min-w-0">
+										<span class="block text-sm font-medium">{name}</span>
+										<span class="block text-xs text-muted-foreground">{hint}</span>
+									</span>
+								</button>
+							{/each}
+						</div>
+					</fieldset>
 				{/if}
 			</section>
 			{#if shown !== null && mediaUrls.length}

@@ -8,6 +8,7 @@
  */
 
 import { idpJson } from '../idp-fetch.js';
+import { readDimensions } from './idp-upload.js';
 import type {
 	OwnedPost,
 	PostCreate,
@@ -15,6 +16,7 @@ import type {
 	PostType,
 	PostVisibility,
 	MediaDisplayMode,
+	MediaSize,
 	PostContentType
 } from '@slyng/types';
 
@@ -102,4 +104,16 @@ export async function uploadPostAsset(postId: string, file: File): Promise<strin
 	});
 	if (!res.ok) throw new Error(`Storage upload failed (${res.status})`);
 	return data.final_url;
+}
+
+/** The same, and how large it is, if the browser can tell. */
+export async function uploadPostMedia(
+	postId: string,
+	file: File
+): Promise<{ url: string; size: MediaSize | null }> {
+	const [url, { width, height }] = await Promise.all([
+		uploadPostAsset(postId, file),
+		readDimensions(file)
+	]);
+	return { url, size: width && height ? { url, width, height } : null };
 }

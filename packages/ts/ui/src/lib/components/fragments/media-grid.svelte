@@ -11,110 +11,85 @@
 </script>
 
 <script lang="ts">
-	// Pictures and videos of a message or post in one frame of a fixed shape, however
-	// many there are. Pressing one is for the caller, who opens the viewer with it.
-	import { Play } from '@lucide/svelte';
-	import { SvelteSet } from 'svelte/reactivity';
-	import { proxied } from '@slyng/app-core/utils/proxy';
-	import SafeMedia from './safe-media.svelte';
+	// Pictures and videos of a message or post as one album, which takes its shape from
+	// them. Their places are known before they load, so nothing moves while they do.
+	import { MAX_TILES, layOut, shapeOf } from '@slyng/app-core/utils/album';
+	import MediaTile from './media-tile.svelte';
 
 	const {
 		items,
-		carousel = false,
+		fill = false,
 		class: className = '',
 		onOpen
 	}: {
 		items: MediaItem[];
-		/** In a row to scroll through, each in its own shape. */
-		carousel?: boolean;
+		/** From edge to edge, for cards. Otherwise as small as the pictures allow. */
+		fill?: boolean;
 		class?: string;
 		onOpen: (item: MediaItem) => void;
 	} = $props();
 
-	const MAX = 4;
-	const broken = new SvelteSet<string>();
-	const row = $derived(carousel && items.length > 1);
-	const shown = $derived(row ? items : items.slice(0, MAX));
+	/** In pixels. In a message, several of them have to fit on a phone's screen. */
+	const MESSAGE = { width: 512, height: 320 };
+	const CARD_HEIGHT = 620;
+
+	// Near enough to the truth until it is measured, right before it is first drawn.
+	let measured = $state(Math.min(MESSAGE.width, globalThis.innerWidth ? innerWidth - 90 : 400));
+
+	const shown = $derived(items.slice(0, MAX_TILES));
 	const more = $derived(items.length - shown.length);
-	const frame = $derived(
-		row
-			? 'flex snap-x gap-1.5 overflow-x-auto'
-			: shown.length === 1
-				? 'w-fit max-w-full'
-				: `grid w-full grid-cols-2 gap-1 ${shown.length === 2 ? 'aspect-[2/1]' : 'grid-rows-2 aspect-[16/10]'}`
-	);
-	const fit = $derived(
-		row
-			? 'h-64 w-auto max-w-[85vw] object-cover'
-			: shown.length === 1
-				? 'h-auto max-h-80 w-auto max-w-full object-contain'
-				: 'absolute inset-0 size-full object-cover'
-	);
+	const single = $derived(items.length === 1 ? items[0] : null);
+	/** Nobody measured it, so it says itself how large it is once it is there. */
+	const unknown = $derived(!!single?.url && !(single.width && single.height));
+	const album = $derived.by(() => {
+		const shapes = shown.map(shapeOf);
+		// Nothing has a width while it is hidden.
+		const room = Math.max(120, measured);
+		if (fill) {
+			// A single one may be as high as 4:5, like on every other site.
+			const most = single ? room * 1.25 : Math.min(room * 1.1, CARD_HEIGHT);
+			return layOut(shapes, { width: room, maxHeight: most, fill });
+		}
+		// Small pictures aren't blown up.
+		const natural = single?.width ? Math.max(120, single.width) : Infinity;
+		const width = Math.min(room, MESSAGE.width, natural);
+		return layOut(shapes, { width, maxHeight: MESSAGE.height });
+	});
+	const percent = (part: number) => `${(part * 100).toFixed(3)}%`;
 </script>
 
-<div class="overflow-hidden rounded-xl {frame} {className}">
-	{#each shown as item, i (`${i} ${item.url}`)}
-		{@const tile = `relative min-h-0 min-w-0 overflow-hidden ${row ? 'shrink-0 snap-start rounded-xl' : ''} ${
-			shown.length === 3 && !row && i === 0 ? 'row-span-2' : ''
-		}`}
-		{#if !item.url}
-			<div
-				class="flex min-h-20 min-w-40 items-center justify-center bg-muted/50 text-xs text-muted-foreground {tile}"
-			>
-				Decrypting…
-			</div>
-		{:else if broken.has(item.url)}
-			<!-- Says why, and offers to load it directly if it is too big. -->
-			<div class="bg-muted/30 {tile}">
-				<SafeMedia
-					src={item.url}
-					alt={item.filename}
-					as={isVideo(item) ? 'video' : 'img'}
-					videoControls
-					class="max-h-full overflow-y-auto"
-				/>
-			</div>
-		{:else}
-			<button
-				type="button"
-				class="group/tile block cursor-zoom-in bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {tile}"
-				aria-label="Show {isVideo(item) ? 'video' : 'picture'} {i + 1} of {items.length} large"
-				onclick={() => onOpen(item)}
-			>
-				{#if isVideo(item)}
-					<!-- svelte-ignore a11y_media_has_caption -->
-					<video
-						src="{proxied(item.url)}{item.url.startsWith('blob:') ? '' : '#t=0.1'}"
-						muted
-						playsinline
-						preload="metadata"
-						class="bg-black {fit} {shown.length === 1 ? 'min-h-32 min-w-48' : ''}"
-						onerror={() => broken.add(item.url ?? '')}
-					></video>
-					<span class="absolute inset-0 flex items-center justify-center">
-						<span class="flex size-12 items-center justify-center rounded-full bg-black/60 text-white">
-							<Play class="ml-0.5 size-5 fill-current" />
-						</span>
-					</span>
-				{:else}
-					<img
-						src={proxied(item.url)}
-						alt={item.filename}
-						width={item.width}
-						height={item.height}
-						loading="lazy"
-						draggable={false}
-						class="{fit} transition-[filter] group-hover/tile:brightness-90"
-						onerror={() => broken.add(item.url ?? '')}
+<div bind:clientWidth={measured} class="w-full {className}">
+	{#if unknown && single}
+		<div class="overflow-hidden {fill ? '' : 'w-fit max-w-full rounded-xl'}">
+			<MediaTile
+				item={single}
+				label="Show {isVideo(single) ? 'video' : 'picture'} 1 of 1 large"
+				natural
+				{fill}
+				{onOpen}
+			/>
+		</div>
+	{:else}
+		<div
+			class="relative overflow-hidden {fill ? '' : 'rounded-xl'}"
+			style="width: {album.width}px; height: {album.height}px; max-width: 100%"
+		>
+			{#each shown as item, i (`${i} ${item.url}`)}
+				{@const cell = album.cells[i]}
+				<div
+					class="absolute"
+					style="left: {percent(cell.x)}; top: {percent(cell.y)}; width: {percent(
+						cell.w
+					)}; height: {percent(cell.h)}"
+				>
+					<MediaTile
+						{item}
+						label="Show {isVideo(item) ? 'video' : 'picture'} {i + 1} of {items.length} large"
+						more={i === shown.length - 1 ? more : 0}
+						{onOpen}
 					/>
-				{/if}
-				{#if more > 0 && i === shown.length - 1}
-					<span
-						class="absolute inset-0 flex items-center justify-center bg-black/55 text-2xl font-semibold text-white"
-						>+{more}</span
-					>
-				{/if}
-			</button>
-		{/if}
-	{/each}
+				</div>
+			{/each}
+		</div>
+	{/if}
 </div>

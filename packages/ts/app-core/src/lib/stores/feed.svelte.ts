@@ -5,6 +5,8 @@
  */
 import {
 	LIKE,
+	MediaDisplayModeSchema,
+	MediaSizeSchema,
 	tagsIn,
 	WsOp,
 	type FeedPage,
@@ -98,6 +100,8 @@ export function fromElsewhere(post: Post, did: string, instance_url: string): Fe
 		content_type: post.content_type === 'html' ? 'html' : 'markdown',
 		content: post.content,
 		media_urls: Array.isArray(post.media_urls) ? post.media_urls.map(String) : undefined,
+		media_sizes: MediaSizeSchema.array().safeParse(post.media_sizes).data,
+		display_mode: MediaDisplayModeSchema.safeParse(post.display_mode).data,
 		created_at: new Date(at).toISOString(),
 		updated_at: post.updated_at,
 		tags: tagsIn(text),

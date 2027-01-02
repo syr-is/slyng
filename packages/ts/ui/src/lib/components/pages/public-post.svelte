@@ -160,7 +160,10 @@
 		{#if post.type === 'blog'}
 			<PostText text={post.content ?? ''} type={post.content_type === 'html' ? 'html' : 'markdown'} {author} />
 		{:else if post.media_urls?.length}
-			<PostMedia urls={post.media_urls} title={post.title} mode={post.display_mode} {author} />
+			<!-- As wide as the screen of a phone. -->
+			<div class="-mx-4 overflow-hidden sm:mx-0 sm:rounded-2xl">
+				<PostMedia urls={post.media_urls} sizes={post.media_sizes} title={post.title} mode={post.display_mode} {author} />
+			</div>
 		{/if}
 
 		{#if instanceUrl}

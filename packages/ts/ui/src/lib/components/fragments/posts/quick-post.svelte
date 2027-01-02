@@ -9,7 +9,7 @@
 		createPost,
 		deletePost,
 		updatePost,
-		uploadPostAsset
+		uploadPostMedia
 	} from '@slyng/app-core/upload/idp-post';
 	import { isLocalIdentity } from '@slyng/app-core/upload/idp-upload';
 	import { originHost, proxied } from '@slyng/app-core/utils/proxy';
@@ -183,11 +183,12 @@
 			status: 'draft'
 		});
 		try {
-			const media_urls: string[] = [];
-			for (const { file } of pictures) media_urls.push(await uploadPostAsset(draft.local_id, file));
+			const media = [];
+			for (const { file } of pictures) media.push(await uploadPostMedia(draft.local_id, file));
 			return await updatePost(draft.did, draft.local_id, {
 				type: 'media',
-				media_urls,
+				media_urls: media.map(({ url }) => url),
+				media_sizes: media.flatMap(({ size }) => size ?? []),
 				description,
 				visibility: 'public',
 				status: 'completed'

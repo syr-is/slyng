@@ -134,7 +134,7 @@ export async function addEmojiToLibrary(
 }
 
 /** Read intrinsic dimensions of an image/video file (best-effort, browser only). */
-async function readDimensions(
+export async function readDimensions(
 	file: File
 ): Promise<{ width?: number; height?: number; duration_seconds?: number }> {
 	if (typeof document === 'undefined') return {};

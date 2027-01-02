@@ -546,7 +546,7 @@
 		{:else}
 		<!-- Attachments -->
 		{#if media.length}
-			<MediaGrid items={media} class="mt-1 {media.length > 1 ? 'max-w-lg' : 'max-w-sm'}" onOpen={openLightbox} />
+			<MediaGrid items={media} class="mt-1" onOpen={openLightbox} />
 		{/if}
 		{#if attachments.length > media.length}
 			<div class="mt-1 flex flex-wrap gap-2">

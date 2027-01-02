@@ -28,6 +28,17 @@ export type PostVisibility = z.infer<typeof PostVisibilitySchema>;
 export const MediaDisplayModeSchema = z.enum(['carousel', 'masonry', 'gallery', 'cards']);
 export type MediaDisplayMode = z.infer<typeof MediaDisplayModeSchema>;
 
+/**
+ * How large the media of a post are, so that their places are known before they load.
+ * Only a hint for showing them: it isn't signed, and other sites leave it out.
+ */
+export const MediaSizeSchema = z.object({
+	url: z.string().max(2048),
+	width: z.number().int().min(1).max(100_000),
+	height: z.number().int().min(1).max(100_000)
+});
+export type MediaSize = z.infer<typeof MediaSizeSchema>;
+
 export const PostStatusSchema = z.enum(['draft', 'completed']);
 export type PostStatus = z.infer<typeof PostStatusSchema>;
 
@@ -47,6 +58,7 @@ export const PostCreateSchema = z
 		description: z.string().max(MAX_DESCRIPTION).optional(),
 		content: z.string().optional(),
 		media_urls: z.array(z.string()).optional(),
+		media_sizes: z.array(MediaSizeSchema).max(200).optional(),
 		display_mode: MediaDisplayModeSchema.optional(),
 		visibility: PostVisibilitySchema.default('public'),
 		status: PostStatusSchema.default('draft'),
@@ -85,6 +97,7 @@ export const PostUpdateSchema = z
 		description: z.string().max(MAX_DESCRIPTION).optional(),
 		content: z.string().optional(),
 		media_urls: z.array(z.string()).optional(),
+		media_sizes: z.array(MediaSizeSchema).max(200).optional(),
 		display_mode: MediaDisplayModeSchema.optional(),
 		visibility: PostVisibilitySchema.optional(),
 		status: PostStatusSchema.optional()
@@ -113,6 +126,7 @@ export const OwnedPostSchema = z.object({
 	description: z.string().optional(),
 	content: z.string().optional(),
 	media_urls: z.array(z.string()).optional(),
+	media_sizes: z.array(MediaSizeSchema).optional(),
 	display_mode: MediaDisplayModeSchema.optional(),
 	visibility: PostVisibilitySchema,
 	status: PostStatusSchema,

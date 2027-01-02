@@ -327,7 +327,11 @@ export class FeedService implements OnApplicationBootstrap {
 			...(row.description && { description: row.description }),
 			...(row.type === 'blog'
 				? { content_type: row.content_type, content: row.content ?? '' }
-				: { media_urls: row.media_urls ?? [], display_mode: row.display_mode }),
+				: {
+						media_urls: row.media_urls ?? [],
+						...(row.media_sizes?.length && { media_sizes: row.media_sizes }),
+						display_mode: row.display_mode
+					}),
 			tags: row.tags ?? [],
 			comment_count: comments,
 			reaction_count: reactions,

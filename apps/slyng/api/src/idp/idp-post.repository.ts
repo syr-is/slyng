@@ -3,6 +3,7 @@ import { RecordId } from 'surrealdb';
 import { extractDid, extractLocalId, LIKE } from '@slyng/types';
 import type {
 	MediaDisplayMode,
+	MediaSize,
 	PostContentType,
 	PostStatus,
 	PostType,
@@ -27,6 +28,8 @@ export interface PostRow extends Record<string, unknown> {
 	description?: string;
 	content?: string;
 	media_urls?: string[];
+	/** Of those in `media_urls`. Not signed. */
+	media_sizes?: MediaSize[];
 	display_mode?: MediaDisplayMode;
 	visibility: PostVisibility;
 	status: PostStatus;
