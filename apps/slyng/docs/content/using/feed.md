@@ -24,6 +24,8 @@ The box at the top of your feed takes up to 280 characters and pictures. For a l
 
 The full editor makes two kinds of posts. **Blog** is for text with pictures in between, **Media** for pictures and videos with a few words above them. You can switch while you write: what you have so far comes along, and the blog text is still there when you switch back.
 
+In the feed, one or two lines of text are shown large, and captions come below their pictures. A **Blog** post that has a title and is long or has a picture shows its first picture, how it begins and how long it takes to read. Press it for the whole post.
+
 Several pictures can be an **Album**, which shows them all at once, or a **Swipe**, which shows one after the other. An album has room for ten, and the last one says how many more there are.
 
 Press a picture to see it large. From there you can zoom in, go on to the others of the same post, and download it. Messages with pictures work the same way.

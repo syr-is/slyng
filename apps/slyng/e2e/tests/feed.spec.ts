@@ -196,3 +196,31 @@ test('every list is newest first, and goes on where the last page ended', async 
 		).toEqual(made);
 	}
 });
+
+test('an article shows how it begins, and a few words are large', async ({ browser }) => {
+	const ann = await signUp('Ann');
+	const make = (body: object) =>
+		ann.ok('POST', '/posts', {
+			type: 'blog',
+			content_type: 'markdown',
+			visibility: 'public',
+			status: 'completed',
+			...body
+		});
+	const text = 'Bring something warm to drink. '.repeat(60);
+	await make({ title: 'The early boat', content: `## Before you go\n\n${text}\n\nThe very end.` });
+	await make({ content: 'Water is back on' });
+
+	const page = await ann.open(browser, '/home', phone);
+	const posts = page.getByRole('region', { name: 'Posts' });
+	const size = (text: string) =>
+		posts.getByText(text).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+	expect(await size('Water is back on')).toBeGreaterThanOrEqual(20);
+	const article = posts.getByRole('article').filter({ hasText: 'The early boat' });
+	await expect(article).toContainText('Bring something warm');
+	await expect(article).toContainText('1 min read');
+	await expect(article).not.toContainText('The very end.');
+	await article.getByRole('link', { name: /The early boat/ }).tap();
+	await expect(page.getByRole('heading', { name: 'The early boat' })).toBeVisible();
+	await expect(page.getByText('The very end.')).toBeVisible();
+});

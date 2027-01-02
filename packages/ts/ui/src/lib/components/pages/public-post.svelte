@@ -19,6 +19,7 @@
 	import { goto } from '$app/navigation';
 	import PostMedia from '../fragments/posts/post-media.svelte';
 	import PostMenu from '../fragments/posts/post-menu.svelte';
+	import { gistOf } from '../fragments/posts/post-html';
 	import PostText from '../fragments/posts/post-text.svelte';
 	import CommentThread from '../fragments/comment-thread.svelte';
 
@@ -45,6 +46,11 @@
 		avatar: profile?.avatar_url,
 		time: post?.created_at
 	});
+
+	const format = $derived(post?.content_type === 'html' ? 'html' : 'markdown');
+	const media = $derived(post?.type === 'media' && !!post.media_urls?.length);
+	const gist = $derived(post?.type === 'blog' ? gistOf(post.content ?? '', format) : null);
+	const large = $derived(!!gist?.brief && !post?.title && !post?.description);
 
 	const href = $derived(
 		`/p/${encodeURIComponent(did)}/${encodeURIComponent(localId)}` +
@@ -113,6 +119,15 @@
 	}
 </script>
 
+{#snippet words(post: PublicPostData)}
+	{#if post.title}
+		<h1 class="text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{post.title}</h1>
+	{/if}
+	{#if post.description}
+		<PostText text={post.description} type="plain" class="mt-1 text-muted-foreground" />
+	{/if}
+{/snippet}
+
 <article class="mx-auto w-full max-w-2xl px-4 py-8">
 	{#if loading}
 		<div class="flex justify-center py-16 text-muted-foreground">
@@ -131,12 +146,7 @@
 						: 'Only you can see this post.'}
 				</p>
 			{/if}
-			{#if post.title}
-				<h1 class="text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{post.title}</h1>
-			{/if}
-			{#if post.description}
-				<PostText text={post.description} type="plain" class="mt-1 text-muted-foreground" />
-			{/if}
+			{#if !media}{@render words(post)}{/if}
 			<div class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
 				{#if profile?.avatar_url}
 					<img src={proxied(profile.avatar_url)} alt="" class="size-5 rounded-full object-cover" />
@@ -144,6 +154,10 @@
 				<span>{authorName}</span>
 				<span aria-hidden="true">·</span>
 				<time datetime={post.created_at}>{formatDate(post.created_at)}</time>
+				{#if gist && gist.length > 400}
+					<span aria-hidden="true">·</span>
+					<span class="shrink-0">{gist.minutes} min read</span>
+				{/if}
 				<span class="ml-auto">
 					<PostMenu
 						{did}
@@ -158,12 +172,13 @@
 		</header>
 
 		{#if post.type === 'blog'}
-			<PostText text={post.content ?? ''} type={post.content_type === 'html' ? 'html' : 'markdown'} {author} />
-		{:else if post.media_urls?.length}
+			<PostText text={post.content ?? ''} type={format} class={large ? 'text-2xl leading-snug' : ''} {author} />
+		{:else if media && post.media_urls}
 			<!-- As wide as the screen of a phone. -->
 			<div class="-mx-4 overflow-hidden sm:mx-0 sm:rounded-2xl">
 				<PostMedia urls={post.media_urls} sizes={post.media_sizes} title={post.title} mode={post.display_mode} {author} />
 			</div>
+			<div class="mt-4">{@render words(post)}</div>
 		{/if}
 
 		{#if instanceUrl}
