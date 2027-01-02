@@ -35,3 +35,6 @@ export * from './second-factor.js';
 export * from './device-log.js';
 export * from './encryption.js';
 export * from './links.js';
+export * from './relations.js';
+export * from './feed.js';
+export * from './server-list.js';

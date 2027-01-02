@@ -297,6 +297,10 @@ export class AccountDeletionService {
 			DELETE bot_tester WHERE user_id = $did;
 			DELETE user_block WHERE blocker_id = $did;
 			DELETE user_ignore WHERE user_id = $did;
+			DELETE close_friend WHERE user_id = $did;
+			DELETE close_friend WHERE friend_id = $did;
+			DELETE server_application WHERE user_id = $did;
+			DELETE post_mention WHERE did = $did;
 			DELETE permission_override WHERE target_type = 'user' AND target_id = $did;
 			UPDATE user CONTENT {
 				did: did, syr_instance_url: syr_instance_url,
@@ -308,6 +312,7 @@ export class AccountDeletionService {
 			 ${owned.map((t) => `DELETE ${t} WHERE id.created_by = $did;`).join('\n')}
 			 -- One by one: with an index over several columns, IN finds nothing.
 			 FOR $id IN $dids { ${byDid.map((t) => `DELETE ${t} WHERE did = $id;`).join('\n')} };
+			 DELETE post_mention WHERE post_did = $did;
 			 DELETE bot_token WHERE bot_did = $did;
 			 DELETE bot_command WHERE bot_did = $did;
 			 DELETE bot_day WHERE bot_did = $did;

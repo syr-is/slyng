@@ -49,7 +49,8 @@ import { AuditLogRepository } from '../audit-log/audit-log.repository';
 import {
 	FriendshipRepository,
 	UserBlockRepository,
-	UserIgnoreRepository
+	UserIgnoreRepository,
+	CloseFriendRepository
 } from '../relation/relation.repository';
 import { PermissionOverrideRepository } from '../permission-override/override.repository';
 import {
@@ -129,6 +130,7 @@ const repositories = [
 	FriendshipRepository,
 	UserBlockRepository,
 	UserIgnoreRepository,
+	CloseFriendRepository,
 	PermissionOverrideRepository,
 	LocalAccountRepository,
 	IdentityRepository,

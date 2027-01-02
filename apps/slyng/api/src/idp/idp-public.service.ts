@@ -333,8 +333,7 @@ export class IdpPublicService {
 		const offset = Math.max(0, Math.floor(opts.offset ?? 0));
 		const { data, total } = await this.posts.findPublicByDid(did, { limit, offset });
 		return {
-			did,
-			posts: data.map((r) => this.postToPublic(r, !full)),
+			data: data.map((r) => this.postToPublic(r, !full)),
 			pagination: { limit, offset, total, has_more: offset + data.length < total }
 		};
 	}

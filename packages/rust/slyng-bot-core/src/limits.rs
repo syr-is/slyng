@@ -106,6 +106,7 @@ pub const PERMISSIONS: &[(&str, u32)] = &[
     ("MUTE_MEMBERS", 12),
     ("DEAFEN_MEMBERS", 13),
     ("TIMEOUT_MEMBERS", 14),
+    ("REVIEW_APPLICATIONS", 15),
     ("MANAGE_CHANNELS", 20),
     ("MANAGE_ROLES", 21),
     ("MANAGE_SERVER", 22),

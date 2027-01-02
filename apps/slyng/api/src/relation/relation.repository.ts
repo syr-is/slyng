@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { RecordId } from 'surrealdb';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
 import type { Friendship, UserBlock, UserIgnore } from '@slyng/types';
@@ -45,6 +46,30 @@ export class UserBlockRepository extends BaseRepository<UserBlock> {
 		);
 		return [...(blocked ?? []), ...(blockers ?? [])];
 	}
+
+	/** Everyone who blocked `did` or whom `did` blocked: neither sees the other. */
+	async eitherWay(did: string): Promise<string[]> {
+		const [blocked, blockers] = await this.db.query<[string[], string[]]>(
+			`SELECT VALUE blocked_id FROM user_block WHERE blocker_id = $did;
+			 SELECT VALUE blocker_id FROM user_block WHERE blocked_id = $did;`,
+			{ did }
+		);
+		return [...new Set([...(blocked ?? []), ...(blockers ?? [])])];
+	}
+}
+
+export interface CloseFriendRow extends Record<string, unknown> {
+	id: RecordId;
+	user_id: string;
+	friend_id: string;
+	created_at: Date;
+}
+
+/** One-sided: whoever is on it isn't told. */
+@Injectable()
+export class CloseFriendRepository extends BaseRepository<CloseFriendRow> {
+	protected tableName = 'close_friend';
+	constructor(db: DbService) { super(db); }
 }
 
 @Injectable()

@@ -34,6 +34,12 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS server SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_server_owner ON TABLE server COLUMNS owner_id;
 			DEFINE INDEX IF NOT EXISTS idx_server_sandbox ON TABLE server COLUMNS sandbox_did;
+			DEFINE INDEX IF NOT EXISTS idx_server_listed ON TABLE server COLUMNS listed;
+
+			-- Asking to join a server, and what became of it.
+			DEFINE TABLE IF NOT EXISTS server_application SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_application_server ON TABLE server_application COLUMNS server_id, status;
+			DEFINE INDEX IF NOT EXISTS idx_application_user ON TABLE server_application COLUMNS user_id;
 
 			DEFINE TABLE IF NOT EXISTS server_member SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_member_server ON TABLE server_member COLUMNS server_id;
@@ -203,6 +209,12 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS user_block SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_block_pair ON TABLE user_block COLUMNS blocker_id, blocked_id UNIQUE;
 			DEFINE INDEX IF NOT EXISTS idx_block_blocker ON TABLE user_block COLUMNS blocker_id;
+			DEFINE INDEX IF NOT EXISTS idx_block_blocked ON TABLE user_block COLUMNS blocked_id;
+
+			-- One-sided: friend_id never learns of it.
+			DEFINE TABLE IF NOT EXISTS close_friend SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_close_friend_pair ON TABLE close_friend COLUMNS user_id, friend_id UNIQUE;
+			DEFINE INDEX IF NOT EXISTS idx_close_friend_friend ON TABLE close_friend COLUMNS friend_id;
 
 			DEFINE TABLE IF NOT EXISTS user_ignore SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_ignore_pair ON TABLE user_ignore COLUMNS user_id, ignored_id UNIQUE;
@@ -268,6 +280,17 @@ export class DbService implements OnModuleDestroy {
 			DEFINE TABLE IF NOT EXISTS post SCHEMALESS;
 			DEFINE INDEX IF NOT EXISTS idx_post_visibility ON TABLE post COLUMNS visibility;
 			DEFINE INDEX IF NOT EXISTS idx_post_status ON TABLE post COLUMNS status;
+			DEFINE INDEX IF NOT EXISTS idx_post_created ON TABLE post COLUMNS created_at;
+			DEFINE INDEX IF NOT EXISTS idx_post_tags ON TABLE post COLUMNS tags;
+
+			-- Who was mentioned in which post.
+			DEFINE TABLE IF NOT EXISTS post_mention SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_post_mention_did ON TABLE post_mention COLUMNS did, created_at;
+			DEFINE INDEX IF NOT EXISTS idx_post_mention_post ON TABLE post_mention COLUMNS post_did, post_id;
+
+			-- Reports of posts and listed servers, for the admins of the site.
+			DEFINE TABLE IF NOT EXISTS site_report SCHEMALESS;
+			DEFINE INDEX IF NOT EXISTS idx_site_report_status ON TABLE site_report COLUMNS status, created_at;
 
 			-- Custom emoji + personal GIFs (composite ids: {emoji,gif}:{created_by, id}).
 			DEFINE TABLE IF NOT EXISTS emoji SCHEMALESS;

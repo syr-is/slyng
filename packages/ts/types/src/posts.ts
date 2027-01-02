@@ -141,9 +141,9 @@ export const PostPaginationSchema = z.object({
 });
 export type PostPagination = z.infer<typeof PostPaginationSchema>;
 
+/** As syr answers it: next to `status: 'success'`, not inside of a further `data`. */
 export const PublicPostsResponseSchema = z.object({
-	did: z.string(),
-	posts: z.array(z.union([PublicPostSchema, PublicPostSummarySchema])),
+	data: z.array(z.union([PublicPostSchema, PublicPostSummarySchema])),
 	pagination: PostPaginationSchema
 });
 export type PublicPostsResponse = z.infer<typeof PublicPostsResponseSchema>;

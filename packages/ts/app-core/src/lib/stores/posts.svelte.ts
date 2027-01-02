@@ -14,7 +14,7 @@ import { followIds } from '../utils/rename-id';
 export interface Post {
 	did: string;
 	local_id: string;
-	type: 'text' | 'media';
+	type: 'blog' | 'media';
 	title: string | null;
 	description: string | null;
 	visibility: string;
@@ -34,10 +34,24 @@ export interface PostBundle {
 	error?: boolean;
 }
 
-interface PostsResponse {
-	status: string;
-	data: Post[];
-	pagination: { limit: number; offset: number; total: number; has_more: boolean };
+interface Pagination {
+	total: number;
+}
+type PostsResponse =
+	| { data: Post[]; pagination?: Pagination }
+	/** Slyng sites before 1.4.3. */
+	| { data: { posts: Post[]; pagination?: Pagination } };
+
+async function readPage(url: string): Promise<{ posts: Post[]; total?: number }> {
+	// no-store: this SvelteMap is the cache of record and this fetch only
+	// runs on a miss or after a PROFILE_UPDATE invalidation, so bypass the
+	// media proxy's max-age=60 or a fresh post lags up to a minute.
+	const res = await fetch(proxied(url), { cache: 'no-store' });
+	if (!res.ok) throw new Error('posts fetch failed');
+	const body = (await res.json()) as PostsResponse;
+	const { posts, pagination } =
+		'posts' in body.data ? body.data : { posts: body.data, pagination: undefined, ...body };
+	return { posts: posts ?? [], total: pagination?.total };
 }
 
 const cache = new SvelteMap<string, PostBundle>();
@@ -48,16 +62,11 @@ async function fetchAndCache(did: string, instanceUrl: string, limit = 30, offse
 	try {
 		const manifest = await resolveManifest(did, instanceUrl);
 		const url = `${manifest.endpoints.posts}?limit=${limit}&offset=${offset}`;
-		// no-store: this SvelteMap is the cache of record and this fetch only
-		// runs on a miss or after a PROFILE_UPDATE invalidation, so bypass the
-		// media proxy's max-age=60 or a fresh post lags up to a minute.
-		const res = await fetch(proxied(url), { cache: 'no-store' });
-		if (!res.ok) throw new Error('posts fetch failed');
-		const body = (await res.json()) as PostsResponse;
+		const { posts, total } = await readPage(url);
 		cache.set(did, {
 			did,
-			posts: body.data ?? [],
-			total: body.pagination?.total ?? 0,
+			posts,
+			total: total ?? 0,
 			loading: false
 		});
 	} catch {
@@ -87,19 +96,16 @@ export async function loadMorePosts(
 	try {
 		const manifest = await resolveManifest(did, instanceUrl);
 		const url = `${manifest.endpoints.posts}?limit=30&offset=${offset}`;
-		// no-store: keep pagination pages consistent with the fresh first page.
-		const res = await fetch(proxied(url), { cache: 'no-store' });
-		if (!res.ok) throw new Error('posts fetch failed');
-		const body = (await res.json()) as PostsResponse;
+		const { posts, total } = await readPage(url);
 		const existing = cache.get(did);
 		if (existing) {
 			cache.set(did, {
 				...existing,
-				posts: [...existing.posts, ...body.data],
-				total: body.pagination?.total ?? existing.total
+				posts: [...existing.posts, ...posts],
+				total: total ?? existing.total
 			});
 		}
-		return body.data ?? [];
+		return posts;
 	} catch {
 		return [];
 	}

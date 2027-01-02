@@ -26,6 +26,8 @@ export const Permissions = {
 	DEAFEN_MEMBERS: 1n << 13n,
 	/** Stop a member from posting, reacting or joining calls for a while. */
 	TIMEOUT_MEMBERS: 1n << 14n,
+	/** Let people who applied in, or not. */
+	REVIEW_APPLICATIONS: 1n << 15n,
 
 	MANAGE_CHANNELS: 1n << 20n,
 	MANAGE_ROLES: 1n << 21n,
@@ -62,6 +64,7 @@ export const PERMISSION_LABELS: Record<PermissionName, string> = {
 	MANAGE_EMOJIS: 'Manage emoji and GIFs',
 	CREATE_INVITES: 'Create invites',
 	MANAGE_INVITES: 'Manage invites',
+	REVIEW_APPLICATIONS: 'Review applications to join',
 	TIMEOUT_MEMBERS: 'Time out members',
 	KICK_MEMBERS: 'Kick members',
 	BAN_MEMBERS: 'Ban members',
