@@ -31,7 +31,7 @@ The creator adds one website to the bot, on the site's page for developers:
 
 - `origin` MUST differ from every origin of the site. It SHOULD be on a different domain altogether, because subdomains can share cookies.
 - The host MUST only have letters, digits, hyphens and dots. Browsers also accept `*` and `;` there, which mean something else in the policy below.
-- When the creator changes the origin, everyone gets the first-time screen again, and nobody shares their profile with it anymore.
+- When the creator changes the origin, everyone gets the first-time screen again, and nobody shares their profile or friends with it anymore.
 - `http://localhost` and `http://127.0.0.1` are fine in a [sandbox](/bots/sandboxes) of a bot, and on a site that runs on a developer's own computer. The site only opens a sandbox's dashboard for the people who make or test the bot.
 
 **In a server**, someone who may manage channels adds a dashboard channel and picks an installed bot. Roles decide who sees that channel, as with any other. If the bot is removed, the channel says so and opens nothing. Bots don't see these channels: there is nothing to read or write in them.
@@ -76,7 +76,7 @@ The wrapper is a page of the site, described below. It works the same in the app
 
 1. The app asks the site to open the dashboard, and names the origin that the person was shown. If that isn't the origin anymore, the site refuses.
 2. It gets a **ticket** for this person, this bot and this place, and opens the wrapper with the ticket in the part of the address after `#`, which isn't sent to servers.
-3. The wrapper removes the ticket from the address and trades it for a **grant**, which is only good for statements to this one dashboard and for the person's answer about their profile. It keeps the grant in memory.
+3. The wrapper removes the ticket from the address and trades it for a **grant**, which is only good for statements to this one dashboard and for the person's answers about their profile and friends. It keeps the grant in memory.
 
 A ticket works once and within a minute. The site only stores hashes of tickets and grants. Neither is a session of the site, and both end when the person signs out. For every statement, the site MUST check again that the person can still see the place, that the bot is still there, and that the origin is still the registered one.
 
@@ -170,6 +170,7 @@ Every message is an object with a `type`. Requests have an `id` that the answer 
 | Dashboard | `resize`          | `height`                                           | How tall it would like to be. The app may ignore it |
 | Dashboard | `link.open`       | `id`, `url`                                        | Open a link outside                                 |
 | Dashboard | `profile.request` | `id`, `nonce`                                      | Ask who the person is                               |
+| Dashboard | `friends.request` | `id`, `nonce`                                      | Ask who the person's friends are                    |
 | Dashboard | `statement.new`   | `id`, `nonce`                                      | Get a new statement                                 |
 | Dashboard | `close`           |                                                    | Close the dashboard                                 |
 | Both      | `result`          | `id`, and `value` or `error`                       | The answer to a request                             |
@@ -228,6 +229,25 @@ It MUST stay the same when the person or the bot gets a [newer ID](/specs/post-q
 
 If the person agreed to share their profile with this bot, the statement also has `profile`, with `did`, `username`, `display_name` and `avatar`. The last three are left out if the site doesn't have them.
 
+If they also agreed to share their friends, it has `friends`, a list of IDs:
+
+```json
+{
+	"profile": { "did": "did:syr:zQm…", "username": "teo" },
+	"friends": ["did:syr:zQmA…", "did:syr:zQmB…"]
+}
+```
+
+Those friends agreed to nothing here. So the site MUST only list someone who
+
+- is a friend now. Requests without an answer don't count, and neither does anyone who blocked the person or was blocked by them.
+- is in the server where the dashboard was opened.
+- shares their own profile with this bot, at the origin that it has now.
+
+The list has the IDs that people have now, sorted, and at most 200 of them, so that the message stays under 16 KB. The site doesn't say when it left someone out. The list is empty if nobody is left. `friends` is missing if the person didn't agree, and always in direct messages. It never comes without `profile`.
+
+Software that checks statements refuses members it doesn't know. The libraries for bots know `friends` from 1.4.2 on, and older ones refuse a statement with it. A site MUST NOT add it before the person agreed, which only happens after the dashboard asked for it.
+
 The dashboard's **server** MUST check, before it trusts any of it:
 
 1. The signature, with a key listed under `authentication` at `/.well-known/did.json` of a site where the bot is registered
@@ -248,6 +268,15 @@ A dashboard MUST NOT get, and MUST NOT ask for, a session of the site, a passwor
 3. If they agree, the answer is a new statement with `profile`. If not, it's the error `refused`. If they had agreed before, they aren't asked again.
 
 The person can take this back in their settings, and next to the domain while it is open. It also ends when the bot is deleted. Later statements then have no `profile`, though the creator may have kept what they got.
+
+### And who their friends are
+
+`friends.request` works the same way, with a question of its own. The question MUST say that agreeing also shares the profile, since a list of friends says a lot about whose it is, and that some friends may be missing.
+
+- If they agree, the answer is a new statement with `profile` and `friends`. If they had agreed before, they aren't asked again, and the list is a new one.
+- After a no, the error is `refused`, and for the next hour `too_soon`. A no to the friends isn't a no to the profile. A no to the profile counts for both, because asking for friends includes it.
+- In direct messages, the error is `not_in_server`, and the person isn't asked.
+- They can take back only this, in the same two places, and go on sharing their profile. When they stop sharing the profile, this ends too, and agreeing to share the profile again doesn't bring it back.
 
 ## For creators
 
@@ -275,6 +304,7 @@ Content-Security-Policy: frame-ancestors https://chat.example
 | `refused`             | The person said no, or closed the screen                         |
 | `too_soon`            | They said no less than an hour ago                               |
 |                       | For a link: less than ten seconds ago                            |
+| `not_in_server`       | It asked for friends in direct messages                          |
 | `invalid_link`        | The address isn't `https`                                        |
 | `too_many_requests`   | Too many statements at once                                      |
 
@@ -284,6 +314,7 @@ If the ticket was used, the person signed out, or the bot is gone, the wrapper s
 
 - **A dashboard that turns bad** knows the private ID, the IP address, and what the person approved or typed into it. It can't read the app's page, act as the person, or leave its frame.
 - **A page that pretends to be the app.** A dashboard can draw a fake sign-in form. The bar with the domain helps, and people who look closely will notice. It won't stop everyone.
+- **Friends who didn't agree.** If someone shares their friends, the bot learns who is friends with whom among people who already told it who they are. It learns nothing about anyone else, and not how many were left out.
 - **A stolen statement** works for one dashboard, for minutes, and only for someone who also has the nonce's browser session.
 - **A dashboard in the desktop and phone apps** is in a web view that can't call the app. If it broke out of its frame, it would find the wrapper, which has no session, and no command that answers.
 - **A dishonest site** can state anything about its own people. A dashboard MUST keep people from different sites apart, and never treat a `private_id` as valid across sites.
@@ -294,4 +325,4 @@ If the ticket was used, the person signed out, or the bot is gone, the wrapper s
 
 ## Changes
 
-- **0.1**: first version.
+- **0.1**: first version. Slyng 1.4.2 added `friends.request`, `friends` and `not_in_server`.

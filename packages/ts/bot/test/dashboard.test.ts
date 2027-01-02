@@ -74,6 +74,11 @@ it('gives back a statement that is right, with or without a profile', async () =
 	const profile = { avatar: 'https://a.example/ü.png', did: 'did:syr:me', display_name: 'Zoë "Z"' };
 	const shared = await verifyDashboardLaunch(launch({ profile }), expected());
 	expect(shared.profile).toEqual(profile);
+	expect(shared.friends).toBeUndefined();
+	for (const friends of [[], ['did:syr:b', 'did:syr:a']]) {
+		const launched = await verifyDashboardLaunch(launch({ profile, friends }), expected());
+		expect(launched.friends).toEqual(friends);
+	}
 	const where = { server_id: 'server:1', channel_id: 'channel:1' };
 	expect(await verifyDashboardLaunch(launch(where), expected())).toMatchObject(where);
 	expect(fetched).toHaveBeenCalledTimes(1);
@@ -91,13 +96,19 @@ it.each([
 	['invalid', { type: 'slyng.dashboard-launch/9' }],
 	['invalid', { admin: 'yes' }],
 	['invalid', { profile: 'me' }],
+	['invalid', { friends: 'did:syr:b' }],
+	['invalid', { friends: [1] }],
 	['invalid', { server_id: 1 }]
 ])('refuses a signed one: %s %o', async (code, changes) => {
 	await expect(verifyDashboardLaunch(launch(changes), expected())).rejects.toMatchObject({ code });
 });
 
 it('refuses one that was changed after signing', async () => {
-	for (const change of [{ private_id: 'pid_2' }, { profile: { did: 'did:syr:admin' } }]) {
+	for (const change of [
+		{ private_id: 'pid_2' },
+		{ profile: { did: 'did:syr:admin' } },
+		{ friends: [] }
+	]) {
 		const code = 'bad_signature';
 		const changed = { ...launch(), ...change };
 		await expect(verifyDashboardLaunch(changed, expected())).rejects.toMatchObject({ code });

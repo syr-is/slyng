@@ -1,3 +1,4 @@
+import { MAX_DASHBOARD_FRIENDS, stringToRecordId } from '@slyng/types';
 import { canonicalize, decodeMultibase, initCryptoWasm, verify } from '@slyng/idp-crypto';
 import { StringRecordId } from 'surrealdb';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ const settings: Record<string, string> = { PUBLIC_URL: 'https://chat.example' };
 const config = { get: (name: string, other?: string) => settings[name] ?? other } as any;
 const crypto = { serverSecret: () => 'a secret only for this test' } as any;
 
-/** One person in direct messages with one bot, and what the database knows of them. */
+/** One person in direct messages with one bot, or in a server with it, and what the database knows of them. */
 function site() {
 	const stored = new Map<string, unknown>();
 	const kv = {
@@ -28,8 +29,17 @@ function site() {
 		bots: ['did:old:bot', 'did:old:other'],
 		moved: {} as Record<string, string>,
 		visit: null as any,
-		stranger: false
+		stranger: false,
+		/** The server whose dashboard channel it is, or direct messages. */
+		server: null as string | null,
+		origin: 'https://dash.example',
+		/** What the tables say: each row is one that counts for one of the rules. */
+		friendships: [] as { a: string; b: string; status: 'accepted' | 'pending' }[],
+		members: [] as { server: string; did: string }[],
+		visits: [] as { did: string; bot: string; origin: string; shares: boolean }[],
+		blocks: [] as { by: string; whom: string }[]
 	};
+	const audited: string[] = [];
 	const make = () => {
 		const siteKey = new SiteKeyService(kv as any, crypto, config);
 		const service = new DashboardService(
@@ -38,21 +48,44 @@ function site() {
 				withDashboard: async (dids: string[]) =>
 					dids.map((did) => ({
 						did,
-						dashboard: { name: 'Scores', url: 'https://dash.example/slyng', surfaces: ['dm'] }
+						dashboard: {
+							name: 'Scores',
+							url: `${world.origin}/slyng`,
+							surfaces: ['dm', 'channel']
+						}
 					}))
 			} as any,
-			{ findById: async () => ({ type: 'direct', id: new StringRecordId('channel:a') }) } as any,
+			{
+				findById: async () =>
+					world.server
+						? {
+								type: 'dashboard',
+								id: new StringRecordId('channel:a'),
+								server_id: stringToRecordId.decode(world.server),
+								bot_did: world.bots[0]
+							}
+						: { type: 'direct', id: new StringRecordId('channel:a') }
+			} as any,
 			{
 				findOne: async () => world.visit,
 				create: async (visit: any) => void (world.visit = { id: 'v', ...visit }),
-				merge: async (_: unknown, change: any) => void Object.assign(world.visit, change)
+				merge: async (_: unknown, change: any) => void Object.assign(world.visit, change),
+				findMany: async () => (world.visit?.shares_profile ? [world.visit] : []),
+				sharing: async (bot: string, origin: string, people: string[]) =>
+					world.visits
+						.filter((v) => v.bot === bot && v.origin === origin && v.shares)
+						.map((v) => v.did)
+						.filter((did) => people.includes(did))
 			} as any,
 			{
-				former: (id: string) => Object.entries(world.moved).find(([, to]) => to === id)?.[0] ?? null
+				former: (id: string) =>
+					Object.entries(world.moved).find(([, to]) => to === id)?.[0] ?? null,
+				current: (id: string) => world.moved[id] ?? id
 			} as any,
 			{
 				canReadChannels: async (_: string, ids: string[]) => new Set(ids),
-				participantsOf: async () => [world.person, ...world.bots]
+				participantsOf: async () => [world.person, ...world.bots],
+				isAllowed: async () => true
 			} as any,
 			{
 				getSession: async () => ({
@@ -65,26 +98,48 @@ function site() {
 			kv as any,
 			crypto,
 			siteKey,
-			{ record: vi.fn() } as any,
+			{ record: ({ action }: any) => audited.push(action) } as any,
 			{ emitToUser: vi.fn() } as any,
-			{ canUseBot: async () => !world.stranger } as any
+			{ canUseBot: async () => !world.stranger } as any,
+			{
+				friendsOf: async (did: string) =>
+					world.friendships
+						.filter((f) => f.status === 'accepted' && [f.a, f.b].includes(did))
+						.map((f) => (f.a === did ? f.b : f.a))
+			} as any,
+			{
+				blockedAmong: async (did: string, others: string[]) =>
+					world.blocks
+						.filter((b) => [b.by, b.whom].includes(did))
+						.map((b) => (b.by === did ? b.whom : b.by))
+						.filter((other) => others.includes(other))
+			} as any,
+			{
+				membersAmong: async (server: unknown, people: string[]) =>
+					world.members
+						.filter((m) => m.server === stringToRecordId.encode(server as never))
+						.map((m) => m.did)
+						.filter((did) => people.includes(did))
+			} as any
 		);
 		return { service, siteKey };
 	};
-	return { world, make };
+	return { world, make, audited };
 }
 
 describe('statements', () => {
 	let world: ReturnType<typeof site>['world'];
 	let make: ReturnType<typeof site>['make'];
+	let audited: string[];
 	beforeAll(() => initCryptoWasm());
-	beforeEach(() => ({ world, make } = site()));
+	beforeEach(() => ({ world, make, audited } = site()));
 
 	async function opened(bot: string, { service } = make()) {
 		const user = { did: world.person, session_id: 's' } as any;
-		const { path } = await service.open(user, 'channel:a', bot, 'https://dash.example');
-		const { grant } = await service.trade(path.split('#')[1]);
-		return { service, grant, state: () => service.statement(grant, 'nonce-123') as any };
+		const { path } = await service.open(user, 'channel:a', bot, world.origin);
+		const session = await service.trade(path.split('#')[1]);
+		const { grant } = session;
+		return { service, session, grant, state: () => service.statement(grant, 'nonce-123') as any };
 	}
 
 	it('keep the same private ID when the person and the bot get newer IDs', async () => {
@@ -108,10 +163,168 @@ describe('statements', () => {
 	it('name nobody without their consent', async () => {
 		const { service, grant, state } = await opened('did:old:bot');
 		expect(JSON.stringify(await state())).not.toContain('person');
-		await service.answer(grant, true);
+		await service.answer(grant, 'profile', true);
 		expect((await state()).profile).toEqual({ did: 'did:old:person', username: 'teo' });
-		await service.answer(grant, false);
+		await service.answer(grant, 'profile', false);
 		expect((await state()).profile).toBeUndefined();
+	});
+
+	describe('about friends', () => {
+		const BOT = 'did:old:bot';
+		/** Everything that has to be true of a friend in the list. */
+		function friend(did: string) {
+			world.friendships.push({ a: did, b: world.person, status: 'accepted' });
+			world.members.push({ server: 'server:one', did });
+			world.visits.push({ did, bot: BOT, origin: world.origin, shares: true });
+		}
+		beforeEach(() => {
+			world.server = 'server:one';
+			friend('did:old:mia');
+			friend('did:old:ada');
+		});
+
+		it('have them only after they agreed to that, and then the profile as well', async () => {
+			const { service, grant, state, session } = await opened(BOT);
+			expect(session).toMatchObject({ in_server: true, shares_friends: false });
+			await service.answer(grant, 'profile', true);
+			expect((await state()).friends).toBeUndefined();
+			await service.answer(grant, 'profile', false);
+
+			await service.answer(grant, 'friends', true);
+			expect(await state()).toMatchObject({
+				profile: { did: 'did:old:person' },
+				friends: ['did:old:ada', 'did:old:mia']
+			});
+			expect(audited.slice(-2)).toEqual(['dashboard_share', 'dashboard_share_friends']);
+			expect((await opened(BOT)).session).toMatchObject({
+				shares_profile: true,
+				ask_again_at: null,
+				shares_friends: true,
+				ask_friends_again_at: null
+			});
+		});
+
+		const without: [string, () => void][] = [
+			['asked, and got no answer yet', () => (world.friendships[0].status = 'pending')],
+			['are blocked', () => world.blocks.push({ by: world.person, whom: 'did:old:mia' })],
+			['blocked them', () => world.blocks.push({ by: 'did:old:mia', whom: world.person })],
+			['are only in another server', () => (world.members[0].server = 'server:two')],
+			["don't tell the bot who they are", () => (world.visits[0].shares = false)],
+			['only tell another bot', () => (world.visits[0].bot = 'did:old:other')],
+			['told it at an older address', () => (world.visits[0].origin = 'https://old.example')],
+			['never opened it', () => world.visits.shift()],
+			["aren't friends anymore", () => world.friendships.shift()]
+		];
+		it.each(without)('leave out those who %s', async (_, change) => {
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			expect((await state()).friends).toHaveLength(2);
+			change();
+			expect((await state()).friends).toEqual(['did:old:ada']);
+		});
+
+		it('never name strangers, and say when there is nobody', async () => {
+			world.friendships = [];
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			expect((await state()).friends).toEqual([]);
+		});
+
+		it('have none in direct messages, and nobody can agree to it there', async () => {
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			world.server = null;
+			const direct = await opened(BOT);
+			expect(direct.session).toMatchObject({ in_server: false, shares_friends: true });
+			expect((await direct.state()).profile).toBeDefined();
+			expect((await direct.state()).friends).toBeUndefined();
+			await expect(direct.service.answer(direct.grant, 'friends', true)).rejects.toMatchObject({
+				status: 400
+			});
+			world.server = 'server:one';
+			expect((await state()).friends).toHaveLength(2);
+		});
+
+		it('keep the profile when only the friends are taken back', async () => {
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			expect(await service.sharedWith(world.person)).toMatchObject([{ shares_friends: true }]);
+			await service.setSharing(world.person, BOT, 'friends', false);
+			const next = await state();
+			expect(next.profile).toBeDefined();
+			expect(next.friends).toBeUndefined();
+			expect(audited.at(-1)).toBe('dashboard_unshare_friends');
+			expect(await service.sharedWith(world.person)).toMatchObject([{ shares_friends: false }]);
+			expect((await opened(BOT)).session).toMatchObject({
+				ask_again_at: null,
+				ask_friends_again_at: expect.any(String)
+			});
+		});
+
+		it('have neither once the profile is taken back, also when it is shared again', async () => {
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			await service.setSharing(world.person, BOT, 'profile', false);
+			expect(Object.keys(await state())).not.toContain('friends');
+			expect((await opened(BOT)).session).toMatchObject({
+				ask_again_at: expect.any(String),
+				ask_friends_again_at: expect.any(String)
+			});
+			await service.answer(grant, 'profile', true);
+			expect((await state()).profile).toBeDefined();
+			expect((await state()).friends).toBeUndefined();
+		});
+
+		it('remember a no to one question apart from the other', async () => {
+			const { service, grant } = await opened(BOT);
+			await service.answer(grant, 'friends', false);
+			expect((await opened(BOT)).session).toMatchObject({
+				ask_again_at: null,
+				ask_friends_again_at: expect.any(String)
+			});
+			world.visit.friends_refused_at = null;
+			await service.answer(grant, 'profile', false);
+			expect((await opened(BOT)).session).toMatchObject({
+				ask_again_at: expect.any(String),
+				ask_friends_again_at: null
+			});
+		});
+
+		it('have nothing of it at another origin', async () => {
+			const first = await opened(BOT);
+			await first.service.answer(first.grant, 'friends', true);
+			world.origin = 'https://new.example';
+			const moved = await opened(BOT);
+			expect(moved.session).toMatchObject({ shares_profile: false, shares_friends: false });
+			await moved.service.answer(moved.grant, 'friends', true);
+			// Nobody else has opened it there yet.
+			expect((await moved.state()).friends).toEqual([]);
+			// Back again, with the grant from before: that agreement is over.
+			world.origin = 'https://dash.example';
+			expect((await first.state()).profile).toBeUndefined();
+			expect((await first.state()).friends).toBeUndefined();
+		});
+
+		it('name friends by the ID they have now, and once', async () => {
+			world.moved = { 'did:old:mia': 'did:new:mia' };
+			world.friendships.push({ a: 'did:new:mia', b: world.person, status: 'accepted' });
+			world.members.push({ server: 'server:one', did: 'did:new:mia' });
+			world.visits.push({ did: 'did:new:mia', bot: BOT, origin: world.origin, shares: true });
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			expect((await state()).friends).toEqual(['did:new:mia', 'did:old:ada']);
+		});
+
+		it('end a long list where it still fits into one message', async () => {
+			const long = (i: number) => `did:syr:zQm${String(i).padStart(44, '0')}`;
+			for (let i = 0; i < MAX_DASHBOARD_FRIENDS + 50; i++) friend(long(i));
+			const { service, grant, state } = await opened(BOT);
+			await service.answer(grant, 'friends', true);
+			const statement = await state();
+			expect(statement.friends).toHaveLength(MAX_DASHBOARD_FRIENDS);
+			expect(statement.friends).toContain('did:old:ada');
+			expect(JSON.stringify(statement).length).toBeLessThan(15_000);
+		});
 	});
 
 	it('are signed with the key the site publishes, also after a restart', async () => {

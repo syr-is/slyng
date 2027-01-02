@@ -57,6 +57,8 @@ export type IdpAuditAction =
 	| 'bot_list_allow'
 	| 'dashboard_share'
 	| 'dashboard_unshare'
+	| 'dashboard_share_friends'
+	| 'dashboard_unshare_friends'
 	| 'bot_key'
 	| 'bot_update'
 	| 'bot_move'

@@ -362,6 +362,10 @@ export async function statementCases() {
 	await read('another kind', { type: 'slyng.dashboard-launch/9' }, odd);
 	await read('something unknown in it', { admin: 'yes' }, odd);
 	await read('a profile that is none', { profile: { username: 'x' } }, odd);
+	await read('with friends', { friends: [INES, 'did:syr:z6MkBo'] }, signer.key);
+	await read('with a list of no friends', { friends: [] }, signer.key);
+	await read('friends that are no list', { friends: INES }, odd);
+	await read('a friend that is no ID', { friends: [INES, { did: INES }] }, odd);
 	await read('a server that is a number', { server_id: 1 }, odd);
 	add('dashboard: a list', 'readLaunch', ['[]', expected, NOW], odd);
 	add('dashboard: nothing', 'readLaunch', ['', expected, NOW], odd);
@@ -369,6 +373,15 @@ export async function statementCases() {
 	const good = await signStatement(launch, signer);
 	const wrong = problem('bad_signature', 'The signature is wrong');
 	add('dashboard: a good signature', 'verifyLaunch', [JSON.stringify(good), true], null);
+	const friends = ['did:syr:z6MkBo', 'did:syr:z6MkAda'];
+	const social = await signStatement({ ...launch, friends }, signer);
+	add('dashboard: signed with friends', 'verifyLaunch', [JSON.stringify(social), true], null);
+	add(
+		'dashboard: a friend added later',
+		'verifyLaunch',
+		[JSON.stringify({ ...social, friends: [...friends, INES] }), true],
+		wrong
+	);
 	add(
 		'dashboard: changed later',
 		'verifyLaunch',
