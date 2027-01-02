@@ -32,7 +32,11 @@ function purify() {
 		if (MEDIA.has(el.tagName)) {
 			const src = el.getAttribute('src');
 			if (src) el.setAttribute('src', proxied(src));
-			if (el.tagName === 'IMG') el.setAttribute('loading', 'lazy');
+			if (el.tagName === 'IMG') {
+				el.setAttribute('loading', 'lazy');
+				// For the viewer, which asks the proxy itself.
+				if (src) el.setAttribute('data-url', src);
+			}
 			else if (el.tagName !== 'SOURCE') el.setAttribute('controls', '');
 		}
 		if (el.tagName === 'A') outward(el);

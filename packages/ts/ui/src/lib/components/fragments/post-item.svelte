@@ -35,6 +35,7 @@
 	const profile = $derived(resolveProfile(did, instanceUrl));
 	const name = $derived(displayName(profile, did));
 	const handle = $derived(federatedHandle(profile, did));
+	const author = $derived({ name, avatar: profile.avatar_url, time: post.created_at });
 
 	const comments = $derived('comment_count' in post ? post.comment_count : null);
 	// Set after pressing it, until the post comes anew.
@@ -136,6 +137,7 @@
 					<PostText
 						text={post.content}
 						type={post.content_type === 'html' ? 'html' : 'markdown'}
+						{author}
 					/>
 				{/if}
 			</div>
@@ -155,7 +157,7 @@
 			>
 		{/if}
 		{#if post.type === 'media' && post.media_urls?.length}
-			<PostMedia urls={post.media_urls} title={post.title} mode={post.display_mode} />
+			<PostMedia urls={post.media_urls} title={post.title} mode={post.display_mode} {author} />
 		{/if}
 	</div>
 

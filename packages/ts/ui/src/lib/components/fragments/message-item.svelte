@@ -5,6 +5,7 @@
 	import type { Thread, Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
 	import ImageLightbox from './image-lightbox.svelte';
+	import MediaGrid from './media-grid.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
 	import { getRoles } from '@slyng/app-core/stores/roles.svelte';
@@ -194,6 +195,8 @@
 	let lightboxIndex = $state(0);
 	const files = showFiles(() => message.attachments ?? []);
 	const attachments = $derived((message.attachments ?? []).map((a) => ({ ...a, ...files.view(a) })));
+	/** Pictures and videos, also those that are still being decrypted. */
+	const media = $derived(attachments.filter((a) => a.shown));
 	const imageAttachments = $derived(
 		attachments.flatMap((a) => (a.shown && a.url ? [{ ...a, url: a.url }] : []))
 	);
@@ -542,38 +545,14 @@
 			</button>
 		{:else}
 		<!-- Attachments -->
-		{#if message.attachments?.length}
+		{#if media.length}
+			<MediaGrid items={media} class="mt-1 {media.length > 1 ? 'max-w-lg' : 'max-w-sm'}" onOpen={openLightbox} />
+		{/if}
+		{#if attachments.length > media.length}
 			<div class="mt-1 flex flex-wrap gap-2">
 				{#each attachments as attachment, i (i)}
-					{#if attachment.shown && !attachment.url}
-						<div class="flex h-40 w-56 items-center justify-center rounded-md border border-border bg-muted/50 text-xs text-muted-foreground">
-							Decrypting…
-						</div>
-					{:else if attachment.shown && attachment.mime_type.startsWith('image/')}
-						<div
-							role="button"
-							tabindex="0"
-							onclick={() => openLightbox(attachment)}
-							onkeydown={(e) => { if (e.key === 'Enter') openLightbox(attachment); }}
-							class="block max-w-sm cursor-zoom-in overflow-hidden rounded-md border border-border"
-						>
-							<SafeMedia
-								src={attachment.url}
-								alt={attachment.filename}
-								as="img"
-								class="block max-h-[300px]"
-							/>
-						</div>
-					{:else if attachment.shown}
-						<div
-							role="button"
-							tabindex="0"
-							onclick={() => openLightbox(attachment)}
-							onkeydown={(e) => { if (e.key === 'Enter') openLightbox(attachment); }}
-							class="block max-w-sm cursor-zoom-in overflow-hidden rounded-md border border-border bg-black"
-						>
-							<SafeMedia src={attachment.url} as="video" class="block max-h-[300px]" />
-						</div>
+					{#if attachment.shown}
+						<!-- Above, with the others. -->
 					{:else if attachment.key}
 						<button
 							type="button"
@@ -762,6 +741,7 @@
 		open={true}
 		items={pictures}
 		startIndex={lightboxIndex}
+		author={{ name: senderName, avatar: profile.avatar_url, time: message.created_at }}
 		onClose={() => (lightboxOpen = false)}
 	/>
 {/if}

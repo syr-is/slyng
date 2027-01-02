@@ -40,6 +40,11 @@
 
 	const profile = $derived(did && instanceUrl ? resolveProfile(did, instanceUrl) : null);
 	const authorName = $derived(profile ? displayName(profile, did) : did.slice(0, 12));
+	const author = $derived({
+		name: authorName,
+		avatar: profile?.avatar_url,
+		time: post?.created_at
+	});
 
 	const href = $derived(
 		`/p/${encodeURIComponent(did)}/${encodeURIComponent(localId)}` +
@@ -153,9 +158,9 @@
 		</header>
 
 		{#if post.type === 'blog'}
-			<PostText text={post.content ?? ''} type={post.content_type === 'html' ? 'html' : 'markdown'} />
+			<PostText text={post.content ?? ''} type={post.content_type === 'html' ? 'html' : 'markdown'} {author} />
 		{:else if post.media_urls?.length}
-			<PostMedia urls={post.media_urls} title={post.title} mode={post.display_mode} />
+			<PostMedia urls={post.media_urls} title={post.title} mode={post.display_mode} {author} />
 		{/if}
 
 		{#if instanceUrl}

@@ -4,17 +4,24 @@
 	import { openLink } from '../open-link';
 	import { renderPlain, renderPost } from './post-html';
 	import PostMention from './post-mention.svelte';
+	import ImageLightbox from '../image-lightbox.svelte';
 
 	const {
 		text,
 		type = 'markdown',
-		class: className = ''
+		class: className = '',
+		author
 	}: {
 		text: string;
 		/** `plain` is for descriptions, which aren't Markdown. */
 		type?: 'markdown' | 'html' | 'plain';
 		class?: string;
+		/** For the viewer that its pictures open in. */
+		author?: { name: string; avatar?: string | null; time?: string };
 	} = $props();
+
+	let pictures = $state.raw<HTMLImageElement[]>([]);
+	let shown = $state<number | null>(null);
 
 	const context = getAllContexts();
 
@@ -22,6 +29,14 @@
 		return (host: HTMLElement) => {
 			const { nodes, mentions } = type === 'plain' ? renderPlain(text) : renderPost(text, type);
 			host.replaceChildren(nodes);
+			// Reading `pictures` here would make this run again, without end.
+			const found = [...host.querySelectorAll('img')].filter((img) => !img.closest('a'));
+			pictures = found;
+			for (const img of found) {
+				img.tabIndex = 0;
+				img.setAttribute('role', 'button');
+				img.setAttribute('aria-label', `Show large: ${img.alt || 'picture'}`);
+			}
 			const mounted = mentions.map(({ el, ...props }) => {
 				el.textContent = '';
 				return mount(PostMention, { target: el, props, context });
@@ -32,7 +47,15 @@
 		};
 	}
 
+	function press(e: MouseEvent | KeyboardEvent) {
+		const i = pictures.findIndex((img) => img === e.target);
+		if (i < 0) return;
+		e.preventDefault();
+		shown = i;
+	}
+
 	function follow(e: MouseEvent) {
+		press(e);
 		const a = e.target instanceof Element ? e.target.closest('a') : null;
 		const href = a?.getAttribute('href');
 		// Links of the app are the router's, and a mention has its own.
@@ -45,8 +68,23 @@
 <div
 	class="post-body [overflow-wrap:anywhere] {type === 'plain' ? 'whitespace-pre-wrap' : ''} {className}"
 	onclick={follow}
+	onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && press(e)}
 	{@attach show(text, type)}
 ></div>
+
+{#if shown !== null}
+	<ImageLightbox
+		open
+		items={pictures.map((img) => ({
+			url: img.dataset.url ?? img.src,
+			filename: img.alt || 'Picture',
+			mime_type: 'image/*'
+		}))}
+		startIndex={shown}
+		{author}
+		onClose={() => (shown = null)}
+	/>
+{/if}
 
 <style>
 	.post-body {
@@ -113,6 +151,9 @@
 		max-height: 32rem;
 		border-radius: 0.75rem;
 		margin: 0.8em 0;
+	}
+	.post-body :global(img[role='button']) {
+		cursor: zoom-in;
 	}
 	/* The theme's main colour is close to that of text. */
 	.post-body :global(a[href]) {

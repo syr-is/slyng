@@ -32,7 +32,7 @@ export const PostStatusSchema = z.enum(['draft', 'completed']);
 export type PostStatus = z.infer<typeof PostStatusSchema>;
 
 /** Room for 280 characters in which everyone is mentioned: a mention is a link, which is longer than it looks. */
-const MAX_DESCRIPTION = 4000;
+export const MAX_DESCRIPTION = 4000;
 
 /**
  * Create body. The server owns id, timestamps, author, and the signature
