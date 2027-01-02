@@ -28,15 +28,21 @@ If you see "Registration is closed on this instance.", the site doesn't take new
 
 ## Join or create a server
 
+To look around, open **Home**, then **Explore**, then **Servers**. [These servers](/using/find-servers) let anyone on this site join or apply.
+
 With an invite link, open it and accept. With only a code, use **Join or create a server** in the **Welcome to Slyng** list and paste it there.
 
 To start your own server, press the plus button in the column of servers on the left. A name is enough. You get a text channel called `general`, and you can add the rest later. [Servers and channels](/using/servers) goes further.
 
 ## Talk to somebody
 
-Open **Direct Messages** at the top left. You can find a person by handle, such as `mina@chat.example.com`, or by DID. They must have signed in to this site at least once.
+Open **Home** at the top left, then **Direct Messages**. You can find a person by handle, such as `mina@chat.example.com`, or by DID. They must have signed in to this site at least once.
 
 If you aren't friends yet, your first message waits in their **Message requests** until they accept it.
+
+## Follow someone
+
+**Home** opens your feed. At first it suggests people to follow, and then it shows what they post. [Feed and posts](/using/feed) has more.
 
 ## Before you leave the settings
 

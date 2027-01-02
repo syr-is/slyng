@@ -43,6 +43,8 @@ The switch **Bots may act for members** in the server settings decides whether t
 
 ## Invite people
 
+If your server should be found without an invite, [put it on the public list](/using/find-servers). If people have to apply, that counts for invites too.
+
 For a quick link, choose **Invite People** in the server menu and send the link.
 
 For more control, open **Server Settings**, then **Invites**. There you can set a label, how often the invite can be used and when it expires. You can also limit who may use it: anyone, people from one site, or one person by handle or DID. People with Manage Invites can see all invites and revoke them.

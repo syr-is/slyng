@@ -24,6 +24,7 @@ The last column says whether `everyone` has the permission in a new server.
 | Kick Members          | Remove people, who can come back with an invite                       | No           |
 | Ban Members           | Remove people and keep them out                                       | No           |
 | Time Out Members      | Stop people from posting, reacting and joining calls for a while      | No           |
+| Review Applications   | Let people in who [applied](/using/find-servers), or decline them     | No           |
 | Create Invites        | Make invites                                                          | Yes          |
 | Manage Invites        | See and revoke everybody's invites                                    | No           |
 | View Audit Log        | Read the record of changes                                            | No           |

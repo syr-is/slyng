@@ -16,9 +16,21 @@ When somebody who isn't your friend writes to you for the first time, the messag
 
 A person can send 20 requests an hour. Bots can only write first to people who share a server with them.
 
+## Friends and followers
+
+Being friends and following are separate. You can do either without the other.
+
+|                  | Do they have to agree? | What it is for                                                                          |
+| ---------------- | ---------------------- | --------------------------------------------------------------------------------------- |
+| **Follow**       | No                     | Their public posts and their stories for followers show up in [your feed](/using/feed)  |
+| **Friend**       | Yes                    | You can write to each other without a request, and see each other's stories for friends |
+| **Close friend** | No                     | They see your stories for close friends. They aren't told that they are on your list    |
+
+To mark a friend as a close friend, press the star on their card or in **Friends**. Only you see your list.
+
 ## Who can reach you
 
-**Settings**, then **Relations**, has two choices.
+**Settings**, then **Privacy**, has these choices.
 
 | Setting                      | Choices                                      |
 | ---------------------------- | -------------------------------------------- |
@@ -27,11 +39,18 @@ A person can send 20 requests an hour. Bots can only write first to people who s
 
 ## Block or ignore
 
-**Block** stops direct messages and friend requests from a person. In servers you share, their messages show as "Blocked message".
+**Block** cuts you off from each other, in both directions.
+
+- Neither of you can write to, befriend, follow, mention or answer the other.
+- Neither sees the other's posts and stories while signed in here.
+- You stop being friends, and neither follows the other any more.
+- In servers you share, both of you see "Blocked message" in place of what the other writes.
+
+The other person finds you under **Blocked by**, in **Blocked**. Only you can end it. A block counts on this site. Your public posts can still be read by anyone who isn't signed in, and on other sites.
 
 **Ignore** is quieter. Their direct messages still arrive, without a notification, under **Ignored**.
 
-Both lists are in **Settings**, under **Relations**.
+Both lists are under **Home**.
 
 ## What the host can see
 

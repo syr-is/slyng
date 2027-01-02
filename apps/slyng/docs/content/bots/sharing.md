@@ -87,4 +87,4 @@ A bot is only there if its owner, or an admin of its [team](/bots/teams), switch
 
 An admin of the site can take a bot off the list. Its owner then can't put it back until an admin allows it again. The bot stays in its servers, and its link keeps working.
 
-Slyng 1.3 has no list of public bots to search. A bot is found through its link, so post it on your website or in a server. Being public doesn't mean that anyone has checked the bot. Before you add one, read [what a bot can see and do](/bots#what-a-bot-can-see-and-do).
+Being public doesn't mean that anyone has checked the bot. Before you add one, read [what a bot can see and do](/bots#what-a-bot-can-see-and-do).

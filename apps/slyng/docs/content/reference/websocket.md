@@ -131,6 +131,9 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 | 54  | `FRIEND_REQUEST_UPDATE`        | `pair` with the two people as `a` and `b`, `status`, `by`, and sometimes `created_at` and `instance_url` |
 | 55  | `BLOCK_UPDATE`                 | `target`, `blocked`, `instance_url`                                                                      |
 | 56  | `IGNORE_UPDATE`                | `target`, `ignored`, `instance_url`                                                                      |
+| 89  | `BLOCKED_BY_UPDATE`            | Someone blocked you, or ended that: `by`, `blocked`, `instance_url`                                      |
+| 90  | `CLOSE_FRIEND_UPDATE`          | Your list of close friends changed: `target`, `close`. The friend gets nothing                           |
+| 91  | `FOLLOW_UPDATE`                | You followed someone or stopped: `target`, `following`, `provider_url`                                   |
 | 57  | `DM_POLICY_UPDATE`             | `allow_dms`, `allow_friend_requests`                                                                     |
 
 `BOT_LIST_UPDATE`, number 77, has no content. The public list of bots changed, so fetch it again if you show it. In calls, `server_mute` and `server_deaf` say that a moderator muted or deafened someone.
@@ -152,6 +155,16 @@ Whether you get an event depends on what it is about. News of a channel goes to 
 | 69  | `ENCRYPTION_UPDATE`     | `did` of someone whose devices changed, or `channel_id` of a conversation whose keys changed |
 | 71  | `TRANSFER_UPDATE`       | The state of your export or import                                                           |
 | 72  | `DM_REQUEST_UPDATE`     | `channel_id`, and `state`: `request`, `accepted` or `declined`                               |
+
+### Posts and public servers
+
+| Op  | Name                 | Carries                                                                                                         |
+| --- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 92  | `FEED_UPDATE`        | A public post is new, changed or gone: `did`, `local_id`, `kind` and `tags`. Goes to everyone who is connected  |
+| 93  | `POST_MENTION`       | Someone mentioned you in a post: `post`, `created_at`                                                           |
+| 94  | `SERVER_LIST_UPDATE` | Nothing. The public list of servers changed, so fetch it again                                                  |
+| 95  | `APPLICATION_UPDATE` | `application` and `server_name`. To those who may review it, and without `decided_by` to the person who applied |
+| 96  | `SITE_REPORT_UPDATE` | Nothing. Only to admins of the site. Fetch the reports again                                                    |
 
 ### Commands and buttons
 
