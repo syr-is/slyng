@@ -25,7 +25,9 @@ def programme(size: str, hertz: int, look: str = "") -> FfmpegInput:
     return FfmpegInput([*picture, "-re", "-f", "lavfi", "-i", f"sine=frequency={hertz}"])
 
 
-OTHER = programme("960x540", 880, ",hue=h=150")
+# Small pictures: one machine makes three of them and shows them in three browsers.
+# With the width alone they would get black bars, to be as high as usual.
+OTHER = programme("480x270", 880, ",hue=h=150")
 
 
 async def join(name: str) -> Call:
@@ -63,8 +65,8 @@ async def ready(client: Client) -> None:
     tv.attach(one)
     tv.attach(two)
     await asyncio.gather(
-        tv.play(os.environ["FILM"], allow_files=True, allow_local=True),
-        three.play(OTHER, width=960),
+        tv.play(os.environ["FILM"], width=640, height=360, allow_files=True, allow_local=True),
+        three.play(OTHER, width=480, height=270),
     )
     say("playing", len(tv.calls), three.broadcast)
 
@@ -85,7 +87,7 @@ async def ready(client: Client) -> None:
         elif command == "seek all":
             tv.seek(30)
         elif command == "own player":
-            await two.play(OTHER, width=960)
+            await two.play(OTHER, width=480, height=270)
         elif command == "listen":
             say("heard", await loudest(three))
         elif command.startswith("where"):

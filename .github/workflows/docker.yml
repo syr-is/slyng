@@ -11,8 +11,6 @@ name: Docker
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
   release:
     types: [published]
 
@@ -29,14 +27,29 @@ env:
   PUSH: ${{ github.event_name == 'release' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
+  # A release builds every image, a pull request only those that it changes.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.pick.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the pull request merged into its base, and that base
+      - id: pick
+        run: node scripts/changed-images.mjs >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
     name: ${{ matrix.image }} (${{ matrix.arch }})
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        image: [slyng, slyng-api, slyng-worker, slyng-landing, slyng-docs]
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
         arch: [amd64, arm64]
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
@@ -87,14 +100,14 @@ jobs:
 
   publish:
     name: ${{ matrix.image }}
-    needs: build
+    needs: [changes, build]
     if: github.event_name == 'release' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        image: [slyng, slyng-api, slyng-worker, slyng-landing, slyng-docs]
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
 

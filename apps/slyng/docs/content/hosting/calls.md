@@ -46,10 +46,10 @@ The Compose file uses LiveKit's `latest` image. To decide yourself when it chang
 ```yaml file=docker-compose.local.yml
 services:
   livekit:
-    image: livekit/livekit-server:v1.9
+    image: livekit/livekit-server:v1.14.1
 ```
 
-Slyng's automated tests use v1.9.
+Slyng's automated tests use the newest one as well.
 
 ## When a call doesn't work
 

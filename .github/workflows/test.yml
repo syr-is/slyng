@@ -9,26 +9,51 @@ on:
 
 permissions:
   contents: read
+  actions: read # to find out what has passed already
 
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # A merge often has exactly the files that just passed in its pull request.
+  # Every run that passes leaves an artifact named after them (git's tree).
+  passed:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      already: ${{ steps.look.outputs.already }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          # A fork could have changed what its run does.
+          OURS: ${{ github.repository_id }}
+        run: |
+          tree=$(gh api "repos/$REPO/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          already=$(gh api "repos/$REPO/actions/artifacts?name=passed-$tree" \
+            --jq "any(.artifacts[]; (.expired | not) and .workflow_run.head_repository_id == $OURS)")
+          echo "already=$already" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: passed
+    # Also if looking failed, or for a pull request, where it is skipped.
+    if: ${{ !cancelled() && needs.passed.outputs.already != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
 
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -39,7 +64,7 @@ jobs:
       - name: Install wasm-pack
         run: |
           rustup target add wasm32-unknown-unknown
-          curl -sSfL https://github.com/rustwasm/wasm-pack/releases/download/v0.13.1/wasm-pack-v0.13.1-x86_64-unknown-linux-musl.tar.gz \
+          curl -sSfL https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz \
             | tar -xz -C /usr/local/bin --strip-components=1 --wildcards '*/wasm-pack'
 
       - run: pnpm install --frozen-lockfile
@@ -72,17 +97,18 @@ jobs:
           rustup component add rustfmt clippy
           cargo fmt --all --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked -p slyng-bot-media
+          cargo test --locked -p slyng-bot-media -- --skip player::
+          # These play videos by the clock, so nothing else may run next to them.
+          cargo test --locked -p slyng-bot-media --lib player:: -- --test-threads=1
           node notices.mjs
           node ../../ts/bot-media/build.mjs
 
-      # They play videos by the clock, so nothing else may run next to them.
       - name: Bot unit tests
         env:
           SLYNG_NATIVE: 1 # fail rather than skip those of the module in Rust
-        run: pnpm --filter @slyng/bot exec vitest run --no-file-parallelism
+        run: pnpm --filter @slyng/bot test
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11' # the oldest that bots may use
 
@@ -119,9 +145,14 @@ jobs:
           pnpm --filter @slyng/e2e infra:up
           # All of them, to see everything that is wrong at once.
           failed=0
+          # Each would overwrite the report of the one before.
+          report() { export PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/apps/slyng/e2e/playwright-report/$1"; }
           # Encoding and decoding 720p takes the whole machine, so one by one.
+          report media
           pnpm --filter @slyng/e2e e2e bot-video bot-calls bot-python-calls iptv-bot streams rewind --workers=1 || failed=1
+          report native-media
           BOT_MEDIA=native pnpm --filter @slyng/e2e e2e bot-video bot-calls streams --workers=1 || failed=1
+          report rest
           pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|bot-python-calls|iptv-bot|streams.spec|rewind.spec' || failed=1
           exit $failed
 
@@ -131,3 +162,11 @@ jobs:
           name: playwright-report
           path: apps/slyng/e2e/playwright-report
           retention-days: 7
+
+      - name: Note which files passed
+        run: git rev-parse 'HEAD^{tree}' | tee "$RUNNER_TEMP/passed" | sed 's/^/tree=passed-/' >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.tree }}
+          path: ${{ runner.temp }}/passed
+          retention-days: 30

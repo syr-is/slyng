@@ -25,7 +25,7 @@ services:
       retries: 60
 
   livekit:
-    image: livekit/livekit-server:v1.9
+    image: livekit/livekit-server:latest
     command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1 --udp-port ${E2E_UDP_PORT:-7892}
     ports:
       - '127.0.0.1:${E2E_CALL_PORT:-7890}:7880'

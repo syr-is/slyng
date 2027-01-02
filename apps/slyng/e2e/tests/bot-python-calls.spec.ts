@@ -20,8 +20,8 @@ const shows = (page: Page, width: number, bars: boolean, hertz: number) =>
 		expect(seen.moving).toBeGreaterThan(0.005);
 		expect((await tones(page)).some((hz) => Math.abs(hz - hertz) < 15)).toBe(true);
 	}).toPass({ timeout: 30_000 });
-const showsFilm = (page: Page) => shows(page, 1280, true, ENGLISH);
-const showsOther = (page: Page) => shows(page, 960, false, 880);
+const showsFilm = (page: Page) => shows(page, 640, true, ENGLISH);
+const showsOther = (page: Page) => shows(page, 480, false, 880);
 const stands = (page: Page) => expect.poll(async () => (await picture(page)).moving).toBe(0);
 
 test('a bot in Python shows one thing in two calls, and another in a third', async ({
@@ -43,14 +43,14 @@ test('a bot in Python shows one thing in two calls, and another in a third', asy
 	for (const [i, person] of [maren, teo, ines].entries()) {
 		const page = await person.open(browser, space.url(names[i]));
 		await page.getByRole('button', { name: 'Join voice' }).click();
-		await expect(page.getByText('Encrypted', { exact: true })).toBeVisible();
+		await expect(page.getByText('Encrypted', { exact: true })).toBeVisible({ timeout: 30_000 });
 		pages.push(page);
 	}
 	const [hers, his, theirs] = pages;
 
 	const tell = async (command: string) => {
 		bot.tell(command);
-		await expect.poll(() => bot.text, { timeout: 15_000 }).toContain(`done ${command}`);
+		await expect.poll(() => bot.text, { timeout: 30_000 }).toContain(`done ${command}`);
 	};
 	await expect.poll(() => bot.text, { timeout: 30_000 }).toContain('playing 2 None');
 	await Promise.all([showsFilm(hers), showsFilm(his), showsOther(theirs)]);
