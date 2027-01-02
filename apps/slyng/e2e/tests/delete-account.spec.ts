@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { row } from '../lib/ui';
 import { makeServer, openDm, request, say, signUp, type Person } from '../lib/people';
 import { sql } from '../lib/server';
+import { isStored } from '../lib/storage';
 
 const text = 'a file';
 const file = { filename: 'plan.txt', mime_type: 'text/plain', size: text.length };
@@ -55,6 +56,7 @@ test('deleting an account from settings removes it and its files', async ({ brow
 	const library = await maren.ok('POST', '/library/files/presign', file);
 	await put(library.data.signed_url);
 	files.push(library.data.signed_url.split('?')[0]);
+	for (const url of files) expect(await isStored(url), url).toBe(true);
 
 	const watching = await teo.open(browser, space.url('lounge'));
 	await expect(row(watching, 'See you Tuesday')).toContainText('Maren');
@@ -89,7 +91,7 @@ test('deleting an account from settings removes it and its files', async ({ brow
 	// The text stays, without a name or a file.
 	await expect(row(watching, 'See you Tuesday')).toContainText('Deleted account');
 	await expect(row(watching, 'The plan')).not.toContainText('plan.txt');
-	for (const url of files) expect((await fetch(url)).status).toBe(404);
+	for (const url of files) expect(await isStored(url), url).toBe(false);
 
 	const inDm = JSON.stringify(await teo.ok('GET', `/channels/${dm}/messages`));
 	expect(inDm).toContain('Just for you');

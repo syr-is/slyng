@@ -85,7 +85,7 @@ test('a block counts both ways, and only who did it can undo it', async () => {
 	await say(teo, space.channels.lounge, `<@${maren.did}> hello?`);
 	expect((await maren.ok('GET', '/mentions')).items).toEqual([]);
 
-	expect((await teo.call('DELETE', `/users/@me/blocklist/${enc(maren.did)}`)).status).toBe(404);
+	expect((await teo.call('DELETE', `/users/@me/blocklist/${enc(maren.did)}`)).status).toBe(400);
 	await maren.ok('DELETE', `/users/@me/blocklist/${enc(teo.did)}`);
 	expect((await lists(teo)).blocked_by).toEqual([]);
 	await follow(teo, maren);

@@ -34,7 +34,7 @@ test('signing up hands out a code that gets a forgotten password back', async ({
 	await page.getByLabel('Confirm password').fill(first);
 	await page.getByRole('button', { name: 'Continue' }).click();
 	const code = await readCode(page);
-	await expect(page).toHaveURL(/\/channels\/@me/);
+	await expect(page).toHaveURL(/\/home$/);
 
 	const other = await browser.newContext();
 	const lost = await other.newPage();
@@ -54,7 +54,7 @@ test('signing up hands out a code that gets a forgotten password back', async ({
 	await recover(code.toLowerCase().replace(/-/g, ' '));
 	const replacement = await readCode(lost);
 	expect(replacement).not.toBe(code);
-	await expect(lost).toHaveURL(/\/channels\/@me/);
+	await expect(lost).toHaveURL(/\/home$/);
 
 	// The first browser is signed out and told why.
 	await expect(page).toHaveURL(/\/login/);

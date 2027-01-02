@@ -42,7 +42,7 @@ test('an authenticator app is asked for at sign-in, and backup codes stand in fo
 	const code = appCode(secret);
 	await dialog.getByLabel('6-digit code').fill(code);
 	await dialog.getByRole('button', { name: 'Confirm' }).click();
-	await expect(phone).toHaveURL(/\/channels\/@me/);
+	await expect(phone).toHaveURL(/\/home$/);
 
 	// Seen over a shoulder, the same code is no use a second time.
 	expect((await login({ method: 'totp', code })).status).toBe(401);
@@ -52,7 +52,7 @@ test('an authenticator app is asked for at sign-in, and backup codes stand in fo
 	await other.getByRole('button', { name: 'Use a backup code' }).click();
 	await other.getByLabel('Backup code').fill(codes[0].toLowerCase());
 	await other.getByRole('button', { name: 'Confirm' }).click();
-	await expect(other).toHaveURL(/\/channels\/@me/);
+	await expect(other).toHaveURL(/\/home$/);
 	expect((await login({ method: 'backup', code: codes[0] })).status).toBe(401);
 	expect((await login({ method: 'backup', code: codes[1] })).status).toBe(201);
 });
@@ -118,7 +118,7 @@ test('a passkey works as the second factor', async ({ browser }) => {
 	await page.evaluate(() => localStorage.clear());
 	await typeLogin(page, maren.username, maren.password);
 	await page.getByRole('button', { name: 'Continue with your passkey' }).click();
-	await expect(page).toHaveURL(/\/channels\/@me/);
+	await expect(page).toHaveURL(/\/home$/);
 
 	// Removing the last factor takes the backup codes with it.
 	await openSecurity(page);

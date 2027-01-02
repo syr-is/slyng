@@ -182,7 +182,7 @@ export class AuthController {
 				maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
 			});
 
-			let target = isAllowedRedirect(postLoginRedirect) ? postLoginRedirect : '/channels/@me';
+			let target = isAllowedRedirect(postLoginRedirect) ? postLoginRedirect : '/home';
 
 			// Always issue a one-shot bridge token alongside the cookie.
 			// Native (custom scheme + desktop loopback) needs it because

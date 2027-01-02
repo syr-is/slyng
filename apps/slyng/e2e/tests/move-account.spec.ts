@@ -87,7 +87,7 @@ test('an account moves to another server with its ID, profile and posts', async 
 	await other.getByRole('button', { name: 'Import & sign in' }).click();
 	await other.getByText("I've saved it somewhere safe").click();
 	await other.getByRole('button', { name: 'Continue' }).click();
-	await other.waitForURL(/\/channels\//);
+	await other.waitForURL('**/home');
 	await other.goto('/settings?tab=identity');
 	await expect(other.getByText('Import finished: 1 posts')).toBeVisible({ timeout: 30_000 });
 	await expect(other.getByText('The file is signed with your key')).toBeVisible();
