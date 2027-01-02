@@ -8,8 +8,11 @@
 	import { api } from '@slyng/app-core/api';
 	import ThroughBot from './through-bot.svelte';
 	import { onWsEvent } from '@slyng/app-core/stores/ws.svelte';
+	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
+
+	const relations = getRelations();
 
 	interface PinnedMsg {
 		id: string;
@@ -163,7 +166,9 @@
 								{/if}
 							</div>
 							<p class="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">
-								{pin.content || (pin.attachments?.length ? '[attachment]' : '')}
+								{relations.isCutOff(pin.sender_id)
+									? 'Blocked message'
+									: pin.content || (pin.attachments?.length ? '[attachment]' : '')}
 							</p>
 						</button>
 						{#if canModerate}

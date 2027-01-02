@@ -26,11 +26,13 @@
 	import { api } from '@slyng/app-core/api';
 	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
-	import { resolveStories } from '@slyng/app-core/stores/stories.svelte';
+	import { hasCloseFriendStory, resolveStories } from '@slyng/app-core/stores/stories.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import BotBadge from './bot-badge.svelte';
 	import StoryViewer from './story-viewer.svelte';
 	import SafeLink from './safe-link.svelte';
+	import CloseFriendButton from './close-friend-button.svelte';
+	import ConfirmDialog from './confirm-dialog.svelte';
 	import FollowButton from './follow-button.svelte';
 	import { getActiveProfileCard, setActiveProfileCard } from './active-profile-card.svelte.js';
 	import { getPaneState } from './swipe-layout/swipe-pane.svelte.js';
@@ -82,7 +84,7 @@
 	const presence = $derived(getPresenceData(did));
 
 	// Lazy-fetch stories only once the card is open (resolve still cheap if cached)
-	const stories = $derived(resolveStories(did, instanceUrl));
+	const stories = $derived(resolveStories(did, resolvedInstance));
 	const hasActiveStories = $derived(stories.slides.length > 0);
 
 	const memberStore = getMembers();
@@ -262,16 +264,11 @@
 		busy = false;
 	}
 
-	async function blockUser() {
-		if (busy) return;
-		busy = true;
-		try {
-			await api.relations.block(did);
-			toast.success('User blocked');
-		} catch (err) {
-			toast.error(err instanceof Error ? err.message : 'Failed');
-		}
-		busy = false;
+	let blocking = $state(false);
+	function askToBlock() {
+		menuOpen = false;
+		closeCard();
+		blocking = true;
 	}
 
 	async function unblockUser() {
@@ -279,7 +276,7 @@
 		busy = true;
 		try {
 			await api.relations.unblock(did);
-			toast.success('User unblocked');
+			toast.success('Unblocked');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed');
 		}
@@ -358,7 +355,9 @@
 					<button
 						type="button"
 						onclick={() => (viewerOpen = true)}
-						class="block rounded-full p-[3px] bg-gradient-to-tr from-pink-500 via-orange-400 to-yellow-400 transition-transform hover:scale-105"
+						class="block rounded-full p-[3px] transition-transform hover:scale-105 {hasCloseFriendStory(did)
+							? 'bg-green-500'
+							: 'bg-gradient-to-tr from-pink-500 via-orange-400 to-yellow-400'}"
 						title="{stories.slides.length} active {stories.slides.length === 1 ? 'story' : 'stories'}"
 					>
 						<Avatar.Root class="h-20 w-20 border-4 border-popover">
@@ -470,11 +469,19 @@
 			{/if}
 
 			{#if !isSelf && !profile.automated}
-				<div class="pt-1">
-					<FollowButton {did} provider={resolvedInstance} size="sm" class="w-full" />
-				</div>
+				{#if relations.isBlockedBy(did)}
+					<p class="flex items-center gap-1.5 rounded bg-muted/50 px-2 py-1 text-xs text-muted-foreground">
+						<Ban class="h-3 w-3 shrink-0" />
+						{relationState === 'blocked' ? 'You blocked each other' : 'They blocked you'}
+					</p>
+				{/if}
+				{#if !relations.isCutOff(did)}
+					<div class="pt-1">
+						<FollowButton {did} provider={resolvedInstance} size="sm" class="w-full" />
+					</div>
+				{/if}
 				<div class="flex items-center gap-1 pt-1">
-					<div class="flex-1">
+					<div class="min-w-0 flex-1">
 						{#if relationState === 'friend' || relationState === 'friend_ignored'}
 							<Button variant="outline" size="sm" disabled={busy} onclick={cancelOrUnfriend} class="w-full">
 								<UserMinus class="mr-1.5 h-4 w-4" />
@@ -501,13 +508,14 @@
 								<RotateCcw class="mr-1.5 h-4 w-4" />
 								Unblock
 							</Button>
-						{:else}
+						{:else if !relations.isBlockedBy(did)}
 							<Button variant="outline" size="sm" disabled={busy} onclick={sendRequest} class="w-full">
 								<UserPlus class="mr-1.5 h-4 w-4" />
-								Send friend request
+								Add friend
 							</Button>
 						{/if}
 					</div>
+					<CloseFriendButton {did} name={nickname || name} />
 					<DropdownMenu.Root bind:open={menuOpen}>
 						<DropdownMenu.Trigger
 							class="rounded-md border border-input p-1.5 hover:bg-accent"
@@ -516,7 +524,7 @@
 							<MoreVertical class="h-4 w-4" />
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content class="w-48" align="end">
-							{#if relationState !== 'blocked'}
+							{#if !relations.isCutOff(did)}
 								<DropdownMenu.Item onclick={sendDm}>
 									<MessageSquare class="mr-2 h-4 w-4" />
 									Send message
@@ -546,7 +554,7 @@
 									Unblock
 								</DropdownMenu.Item>
 							{:else}
-								<DropdownMenu.Item class="text-destructive focus:text-destructive" onclick={blockUser}>
+								<DropdownMenu.Item class="text-destructive focus:text-destructive" onclick={askToBlock}>
 									<Ban class="mr-2 h-4 w-4" />
 									Block
 								</DropdownMenu.Item>
@@ -565,7 +573,17 @@
 	<StoryViewer
 		open={true}
 		{did}
-		{instanceUrl}
+		instanceUrl={resolvedInstance}
 		onClose={() => (viewerOpen = false)}
+	/>
+{/if}
+
+{#if blocking}
+	<ConfirmDialog
+		title="Block {name}?"
+		text="You stop being friends and following each other. You won't be able to write to each other or see each other's posts and stories. {name} will see that you blocked them. You can undo it under Blocked."
+		action="Block"
+		run={() => api.relations.block(did)}
+		onClose={() => (blocking = false)}
 	/>
 {/if}

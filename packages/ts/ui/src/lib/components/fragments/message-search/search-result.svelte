@@ -28,7 +28,7 @@
 	const profile = $derived(resolveProfile(message.sender_id, message.sender_instance_url));
 	const name = $derived(displayName(profile, message.sender_id));
 	/** As in the chat, where their messages are folded away. */
-	const blocked = $derived(relations.isBlocked(message.sender_id));
+	const blocked = $derived(relations.isCutOff(message.sender_id));
 
 	const files = showFiles(() => (blocked ? [] : (message.attachments ?? [])));
 	const attachments = $derived(
@@ -100,7 +100,7 @@
 				</span>
 				{#if blocked}
 					<span class="mt-1 block text-sm text-muted-foreground italic">
-						Message from someone you blocked
+						Blocked message
 					</span>
 				{:else if message.content}
 					<span class="mt-1 line-clamp-4 text-sm break-words whitespace-pre-wrap text-foreground/90"

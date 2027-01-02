@@ -43,9 +43,10 @@ export class CommentService {
 	// ── owner CRUD ──
 
 	async create(did: string, body: CommentCreate): Promise<OwnedComment> {
-		// The post's author, and whoever wrote the comments this one answers.
-		const authors = (body.ancestor_chain ?? []).map((key) => key.slice(0, key.lastIndexOf(':')));
-		if (await this.blocks.anyBetween(did, [body.post_did, ...authors])) {
+		// The post's author, and whoever wrote the comment this one answers.
+		const answered = body.ancestor_chain?.[body.ancestor_chain.length - 1];
+		const author = answered?.slice(0, answered.lastIndexOf(':'));
+		if (await this.blocks.anyBetween(did, [body.post_did, ...(author ? [author] : [])])) {
 			throw new HttpException('You cannot comment here', 403);
 		}
 		const now = new Date();

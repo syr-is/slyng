@@ -519,6 +519,7 @@
 	}
 
 	const isBlocked = $derived(otherDid ? relations.isBlocked(otherDid) : false);
+	const isBlockedBy = $derived(otherDid ? relations.isBlockedBy(otherDid) : false);
 	const isIgnored = $derived(otherDid ? relations.isIgnored(otherDid) : false);
 </script>
 
@@ -616,12 +617,13 @@
 		</div>
 	{/if}
 
-	{#if isBlocked}
+	{#if isBlocked || isBlockedBy}
 		<div class="flex items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
 			<Ban class="h-3.5 w-3.5 shrink-0" />
 			<span>
-				You've blocked this user. Their messages are hidden by default — unblock them from their
-				profile to restore normal delivery.
+				{isBlocked
+					? "You blocked this person, so you can't write to each other. You can undo it on their profile or under Blocked."
+					: "This person blocked you, so you can't write to each other."}
 			</span>
 		</div>
 	{:else if isIgnored}
