@@ -19,7 +19,7 @@ test('a new account can be created from the login page', async ({ page }) => {
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await page.getByLabel("I've saved it somewhere safe").check();
 	await page.getByRole('button', { name: 'Continue' }).click();
-	await page.waitForURL('**/channels/@me');
+	await page.waitForURL('**/home');
 });
 
 test('messages arrive live and survive a reload', async ({ browser }) => {

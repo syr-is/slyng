@@ -100,7 +100,7 @@
 						<h1 class="text-lg font-semibold text-destructive">Invalid Invite</h1>
 						<p class="text-sm text-muted-foreground">{previewError}</p>
 						{#if authed}
-							<Button variant="outline" onclick={() => goto('/channels/@me')}>Go Home</Button>
+							<Button variant="outline" onclick={() => goto('/home')}>Go Home</Button>
 						{:else}
 							<Button variant="outline" onclick={() => goto('/login')}>Go to Login</Button>
 						{/if}

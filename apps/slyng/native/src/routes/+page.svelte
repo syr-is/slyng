@@ -23,7 +23,7 @@
 		}
 	}
 
-	function done(target: '/channels/@me' | '/login') {
+	function done(target: '/home' | '/login') {
 		if (resolved) return;
 		resolved = true;
 		if (pollHandle) clearInterval(pollHandle);
@@ -35,7 +35,7 @@
 	async function tryMe() {
 		try {
 			await api.auth.me();
-			done('/channels/@me');
+			done('/home');
 		} catch {
 			/* still unauthenticated */
 		}
@@ -47,7 +47,7 @@
 		// the listener / poll machinery ever runs.
 		try {
 			await api.auth.me();
-			done('/channels/@me');
+			done('/home');
 			return;
 		} catch {
 			/* fall through to OAuth-pending check */
@@ -61,7 +61,7 @@
 		// jump straight to /@me when it does.
 		if (hasPendingOAuth()) {
 			unlisten = await listen<unknown>('auth-changed', (event) => {
-				if (event.payload) done('/channels/@me');
+				if (event.payload) done('/home');
 			});
 			pollHandle = setInterval(() => void tryMe(), 1500);
 			pollTimeout = setTimeout(() => done('/login'), 30_000);

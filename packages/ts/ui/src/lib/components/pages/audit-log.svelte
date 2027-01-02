@@ -35,7 +35,7 @@
 			// Guard against route params being missing — `/channels/` is not
 			// a canonical destination. Fall back to /channels/@me when there's
 			// no serverId to redirect into.
-			goto(serverId ? `/channels/${encodeURIComponent(serverId)}` : '/channels/@me', {
+			goto(serverId ? `/channels/${encodeURIComponent(serverId)}` : '/home', {
 				replaceState: true
 			});
 		}

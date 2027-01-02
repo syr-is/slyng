@@ -29,11 +29,11 @@ async function listen(who: Person, ...channel_ids: string[]) {
 }
 
 const openRequests = async (page: Page, small: boolean) => {
-	if (small) await page.getByRole('button', { name: 'Home' }).click();
+	if (small) await page.getByRole('button', { name: 'Menu' }).click();
 	await page.getByRole('link', { name: 'Message requests' }).click();
 	await expect(page.getByRole('heading', { name: 'Message requests' })).toBeVisible();
 	// The drawer stays open until it is closed.
-	if (small) await page.getByRole('button', { name: 'Home' }).click();
+	if (small) await page.getByRole('button', { name: 'Menu' }).click();
 };
 
 for (const [size, options] of [

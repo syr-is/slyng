@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toggleMode } from 'mode-watcher';
 	import { onDestroy, onMount } from 'svelte';
-	import { Lock, MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox, MailQuestion } from '@lucide/svelte';
+	import { Ban, Compass, House, Lock, MessagesSquare, Phone, UserPlus, Users, EyeOff, CircleUser, HardDrive, Inbox, MailQuestion } from '@lucide/svelte';
 	import { Separator } from '@slyng/ui/separator';
 	import * as Avatar from '@slyng/ui/avatar';
 	import { toast } from 'svelte-sonner';
@@ -107,19 +107,19 @@
 	const onFriends = $derived(page.url.pathname.startsWith('/channels/@me/friends'));
 	const onRequests = $derived(page.url.pathname.startsWith('/channels/@me/requests'));
 	const onIgnored = $derived(page.url.pathname.startsWith('/channels/@me/ignored'));
-	const onPosts = $derived(page.url.pathname.startsWith('/channels/@me/posts'));
-	const onDms = $derived(!onFriends && !onRequests && !onIgnored && !onPosts);
+	const onDms = $derived(!onFriends && !onRequests && !onIgnored);
 
 	const myDid = $derived(auth.identity?.did);
 	const tabs = $derived([
-		// Your own profile + posts + stories page ("You"), pinned to the top (own DID only).
+		{ href: '/home', label: 'Feed', icon: House, match: (p: string) => p.startsWith('/home') },
+		// Your own profile + posts + stories page ("You"), own DID only.
 		...(myDid
 			? [
-					{ href: `/channels/@me/posts/${encodeURIComponent(myDid)}`, label: 'You', icon: CircleUser, match: (p: string) => p.startsWith('/channels/@me/posts') },
-					{ href: '/channels/@me/library', label: 'Files', icon: HardDrive, match: (p: string) => p.startsWith('/channels/@me/library') }
+					{ href: `/channels/@me/posts/${encodeURIComponent(myDid)}`, label: 'You', icon: CircleUser, match: (p: string) => p === `/channels/@me/posts/${encodeURIComponent(myDid)}` || p === `/channels/@me/posts/${myDid}` }
 				]
 			: []),
-		{ href: '/channels/@me', label: 'Direct Messages', icon: MessagesSquare, match: (p: string) => p === '/channels/@me' || /^\/channels\/@me\/(?!friends|requests|message-requests|ignored|posts|library|inbox)/.test(p) },
+		{ href: '/explore', label: 'Explore', icon: Compass, match: (p: string) => /^\/(explore|tags)(\/|$)/.test(p) },
+		{ href: '/channels/@me', label: 'Direct Messages', icon: MessagesSquare, match: (p: string) => p === '/channels/@me' || /^\/channels\/@me\/(?!friends|requests|message-requests|ignored|blocked|posts|library|inbox)/.test(p) },
 		// `/mentions` is global across every server the caller belongs to, so the
 		// inbox is an @me-scoped destination, not a per-channel header affordance.
 		{ href: '/channels/@me/inbox', label: 'Inbox', icon: Inbox, badge: mentionCount, match: (p: string) => p.startsWith('/channels/@me/inbox') },
@@ -127,25 +127,22 @@
 		// `quiet`: strangers can't make anything light up.
 		{ href: '/channels/@me/message-requests', label: 'Message requests', icon: MailQuestion, badge: conversations.requests.length, quiet: true, match: (p: string) => p.startsWith('/channels/@me/message-requests') },
 		{ href: '/channels/@me/requests', label: 'Friend requests', icon: UserPlus, badge: incomingCount, match: (p: string) => p.startsWith('/channels/@me/requests') },
-		{ href: '/channels/@me/ignored', label: 'Ignored', icon: EyeOff, match: (p: string) => p.startsWith('/channels/@me/ignored') }
+		...(myDid
+			? [{ href: '/channels/@me/library', label: 'Files', icon: HardDrive, match: (p: string) => p.startsWith('/channels/@me/library') }]
+			: []),
+		{ href: '/channels/@me/ignored', label: 'Ignored', icon: EyeOff, match: (p: string) => p.startsWith('/channels/@me/ignored') },
+		{ href: '/channels/@me/blocked', label: 'Blocked', icon: Ban, match: (p: string) => p.startsWith('/channels/@me/blocked') }
 	]);
 </script>
 
 {#snippet dmSidebar()}
 	<div class="flex h-full w-60 flex-col border-r border-border bg-sidebar">
 		<div class="flex h-12 items-center border-b border-sidebar-border px-4">
-			<span class="text-sm font-semibold text-sidebar-foreground">Direct Messages</span>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="ml-auto h-8 w-8"
-				aria-label="New group"
-				onclick={() => (creatingGroup = true)}
-			>
-				<UserPlus class="h-4 w-4" />
-			</Button>
+			<span class="text-sm font-semibold text-sidebar-foreground">Home</span>
 		</div>
 
+		<!-- One scroll area for both, as the sections alone can fill a small screen. -->
+		<div class="min-h-0 flex-1 overflow-y-auto">
 		<!-- Section nav -->
 		<nav class="space-y-0.5 px-2 py-2">
 			{#each tabs as tab (tab.href)}
@@ -181,8 +178,20 @@
 		<!-- Context-aware sidebar list: DMs, friends, incoming requests, or ignored
 			 depending on which tab is active. Each tab gets a relevant list so the
 			 sidebar is never empty / useless. -->
-		<div class="flex-1 overflow-y-auto px-2 py-2">
-			{#if onDms || onPosts}
+		<div class="px-2 py-2">
+			{#if onDms}
+				<div class="flex items-center px-2 pb-1">
+					<h2 class="text-xs font-medium text-sidebar-foreground/60">Conversations</h2>
+					<Button
+						variant="ghost"
+						size="icon"
+						class="ml-auto h-7 w-7 tap:h-11 tap:w-11"
+						aria-label="New group"
+						onclick={() => (creatingGroup = true)}
+					>
+						<UserPlus class="h-4 w-4" />
+					</Button>
+				</div>
 				{#each visibleDms as channel (channel.id)}
 					{@const did = channel.other_user_id}
 					{@const profile = did
@@ -276,6 +285,7 @@
 			{/if}
 		</div>
 
+		</div>
 		{#if voice.inVoice}<VoiceControls />{/if}
 		<Separator />
 		<div class="p-2">

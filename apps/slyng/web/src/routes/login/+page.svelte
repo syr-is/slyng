@@ -101,7 +101,7 @@
 
 	async function enterApp() {
 		const r = page.url.searchParams.get('redirect');
-		await goto(r && r.startsWith('/') ? r : '/channels/@me', { replaceState: true });
+		await goto(r && r.startsWith('/') ? r : '/home', { replaceState: true });
 	}
 
 	// Returns true if redirected (authed); false → render login form
@@ -110,7 +110,7 @@
 		const user = await checkAuth();
 		if (user) {
 			const r = page.url.searchParams.get('redirect');
-			goto(r && r.startsWith('/') ? r : '/channels/@me', { replaceState: true });
+			goto(r && r.startsWith('/') ? r : '/home', { replaceState: true });
 			return true;
 		}
 		return false;

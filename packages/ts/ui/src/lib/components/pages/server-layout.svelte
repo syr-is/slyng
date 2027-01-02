@@ -276,7 +276,7 @@
 				const { id } = data as { id?: string };
 				if (id && String(id) === serverId) {
 					toast.info('This server was deleted');
-					goto('/channels/@me');
+					goto('/home');
 				}
 			}),
 			// If the local user is removed (kicked / banned) from the server
@@ -288,7 +288,7 @@
 				if (String(server_id) !== serverId) return;
 				if (user_id !== auth.identity?.did) return;
 				toast.info('You were removed from this server');
-				goto('/channels/@me');
+				goto('/home');
 			})
 		);
 	});

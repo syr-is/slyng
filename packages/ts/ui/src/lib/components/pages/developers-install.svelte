@@ -68,7 +68,7 @@
 
 	function leave() {
 		if (history.length > 1) history.back();
-		else void goto('/channels/@me');
+		else void goto('/home');
 	}
 </script>
 
@@ -76,7 +76,7 @@
 	<main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-6 p-4 py-8">
 		{#if failure}
 			<p class="text-center text-sm">{failure}</p>
-			<Button variant="outline" class="h-11" href="/channels/@me">Go to Slyng</Button>
+			<Button variant="outline" class="h-11" href="/home">Go to Slyng</Button>
 		{:else if !bot}
 			<p class="text-center text-sm text-muted-foreground">Loading…</p>
 		{:else}

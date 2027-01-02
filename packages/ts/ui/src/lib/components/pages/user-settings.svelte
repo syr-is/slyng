@@ -396,7 +396,7 @@
 	{tabs}
 	active={activeTab}
 	onSelect={switchTab}
-	onBack={() => goto('/channels/@me')}
+	onBack={() => goto('/home')}
 >
 	{#if mediaError && activeTab !== 'profile' && activeTab !== 'trusted'}
 		<div class="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

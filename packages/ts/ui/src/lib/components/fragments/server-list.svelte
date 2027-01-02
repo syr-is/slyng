@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MessageSquare, Plus } from '@lucide/svelte';
+	import { House, Plus } from '@lucide/svelte';
 	import * as Tooltip from '@slyng/ui/tooltip';
 	import { page } from '$app/state';
 	import { getServerState } from '@slyng/app-core/stores/servers.svelte';
@@ -8,7 +8,7 @@
 	const { onCreateServer }: { onCreateServer: () => void } = $props();
 	const state = getServerState();
 
-	const onDmSection = $derived(page.url.pathname.startsWith('/channels/@me'));
+	const atHome = $derived(/^\/(home|explore|tags|channels\/@me)(\/|$)/.test(page.url.pathname));
 </script>
 
 {#snippet indicatorPill(active: boolean)}
@@ -26,25 +26,27 @@
 <div
 	class="flex h-full w-[72px] flex-col items-center gap-2 overflow-y-auto border-r border-border bg-sidebar py-3"
 >
-	<!-- Home / DMs -->
+	<!-- Home: the feed, direct messages and everything else that is no server -->
 	<Tooltip.Root>
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
 				<div class="group/srv relative flex w-full shrink-0 justify-center">
-					{@render indicatorPill(onDmSection)}
+					{@render indicatorPill(atHome)}
 					<a
-						href="/channels/@me"
+						href="/home"
 						{...props}
-						class="flex h-12 w-12 items-center justify-center transition-all motion-safe:active:scale-95 {onDmSection
+						aria-label="Home"
+						aria-current={atHome ? 'page' : undefined}
+						class="flex h-12 w-12 items-center justify-center transition-all motion-safe:active:scale-95 {atHome
 							? 'rounded-xl bg-primary text-primary-foreground'
 							: 'rounded-2xl bg-muted text-foreground hover:rounded-xl hover:bg-primary/20'}"
 					>
-						<MessageSquare class="h-5 w-5" />
+						<House class="h-5 w-5" />
 					</a>
 				</div>
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content side="right">Direct Messages</Tooltip.Content>
+		<Tooltip.Content side="right">Home</Tooltip.Content>
 	</Tooltip.Root>
 
 	<div class="mx-auto h-[2px] w-8 shrink-0 rounded-full bg-border"></div>

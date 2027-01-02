@@ -94,7 +94,7 @@
 			clearServerPerms();
 			toast.success(`Left ${serverName}`);
 			showLeaveConfirm = false;
-			goto('/channels/@me');
+			goto('/home');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to leave');
 		}
