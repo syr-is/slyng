@@ -145,9 +145,14 @@ jobs:
           pnpm --filter @slyng/e2e infra:up
           # All of them, to see everything that is wrong at once.
           failed=0
+          # Each would overwrite the report of the one before.
+          report() { export PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/apps/slyng/e2e/playwright-report/$1"; }
           # Encoding and decoding 720p takes the whole machine, so one by one.
+          report media
           pnpm --filter @slyng/e2e e2e bot-video bot-calls bot-python-calls iptv-bot streams rewind --workers=1 || failed=1
+          report native-media
           BOT_MEDIA=native pnpm --filter @slyng/e2e e2e bot-video bot-calls streams --workers=1 || failed=1
+          report rest
           pnpm --filter @slyng/e2e e2e --grep-invert 'bot-video|bot-calls|bot-python-calls|iptv-bot|streams.spec|rewind.spec' || failed=1
           exit $failed
 
