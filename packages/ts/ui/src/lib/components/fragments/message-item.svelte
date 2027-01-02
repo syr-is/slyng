@@ -1,10 +1,13 @@
 <script lang="ts">
 	import * as Avatar from '@slyng/ui/avatar';
-	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, FileIcon, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban, Signature } from '@lucide/svelte';
+	import { Bot, Flag, MessagesSquare, Reply, Pencil, Trash2, SmilePlus, Pin, PinOff, X, Check, Crown, Eye, EyeOff, Ban, Signature } from '@lucide/svelte';
 	import PollCard from './poll-card.svelte';
 	import type { Thread, Poll, PollResults } from '@slyng/types';
 	import EmojiPicker from './emoji-picker.svelte';
 	import ImageLightbox from './image-lightbox.svelte';
+	import AudioPlayer from './audio-player.svelte';
+	import FileList from './file-list.svelte';
+	import MessageQuote from './message-quote.svelte';
 	import MediaGrid from './media-grid.svelte';
 	import { resolveProfile, displayName } from '@slyng/app-core/stores/profiles.svelte';
 	import { getMembers } from '@slyng/app-core/stores/members.svelte';
@@ -17,7 +20,7 @@
 	} from '@slyng/app-core/stores/messages.svelte';
 	import { getAuth } from '@slyng/app-core/stores/auth.svelte';
 	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
-	import { proxied, formatBytes } from '@slyng/app-core/utils/proxy';
+	import { proxied } from '@slyng/app-core/utils/proxy';
 	import ProfileHoverCard from './profile-hover-card.svelte';
 	import MessageComponents from './message-components.svelte';
 	import MessageEmbed, { embedShows } from './message-embed.svelte';
@@ -29,12 +32,11 @@
 	import ThroughBot from './through-bot.svelte';
 	import SignatureDialog from './signatures/signature-dialog.svelte';
 	import { messageSignature } from '@slyng/app-core/signing/signatures.svelte';
-	import { toast } from 'svelte-sonner';
 	import {
 		isMisdated,
 		type Unreadable
 	} from '@slyng/app-core/encryption/conversation-security.svelte';
-	import { downloadFile, showFiles } from '@slyng/app-core/encryption/files.svelte';
+	import { showFiles } from '@slyng/app-core/encryption/files.svelte';
 
 	const {
 		message,
@@ -200,14 +202,13 @@
 	const imageAttachments = $derived(
 		attachments.flatMap((a) => (a.shown && a.url ? [{ ...a, url: a.url }] : []))
 	);
-	async function download(index: number) {
-		const file = message.attachments?.[index];
-		try {
-			if (file) await downloadFile(file);
-		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Couldn't open this file");
-		}
-	}
+	const rest = $derived(
+		(message.attachments ?? []).filter((_, i) => !attachments[i].shown)
+	);
+	const isSound = (file: { mime_type: string }) => file.mime_type.startsWith('audio/');
+	const sounds = $derived(rest.filter(isSound));
+	const others = $derived(rest.filter((file) => !isSound(file)));
+
 	// Pictures from embeds come after the attached ones.
 	const pictures = $derived([
 		...imageAttachments,
@@ -283,6 +284,10 @@
 	// and runs the action. Hover still works on desktop because we gate
 	// mouseenter/mouseleave on !IsMobile.current.
 	const isMobile = new IsMobile();
+	/** On a phone it opens above the message, which may be out of sight. */
+	function intoView(el: HTMLElement) {
+		if (isMobile.current) el.scrollIntoView({ block: 'nearest' });
+	}
 	function handleRowClick(e: MouseEvent) {
 		if (!isMobile.current) return;
 		const target = e.target as HTMLElement;
@@ -296,65 +301,13 @@
 
 <div
 	data-message-id={message.id}
-	class="group relative px-4 transition-[box-shadow] {message.ephemeral ? 'bg-primary/5' : 'hover:bg-accent/30'} {grouped ? 'py-0.5 mt-0.5' : 'py-1 mt-2'}"
+	class="group relative px-4 transition-[box-shadow] {message.ephemeral ? 'bg-primary/5' : 'hover:bg-accent/30'} {grouped ? 'py-0.5' : 'mt-3.5 py-0.5'}"
 	onmouseenter={() => { if (!isMobile.current) hovered = true; }}
 	onmouseleave={() => { if (!isMobile.current) { hovered = false; showEmojiPicker = false; confirmDelete = false; } }}
 	onclick={handleRowClick}
 >
-	{#if replyIds.length > 0}
-		<div class="ml-10 mb-0.5 flex flex-col gap-0.5">
-			{#each parentMessages as { id, msg } (id)}
-				<button
-					type="button"
-					onclick={() => scrollToParent(id)}
-					class="flex max-w-full items-center gap-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground"
-				>
-					<svg class="h-3 w-3 shrink-0 -translate-y-0.5" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-						<path
-							d="M2 10 V6 C2 4 3 3 5 3 H10"
-							stroke="currentColor"
-							stroke-width="1.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					</svg>
-					{#if msg && relations.isCutOff(msg.sender_id)}
-						<span class="italic">Blocked message</span>
-					{:else if msg}
-						<span class="truncate font-medium">
-							{parentName(msg.sender_id, msg.sender_instance_url)}
-						</span>
-						<ThroughBot bot={msg.via_bot} />
-						<span class="shrink-0">·</span>
-						<span class="truncate">
-							{msg.content || (msg.attachments?.length ? '[attachment]' : msg.unreadable ? '[encrypted]' : '')}
-						</span>
-						{#if msg.deleted}
-							<span
-								class="ml-1 shrink-0 rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-destructive"
-								title="This message has been removed"
-							>
-								removed
-							</span>
-						{/if}
-					{:else}
-						<!--
-							Parent target not in the local store. Two causes:
-							  a) Message already deleted + caller lacks VIEW_REMOVED_MESSAGES
-								 → non-privileged tombstone (Block 13 default public view).
-							  b) Parent hasn't been paginated-in yet (rare — older than 50 msgs).
-							Treat both as "message deleted" from the reader's POV. Harmless
-							for case (b) because the moment it paginates in, the reactive
-							lookup succeeds and the real preview replaces this.
-						-->
-						<span class="italic">Message deleted</span>
-					{/if}
-				</button>
-			{/each}
-		</div>
-	{/if}
 	{#if message.interaction && !(senderBlocked && !revealedBlocked)}
-		<p class="mb-0.5 ml-10 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+		<p class="mb-0.5 ml-[3.25rem] flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
 			<Bot class="h-3 w-3 shrink-0" aria-hidden="true" />
 			<span class="truncate">
 				<span class="font-medium">{personName(message.interaction.user_id)}</span>
@@ -384,7 +337,7 @@
 		</div>
 	{:else}
 	{#if senderBlocked && revealedBlocked}
-		<div class="ml-14 mb-0.5 flex items-center gap-1.5 text-[10px] text-destructive/80">
+		<div class="ml-[3.25rem] mb-0.5 flex items-center gap-1.5 text-[10px] text-destructive/80">
 			<Ban class="h-3 w-3" />
 			<span>
 				{relations.isBlocked(message.sender_id) ? 'From someone you blocked' : 'From someone who blocked you'}
@@ -409,7 +362,9 @@
 				 24h "16:07"); any sliver of overflow is absorbed by the
 				 surrounding gap + row padding. -->
 			<div
-				class="mt-0.5 flex h-5 w-11 shrink-0 items-start justify-center whitespace-nowrap pt-[2px] text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 tap:opacity-100"
+				class="mt-0.5 flex h-5 w-10 shrink-0 items-start justify-center whitespace-nowrap pt-[2px] text-[10px] text-muted-foreground transition-opacity group-hover:opacity-100 {showActions
+					? 'opacity-100'
+					: 'opacity-0'}"
 				title={fullTime}
 			>
 				{time}
@@ -417,7 +372,7 @@
 		{:else}
 			<ProfileHoverCard did={message.sender_id} instanceUrl={message.sender_instance_url}>
 				<div class="mt-0.5 shrink-0">
-					<Avatar.Root class="h-11 w-11">
+					<Avatar.Root class="h-10 w-10">
 						{#if senderAvatar}
 							<Avatar.Image src={senderAvatar} alt={senderName} />
 						{/if}
@@ -472,6 +427,15 @@
 				})}
 			</p>
 		{/if}
+
+		{#each parentMessages as { id, msg } (id)}
+			<MessageQuote
+				message={msg}
+				name={msg ? parentName(msg.sender_id, msg.sender_instance_url) : ''}
+				hidden={!!msg && relations.isCutOff(msg.sender_id)}
+				onOpen={() => scrollToParent(id)}
+			/>
+		{/each}
 
 		<!-- Deleted banner — only visible to viewers who can see removed messages
 			 AND when the row still carries content (masking happened server-side
@@ -548,38 +512,10 @@
 		{#if media.length}
 			<MediaGrid items={media} class="mt-1" onOpen={openLightbox} />
 		{/if}
-		{#if attachments.length > media.length}
-			<div class="mt-1 flex flex-wrap gap-2">
-				{#each attachments as attachment, i (i)}
-					{#if attachment.shown}
-						<!-- Above, with the others. -->
-					{:else if attachment.key}
-						<button
-							type="button"
-							onclick={() => download(i)}
-							class="flex self-start items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm hover:bg-muted"
-						>
-							<FileIcon class="h-4 w-4 text-muted-foreground" />
-							<span class="truncate text-foreground">{attachment.filename}</span>
-							<span class="shrink-0 text-xs text-muted-foreground">{formatBytes(attachment.size)}</span>
-						</button>
-					{:else}
-						<a
-							href={attachment.url}
-							target="_blank"
-							rel="noopener"
-							class="flex items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm hover:bg-muted"
-						>
-							<FileIcon class="h-4 w-4 text-muted-foreground" />
-							<span class="truncate text-foreground">{attachment.filename}</span>
-							<span class="shrink-0 text-xs text-muted-foreground">
-								{formatBytes(attachment.size)}
-							</span>
-						</a>
-					{/if}
-				{/each}
-			</div>
-		{/if}
+		{#each sounds as sound, i (`${i} ${sound.url}`)}
+			<AudioPlayer file={sound} />
+		{/each}
+		<FileList files={others} />
 
 		<!-- Embeds -->
 		{#if embeds.length}
@@ -610,7 +546,7 @@
 
 		<!-- Reactions -->
 		{#if message.reactions?.length}
-			<div class="mt-1 flex flex-wrap gap-1">
+			<div class="mt-1.5 flex flex-wrap gap-1.5">
 				{#each message.reactions as reaction (reaction.value)}
 					<button
 						onclick={() => onReact?.(message.id, reaction.value)}
@@ -618,7 +554,7 @@
 						aria-label="{reaction.value}, {reaction.count} {reaction.count === 1
 							? 'reaction'
 							: 'reactions'}"
-						class="flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors
+						class="flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-sm tabular-nums transition-colors tap:h-9 tap:px-3
 							{reaction.me
 							? 'border-primary/50 bg-primary/10 text-primary'
 							: 'border-border bg-muted/50 text-muted-foreground hover:bg-muted'}"
@@ -665,29 +601,29 @@
 
 	<!-- Hover actions — hidden once a message is removed (can't react to or re-delete) -->
 	{#if showActions && !editing && !message.deleted && !message.ephemeral && !still}
-		<div class="absolute -top-3 right-4 flex items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-sm">
+		<div {@attach intoView} class="absolute -top-3 right-4 z-10 flex items-center gap-0.5 rounded-md tap:-top-9 tap:right-2 tap:rounded-xl border border-border bg-card p-0.5 shadow-sm">
 			{#if !message.unreadable}
-			<button onclick={() => (showEmojiPicker = !showEmojiPicker)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="React">
+			<button onclick={() => (showEmojiPicker = !showEmojiPicker)} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="React">
 				<SmilePlus class="h-4 w-4" />
 			</button>
-			<button onclick={() => onReply(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Reply">
+			<button onclick={() => onReply(message.id)} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Reply">
 				<Reply class="h-4 w-4" />
 			</button>
 			{/if}
 			{#if onStartThread && !message.thread}
-				<button onclick={onStartThread} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Start a thread">
+				<button onclick={onStartThread} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Start a thread">
 					<MessagesSquare class="h-4 w-4" />
 				</button>
 			{/if}
 			{#if isOwn && onEdit && !message.poll && !message.unreadable}
-				<button onclick={startEdit} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit">
+				<button onclick={startEdit} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Edit">
 					<Pencil class="h-4 w-4" />
 				</button>
 			{/if}
 			{#if canModerate && onTogglePin}
 				<button
 					onclick={() => onTogglePin?.(message.id, !message.pinned)}
-					class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+					class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground"
 					title={message.pinned ? 'Unpin' : 'Pin'}
 				>
 					{#if message.pinned}
@@ -698,25 +634,25 @@
 				</button>
 			{/if}
 			{#if message.channel_id}
-				<button onclick={() => (showSignature = true)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Who signed this">
+				<button onclick={() => (showSignature = true)} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Who signed this">
 					<Signature class="h-4 w-4" />
 				</button>
 			{/if}
 			{#if !isOwn && onReport}
-				<button onclick={() => onReport(message.id)} class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground" title="Report to moderators">
+				<button onclick={() => onReport(message.id)} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground" title="Report to moderators">
 					<Flag class="h-4 w-4" />
 				</button>
 			{/if}
 			{#if canDelete && onDelete}
 				{#if confirmDelete}
-					<button onclick={() => { onDelete?.(message.id); confirmDelete = false; }} class="rounded p-1 text-destructive hover:bg-destructive/20" title="Confirm delete">
+					<button onclick={() => { onDelete?.(message.id); confirmDelete = false; }} class="rounded p-1 tap:p-2.5 text-destructive hover:bg-destructive/20" title="Confirm delete">
 						<Check class="h-4 w-4" />
 					</button>
-					<button onclick={() => (confirmDelete = false)} class="rounded p-1 text-muted-foreground hover:bg-accent" title="Cancel">
+					<button onclick={() => (confirmDelete = false)} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-accent" title="Cancel">
 						<X class="h-4 w-4" />
 					</button>
 				{:else}
-					<button onclick={() => (confirmDelete = true)} class="rounded p-1 text-muted-foreground hover:bg-destructive/20 hover:text-destructive" title="Delete">
+					<button onclick={() => (confirmDelete = true)} class="rounded p-1 tap:p-2.5 text-muted-foreground hover:bg-destructive/20 hover:text-destructive" title="Delete">
 						<Trash2 class="h-4 w-4" />
 					</button>
 				{/if}

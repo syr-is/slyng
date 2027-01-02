@@ -3,6 +3,7 @@ import { openDm, say, signUp, type Person } from '../lib/people';
 import { pushService } from '../lib/push';
 import { sql } from '../lib/server';
 import { row, send } from '../lib/ui';
+import { wav } from '../lib/wav';
 
 async function shot(page: Page, name: string) {
 	// Once dialogs have faded in.
@@ -165,9 +166,10 @@ test('files are encrypted before they leave the browser', async ({ browser }) =>
 	});
 	await mine.locator('input[type=file]').setInputFiles([
 		{ name: 'garden.png', mimeType: 'image/png', buffer: png },
-		{ name: 'map.txt', mimeType: 'text/plain', buffer: note }
+		{ name: 'map.txt', mimeType: 'text/plain', buffer: note },
+		{ name: 'owl.wav', mimeType: 'audio/wav', buffer: wav(2) }
 	]);
-	await expect(mine.getByText('Ready')).toHaveCount(2);
+	await expect(mine.getByText('Ready')).toHaveCount(3);
 	await send(mine, 'where to dig');
 
 	const picture = row(theirs, 'where to dig').getByRole('img', { name: 'garden.png' });
@@ -175,6 +177,10 @@ test('files are encrypted before they leave the browser', async ({ browser }) =>
 	await expect
 		.poll(() => picture.evaluate((img) => (img as HTMLImageElement).naturalWidth))
 		.toBe(320);
+	const sound = theirs.getByRole('group', { name: 'Sound: owl.wav' });
+	await sound.getByRole('button', { name: 'Play' }).click();
+	await expect(sound).toContainText('0:02');
+	await expect(sound.locator('audio')).toHaveAttribute('src', /^blob:/);
 	const download = theirs.waitForEvent('download');
 	await theirs.getByRole('button', { name: /map\.txt/ }).click();
 	const file = await download;
@@ -184,7 +190,7 @@ test('files are encrypted before they leave the browser', async ({ browser }) =>
 	expect(Buffer.concat(chunks).equals(note)).toBe(true);
 	await shot(theirs, 'files');
 
-	expect(stored).toHaveLength(2);
+	expect(stored).toHaveLength(3);
 	for (const { url, filename, mime_type } of stored) {
 		expect(filename).toBe('encrypted');
 		expect(mime_type).toBe('application/octet-stream');
