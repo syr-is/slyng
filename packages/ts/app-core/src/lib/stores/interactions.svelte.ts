@@ -16,6 +16,7 @@ import {
 import { getHost } from '../host';
 import { idpJson } from '../idp-fetch';
 import { getAuth } from './auth.svelte';
+import { countUse } from './command-uses';
 import { putPrivateMessage, removePrivateMessage, type MessageData } from './messages.svelte';
 import { getMembers } from './members.svelte';
 import { resolveProfile } from './profiles.svelte';
@@ -90,12 +91,17 @@ export interface CommandMatch {
 const typedIn = (o: ValueOption | undefined) =>
 	!!o && !o.choices.length && ['string', 'integer', 'number'].includes(o.type);
 
-/** Commands for what was typed after the slash, each bot's together, best match first. */
-export function findCommands(entries: CommandEntry[], typed: string): CommandMatch[] {
+export interface RankedMatch extends CommandMatch {
+	/** 0 is the very name, 1 the start of it, 2 the start of a word in it. */
+	rank: number;
+}
+
+/** Every command for what was typed after the slash, best match first. */
+export function matchCommands(entries: CommandEntry[], typed: string): RankedMatch[] {
 	const query = typed.toLowerCase();
 	const name = query.trimEnd();
 	if (/^\s|\n/.test(query)) return [];
-	const found = entries.flatMap((entry): (CommandMatch & { rank: number })[] => {
+	const found = entries.flatMap((entry): RankedMatch[] => {
 		if (entry.name === name) return [{ entry, rank: 0 }];
 		if (entry.name.startsWith(name)) return [{ entry, rank: 1 }];
 		if (query.startsWith(`${entry.name} `) && typedIn(entry.options[0])) {
@@ -104,7 +110,12 @@ export function findCommands(entries: CommandEntry[], typed: string): CommandMat
 		const inside = entry.name.split(/[ _-]/).some((word) => word.startsWith(name));
 		return inside ? [{ entry, rank: 2 }] : [];
 	});
-	found.sort((a, b) => a.rank - b.rank || a.entry.name.localeCompare(b.entry.name));
+	return found.sort((a, b) => a.rank - b.rank || a.entry.name.localeCompare(b.entry.name));
+}
+
+/** The same with each bot's together. */
+export function findCommands(entries: CommandEntry[], typed: string): CommandMatch[] {
+	const found = matchCommands(entries, typed);
 	const bots = [...new Set(found.map((f) => f.entry.bot_did))];
 	return bots.flatMap((did) =>
 		found.filter((f) => f.entry.bot_did === did).map(({ entry, rest }) => ({ entry, rest }))
@@ -155,6 +166,8 @@ const lists = new SvelteMap<string, CommandEntry[]>();
 let current: string | null = null;
 
 export const commandsIn = (channelId: string): CommandEntry[] => lists.get(channelId) ?? [];
+/** False until we know, so that nobody is told there are none while they load. */
+export const commandsKnown = (channelId: string): boolean => lists.has(channelId);
 
 /** Fetches what can be used in a conversation and keeps it right while it's the open one. */
 export async function loadCommands(channelId: string): Promise<void> {
@@ -329,6 +342,8 @@ export async function runCommand(
 			else runs = runs.map((r) => (r.id === id ? { ...r, failed: true } : r));
 		}
 	);
+	const me = getAuth().identity?.did;
+	if (me) countUse(me, entry);
 }
 
 /** Asks the bot what could go in an option. */

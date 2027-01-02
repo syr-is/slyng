@@ -20,9 +20,14 @@ class Bot {
 		private readonly ws: WebSocket
 	) {}
 
-	static async start(owner: Person, serverId: string, answer: Answer): Promise<Bot> {
+	static async start(
+		owner: Person,
+		serverId: string,
+		answer: Answer,
+		display_name = 'Radio'
+	): Promise<Bot> {
 		const username = `radio_${crypto.randomUUID().slice(0, 8)}`;
-		const { bot, token } = await owner.ok('POST', '/bots', { username, display_name: 'Radio' });
+		const { bot, token } = await owner.ok('POST', '/bots', { username, display_name });
 		await owner.ok('POST', `/servers/${serverId}/bots`, { did: bot.did });
 		const ws = new WebSocket(`${API_URL.replace('http', 'ws')}/ws`);
 		const self = new Bot(bot.did, token, ws);
@@ -287,4 +292,83 @@ test('a bot that says nothing leaves the command to try again', async ({ browser
 	await expect(row(page, 'Good morning')).toContainText('Teo used /wake');
 	await expect(page.getByText('Radio is working on /wake')).toBeHidden();
 	bot.stop();
+});
+
+test('with two bots, people choose whose commands they see', async ({ browser }) => {
+	const [maren, teo] = await Promise.all([signUp('Maren'), signUp('Teo')]);
+	const space = await makeServer(maren, [teo]);
+	const page = await teo.open(browser, space.url('lounge'));
+	const box = page.getByRole('textbox', { name: /^Message / });
+	const options = page.getByRole('option');
+	const bots = page.getByRole('group', { name: 'Bots' });
+
+	await type(page, '/');
+	await expect(page.getByText('No bot here has commands yet', { exact: true })).toBeVisible();
+	await page.keyboard.type('shrug');
+	await page.keyboard.press('Enter');
+	await expect(row(page, '/shrug')).toBeVisible();
+
+	const radio = await Bot.start(maren, space.id, () => say({ content: 'Now playing' }));
+	await radio.call('PUT', '/commands', {
+		commands: [
+			{ name: 'play', description: 'Play a song' },
+			{ name: 'stop', description: 'Stop the music' }
+		]
+	});
+	await type(page, '/');
+	await expect(options).toHaveCount(2);
+	await expect(bots).toHaveCount(0);
+
+	const games = await Bot.start(maren, space.id, () => say({ content: 'Your move' }), 'Games');
+	await games.call('PUT', '/commands', {
+		commands: [
+			{ name: 'chess', description: 'Start a game' },
+			{ name: 'play', description: 'Play a round' }
+		]
+	});
+	await expect(options).toHaveCount(4);
+	await expect(options.filter({ hasText: '/play' }).filter({ hasText: 'Games' })).toHaveCount(1);
+	await expect(options.filter({ hasText: '/play' }).filter({ hasText: 'Radio' })).toHaveCount(1);
+
+	// Games, then Radio, by name.
+	await page.keyboard.press('Alt+ArrowDown');
+	await page.keyboard.press('Alt+ArrowDown');
+	await expect(bots.getByRole('button', { name: 'Radio, 2 commands' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(options).toHaveCount(2);
+	await page.keyboard.type('chess');
+	await expect(page.getByText('Radio has no command by that name', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Switch to Games' }).click();
+	await expect(options).toHaveText([/\/chess/]);
+	await expect(box).toBeFocused();
+
+	await box.fill('/stop');
+	await bots.getByRole('button', { name: /^All bots/ }).click();
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Send', exact: true }).click();
+	await expect(row(page, 'Now playing')).toBeVisible();
+
+	// Used once, so it comes before the others.
+	await type(page, '/');
+	await expect(options.first()).toContainText('/stop');
+	await page.keyboard.press('Escape');
+	await expect(options).toHaveCount(0);
+
+	// On a phone the pictures are above the list.
+	await box.fill('');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await type(page, '/');
+	await expect(bots).toBeInViewport({ ratio: 1 });
+	const pictures = await bots.boundingBox();
+	const list = await page.getByRole('listbox').boundingBox();
+	expect(pictures!.y + pictures!.height).toBeLessThanOrEqual(list!.y);
+
+	await page.keyboard.type('zzz');
+	await expect(page.getByText('No command by that name', { exact: true })).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(row(page, '/zzz')).toBeVisible();
+	radio.stop();
+	games.stop();
 });
