@@ -186,7 +186,7 @@
 			<!-- Posts timeline -->
 			<section>
 				<h2 class="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-					Feed
+					Their posts
 					{#if postsLoading}
 						<Loader2 class="ml-1 inline h-3 w-3 animate-spin" />
 					{/if}

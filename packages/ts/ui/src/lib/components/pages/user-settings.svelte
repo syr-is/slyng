@@ -660,7 +660,7 @@
 	{/if}
 
 	{#if activeTab === 'relations'}
-		<h1 class="mb-4 text-xl font-semibold">Relations</h1>
+		<h1 class="mb-4 text-xl font-semibold">Privacy</h1>
 		<RelationsPanel />
 	{/if}
 

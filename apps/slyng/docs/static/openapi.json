@@ -8045,6 +8045,14 @@
 						"schema": {
 							"type": "string"
 						}
+					},
+					{
+						"name": "applications",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -8080,6 +8088,14 @@
 					},
 					{
 						"name": "action",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "applications",
 						"required": true,
 						"in": "query",
 						"schema": {
