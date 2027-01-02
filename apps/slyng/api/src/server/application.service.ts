@@ -236,7 +236,7 @@ export class ApplicationService {
 	private answered = () => new ConflictException('This application was already answered');
 
 	private async tellReviewers(serverId: string, server: ServerRow): Promise<void> {
-		const url = `/channels/${encodeURIComponent(serverId)}?applications=open`;
+		const url = `/channels/${encodeURIComponent(serverId)}/settings?tab=applications`;
 		for (const did of await this.news.reviewers(serverId)) {
 			await this.notifications.tell(did, {
 				title: server.name,

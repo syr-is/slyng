@@ -54,23 +54,24 @@ export class ApplicationNewsService {
 	async changed(row: ServerApplicationRow): Promise<void> {
 		const server = await this.servers.findById(row.server_id);
 		if (!server) return;
+		const d = { application: await this.view(row, ''), server_name: server.name };
 		for (const did of await this.reviewers(stringToRecordId.encode(row.server_id))) {
-			if (did !== row.user_id) await this.tell(did, row, server);
+			if (did !== row.user_id) this.gateway?.emitToUser(did, { op: WsOp.APPLICATION_UPDATE, d });
 		}
-		await this.tell(row.user_id, row, server);
+		await this.tellApplicant(row, server);
 	}
 
 	/** Before a server is deleted, for those who still wait for it. */
 	async serverGone(server: ServerRow): Promise<void> {
 		const open = await this.applications.findMany({ server_id: server.id, status: 'open' });
-		for (const row of open) await this.tell(row.user_id, { ...row, status: 'withdrawn' }, server);
+		for (const row of open) await this.tellApplicant({ ...row, status: 'withdrawn' }, server);
 	}
 
-	private async tell(did: string, row: ServerApplicationRow, server: ServerRow): Promise<void> {
+	private async tellApplicant(row: ServerApplicationRow, server: ServerRow): Promise<void> {
 		const d: ApplicationUpdate = {
-			application: await this.view(row, did),
+			application: await this.view(row, row.user_id),
 			server_name: server.name
 		};
-		this.gateway?.emitToUser(did, { op: WsOp.APPLICATION_UPDATE, d });
+		this.gateway?.emitToUser(row.user_id, { op: WsOp.APPLICATION_UPDATE, d });
 	}
 }
