@@ -19,8 +19,10 @@
 	import { toast } from 'svelte-sonner';
 	import { Button } from '@slyng/ui/button';
 	import { Input } from '@slyng/ui/input';
-	import { ArrowLeft, LoaderCircle, Eye, Pencil, ImagePlus, X, FileText, Images } from '@lucide/svelte';
+	import { ArrowLeft, LoaderCircle, Eye, Pencil, ImagePlus, X, FileText, Images, Play } from '@lucide/svelte';
+	import ImageLightbox from '../fragments/image-lightbox.svelte';
 	import PostEditor from '../fragments/post-editor/post-editor.svelte';
+	import { captionOf, picturesIn } from '../fragments/posts/caption';
 
 	const auth = getAuth();
 
@@ -46,6 +48,32 @@
 	// back into the editor's `content` prop (that would loop).
 	let editorContent = '';
 	let mediaInput = $state<HTMLInputElement | null>(null);
+
+	/** What the media side got from the text, to take back if it is still the same. */
+	let carried = { caption: '', urls: [] as string[] };
+	let dragging = $state(false);
+	let shown = $state<number | null>(null);
+
+	/** Both sides keep what they have. An empty media side starts with what the text says and shows. */
+	function switchTo(next: 'blog' | 'media'): void {
+		if (next === type) return;
+		if (next === 'media') {
+			content = editorContent;
+			previewMode = false;
+			carried = {
+				caption: description.trim() ? '' : captionOf(editorContent),
+				urls: mediaUrls.length ? [] : picturesIn(editorContent)
+			};
+			if (carried.caption) description = carried.caption;
+			if (carried.urls.length) mediaUrls = carried.urls;
+		} else {
+			// It would stand above the same text again.
+			if (carried.caption && description === carried.caption) description = '';
+			if (carried.urls.length && mediaUrls.join() === carried.urls.join()) mediaUrls = [];
+			carried = { caption: '', urls: [] };
+		}
+		type = next;
+	}
 
 	function applyPost(p: OwnedPost): void {
 		did = p.did;
@@ -109,7 +137,8 @@
 				patch.display_mode = displayMode;
 			}
 			const p = await updatePost(did, localId, patch);
-			applyPost(p);
+			// Not all of it: a saved post only has the side it was saved as.
+			status = p.status;
 			toast.success(publish ? 'Post published.' : 'Draft saved.');
 			if (publish) goto(`/p/${encodeURIComponent(did)}/${encodeURIComponent(localId)}`);
 		} catch (e) {
@@ -119,11 +148,9 @@
 		}
 	}
 
-	async function onMediaPicked(e: Event): Promise<void> {
-		const input = e.target as HTMLInputElement;
-		const files = Array.from(input.files ?? []);
-		input.value = '';
-		if (!files.length || !localId) return;
+	async function addMedia(picked: Iterable<File>): Promise<void> {
+		const files = [...picked].filter((file) => /^(image|video)\//.test(file.type));
+		if (!files.length || !localId || uploadingMedia) return;
 		uploadingMedia = true;
 		try {
 			for (const file of files) {
@@ -175,19 +202,21 @@
 			<div class="inline-flex overflow-hidden rounded-md border" role="group" aria-label="Post type">
 				<button
 					type="button"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-sm {type === 'blog'
+					class="flex items-center gap-1.5 px-3 py-1.5 text-sm tap:h-11 {type === 'blog'
 						? 'bg-primary text-primary-foreground'
 						: 'bg-background text-muted-foreground hover:bg-muted'}"
-					onclick={() => (type = 'blog')}
+					aria-pressed={type === 'blog'}
+					onclick={() => switchTo('blog')}
 				>
 					<FileText class="size-4" /> Blog
 				</button>
 				<button
 					type="button"
-					class="flex items-center gap-1.5 px-3 py-1.5 text-sm {type === 'media'
+					class="flex items-center gap-1.5 px-3 py-1.5 text-sm tap:h-11 {type === 'media'
 						? 'bg-primary text-primary-foreground'
 						: 'bg-background text-muted-foreground hover:bg-muted'}"
-					onclick={() => (type = 'media')}
+					aria-pressed={type === 'media'}
+					onclick={() => switchTo('media')}
 				>
 					<Images class="size-4" /> Media
 				</button>
@@ -223,7 +252,21 @@
 
 		<!-- Title + description -->
 		<Input bind:value={title} placeholder="Title" class="text-lg font-semibold" />
-		<Input bind:value={description} placeholder="Short description (optional)" />
+		{#if type === 'blog'}
+			<Input
+				bind:value={description}
+				placeholder="Short description (optional)"
+				aria-label="Short description"
+			/>
+		{:else}
+			<textarea
+				bind:value={description}
+				rows="2"
+				placeholder="Say something about it (optional)"
+				aria-label="Caption"
+				class="field-sizing-content max-h-72 min-h-16 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring md:text-sm"
+			></textarea>
+		{/if}
 
 		{#if type === 'blog'}
 			<!-- Blog body: TipTap editor with a Preview/Edit toggle -->
@@ -250,68 +293,118 @@
 				</PostEditor>
 			</div>
 		{:else}
-			<!-- Media post: upload grid + display mode -->
-			<div class="flex flex-wrap items-center gap-2">
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={uploadingMedia}
-					onclick={() => mediaInput?.click()}
-				>
-					{#if uploadingMedia}
-						<LoaderCircle class="mr-1 size-4 animate-spin" />
-					{:else}
-						<ImagePlus class="mr-1 size-4" />
-					{/if}
-					Add media
-				</Button>
-				<select
-					bind:value={displayMode}
-					class="h-9 rounded-md border bg-background px-2 text-sm"
-					aria-label="Display mode"
-				>
-					<option value="gallery">Gallery</option>
-					<option value="masonry">Masonry</option>
-					<option value="carousel">Carousel</option>
-					<option value="cards">Cards</option>
-				</select>
-				<input
-					bind:this={mediaInput}
-					type="file"
-					accept="image/*,video/*"
-					multiple
-					class="hidden"
-					onchange={onMediaPicked}
-				/>
-			</div>
-
-			{#if mediaUrls.length}
-				<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-					{#each mediaUrls as url (url)}
-						<div class="group relative overflow-hidden rounded-md border bg-muted">
-							{#if isVideo(url)}
-								<!-- svelte-ignore a11y_media_has_caption -->
-								<video src={proxied(url)} class="h-32 w-full object-cover" muted></video>
-							{:else}
-								<img src={proxied(url)} alt="" class="h-32 w-full object-cover" loading="lazy" />
-							{/if}
+			<!-- Media post: what is in it, with a place to add more -->
+			<section
+				aria-label="Pictures and videos"
+				class="rounded-2xl border bg-card p-3 transition-colors sm:p-4 {dragging
+					? 'border-primary bg-accent/40'
+					: ''}"
+				ondragover={(e) => {
+					if (!e.dataTransfer?.types.includes('Files')) return;
+					e.preventDefault();
+					dragging = true;
+				}}
+				ondragleave={(e) => {
+					if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragging = false;
+				}}
+				ondrop={(e) => {
+					e.preventDefault();
+					dragging = false;
+					void addMedia(e.dataTransfer?.files ?? []);
+				}}
+			>
+				<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+					{#each mediaUrls as url, i (url)}
+						<div class="group relative aspect-square overflow-hidden rounded-xl bg-muted">
 							<button
 								type="button"
-								class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-background/80 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
-								aria-label="Remove"
+								class="block size-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+								aria-label="Show {isVideo(url) ? 'video' : 'picture'} {i + 1} large"
+								onclick={() => (shown = i)}
+							>
+								{#if isVideo(url)}
+									<!-- svelte-ignore a11y_media_has_caption -->
+									<video
+										src={proxied(url)}
+										class="size-full object-cover"
+										muted
+										playsinline
+										preload="metadata"
+									></video>
+									<Play class="absolute inset-0 m-auto size-8 fill-white text-white drop-shadow" />
+								{:else}
+									<img src={proxied(url)} alt="" class="size-full object-cover" loading="lazy" />
+								{/if}
+							</button>
+							<button
+								type="button"
+								class="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity outline-none group-hover:opacity-100 hover:bg-black/80 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white tap:size-10 tap:opacity-100"
+								aria-label="Remove {isVideo(url) ? 'video' : 'picture'} {i + 1}"
 								onclick={() => removeMedia(url)}
 							>
 								<X class="size-4" />
 							</button>
 						</div>
 					{/each}
+					<button
+						type="button"
+						class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed text-sm text-muted-foreground transition-colors outline-none hover:border-foreground/40 hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 {mediaUrls.length
+							? 'aspect-square'
+							: 'col-span-full min-h-56'}"
+						disabled={uploadingMedia}
+						onclick={() => mediaInput?.click()}
+					>
+						{#if uploadingMedia}
+							<LoaderCircle class="size-6 animate-spin" /> Uploading…
+						{:else}
+							<ImagePlus class="size-6" />
+							{mediaUrls.length ? 'Add more' : 'Add pictures or videos'}
+							{#if !mediaUrls.length}
+								<span class="text-xs tap:hidden">You can also drop them here</span>
+							{/if}
+						{/if}
+					</button>
 				</div>
-			{:else}
-				<div
-					class="flex h-32 items-center justify-center rounded-md border border-dashed text-sm text-muted-foreground"
-				>
-					No media yet — add images or video.
-				</div>
+				<input
+					bind:this={mediaInput}
+					type="file"
+					accept="image/*,video/*"
+					multiple
+					class="hidden"
+					aria-label="Pictures and videos"
+					onchange={(e) => {
+						const files = [...(e.currentTarget.files ?? [])];
+						e.currentTarget.value = '';
+						void addMedia(files);
+					}}
+				/>
+				{#if mediaUrls.length > 1}
+					<label class="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+						Show as
+						<select
+							bind:value={displayMode}
+							class="h-9 rounded-md border bg-background px-2 text-sm text-foreground tap:h-11"
+						>
+							<option value="gallery">Grid</option>
+							<option value="carousel">Row to scroll through</option>
+							{#if displayMode === 'masonry' || displayMode === 'cards'}
+								<option value={displayMode}>As it was made</option>
+							{/if}
+						</select>
+					</label>
+				{/if}
+			</section>
+			{#if shown !== null && mediaUrls.length}
+				<ImageLightbox
+					open
+					items={mediaUrls.map((url) => ({
+						url,
+						filename: url.split(/[?#]/)[0].split('/').pop() ?? 'Picture',
+						mime_type: isVideo(url) ? 'video/*' : 'image/*'
+					}))}
+					startIndex={shown}
+					onClose={() => (shown = null)}
+				/>
 			{/if}
 		{/if}
 	{/if}

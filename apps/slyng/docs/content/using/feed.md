@@ -22,6 +22,10 @@ You can also follow people on other sites. Their posts show up in your feed, but
 
 The box at the top of your feed takes up to 280 characters and pictures. For a longer post with a title, formatting or videos, open the full editor.
 
+The full editor makes two kinds of posts. **Blog** is for text with pictures in between, **Media** for pictures and videos with a few words above them. You can switch while you write: what you have so far comes along, and the blog text is still there when you switch back.
+
+Press a picture to see it large. From there you can zoom in, go on to the others of the same post, and download it. Messages with pictures work the same way.
+
 You need an account of this site to post. If you signed in from another site, post there, and your followers here see it.
 
 A post is **Public**, **Unlisted** or **Private**. Only public posts appear in feeds, in Explore and under hashtags. Anyone can read a public post, also without an account.
