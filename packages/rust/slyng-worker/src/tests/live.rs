@@ -234,9 +234,11 @@ async fn an_account_leaves_and_comes_back() {
         .collect();
     let image = format!("uploads/{did}/posts/1/public/01IMG");
     let video = format!("uploads/{did}/library/01VID");
+    let story = format!("uploads/{did}/stories/1/private/01STO");
     let foreign = "uploads/did:syr:zOther/library/1";
     put(&worker, &image, b"\x89PNG\r\n\x1a\nrest").await;
     put(&worker, &video, &big).await;
+    put(&worker, &story, b"for friends").await;
     put(&worker, foreign, b"private").await;
 
     let seed = "
@@ -254,10 +256,11 @@ async fn an_account_leaves_and_comes_back() {
         CREATE type::thing('post', { created_by: $did + 'x', id: '01X' }) SET title = 'not mine';
         CREATE type::thing('library_upload', { created_by: $did, id: '01VID' })
             SET url = $video, key = $video_key, is_story = false, size = 20000000;
-        CREATE type::thing('library_upload', { created_by: $did, id: '01STO' }) SET is_story = true;";
+        CREATE type::thing('library_upload', { created_by: $did, id: '01STO' })
+            SET is_story = true, is_public = false, audience = 'friends', key = $story_key;";
     let link = |key: &str| format!("{base}/{key}");
     let vars = json!({ "did": did, "genesis": genesis, "step": step, "image": link(&image) + "?v=1",
-        "video": link(&video), "video_key": video, "foreign": link(foreign) });
+        "video": link(&video), "video_key": video, "story_key": story, "foreign": link(foreign) });
     run_sql(&worker, seed, vars).await;
 
     let working = tokio::spawn({
@@ -283,6 +286,7 @@ async fn an_account_leaves_and_comes_back() {
     let before = run_sql(&worker, posts, json!({})).await;
     worker.storage.delete(&image).await.unwrap();
     worker.storage.delete(&video).await.unwrap();
+    worker.storage.delete(&story).await.unwrap();
     let wipe = "DELETE identity_rotation; DELETE library_upload; DELETE post; DELETE profile;
         CREATE profile SET account_id = local_account:me;
         DEFINE FIELD title ON post ASSERT $value != 'bad' OR $value IS NONE;";
@@ -308,10 +312,17 @@ async fn an_account_leaves_and_comes_back() {
         (&imported["stories"], &imported["uploads"]),
         (&json!(1), &json!(1))
     );
-    assert_eq!(imported["assets"], 2);
+    assert_eq!(imported["assets"], 3);
     assert_eq!(done["result"]["verification"], "signed");
     gone(&worker, "transfers/in.zip").await;
     assert_eq!(get(&worker, &video).await.unwrap(), big);
+    // A story for friends comes along, and stays one.
+    assert_eq!(get(&worker, &story).await.unwrap(), b"for friends");
+    let kept = "SELECT VALUE [key, is_public, audience, url IS NONE] FROM library_upload WHERE is_story";
+    assert_eq!(
+        run_sql(&worker, kept, json!({})).await,
+        json!([[story, false, "friends", true]])
+    );
 
     let after = run_sql(&worker, posts, json!({})).await;
     let theirs = |rows: &Value| {
@@ -350,7 +361,7 @@ async fn an_account_leaves_and_comes_back() {
     assert_eq!(done["status"], "done", "{done}");
     let video_now = video.replace(&did, new);
     assert_eq!(get(&worker, &video_now).await.unwrap(), big);
-    let theirs = "SELECT VALUE [url, key] FROM library_upload WHERE id.created_by = $new AND key";
+    let theirs = "SELECT VALUE [url, key] FROM library_upload WHERE id.created_by = $new AND url";
     assert_eq!(
         run_sql(&worker, theirs, json!({ "new": new })).await,
         json!([[link(&video_now), video_now]])
@@ -358,7 +369,7 @@ async fn an_account_leaves_and_comes_back() {
     // And what stays in the older folder goes into the next file.
     let mine = json!({ "kind": "export", "did": new, "active": new, "key": "transfers/x.zip" });
     let older =
-        "UPDATE library_upload SET url = $video, key = $key WHERE id.created_by = $new AND key";
+        "UPDATE library_upload SET url = $video, key = $key WHERE id.created_by = $new AND url";
     let vars = json!({ "video": link(&video), "key": video, "new": new });
     run_sql(&worker, older, vars).await;
     queue(&worker, "out2", mine).await;

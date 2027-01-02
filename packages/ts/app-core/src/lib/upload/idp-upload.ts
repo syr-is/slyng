@@ -8,6 +8,7 @@
 
 import { idpJson } from '../idp-fetch.js';
 import { getHost } from '../host.js';
+import type { StoryAudience } from '@slyng/types';
 
 interface Envelope<T> {
 	status: string;
@@ -25,6 +26,8 @@ export interface OwnedStory {
 	status: 'pending' | 'finalizing' | 'completed' | 'failed';
 	is_public: boolean;
 	is_story: boolean;
+	/** Absent on servers before 1.4.3, where all of them are public. */
+	audience?: StoryAudience;
 	published_at: string | null;
 	created_at: string;
 	updated_at: string;
@@ -166,10 +169,21 @@ async function readDimensions(
 }
 
 /** Presign → PUT → complete. Returns the finalized story. */
-export async function uploadStory(file: File): Promise<OwnedStory> {
+export async function uploadStory(
+	file: File,
+	audience: StoryAudience = 'followers'
+): Promise<OwnedStory> {
 	const dims = await readDimensions(file);
 	const presign = (
-		await idpJson<Envelope<{ signed_url: string; final_url: string; did: string; local_id: string }>>(
+		await idpJson<
+			Envelope<{
+				signed_url: string;
+				final_url: string;
+				did: string;
+				local_id: string;
+				audience?: StoryAudience;
+			}>
+		>(
 			'/stories/presign',
 			{
 				method: 'POST',
@@ -177,11 +191,16 @@ export async function uploadStory(file: File): Promise<OwnedStory> {
 					filename: file.name,
 					mime_type: file.type,
 					size: file.size,
+					audience,
 					...(Object.keys(dims).length ? { metadata: dims } : {})
 				})
 			}
 		)
 	).data;
+	// A server before 1.4.3 would show it to everyone.
+	if ((presign.audience ?? 'followers') !== audience) {
+		throw new Error("This server can't limit who sees a story yet");
+	}
 	await putToSignedUrl(presign.signed_url, file, file.type);
 	const { data } = await idpJson<Envelope<OwnedStory>>(
 		`/stories/${encodeURIComponent(presign.local_id)}/complete`,
