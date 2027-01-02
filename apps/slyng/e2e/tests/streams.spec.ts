@@ -212,6 +212,36 @@ test('a bot offers formats, sizes, sound tracks and subtitles, and each viewer p
 			await his.setViewportSize({ width: 1280, height: 720 });
 		});
 
+		await test.step('with fingers: the buttons go away, and it fills the screen', async () => {
+			await his.getByTitle('Disconnect').click();
+			const page = await people[1].open(browser, space.url('Cinema'), {
+				viewport: { width: 390, height: 780 },
+				hasTouch: true,
+				isMobile: true
+			});
+			await join(page);
+			const bar = page.getByRole('group', { name: 'Playback' });
+			const video = page.locator('video').last();
+			await expect(bar).toHaveCSS('opacity', '0', { timeout: 20_000 });
+			// A tap where a hidden button is only shows it.
+			const box = (await bar.getByRole('button', { name: 'Pause' }).boundingBox())!;
+			await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+			await expect(bar).toHaveCSS('opacity', '1');
+			expect(bot.last?.state).toBe('playing');
+			await page.getByTitle('Fullscreen').tap();
+			const whole = page.getByRole('group', { name: /full screen$/ });
+			await expect.poll(() => whole.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 780 });
+			await page.getByRole('button', { name: 'Turn sideways' }).tap();
+			await expect.poll(async () => (await video.boundingBox())!.height).toBeGreaterThan(700);
+			await page.screenshot({ path: test.info().outputPath('sideways.png') });
+			await expect(bar).toHaveCSS('opacity', '0', { timeout: 10_000 });
+			await page.touchscreen.tap(195, 390);
+			await page.getByTitle('Leave fullscreen').tap();
+			await expect(whole).toHaveCount(0);
+			await page.context().close();
+			await join(his);
+		});
+
 		await test.step('nothing is encoded that nobody watches', async () => {
 			await his.getByTitle('Disconnect').click();
 			await runs('libx264');
