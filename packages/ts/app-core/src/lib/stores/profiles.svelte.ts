@@ -227,6 +227,9 @@ function retryFailed() {
 	for (const [did, instanceUrl] of again) {
 		if (!inflight.has(did)) inflight.set(did, fetchAndCache(did, instanceUrl));
 	}
+	void Promise.all(again.map(([did]) => inflight.get(did))).then(() => {
+		if (!failed.size) retryWait = RETRY_MS;
+	});
 }
 
 /** The connection is back, or someone looks at the app again. */
