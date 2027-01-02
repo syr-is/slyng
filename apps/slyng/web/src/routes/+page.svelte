@@ -3,7 +3,7 @@
 	import { checkAuth } from '@slyng/app-core/stores/auth.svelte';
 
 	const redirect = checkAuth().then((user) => {
-		goto(user ? '/channels/@me' : '/login', { replaceState: true });
+		goto(user ? '/home' : '/login', { replaceState: true });
 	});
 </script>
 

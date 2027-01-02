@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Delete, Body, Param, Req, HttpException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Req, HttpException } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { RelationService } from './relation.service';
 import { SkipServerAccess } from '../auth/server-access.decorator';
@@ -12,12 +12,23 @@ import type { AuthedRequest } from '../auth/authed-request';
 export class RelationController {
 	constructor(private readonly relations: RelationService) {}
 
+	private did(req: AuthedRequest): string {
+		if (!req.user?.id) throw new HttpException('Unauthorized', 401);
+		return req.user.id;
+	}
+
 	@Get('relations')
 	@ApiOperation({ summary: 'Full relations snapshot for the current user' })
 	async snapshot(@Req() req: AuthedRequest) {
 		const userId = req.user?.id;
 		if (!userId) throw new HttpException('Unauthorized', 401);
 		return this.relations.relationsFor(userId);
+	}
+
+	@Get('relation-lists')
+	@ApiOperation({ summary: 'Who blocked you, and your close friends' })
+	async lists(@Req() req: AuthedRequest) {
+		return this.relations.listsFor(this.did(req));
 	}
 
 	// ── Friends + requests ──
@@ -87,7 +98,29 @@ export class RelationController {
 		}
 	}
 
+	// ── Close friends ──
+
+	@Put('close-friends/:userId')
+	@ApiOperation({ summary: 'Put a friend on your list of close friends. They are not told' })
+	async addCloseFriend(@Param('userId') friend: string, @Req() req: AuthedRequest) {
+		await this.relations.addCloseFriend(this.did(req), friend);
+		return { success: true };
+	}
+
+	@Delete('close-friends/:userId')
+	@ApiOperation({ summary: 'Take someone off your list of close friends' })
+	async removeCloseFriend(@Param('userId') friend: string, @Req() req: AuthedRequest) {
+		await this.relations.removeCloseFriend(this.did(req), friend);
+		return { success: true };
+	}
+
 	// ── Block list ──
+
+	@Get('blocked-by')
+	@ApiOperation({ summary: 'Who blocked you, newest first' })
+	async listBlockedBy(@PaginatedQuery() p: PaginationOptions, @Req() req: AuthedRequest) {
+		return this.relations.listBlockedBy(this.did(req), p);
+	}
 
 	@Get('blocklist')
 	@ApiOperation({ summary: 'Paginated blocklist' })

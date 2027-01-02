@@ -186,4 +186,7 @@ pub struct UpdateMyselfPolicyInput {
 	pub allow_dms: Option<AllowDms>,
 	#[serde(skip_serializing_if = "Option::is_none", default)]
 	pub allow_friend_requests: Option<AllowFriendRequests>,
+	/// Shown to new people as someone to follow.
+	#[serde(skip_serializing_if = "Option::is_none", default)]
+	pub suggest_me: Option<bool>,
 }

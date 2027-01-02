@@ -263,13 +263,13 @@
 	}
 
 	// ── Block / ignore rendering ──
-	// Block: replace the row with a minimal "Blocked message" placeholder + eye
+	// Block, whoever of the two did it: replace the row with a minimal "Blocked message" placeholder + eye
 	// toggle to reveal the original content (with a persistent banner on top).
 	// Ignore: render the full message muted with attachments/embeds collapsed
 	// behind a "+N attachment" pill. Both are purely render-time concerns —
 	// the raw row stays in the store.
 	const relations = getRelations();
-	const senderBlocked = $derived(relations.isBlocked(message.sender_id));
+	const senderBlocked = $derived(relations.isCutOff(message.sender_id));
 	const senderIgnored = $derived(relations.isIgnored(message.sender_id));
 	let revealedBlocked = $state(false);
 	let expandedIgnored = $state(false);
@@ -315,7 +315,9 @@
 							stroke-linejoin="round"
 						/>
 					</svg>
-					{#if msg}
+					{#if msg && relations.isCutOff(msg.sender_id)}
+						<span class="italic">Blocked message</span>
+					{:else if msg}
 						<span class="truncate font-medium">
 							{parentName(msg.sender_id, msg.sender_instance_url)}
 						</span>
@@ -381,7 +383,9 @@
 	{#if senderBlocked && revealedBlocked}
 		<div class="ml-14 mb-0.5 flex items-center gap-1.5 text-[10px] text-destructive/80">
 			<Ban class="h-3 w-3" />
-			<span>Revealed from a blocked user</span>
+			<span>
+				{relations.isBlocked(message.sender_id) ? 'From someone you blocked' : 'From someone who blocked you'}
+			</span>
 			<button
 				type="button"
 				onclick={() => (revealedBlocked = false)}

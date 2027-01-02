@@ -47,6 +47,7 @@ import { ServerMemberRepository } from '../server/server.repository';
 import { UserRepository } from '../auth/user.repository';
 import { RoleService } from '../role/role.service';
 import { DmRequestService } from '../relation/dm-request.service';
+import { UserBlockRepository } from '../relation/relation.repository';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import {
 	MessageRepository,
@@ -103,6 +104,7 @@ export class MessageService {
 		private readonly marks: MessageMarksService,
 		private readonly participants: ChannelParticipantRepository,
 		private readonly grants: GrantsService,
+		private readonly blocks: UserBlockRepository,
 		@Optional() private readonly embedService?: EmbedService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
@@ -429,11 +431,13 @@ export class MessageService {
 			channelRefs.push(thread.id);
 		}
 
-		const allRows = await this.messages.findMentioning(
+		const blocked = new Set(await this.blocks.eitherWay(actorUserId));
+		const mentioning = await this.messages.findMentioning(
 			channelRefs,
 			actorUserId,
 			MessageService.MENTION_INBOX_CANDIDATES
 		);
+		const allRows = mentioning.filter((m) => !blocked.has(m.sender_id));
 		const total = allRows.length;
 		const pageRows = allRows.slice(offset, offset + limit);
 
@@ -491,6 +495,7 @@ export class MessageService {
 
 		const members = await this.members.findMany({ server_id: stringToRecordId.decode(serverId) });
 		const memberDids = new Set(members.map((mm) => mm.user_id as string));
+		for (const did of await this.blocks.eitherWay(senderId)) memberDids.delete(did);
 
 		const canRead = (did: string) =>
 			this.roleService.hasPermission(did, serverId, Permissions.READ_MESSAGES, channelId);
@@ -516,8 +521,7 @@ export class MessageService {
 
 		const recipients = new Set(explicit);
 		if (raw.everyone && everyoneOk) {
-			for (const mm of members) {
-				const did = mm.user_id as string;
+			for (const did of memberDids) {
 				if (did === senderId) continue;
 				if (await canRead(did)) recipients.add(did);
 			}
@@ -1181,6 +1185,8 @@ export class MessageService {
 		const msgRef = stringToRecordId.decode(messageId);
 		const mine = { message_id: msgRef, user_id: userId, value };
 		if (await this.reactions.findOne(mine)) return;
+		const channel = await this.channels.findById(channelId);
+		if (channel?.type === 'direct') await this.requests.admitEdit(channel, userId);
 
 		try {
 			// The id is derived from (message, person, emoji), so two clicks

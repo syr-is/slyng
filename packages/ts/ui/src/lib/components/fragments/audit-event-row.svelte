@@ -142,7 +142,9 @@
 		emoji_create: { label: 'Added server emoji', icon: Smile, tone: 'text-primary' },
 		emoji_delete: { label: 'Removed server emoji', icon: Smile, tone: 'text-muted-foreground' },
 		gif_create: { label: 'Added server GIF', icon: Image, tone: 'text-primary' },
-		gif_delete: { label: 'Removed server GIF', icon: Image, tone: 'text-muted-foreground' }
+		gif_delete: { label: 'Removed server GIF', icon: Image, tone: 'text-muted-foreground' },
+		application_accept: { label: 'Accepted an application', icon: UserPlus, tone: 'text-green-500' },
+		application_decline: { label: 'Declined an application', icon: UserMinus, tone: 'text-amber-500' }
 	};
 
 	const meta = $derived(row.metadata ?? {});
@@ -168,6 +170,8 @@
 	);
 
 	const MEMBER_ACTIONS = new Set([
+		'application_accept',
+		'application_decline',
 		'member_kick',
 		'member_ban',
 		'member_unban',

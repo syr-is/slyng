@@ -16,6 +16,9 @@ export type IdpAuditAction =
 	| 'post_create'
 	| 'post_update'
 	| 'post_delete'
+	| 'post_hide'
+	| 'post_show'
+	| 'site_report_close'
 	| 'emoji_create'
 	| 'emoji_delete'
 	| 'gif_create'
@@ -55,6 +58,8 @@ export type IdpAuditAction =
 	| 'bot_delete'
 	| 'bot_unlist'
 	| 'bot_list_allow'
+	| 'server_unlist'
+	| 'server_list_allow'
 	| 'dashboard_share'
 	| 'dashboard_unshare'
 	| 'dashboard_share_friends'
@@ -111,7 +116,8 @@ export type IdpAuditTargetKind =
 	| 'reaction'
 	| 'follow'
 	| 'registry'
-	| 'identity';
+	| 'identity'
+	| 'server';
 
 @Injectable()
 export class IdpAuditService {

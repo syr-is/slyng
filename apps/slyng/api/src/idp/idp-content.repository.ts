@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { RecordId } from 'surrealdb';
+import type { StoryAudience } from '@slyng/types';
 import { CompositeIdRepository } from '../db/composite.repository';
 import { BaseRepository } from '../db/base.repository';
 import { DbService } from '../db/db.service';
@@ -23,6 +24,8 @@ export interface LibraryUploadRow extends Record<string, unknown> {
 	status: 'pending' | 'finalizing' | 'completed' | 'failed';
 	is_public: boolean;
 	is_story: boolean;
+	/** Who sees a story. Absent means `followers`, which is public. */
+	audience?: StoryAudience;
 	published_at?: Date | null;
 	created_at: Date;
 	updated_at: Date;
@@ -49,6 +52,7 @@ export class LibraryUploadRepository extends CompositeIdRepository<LibraryUpload
 			   AND url != NONE
 			   AND key != NONE
 			   AND is_story = true
+			   AND audience IN [NONE, NULL, 'followers']
 			   AND published_at != NONE
 			   AND published_at >= $since`,
 			{ did, since }
@@ -57,6 +61,23 @@ export class LibraryUploadRepository extends CompositeIdRepository<LibraryUpload
 		const effectiveTime = (u: LibraryUploadRow) =>
 			(u.published_at ? new Date(u.published_at) : new Date(u.updated_at)).getTime();
 		return rows.sort((a, b) => effectiveTime(a) - effectiveTime(b)).slice(0, 200);
+	}
+
+	/** What these people show for a day, of every audience, oldest first. */
+	async findActiveStoriesOf(dids: string[], since: Date): Promise<LibraryUploadRow[]> {
+		if (!dids.length) return [];
+		const [rows] = await this.db.query<[LibraryUploadRow[]]>(
+			`SELECT * FROM library_upload
+			 WHERE id.created_by IN $dids
+			   AND is_story = true
+			   AND status = 'completed'
+			   AND key != NONE
+			   AND published_at != NONE
+			   AND published_at >= $since
+			 ORDER BY published_at ASC`,
+			{ dids, since }
+		);
+		return rows ?? [];
 	}
 
 	/** Every story the owner has (any status) — for the owner-facing manager. */

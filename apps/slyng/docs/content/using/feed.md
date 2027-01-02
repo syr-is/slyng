@@ -1,0 +1,59 @@
+---
+title: Feed and posts
+description: Follow people, write posts with hashtags and mentions, share stories with the people you choose, and see what is new on your site.
+status: available
+since: '1.4'
+order: 7
+---
+
+## Your feed
+
+**Home**, at the top left, opens your feed. It shows the public posts of the people you follow and your own, newest first. When something new arrives, a **New posts** button appears, so the page doesn't move while you read.
+
+If you don't follow anyone yet, Slyng suggests people on your site who posted in the last 30 days. To not be suggested yourself, switch off **Suggest me to new people** in **Settings**, under **Privacy**.
+
+## Follow people
+
+Press **Follow** on someone's card or profile. They don't have to agree. Following brings you their public posts and the stories they share with followers. It doesn't let you write to them, and it has nothing to do with being friends. [Privacy](/using/privacy#friends-and-followers) compares the two.
+
+You can also follow people on other sites. Their posts show up in your feed, but not in Explore or under hashtags, which only cover your own site.
+
+## Write a post
+
+The box at the top of your feed takes up to 280 characters and pictures. For a longer post with a title, formatting or videos, open the full editor.
+
+You need an account of this site to post. If you signed in from another site, post there, and your followers here see it.
+
+A post is **Public**, **Unlisted** or **Private**. Only public posts appear in feeds, in Explore and under hashtags. Anyone can read a public post, also without an account.
+
+## Hashtags
+
+Write `#` and a word, such as `#gardening`. Press a hashtag to see the public posts on this site that use it. Upper and lower case make no difference, a tag can have up to 50 characters, and the first 10 tags in a post count.
+
+## Mention someone
+
+Type `@` and pick a person. Their name becomes a link to their profile. If they use this site, they find the post in their **Inbox** and get a notification. Nobody is told about a mention in a post that isn't public, and editing a post doesn't tell the same person twice.
+
+## Stories
+
+A story disappears after 24 hours. When you add one, you choose who can see it.
+
+| Audience              | Who sees it                                                           |
+| --------------------- | --------------------------------------------------------------------- |
+| Followers and friends | Everyone who follows you. Anyone can follow, so treat these as public |
+| Friends               | Only people whose friend request was accepted                         |
+| Close friends         | Only the friends you marked with a star. They have a green ring       |
+
+Slyng remembers your last choice. Friends with an account on another site see the last two kinds only while they are signed in here.
+
+## Explore
+
+**Explore** has three tabs.
+
+- **Posts** shows all public posts on your site.
+- **Servers** is the [list of public servers](/using/find-servers).
+- **Hashtags** shows those used most in the last seven days.
+
+## Report a post
+
+Choose **Report** in the menu of a post. The report goes to the admins of your site. They can hide the post from feeds, Explore and hashtags. Its author isn't told who reported it.

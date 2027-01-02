@@ -182,7 +182,7 @@
 		<div class="w-full max-w-md space-y-3 rounded-lg border border-border bg-card p-6 text-center">
 			<h1 class="text-lg font-semibold text-foreground">Consent request unavailable</h1>
 			<p class="text-sm text-destructive">{error}</p>
-			<Button variant="ghost" onclick={() => goto('/channels/@me')}>Back to Slyng</Button>
+			<Button variant="ghost" onclick={() => goto('/home')}>Back to Slyng</Button>
 		</div>
 	{:else if info}
 		<div class="w-full max-w-md space-y-5 rounded-lg border border-border bg-card p-6 shadow-sm">

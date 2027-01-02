@@ -1,6 +1,307 @@
 {
 	"openapi": "3.0.0",
 	"paths": {
+		"/api/servers/listed": {
+			"get": {
+				"operationId": "ServerListController_listed",
+				"parameters": [
+					{
+						"name": "tag",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "blocked",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The site's public servers (paginated, `q` searches name, description and tags)",
+				"tags": [
+					"servers"
+				]
+			}
+		},
+		"/api/servers/{serverId}/listing": {
+			"get": {
+				"operationId": "ServerListController_listing",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "How a server can be found, and whether people have to apply",
+				"tags": [
+					"servers"
+				]
+			},
+			"patch": {
+				"operationId": "ServerListController_setListing",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ServerListingDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Put a server on the public list, or make people apply",
+				"tags": [
+					"servers"
+				]
+			},
+			"delete": {
+				"operationId": "ServerListController_unlist",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Take a server off the public list (admins of the site)",
+				"tags": [
+					"servers"
+				]
+			},
+			"post": {
+				"operationId": "ServerListController_allowListing",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Allow a server on the list again (admins of the site)",
+				"tags": [
+					"servers"
+				]
+			}
+		},
+		"/api/servers/{serverId}/join": {
+			"post": {
+				"operationId": "ServerListController_join",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Join a server on the public list, or get the questions to answer",
+				"tags": [
+					"servers"
+				]
+			}
+		},
+		"/api/users/@me/applications": {
+			"get": {
+				"operationId": "ApplicationController_mine",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Your latest application to each server",
+				"tags": [
+					"applications"
+				]
+			}
+		},
+		"/api/servers/{serverId}/applications": {
+			"post": {
+				"operationId": "ApplicationController_apply",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApplicationCreateDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Apply to join a server",
+				"tags": [
+					"applications"
+				]
+			},
+			"get": {
+				"operationId": "ApplicationController_list",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "status",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Applications to join (paginated)",
+				"tags": [
+					"applications"
+				]
+			}
+		},
+		"/api/servers/{serverId}/applications/@me": {
+			"delete": {
+				"operationId": "ApplicationController_withdraw",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Withdraw your application",
+				"tags": [
+					"applications"
+				]
+			}
+		},
+		"/api/servers/{serverId}/applications/{applicationId}/answer": {
+			"post": {
+				"operationId": "ApplicationController_answer",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "applicationId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApplicationDecisionDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Accept or decline an application",
+				"tags": [
+					"applications"
+				]
+			}
+		},
 		"/api/servers/@me": {
 			"get": {
 				"operationId": "ServerController_listMine",
@@ -324,1366 +625,6 @@
 				"summary": "Join server via invite code",
 				"tags": [
 					"invites"
-				]
-			}
-		},
-		"/api/servers/{serverId}/channels": {
-			"get": {
-				"operationId": "ChannelController_listByServer",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "dashboards",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "List channels in a server (filtered by READ_MESSAGES)",
-				"tags": [
-					"channels"
-				]
-			},
-			"post": {
-				"operationId": "ChannelController_create",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/CreateChannelDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Create a channel in a server",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/channels/{channelId}": {
-			"patch": {
-				"operationId": "ChannelController_update",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/UpdateChannelDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Update a channel",
-				"tags": [
-					"channels"
-				]
-			},
-			"delete": {
-				"operationId": "ChannelController_remove",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Soft-delete a channel (move to trash)",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/servers/{serverId}/channels/reorder": {
-			"post": {
-				"operationId": "ChannelController_reorder",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/ChannelReorderDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Bulk reorder channels by position (drag-and-drop)",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/servers/{serverId}/trash/channels": {
-			"get": {
-				"operationId": "ChannelController_listTrashed",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "List soft-deleted channels for a server",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/servers/{serverId}/trash/messages": {
-			"get": {
-				"operationId": "ChannelController_listTrashedMessages",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "before",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "sender_id",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "deleted_by",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "List soft-deleted messages across all channels in a server (paginated)",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/servers/{serverId}/messages/search": {
-			"get": {
-				"operationId": "ChannelController_searchMessages",
-				"parameters": [
-					{
-						"name": "serverId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "q",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"maxLength": 1000,
-							"type": "string"
-						}
-					},
-					{
-						"name": "sender_id",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "channel_id",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "mentions",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "has",
-						"required": false,
-						"in": "query",
-						"description": "Any of link, image, video, audio, file, embed, poll",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "author",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string",
-							"enum": [
-								"people",
-								"bots"
-							]
-						}
-					},
-					{
-						"name": "pinned",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "since",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "until",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "order",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string",
-							"enum": [
-								"newest",
-								"oldest"
-							]
-						}
-					},
-					{
-						"name": "cursor",
-						"required": false,
-						"in": "query",
-						"description": "`next` of the page before",
-						"schema": {
-							"maxLength": 200,
-							"type": "string"
-						}
-					},
-					{
-						"name": "limit",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "offset",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "partial",
-						"required": false,
-						"in": "query",
-						"description": "`true` to get what was found so far when a search takes long, and go on with `next`",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Search messages across the channels a member can read (paginated)",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/mentions": {
-			"get": {
-				"operationId": "ChannelController_mentionInbox",
-				"parameters": [],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Global mention inbox: recent messages mentioning the caller across all their servers",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/channels/{channelId}/restore": {
-			"post": {
-				"operationId": "ChannelController_restore",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Restore a soft-deleted channel",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/channels/{channelId}/hard": {
-			"delete": {
-				"operationId": "ChannelController_hardDelete",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Permanently delete a trashed channel and its messages",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/users/@me/channels": {
-			"get": {
-				"operationId": "ChannelController_listDMs",
-				"parameters": [],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "List DM channels for current user",
-				"tags": [
-					"channels"
-				]
-			},
-			"post": {
-				"operationId": "ChannelController_createDM",
-				"parameters": [],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/CreateDmDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Create or get DM channel",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/channels/{channelId}/request": {
-			"get": {
-				"operationId": "ChannelController_requestContext",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "What you have in common with who sent you a message request",
-				"tags": [
-					"channels"
-				]
-			},
-			"post": {
-				"operationId": "ChannelController_answerRequest",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/DmRequestAnswerDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Accept or decline a message request",
-				"tags": [
-					"channels"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages": {
-			"get": {
-				"operationId": "MessageController_list",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "before",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "after",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "limit",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "include_deleted",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Get messages in a channel",
-				"tags": [
-					"messages"
-				]
-			},
-			"post": {
-				"operationId": "MessageController_create",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/SendMessageDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Send a message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages/search": {
-			"get": {
-				"operationId": "MessageController_search",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "q",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"maxLength": 1000,
-							"type": "string"
-						}
-					},
-					{
-						"name": "sender_id",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "channel_id",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "mentions",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "has",
-						"required": false,
-						"in": "query",
-						"description": "Any of link, image, video, audio, file, embed, poll",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "author",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string",
-							"enum": [
-								"people",
-								"bots"
-							]
-						}
-					},
-					{
-						"name": "pinned",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "since",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "until",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "order",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string",
-							"enum": [
-								"newest",
-								"oldest"
-							]
-						}
-					},
-					{
-						"name": "cursor",
-						"required": false,
-						"in": "query",
-						"description": "`next` of the page before",
-						"schema": {
-							"maxLength": 200,
-							"type": "string"
-						}
-					},
-					{
-						"name": "limit",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "offset",
-						"required": false,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "partial",
-						"required": false,
-						"in": "query",
-						"description": "`true` to get what was found so far when a search takes long, and go on with `next`",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Search a direct message or group, without what is encrypted (paginated)",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages/{messageId}": {
-			"get": {
-				"operationId": "MessageController_findOne",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "One message",
-				"tags": [
-					"messages"
-				]
-			},
-			"patch": {
-				"operationId": "MessageController_update",
-				"parameters": [
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/EditMessageDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Edit a message",
-				"tags": [
-					"messages"
-				]
-			},
-			"delete": {
-				"operationId": "MessageController_delete",
-				"parameters": [
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Soft-delete a message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages/{messageId}/restore": {
-			"post": {
-				"operationId": "MessageController_restore",
-				"parameters": [
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Restore a soft-deleted message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages/{messageId}/hard": {
-			"delete": {
-				"operationId": "MessageController_hardDelete",
-				"parameters": [
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Permanently delete a trashed message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages/{messageId}/embeds": {
-			"delete": {
-				"operationId": "MessageController_clearEmbeds",
-				"parameters": [
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Clear embeds on own message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/messages/{messageId}/reactions": {
-			"post": {
-				"operationId": "MessageController_addReaction",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/AddReactionDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Add reaction to a message",
-				"tags": [
-					"messages"
-				]
-			},
-			"delete": {
-				"operationId": "MessageController_removeReaction",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/RemoveReactionDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Remove reaction from a message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/pins": {
-			"get": {
-				"operationId": "MessageController_listPins",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "include_deleted",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Get pinned messages",
-				"tags": [
-					"messages"
-				]
-			},
-			"post": {
-				"operationId": "MessageController_pin",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PinMessageDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Pin a message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/pins/{messageId}": {
-			"delete": {
-				"operationId": "MessageController_unpin",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Unpin a message",
-				"tags": [
-					"messages"
-				]
-			}
-		},
-		"/api/channels/{channelId}/polls": {
-			"post": {
-				"operationId": "PollController_create",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PollCreateDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Post a poll",
-				"tags": [
-					"polls"
-				]
-			}
-		},
-		"/api/channels/{channelId}/polls/{messageId}/vote": {
-			"put": {
-				"operationId": "PollController_vote",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PollVoteDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Set your vote, or take it back with an empty list",
-				"tags": [
-					"polls"
-				]
-			}
-		},
-		"/api/channels/{channelId}/polls/{messageId}/end": {
-			"post": {
-				"operationId": "PollController_end",
-				"parameters": [
-					{
-						"name": "channelId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "End a poll early (its author, or MANAGE_MESSAGES)",
-				"tags": [
-					"polls"
-				]
-			}
-		},
-		"/api/channels/{channelId}/polls/{messageId}/voters": {
-			"get": {
-				"operationId": "PollController_voters",
-				"parameters": [
-					{
-						"name": "messageId",
-						"required": true,
-						"in": "path",
-						"schema": {
-							"type": "string"
-						}
-					},
-					{
-						"name": "option",
-						"required": true,
-						"in": "query",
-						"schema": {
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Who picked an option (refused for anonymous polls)",
-				"tags": [
-					"polls"
-				]
-			}
-		},
-		"/api/notifications": {
-			"get": {
-				"operationId": "NotificationController_settings",
-				"parameters": [],
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Your notification settings",
-				"tags": [
-					"notifications"
-				]
-			}
-		},
-		"/api/notifications/previews": {
-			"put": {
-				"operationId": "NotificationController_previews",
-				"parameters": [],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/NotificationPreviewsDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Show or hide message text in notifications",
-				"tags": [
-					"notifications"
-				]
-			}
-		},
-		"/api/notifications/level": {
-			"put": {
-				"operationId": "NotificationController_level",
-				"parameters": [],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/NotificationLevelSetDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": ""
-					}
-				},
-				"summary": "Choose what a server, channel or conversation notifies you about",
-				"tags": [
-					"notifications"
-				]
-			}
-		},
-		"/api/notifications/push": {
-			"post": {
-				"operationId": "NotificationController_subscribe",
-				"parameters": [],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PushSubscribeDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Send notifications to this browser",
-				"tags": [
-					"notifications"
-				]
-			}
-		},
-		"/api/notifications/push/remove": {
-			"post": {
-				"operationId": "NotificationController_unsubscribe",
-				"parameters": [],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PushEndpointDto"
-							}
-						}
-					}
-				},
-				"responses": {
-					"201": {
-						"description": ""
-					}
-				},
-				"summary": "Stop sending notifications to this browser",
-				"tags": [
-					"notifications"
 				]
 			}
 		},
@@ -2713,6 +1654,45 @@
 				]
 			}
 		},
+		"/api/stories/feed": {
+			"get": {
+				"operationId": "StoryController_feed",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Active stories of you, your friends and people you follow here",
+				"tags": [
+					"idp"
+				]
+			}
+		},
+		"/api/stories/of/{did}": {
+			"get": {
+				"operationId": "StoryController_visibleOf",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Active stories of one person that you may see",
+				"tags": [
+					"idp"
+				]
+			}
+		},
 		"/api/stories/presign": {
 			"post": {
 				"operationId": "StoryController_presign",
@@ -2825,6 +1805,266 @@
 				"summary": "Public 24h story reel for a DID",
 				"tags": [
 					"idp"
+				]
+			}
+		},
+		"/api/feed": {
+			"get": {
+				"operationId": "FeedController_home",
+				"parameters": [
+					{
+						"name": "cursor",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Posts of people on this site that you follow, and your own",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/feed/explore": {
+			"get": {
+				"operationId": "FeedController_explore",
+				"parameters": [
+					{
+						"name": "cursor",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "All public posts of this site",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/feed/suggestions": {
+			"get": {
+				"operationId": "FeedController_suggestions",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "People on this site who posted lately, to follow",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/feed/posts/{did}/{id}": {
+			"get": {
+				"operationId": "FeedController_one",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "One public post as the lists have it",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/tags/popular": {
+			"get": {
+				"operationId": "FeedController_popular",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "The most used hashtags of the last seven days",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/tags/{tag}": {
+			"get": {
+				"operationId": "FeedController_tagged",
+				"parameters": [
+					{
+						"name": "tag",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "cursor",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Public posts of this site with a hashtag",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/posts/mentions": {
+			"get": {
+				"operationId": "FeedController_mentions",
+				"parameters": [
+					{
+						"name": "cursor",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Posts that mention you",
+				"tags": [
+					"feed"
+				]
+			}
+		},
+		"/api/posts/{did}/{id}/hidden": {
+			"post": {
+				"operationId": "FeedController_hide",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Hide a public post from everyone but its author (admins of the site)",
+				"tags": [
+					"feed"
+				]
+			},
+			"delete": {
+				"operationId": "FeedController_show",
+				"parameters": [
+					{
+						"name": "did",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Show a hidden post again (admins of the site)",
+				"tags": [
+					"feed"
 				]
 			}
 		},
@@ -5282,6 +4522,1366 @@
 				]
 			}
 		},
+		"/api/notifications": {
+			"get": {
+				"operationId": "NotificationController_settings",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Your notification settings",
+				"tags": [
+					"notifications"
+				]
+			}
+		},
+		"/api/notifications/previews": {
+			"put": {
+				"operationId": "NotificationController_previews",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NotificationPreviewsDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Show or hide message text in notifications",
+				"tags": [
+					"notifications"
+				]
+			}
+		},
+		"/api/notifications/level": {
+			"put": {
+				"operationId": "NotificationController_level",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NotificationLevelSetDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Choose what a server, channel or conversation notifies you about",
+				"tags": [
+					"notifications"
+				]
+			}
+		},
+		"/api/notifications/push": {
+			"post": {
+				"operationId": "NotificationController_subscribe",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PushSubscribeDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Send notifications to this browser",
+				"tags": [
+					"notifications"
+				]
+			}
+		},
+		"/api/notifications/push/remove": {
+			"post": {
+				"operationId": "NotificationController_unsubscribe",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PushEndpointDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Stop sending notifications to this browser",
+				"tags": [
+					"notifications"
+				]
+			}
+		},
+		"/api/servers/{serverId}/channels": {
+			"get": {
+				"operationId": "ChannelController_listByServer",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "dashboards",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "List channels in a server (filtered by READ_MESSAGES)",
+				"tags": [
+					"channels"
+				]
+			},
+			"post": {
+				"operationId": "ChannelController_create",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateChannelDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Create a channel in a server",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/channels/{channelId}": {
+			"patch": {
+				"operationId": "ChannelController_update",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateChannelDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Update a channel",
+				"tags": [
+					"channels"
+				]
+			},
+			"delete": {
+				"operationId": "ChannelController_remove",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Soft-delete a channel (move to trash)",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/servers/{serverId}/channels/reorder": {
+			"post": {
+				"operationId": "ChannelController_reorder",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ChannelReorderDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Bulk reorder channels by position (drag-and-drop)",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/servers/{serverId}/trash/channels": {
+			"get": {
+				"operationId": "ChannelController_listTrashed",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "List soft-deleted channels for a server",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/servers/{serverId}/trash/messages": {
+			"get": {
+				"operationId": "ChannelController_listTrashedMessages",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "before",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "sender_id",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "deleted_by",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "List soft-deleted messages across all channels in a server (paginated)",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/servers/{serverId}/messages/search": {
+			"get": {
+				"operationId": "ChannelController_searchMessages",
+				"parameters": [
+					{
+						"name": "serverId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "q",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"maxLength": 1000,
+							"type": "string"
+						}
+					},
+					{
+						"name": "sender_id",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "channel_id",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "mentions",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "has",
+						"required": false,
+						"in": "query",
+						"description": "Any of link, image, video, audio, file, embed, poll",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "author",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"people",
+								"bots"
+							]
+						}
+					},
+					{
+						"name": "pinned",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "since",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "until",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "order",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"newest",
+								"oldest"
+							]
+						}
+					},
+					{
+						"name": "cursor",
+						"required": false,
+						"in": "query",
+						"description": "`next` of the page before",
+						"schema": {
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "offset",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "partial",
+						"required": false,
+						"in": "query",
+						"description": "`true` to get what was found so far when a search takes long, and go on with `next`",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Search messages across the channels a member can read (paginated)",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/mentions": {
+			"get": {
+				"operationId": "ChannelController_mentionInbox",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Global mention inbox: recent messages mentioning the caller across all their servers",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/channels/{channelId}/restore": {
+			"post": {
+				"operationId": "ChannelController_restore",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Restore a soft-deleted channel",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/channels/{channelId}/hard": {
+			"delete": {
+				"operationId": "ChannelController_hardDelete",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Permanently delete a trashed channel and its messages",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/users/@me/channels": {
+			"get": {
+				"operationId": "ChannelController_listDMs",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "List DM channels for current user",
+				"tags": [
+					"channels"
+				]
+			},
+			"post": {
+				"operationId": "ChannelController_createDM",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateDmDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Create or get DM channel",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/channels/{channelId}/request": {
+			"get": {
+				"operationId": "ChannelController_requestContext",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "What you have in common with who sent you a message request",
+				"tags": [
+					"channels"
+				]
+			},
+			"post": {
+				"operationId": "ChannelController_answerRequest",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DmRequestAnswerDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Accept or decline a message request",
+				"tags": [
+					"channels"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages": {
+			"get": {
+				"operationId": "MessageController_list",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "before",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "after",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "include_deleted",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Get messages in a channel",
+				"tags": [
+					"messages"
+				]
+			},
+			"post": {
+				"operationId": "MessageController_create",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SendMessageDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Send a message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/search": {
+			"get": {
+				"operationId": "MessageController_search",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "q",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"maxLength": 1000,
+							"type": "string"
+						}
+					},
+					{
+						"name": "sender_id",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "channel_id",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "mentions",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "has",
+						"required": false,
+						"in": "query",
+						"description": "Any of link, image, video, audio, file, embed, poll",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "author",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"people",
+								"bots"
+							]
+						}
+					},
+					{
+						"name": "pinned",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "since",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "until",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "order",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string",
+							"enum": [
+								"newest",
+								"oldest"
+							]
+						}
+					},
+					{
+						"name": "cursor",
+						"required": false,
+						"in": "query",
+						"description": "`next` of the page before",
+						"schema": {
+							"maxLength": 200,
+							"type": "string"
+						}
+					},
+					{
+						"name": "limit",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "offset",
+						"required": false,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "partial",
+						"required": false,
+						"in": "query",
+						"description": "`true` to get what was found so far when a search takes long, and go on with `next`",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Search a direct message or group, without what is encrypted (paginated)",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}": {
+			"get": {
+				"operationId": "MessageController_findOne",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "One message",
+				"tags": [
+					"messages"
+				]
+			},
+			"patch": {
+				"operationId": "MessageController_update",
+				"parameters": [
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EditMessageDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Edit a message",
+				"tags": [
+					"messages"
+				]
+			},
+			"delete": {
+				"operationId": "MessageController_delete",
+				"parameters": [
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Soft-delete a message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}/restore": {
+			"post": {
+				"operationId": "MessageController_restore",
+				"parameters": [
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Restore a soft-deleted message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}/hard": {
+			"delete": {
+				"operationId": "MessageController_hardDelete",
+				"parameters": [
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Permanently delete a trashed message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}/embeds": {
+			"delete": {
+				"operationId": "MessageController_clearEmbeds",
+				"parameters": [
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Clear embeds on own message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/messages/{messageId}/reactions": {
+			"post": {
+				"operationId": "MessageController_addReaction",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddReactionDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Add reaction to a message",
+				"tags": [
+					"messages"
+				]
+			},
+			"delete": {
+				"operationId": "MessageController_removeReaction",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RemoveReactionDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Remove reaction from a message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/pins": {
+			"get": {
+				"operationId": "MessageController_listPins",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "include_deleted",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Get pinned messages",
+				"tags": [
+					"messages"
+				]
+			},
+			"post": {
+				"operationId": "MessageController_pin",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PinMessageDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Pin a message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/pins/{messageId}": {
+			"delete": {
+				"operationId": "MessageController_unpin",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Unpin a message",
+				"tags": [
+					"messages"
+				]
+			}
+		},
+		"/api/channels/{channelId}/polls": {
+			"post": {
+				"operationId": "PollController_create",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PollCreateDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Post a poll",
+				"tags": [
+					"polls"
+				]
+			}
+		},
+		"/api/channels/{channelId}/polls/{messageId}/vote": {
+			"put": {
+				"operationId": "PollController_vote",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PollVoteDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Set your vote, or take it back with an empty list",
+				"tags": [
+					"polls"
+				]
+			}
+		},
+		"/api/channels/{channelId}/polls/{messageId}/end": {
+			"post": {
+				"operationId": "PollController_end",
+				"parameters": [
+					{
+						"name": "channelId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "End a poll early (its author, or MANAGE_MESSAGES)",
+				"tags": [
+					"polls"
+				]
+			}
+		},
+		"/api/channels/{channelId}/polls/{messageId}/voters": {
+			"get": {
+				"operationId": "PollController_voters",
+				"parameters": [
+					{
+						"name": "messageId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "option",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who picked an option (refused for anonymous polls)",
+				"tags": [
+					"polls"
+				]
+			}
+		},
 		"/api/servers/{serverId}/threads": {
 			"get": {
 				"operationId": "ThreadController_followed",
@@ -7445,6 +8045,14 @@
 						"schema": {
 							"type": "string"
 						}
+					},
+					{
+						"name": "applications",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -7485,6 +8093,14 @@
 						"schema": {
 							"type": "string"
 						}
+					},
+					{
+						"name": "applications",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -7508,6 +8124,21 @@
 					}
 				},
 				"summary": "Full relations snapshot for the current user",
+				"tags": [
+					"relations"
+				]
+			}
+		},
+		"/api/users/@me/relation-lists": {
+			"get": {
+				"operationId": "RelationController_lists",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who blocked you, and your close friends",
 				"tags": [
 					"relations"
 				]
@@ -7618,6 +8249,67 @@
 					}
 				},
 				"summary": "Cancel outgoing request OR unfriend accepted",
+				"tags": [
+					"relations"
+				]
+			}
+		},
+		"/api/users/@me/close-friends/{userId}": {
+			"put": {
+				"operationId": "RelationController_addCloseFriend",
+				"parameters": [
+					{
+						"name": "userId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Put a friend on your list of close friends. They are not told",
+				"tags": [
+					"relations"
+				]
+			},
+			"delete": {
+				"operationId": "RelationController_removeCloseFriend",
+				"parameters": [
+					{
+						"name": "userId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Take someone off your list of close friends",
+				"tags": [
+					"relations"
+				]
+			}
+		},
+		"/api/users/@me/blocked-by": {
+			"get": {
+				"operationId": "RelationController_listBlockedBy",
+				"parameters": [],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Who blocked you, newest first",
 				"tags": [
 					"relations"
 				]
@@ -11074,6 +11766,87 @@
 				]
 			}
 		},
+		"/api/site-reports": {
+			"post": {
+				"operationId": "SiteReportController_create",
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SiteReportCreateDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": ""
+					}
+				},
+				"summary": "Report a post or a listed server to the admins of the site",
+				"tags": [
+					"site-reports"
+				]
+			},
+			"get": {
+				"operationId": "SiteReportController_list",
+				"parameters": [
+					{
+						"name": "status",
+						"required": true,
+						"in": "query",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Reports to the admins of the site, for them (paginated)",
+				"tags": [
+					"site-reports"
+				]
+			}
+		},
+		"/api/site-reports/{reportId}": {
+			"patch": {
+				"operationId": "SiteReportController_close",
+				"parameters": [
+					{
+						"name": "reportId",
+						"required": true,
+						"in": "path",
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReportCloseDto"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": ""
+					}
+				},
+				"summary": "Mark a report resolved or dismissed (admins of the site)",
+				"tags": [
+					"site-reports"
+				]
+			}
+		},
 		"/api/grant-requests": {
 			"post": {
 				"operationId": "BotGrantsController_ask",
@@ -11363,6 +12136,70 @@
 	"servers": [],
 	"components": {
 		"schemas": {
+			"ServerListingDto": {
+				"type": "object",
+				"properties": {
+					"listed": {
+						"type": "boolean"
+					},
+					"tags": {
+						"maxItems": 5,
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"applications": {
+						"type": "boolean"
+					},
+					"questions": {
+						"maxItems": 5,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 200
+						}
+					}
+				}
+			},
+			"ApplicationCreateDto": {
+				"type": "object",
+				"properties": {
+					"answers": {
+						"default": [],
+						"maxItems": 5,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						}
+					},
+					"invite_code": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			},
+			"ApplicationDecisionDto": {
+				"type": "object",
+				"properties": {
+					"action": {
+						"type": "string",
+						"enum": [
+							"accept",
+							"decline"
+						]
+					},
+					"reason": {
+						"type": "string",
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"action"
+				]
+			},
 			"CreateServerDto": {
 				"type": "object",
 				"properties": {
@@ -11452,872 +12289,6 @@
 						"type": "string"
 					}
 				}
-			},
-			"CreateChannelDto": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string"
-					},
-					"type": {
-						"type": "string"
-					},
-					"category_id": {
-						"type": "string"
-					},
-					"bot_did": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"name"
-				]
-			},
-			"UpdateChannelDto": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string"
-					},
-					"topic": {
-						"type": "string"
-					},
-					"category_id": {
-						"type": "string"
-					},
-					"slow_mode_seconds": {
-						"type": "number"
-					}
-				}
-			},
-			"ChannelReorderDto": {
-				"type": "object",
-				"properties": {
-					"channelIds": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					},
-					"categoryId": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"channelIds"
-				]
-			},
-			"CreateDmDto": {
-				"type": "object",
-				"properties": {
-					"recipient_id": {
-						"type": "string"
-					},
-					"syr_instance_url": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"recipient_id"
-				]
-			},
-			"DmRequestAnswerDto": {
-				"type": "object",
-				"properties": {
-					"action": {
-						"type": "string",
-						"enum": [
-							"accept",
-							"decline"
-						]
-					}
-				},
-				"required": [
-					"action"
-				]
-			},
-			"SendMessageDto": {
-				"type": "object",
-				"properties": {
-					"content": {
-						"type": "string",
-						"maxLength": 4000
-					},
-					"encrypted": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string",
-								"format": "uuid",
-								"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-							},
-							"kind": {
-								"type": "string",
-								"enum": [
-									"message",
-									"edit"
-								]
-							},
-							"epoch": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"device": {
-								"type": "string",
-								"pattern": "^[\\w-]{43}$"
-							},
-							"data": {
-								"type": "string",
-								"maxLength": 60000,
-								"pattern": "^[\\w-]+$"
-							},
-							"signature": {
-								"type": "string",
-								"pattern": "^[\\w-]{86}$"
-							}
-						},
-						"required": [
-							"id",
-							"kind",
-							"epoch",
-							"device",
-							"data",
-							"signature"
-						]
-					},
-					"reply_to": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "array",
-								"items": {
-									"type": "string"
-								}
-							}
-						]
-					},
-					"attachments": {
-						"maxItems": 10,
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"url": {
-									"type": "string",
-									"format": "uri"
-								},
-								"filename": {
-									"type": "string",
-									"minLength": 1
-								},
-								"mime_type": {
-									"type": "string",
-									"minLength": 1
-								},
-								"size": {
-									"type": "integer",
-									"minimum": 0,
-									"maximum": 9007199254740991
-								},
-								"width": {
-									"type": "integer",
-									"minimum": 0,
-									"maximum": 9007199254740991
-								},
-								"height": {
-									"type": "integer",
-									"minimum": 0,
-									"maximum": 9007199254740991
-								}
-							},
-							"required": [
-								"url",
-								"filename",
-								"mime_type",
-								"size"
-							]
-						}
-					},
-					"embeds": {
-						"maxItems": 10,
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"title": {
-									"type": "string",
-									"maxLength": 256
-								},
-								"description": {
-									"type": "string",
-									"maxLength": 4096
-								},
-								"url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"color": {
-									"type": "string",
-									"pattern": "^#[0-9a-f]{6}$"
-								},
-								"thumbnail_url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"image_url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"author_name": {
-									"type": "string",
-									"maxLength": 256
-								},
-								"author_icon_url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"footer": {
-									"type": "string",
-									"maxLength": 2048
-								},
-								"timestamp": {
-									"type": "string",
-									"format": "date-time",
-									"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-								},
-								"fields": {
-									"default": [],
-									"maxItems": 25,
-									"type": "array",
-									"items": {
-										"type": "object",
-										"properties": {
-											"name": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 256
-											},
-											"value": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 1024
-											},
-											"inline": {
-												"default": false,
-												"type": "boolean"
-											}
-										},
-										"required": [
-											"name",
-											"value"
-										]
-									}
-								}
-							}
-						}
-					},
-					"components": {
-						"maxItems": 5,
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"components": {
-									"minItems": 1,
-									"maxItems": 5,
-									"type": "array",
-									"items": {
-										"oneOf": [
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"enum": [
-															"button"
-														]
-													},
-													"custom_id": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 100
-													},
-													"label": {
-														"type": "string",
-														"maxLength": 80
-													},
-													"style": {
-														"default": "secondary",
-														"type": "string",
-														"enum": [
-															"primary",
-															"secondary",
-															"success",
-															"danger",
-															"link"
-														]
-													},
-													"url": {
-														"type": "string",
-														"maxLength": 2048,
-														"format": "uri"
-													},
-													"emoji": {
-														"type": "string",
-														"maxLength": 32
-													},
-													"disabled": {
-														"default": false,
-														"type": "boolean"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"enum": [
-															"select"
-														]
-													},
-													"custom_id": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 100
-													},
-													"placeholder": {
-														"type": "string",
-														"maxLength": 150
-													},
-													"options": {
-														"minItems": 1,
-														"maxItems": 25,
-														"type": "array",
-														"items": {
-															"type": "object",
-															"properties": {
-																"label": {
-																	"type": "string",
-																	"minLength": 1,
-																	"maxLength": 100
-																},
-																"value": {
-																	"type": "string",
-																	"minLength": 1,
-																	"maxLength": 100
-																},
-																"description": {
-																	"type": "string",
-																	"maxLength": 100
-																},
-																"emoji": {
-																	"type": "string",
-																	"maxLength": 32
-																},
-																"selected": {
-																	"default": false,
-																	"type": "boolean"
-																}
-															},
-															"required": [
-																"label",
-																"value"
-															]
-														}
-													},
-													"min_values": {
-														"default": 1,
-														"type": "integer",
-														"minimum": 0,
-														"maximum": 25
-													},
-													"max_values": {
-														"default": 1,
-														"type": "integer",
-														"minimum": 1,
-														"maximum": 25
-													},
-													"disabled": {
-														"default": false,
-														"type": "boolean"
-													}
-												},
-												"required": [
-													"type",
-													"custom_id",
-													"options"
-												]
-											}
-										]
-									}
-								}
-							},
-							"required": [
-								"components"
-							]
-						}
-					}
-				}
-			},
-			"EditMessageDto": {
-				"type": "object",
-				"properties": {
-					"embeds": {
-						"maxItems": 10,
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"title": {
-									"type": "string",
-									"maxLength": 256
-								},
-								"description": {
-									"type": "string",
-									"maxLength": 4096
-								},
-								"url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"color": {
-									"type": "string",
-									"pattern": "^#[0-9a-f]{6}$"
-								},
-								"thumbnail_url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"image_url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"author_name": {
-									"type": "string",
-									"maxLength": 256
-								},
-								"author_icon_url": {
-									"type": "string",
-									"maxLength": 2048,
-									"format": "uri"
-								},
-								"footer": {
-									"type": "string",
-									"maxLength": 2048
-								},
-								"timestamp": {
-									"type": "string",
-									"format": "date-time",
-									"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-								},
-								"fields": {
-									"default": [],
-									"maxItems": 25,
-									"type": "array",
-									"items": {
-										"type": "object",
-										"properties": {
-											"name": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 256
-											},
-											"value": {
-												"type": "string",
-												"minLength": 1,
-												"maxLength": 1024
-											},
-											"inline": {
-												"default": false,
-												"type": "boolean"
-											}
-										},
-										"required": [
-											"name",
-											"value"
-										]
-									}
-								}
-							}
-						}
-					},
-					"components": {
-						"maxItems": 5,
-						"type": "array",
-						"items": {
-							"type": "object",
-							"properties": {
-								"components": {
-									"minItems": 1,
-									"maxItems": 5,
-									"type": "array",
-									"items": {
-										"oneOf": [
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"enum": [
-															"button"
-														]
-													},
-													"custom_id": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 100
-													},
-													"label": {
-														"type": "string",
-														"maxLength": 80
-													},
-													"style": {
-														"default": "secondary",
-														"type": "string",
-														"enum": [
-															"primary",
-															"secondary",
-															"success",
-															"danger",
-															"link"
-														]
-													},
-													"url": {
-														"type": "string",
-														"maxLength": 2048,
-														"format": "uri"
-													},
-													"emoji": {
-														"type": "string",
-														"maxLength": 32
-													},
-													"disabled": {
-														"default": false,
-														"type": "boolean"
-													}
-												},
-												"required": [
-													"type"
-												]
-											},
-											{
-												"type": "object",
-												"properties": {
-													"type": {
-														"type": "string",
-														"enum": [
-															"select"
-														]
-													},
-													"custom_id": {
-														"type": "string",
-														"minLength": 1,
-														"maxLength": 100
-													},
-													"placeholder": {
-														"type": "string",
-														"maxLength": 150
-													},
-													"options": {
-														"minItems": 1,
-														"maxItems": 25,
-														"type": "array",
-														"items": {
-															"type": "object",
-															"properties": {
-																"label": {
-																	"type": "string",
-																	"minLength": 1,
-																	"maxLength": 100
-																},
-																"value": {
-																	"type": "string",
-																	"minLength": 1,
-																	"maxLength": 100
-																},
-																"description": {
-																	"type": "string",
-																	"maxLength": 100
-																},
-																"emoji": {
-																	"type": "string",
-																	"maxLength": 32
-																},
-																"selected": {
-																	"default": false,
-																	"type": "boolean"
-																}
-															},
-															"required": [
-																"label",
-																"value"
-															]
-														}
-													},
-													"min_values": {
-														"default": 1,
-														"type": "integer",
-														"minimum": 0,
-														"maximum": 25
-													},
-													"max_values": {
-														"default": 1,
-														"type": "integer",
-														"minimum": 1,
-														"maximum": 25
-													},
-													"disabled": {
-														"default": false,
-														"type": "boolean"
-													}
-												},
-												"required": [
-													"type",
-													"custom_id",
-													"options"
-												]
-											}
-										]
-									}
-								}
-							},
-							"required": [
-								"components"
-							]
-						}
-					},
-					"content": {
-						"type": "string"
-					},
-					"encrypted": {
-						"type": "object",
-						"properties": {
-							"id": {
-								"type": "string",
-								"format": "uuid",
-								"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-							},
-							"kind": {
-								"type": "string",
-								"enum": [
-									"message",
-									"edit"
-								]
-							},
-							"epoch": {
-								"type": "integer",
-								"minimum": 1,
-								"maximum": 9007199254740991
-							},
-							"device": {
-								"type": "string",
-								"pattern": "^[\\w-]{43}$"
-							},
-							"data": {
-								"type": "string",
-								"maxLength": 60000,
-								"pattern": "^[\\w-]+$"
-							},
-							"signature": {
-								"type": "string",
-								"pattern": "^[\\w-]{86}$"
-							}
-						},
-						"required": [
-							"id",
-							"kind",
-							"epoch",
-							"device",
-							"data",
-							"signature"
-						]
-					}
-				}
-			},
-			"AddReactionDto": {
-				"type": "object",
-				"properties": {
-					"kind": {
-						"type": "string"
-					},
-					"value": {
-						"type": "string"
-					},
-					"image_url": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"kind",
-					"value"
-				]
-			},
-			"RemoveReactionDto": {
-				"type": "object",
-				"properties": {
-					"value": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"value"
-				]
-			},
-			"PinMessageDto": {
-				"type": "object",
-				"properties": {
-					"message_id": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"message_id"
-				]
-			},
-			"PollCreateDto": {
-				"type": "object",
-				"properties": {
-					"question": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 300
-					},
-					"options": {
-						"minItems": 2,
-						"maxItems": 10,
-						"type": "array",
-						"items": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 100
-						}
-					},
-					"multiple": {
-						"type": "boolean"
-					},
-					"anonymous": {
-						"type": "boolean"
-					},
-					"hours": {
-						"type": "integer",
-						"minimum": 1,
-						"maximum": 672
-					}
-				},
-				"required": [
-					"question",
-					"options",
-					"multiple",
-					"anonymous",
-					"hours"
-				]
-			},
-			"PollVoteDto": {
-				"type": "object",
-				"properties": {
-					"options": {
-						"maxItems": 10,
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 20
-						}
-					}
-				},
-				"required": [
-					"options"
-				]
-			},
-			"NotificationPreviewsDto": {
-				"type": "object",
-				"properties": {
-					"previews": {
-						"type": "boolean"
-					}
-				},
-				"required": [
-					"previews"
-				]
-			},
-			"NotificationLevelSetDto": {
-				"type": "object",
-				"properties": {
-					"target": {
-						"type": "string",
-						"pattern": "^(server|channel):[\\w-]+$"
-					},
-					"level": {
-						"type": "string",
-						"enum": [
-							"all",
-							"mentions",
-							"none"
-						],
-						"nullable": true
-					}
-				},
-				"required": [
-					"target",
-					"level"
-				]
-			},
-			"PushSubscribeDto": {
-				"type": "object",
-				"properties": {
-					"endpoint": {
-						"type": "string",
-						"maxLength": 2048,
-						"format": "uri"
-					},
-					"keys": {
-						"type": "object",
-						"properties": {
-							"p256dh": {
-								"type": "string",
-								"maxLength": 200
-							},
-							"auth": {
-								"type": "string",
-								"maxLength": 100
-							}
-						},
-						"required": [
-							"p256dh",
-							"auth"
-						]
-					}
-				},
-				"required": [
-					"endpoint",
-					"keys"
-				]
-			},
-			"PushEndpointDto": {
-				"type": "object",
-				"properties": {
-					"endpoint": {
-						"type": "string",
-						"maxLength": 2048,
-						"format": "uri"
-					}
-				},
-				"required": [
-					"endpoint"
-				]
 			},
 			"LocalRegisterDto": {
 				"type": "object",
@@ -13064,6 +13035,14 @@
 					"folder_id": {
 						"type": "string",
 						"nullable": true
+					},
+					"audience": {
+						"type": "string",
+						"enum": [
+							"followers",
+							"friends",
+							"close_friends"
+						]
 					}
 				},
 				"required": [
@@ -13119,7 +13098,7 @@
 					},
 					"description": {
 						"type": "string",
-						"maxLength": 280
+						"maxLength": 4000
 					},
 					"content": {
 						"type": "string"
@@ -13188,7 +13167,7 @@
 					},
 					"description": {
 						"type": "string",
-						"maxLength": 280
+						"maxLength": 4000
 					},
 					"content": {
 						"type": "string"
@@ -14120,6 +14099,872 @@
 					"code"
 				]
 			},
+			"NotificationPreviewsDto": {
+				"type": "object",
+				"properties": {
+					"previews": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"previews"
+				]
+			},
+			"NotificationLevelSetDto": {
+				"type": "object",
+				"properties": {
+					"target": {
+						"type": "string",
+						"pattern": "^(server|channel):[\\w-]+$"
+					},
+					"level": {
+						"type": "string",
+						"enum": [
+							"all",
+							"mentions",
+							"none"
+						],
+						"nullable": true
+					}
+				},
+				"required": [
+					"target",
+					"level"
+				]
+			},
+			"PushSubscribeDto": {
+				"type": "object",
+				"properties": {
+					"endpoint": {
+						"type": "string",
+						"maxLength": 2048,
+						"format": "uri"
+					},
+					"keys": {
+						"type": "object",
+						"properties": {
+							"p256dh": {
+								"type": "string",
+								"maxLength": 200
+							},
+							"auth": {
+								"type": "string",
+								"maxLength": 100
+							}
+						},
+						"required": [
+							"p256dh",
+							"auth"
+						]
+					}
+				},
+				"required": [
+					"endpoint",
+					"keys"
+				]
+			},
+			"PushEndpointDto": {
+				"type": "object",
+				"properties": {
+					"endpoint": {
+						"type": "string",
+						"maxLength": 2048,
+						"format": "uri"
+					}
+				},
+				"required": [
+					"endpoint"
+				]
+			},
+			"CreateChannelDto": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					},
+					"category_id": {
+						"type": "string"
+					},
+					"bot_did": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"UpdateChannelDto": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"topic": {
+						"type": "string"
+					},
+					"category_id": {
+						"type": "string"
+					},
+					"slow_mode_seconds": {
+						"type": "number"
+					}
+				}
+			},
+			"ChannelReorderDto": {
+				"type": "object",
+				"properties": {
+					"channelIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"categoryId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"channelIds"
+				]
+			},
+			"CreateDmDto": {
+				"type": "object",
+				"properties": {
+					"recipient_id": {
+						"type": "string"
+					},
+					"syr_instance_url": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"recipient_id"
+				]
+			},
+			"DmRequestAnswerDto": {
+				"type": "object",
+				"properties": {
+					"action": {
+						"type": "string",
+						"enum": [
+							"accept",
+							"decline"
+						]
+					}
+				},
+				"required": [
+					"action"
+				]
+			},
+			"SendMessageDto": {
+				"type": "object",
+				"properties": {
+					"content": {
+						"type": "string",
+						"maxLength": 4000
+					},
+					"encrypted": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"format": "uuid",
+								"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+							},
+							"kind": {
+								"type": "string",
+								"enum": [
+									"message",
+									"edit"
+								]
+							},
+							"epoch": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"device": {
+								"type": "string",
+								"pattern": "^[\\w-]{43}$"
+							},
+							"data": {
+								"type": "string",
+								"maxLength": 60000,
+								"pattern": "^[\\w-]+$"
+							},
+							"signature": {
+								"type": "string",
+								"pattern": "^[\\w-]{86}$"
+							}
+						},
+						"required": [
+							"id",
+							"kind",
+							"epoch",
+							"device",
+							"data",
+							"signature"
+						]
+					},
+					"reply_to": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						]
+					},
+					"attachments": {
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"url": {
+									"type": "string",
+									"format": "uri"
+								},
+								"filename": {
+									"type": "string",
+									"minLength": 1
+								},
+								"mime_type": {
+									"type": "string",
+									"minLength": 1
+								},
+								"size": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"width": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								},
+								"height": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 9007199254740991
+								}
+							},
+							"required": [
+								"url",
+								"filename",
+								"mime_type",
+								"size"
+							]
+						}
+					},
+					"embeds": {
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string",
+									"maxLength": 256
+								},
+								"description": {
+									"type": "string",
+									"maxLength": 4096
+								},
+								"url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"color": {
+									"type": "string",
+									"pattern": "^#[0-9a-f]{6}$"
+								},
+								"thumbnail_url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"image_url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"author_name": {
+									"type": "string",
+									"maxLength": 256
+								},
+								"author_icon_url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"footer": {
+									"type": "string",
+									"maxLength": 2048
+								},
+								"timestamp": {
+									"type": "string",
+									"format": "date-time",
+									"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+								},
+								"fields": {
+									"default": [],
+									"maxItems": 25,
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string",
+												"minLength": 1,
+												"maxLength": 256
+											},
+											"value": {
+												"type": "string",
+												"minLength": 1,
+												"maxLength": 1024
+											},
+											"inline": {
+												"default": false,
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"name",
+											"value"
+										]
+									}
+								}
+							}
+						}
+					},
+					"components": {
+						"maxItems": 5,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"components": {
+									"minItems": 1,
+									"maxItems": 5,
+									"type": "array",
+									"items": {
+										"oneOf": [
+											{
+												"type": "object",
+												"properties": {
+													"type": {
+														"type": "string",
+														"enum": [
+															"button"
+														]
+													},
+													"custom_id": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 100
+													},
+													"label": {
+														"type": "string",
+														"maxLength": 80
+													},
+													"style": {
+														"default": "secondary",
+														"type": "string",
+														"enum": [
+															"primary",
+															"secondary",
+															"success",
+															"danger",
+															"link"
+														]
+													},
+													"url": {
+														"type": "string",
+														"maxLength": 2048,
+														"format": "uri"
+													},
+													"emoji": {
+														"type": "string",
+														"maxLength": 32
+													},
+													"disabled": {
+														"default": false,
+														"type": "boolean"
+													}
+												},
+												"required": [
+													"type"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"type": {
+														"type": "string",
+														"enum": [
+															"select"
+														]
+													},
+													"custom_id": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 100
+													},
+													"placeholder": {
+														"type": "string",
+														"maxLength": 150
+													},
+													"options": {
+														"minItems": 1,
+														"maxItems": 25,
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"label": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 100
+																},
+																"value": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 100
+																},
+																"description": {
+																	"type": "string",
+																	"maxLength": 100
+																},
+																"emoji": {
+																	"type": "string",
+																	"maxLength": 32
+																},
+																"selected": {
+																	"default": false,
+																	"type": "boolean"
+																}
+															},
+															"required": [
+																"label",
+																"value"
+															]
+														}
+													},
+													"min_values": {
+														"default": 1,
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 25
+													},
+													"max_values": {
+														"default": 1,
+														"type": "integer",
+														"minimum": 1,
+														"maximum": 25
+													},
+													"disabled": {
+														"default": false,
+														"type": "boolean"
+													}
+												},
+												"required": [
+													"type",
+													"custom_id",
+													"options"
+												]
+											}
+										]
+									}
+								}
+							},
+							"required": [
+								"components"
+							]
+						}
+					}
+				}
+			},
+			"EditMessageDto": {
+				"type": "object",
+				"properties": {
+					"embeds": {
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string",
+									"maxLength": 256
+								},
+								"description": {
+									"type": "string",
+									"maxLength": 4096
+								},
+								"url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"color": {
+									"type": "string",
+									"pattern": "^#[0-9a-f]{6}$"
+								},
+								"thumbnail_url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"image_url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"author_name": {
+									"type": "string",
+									"maxLength": 256
+								},
+								"author_icon_url": {
+									"type": "string",
+									"maxLength": 2048,
+									"format": "uri"
+								},
+								"footer": {
+									"type": "string",
+									"maxLength": 2048
+								},
+								"timestamp": {
+									"type": "string",
+									"format": "date-time",
+									"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+								},
+								"fields": {
+									"default": [],
+									"maxItems": 25,
+									"type": "array",
+									"items": {
+										"type": "object",
+										"properties": {
+											"name": {
+												"type": "string",
+												"minLength": 1,
+												"maxLength": 256
+											},
+											"value": {
+												"type": "string",
+												"minLength": 1,
+												"maxLength": 1024
+											},
+											"inline": {
+												"default": false,
+												"type": "boolean"
+											}
+										},
+										"required": [
+											"name",
+											"value"
+										]
+									}
+								}
+							}
+						}
+					},
+					"components": {
+						"maxItems": 5,
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"components": {
+									"minItems": 1,
+									"maxItems": 5,
+									"type": "array",
+									"items": {
+										"oneOf": [
+											{
+												"type": "object",
+												"properties": {
+													"type": {
+														"type": "string",
+														"enum": [
+															"button"
+														]
+													},
+													"custom_id": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 100
+													},
+													"label": {
+														"type": "string",
+														"maxLength": 80
+													},
+													"style": {
+														"default": "secondary",
+														"type": "string",
+														"enum": [
+															"primary",
+															"secondary",
+															"success",
+															"danger",
+															"link"
+														]
+													},
+													"url": {
+														"type": "string",
+														"maxLength": 2048,
+														"format": "uri"
+													},
+													"emoji": {
+														"type": "string",
+														"maxLength": 32
+													},
+													"disabled": {
+														"default": false,
+														"type": "boolean"
+													}
+												},
+												"required": [
+													"type"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"type": {
+														"type": "string",
+														"enum": [
+															"select"
+														]
+													},
+													"custom_id": {
+														"type": "string",
+														"minLength": 1,
+														"maxLength": 100
+													},
+													"placeholder": {
+														"type": "string",
+														"maxLength": 150
+													},
+													"options": {
+														"minItems": 1,
+														"maxItems": 25,
+														"type": "array",
+														"items": {
+															"type": "object",
+															"properties": {
+																"label": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 100
+																},
+																"value": {
+																	"type": "string",
+																	"minLength": 1,
+																	"maxLength": 100
+																},
+																"description": {
+																	"type": "string",
+																	"maxLength": 100
+																},
+																"emoji": {
+																	"type": "string",
+																	"maxLength": 32
+																},
+																"selected": {
+																	"default": false,
+																	"type": "boolean"
+																}
+															},
+															"required": [
+																"label",
+																"value"
+															]
+														}
+													},
+													"min_values": {
+														"default": 1,
+														"type": "integer",
+														"minimum": 0,
+														"maximum": 25
+													},
+													"max_values": {
+														"default": 1,
+														"type": "integer",
+														"minimum": 1,
+														"maximum": 25
+													},
+													"disabled": {
+														"default": false,
+														"type": "boolean"
+													}
+												},
+												"required": [
+													"type",
+													"custom_id",
+													"options"
+												]
+											}
+										]
+									}
+								}
+							},
+							"required": [
+								"components"
+							]
+						}
+					},
+					"content": {
+						"type": "string"
+					},
+					"encrypted": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"format": "uuid",
+								"pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+							},
+							"kind": {
+								"type": "string",
+								"enum": [
+									"message",
+									"edit"
+								]
+							},
+							"epoch": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 9007199254740991
+							},
+							"device": {
+								"type": "string",
+								"pattern": "^[\\w-]{43}$"
+							},
+							"data": {
+								"type": "string",
+								"maxLength": 60000,
+								"pattern": "^[\\w-]+$"
+							},
+							"signature": {
+								"type": "string",
+								"pattern": "^[\\w-]{86}$"
+							}
+						},
+						"required": [
+							"id",
+							"kind",
+							"epoch",
+							"device",
+							"data",
+							"signature"
+						]
+					}
+				}
+			},
+			"AddReactionDto": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string"
+					},
+					"value": {
+						"type": "string"
+					},
+					"image_url": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"value"
+				]
+			},
+			"RemoveReactionDto": {
+				"type": "object",
+				"properties": {
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"value"
+				]
+			},
+			"PinMessageDto": {
+				"type": "object",
+				"properties": {
+					"message_id": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"message_id"
+				]
+			},
+			"PollCreateDto": {
+				"type": "object",
+				"properties": {
+					"question": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 300
+					},
+					"options": {
+						"minItems": 2,
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 100
+						}
+					},
+					"multiple": {
+						"type": "boolean"
+					},
+					"anonymous": {
+						"type": "boolean"
+					},
+					"hours": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 672
+					}
+				},
+				"required": [
+					"question",
+					"options",
+					"multiple",
+					"anonymous",
+					"hours"
+				]
+			},
+			"PollVoteDto": {
+				"type": "object",
+				"properties": {
+					"options": {
+						"maxItems": 10,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 20
+						}
+					}
+				},
+				"required": [
+					"options"
+				]
+			},
 			"CreateThreadDto": {
 				"type": "object",
 				"properties": {
@@ -14681,6 +15526,9 @@
 							"mutual",
 							"closed"
 						]
+					},
+					"suggest_me": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -16808,6 +17656,46 @@
 				},
 				"required": [
 					"status"
+				]
+			},
+			"SiteReportCreateDto": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"post",
+							"server"
+						]
+					},
+					"did": {
+						"type": "string",
+						"minLength": 1
+					},
+					"id": {
+						"type": "string",
+						"minLength": 1
+					},
+					"reason": {
+						"type": "string",
+						"enum": [
+							"spam",
+							"harassment",
+							"hate",
+							"sexual",
+							"danger",
+							"other"
+						]
+					},
+					"details": {
+						"type": "string",
+						"maxLength": 1000
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"reason"
 				]
 			},
 			"PermissionAnswerDto": {

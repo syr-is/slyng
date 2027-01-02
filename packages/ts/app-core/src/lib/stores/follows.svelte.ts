@@ -9,7 +9,8 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 import { idpJson } from '../idp-fetch.js';
-import type { OwnedFollow, FollowCheckResponse } from '@slyng/types';
+import { WsOp, type FollowCheckResponse, type FollowUpdate, type OwnedFollow } from '@slyng/types';
+import { onWsEvent } from './ws.svelte';
 import { followIds } from '../utils/rename-id';
 
 interface Envelope<T> {
@@ -20,12 +21,18 @@ interface Envelope<T> {
 /** following state per DID (undefined = not yet checked). */
 const followState = new SvelteMap<string, boolean>();
 const inflight = new Map<string, Promise<boolean>>();
+/** Everyone you follow and where their account is. Filled by `ensureFollowGraph`. */
+const following = new SvelteMap<string, string | null>();
 
 export function getFollows() {
 	return {
 		/** Reactive: whether the viewer follows `did` (false until resolved). */
 		isFollowing(did: string): boolean {
 			return followState.get(did) ?? false;
+		},
+		/** Reactive: everyone you follow, and where their account is. */
+		get following() {
+			return following;
 		},
 		/** Whether we've resolved follow state for this DID yet. */
 		checked(did: string): boolean {
@@ -64,16 +71,14 @@ export async function follow(did: string, provider?: string): Promise<void> {
 		method: 'POST',
 		body: JSON.stringify({ followed_did: did, provider_url: provider })
 	});
-	followState.set(did, true);
-	invalidateFollowGraph();
+	noteFollow({ target: did, following: true, provider_url: provider });
 }
 
 export async function unfollow(did: string, provider?: string): Promise<void> {
 	const qs = new URLSearchParams({ followed_did: did });
 	if (provider) qs.set('provider_url', provider);
 	await idpJson(`/follows?${qs.toString()}`, { method: 'DELETE' });
-	followState.set(did, false);
-	invalidateFollowGraph();
+	noteFollow({ target: did, following: false });
 }
 
 /** The viewer's own following list (for a "Following" tab / management UI). */
@@ -97,6 +102,8 @@ export async function ensureFollowGraph(): Promise<OwnedFollow[]> {
 	followGraphInflight = (async () => {
 		try {
 			followGraph = await listFollowing();
+			following.clear();
+			for (const f of followGraph) following.set(f.followed_did, f.followed_provider_url ?? null);
 		} catch {
 			followGraph = [];
 		} finally {
@@ -107,9 +114,22 @@ export async function ensureFollowGraph(): Promise<OwnedFollow[]> {
 	return followGraphInflight;
 }
 
-function invalidateFollowGraph(): void {
+function noteFollow({ target, following: now, provider_url }: FollowUpdate): void {
+	followState.set(target, now);
+	if (now) following.set(target, provider_url ?? following.get(target) ?? null);
+	else following.delete(target);
 	followGraph = null;
 }
+
+// From this tab, another one, or because of a block.
+onWsEvent(WsOp.FOLLOW_UPDATE, (data) => noteFollow(data as FollowUpdate));
+// Some of those may have been missed.
+onWsEvent(WsOp.READY, () => {
+	if (!followGraph) return;
+	followGraph = null;
+	followState.clear();
+	void ensureFollowGraph();
+});
 
 export async function setFollowVisibility(
 	did: string,
@@ -126,4 +146,4 @@ export async function setFollowVisibility(
 	});
 }
 
-followIds(() => [followState]);
+followIds(() => [followState, following]);

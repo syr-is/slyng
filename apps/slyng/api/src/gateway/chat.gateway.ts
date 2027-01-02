@@ -616,6 +616,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 		await this.evictUserFromServer(userId, '', [channelId]);
 	}
 
+	/** Ends their part in a direct call, while they keep the conversation. */
+	async hangUp(userId: string, channelId: string): Promise<void> {
+		await this.evictFromCall(userId, '', [channelId]);
+	}
+
 	/**
 	 * Who is in a call. A server's members all follow its topic; a direct or
 	 * group call has no server, so each participant is told.

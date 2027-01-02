@@ -20,6 +20,7 @@ export class AuditLogController {
 		@Query('actor_id') actorId?: string,
 		@Query('target_user_id') targetUserId?: string,
 		@Query('channel_id') channelId?: string,
+		@Query('applications') applications?: string,
 		@Req() req?: any
 	) {
 		return this.audit.listForServer(
@@ -29,7 +30,8 @@ export class AuditLogController {
 				action: action as AuditAction | undefined,
 				actor_id: actorId,
 				target_user_id: targetUserId,
-				channel_id: channelId
+				channel_id: channelId,
+				applications: applications === 'true'
 			},
 			req?.user?.id
 		);
@@ -43,12 +45,13 @@ export class AuditLogController {
 		@Param('userId') userId: string,
 		@PaginatedQuery() p: PaginationOptions,
 		@Query('action') action?: string,
+		@Query('applications') applications?: string,
 		@Req() req?: any
 	) {
 		return this.audit.listForUser(
 			serverId,
 			userId,
-			{ ...p, action: action as AuditAction | undefined },
+			{ ...p, action: action as AuditAction | undefined, applications: applications === 'true' },
 			req?.user?.id
 		);
 	}

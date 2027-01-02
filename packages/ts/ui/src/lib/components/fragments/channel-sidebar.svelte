@@ -2,6 +2,7 @@
 	import AuditLogSheet from './audit-log-sheet.svelte';
 	import ReportsSheet from './reports-sheet.svelte';
 	import { getReports } from '@slyng/app-core/stores/reports.svelte';
+	import { getApplications } from '@slyng/app-core/stores/applications.svelte';
 	import NotificationMenu from './notification-menu.svelte';
 	import { getThreads } from '@slyng/app-core/stores/threads.svelte';
 	import { getNotifications } from '@slyng/app-core/stores/notifications.svelte';
@@ -9,6 +10,7 @@
 		LayoutDashboard,
 		MessagesSquare,
 		BellOff,
+		ClipboardList,
 		Flag,
 		Hash,
 		Volume2,
@@ -70,6 +72,7 @@
 	const voice = getVoiceState();
 	const auth = getAuth();
 	const reports = getReports();
+	const applications = getApplications();
 	const notifications = getNotifications();
 	const threads = getThreads();
 	let showReports = $state(false);
@@ -94,7 +97,7 @@
 			clearServerPerms();
 			toast.success(`Left ${serverName}`);
 			showLeaveConfirm = false;
-			goto('/channels/@me');
+			goto('/home');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to leave');
 		}
@@ -235,6 +238,17 @@
 					{reports.waiting}
 				</span>
 			{/if}
+			{#if applications.waiting}
+				<span
+					class="relative mr-1 rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground"
+					class:ml-auto={!reports.waiting}
+					aria-label="{applications.waiting} open {applications.waiting === 1
+						? 'application'
+						: 'applications'}"
+				>
+					{applications.waiting}
+				</span>
+			{/if}
 			<ChevronDown class="relative h-4 w-4 shrink-0 text-sidebar-foreground/60" />
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-56">
@@ -266,6 +280,22 @@
 					Reports
 					{#if reports.waiting}
 						<span class="ml-auto text-xs tabular-nums text-muted-foreground">{reports.waiting}</span
+						>
+					{/if}
+				</DropdownMenu.Item>
+			{/if}
+			{#if perms.canReviewApplications}
+				<DropdownMenu.Item
+					onclick={() =>
+						goto(
+							`/channels/${encodeURIComponent(serverState.activeServerId ?? '')}/settings?tab=applications`
+						)}
+				>
+					<ClipboardList class="mr-2 h-4 w-4" />
+					Applications
+					{#if applications.waiting}
+						<span class="ml-auto text-xs tabular-nums text-muted-foreground"
+							>{applications.waiting}</span
 						>
 					{/if}
 				</DropdownMenu.Item>

@@ -3,7 +3,7 @@
 	import { Ban, UserX } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '@slyng/app-core/api';
-	import { getRelations } from '@slyng/app-core/stores/relations.svelte';
+	import { getRelations, setSuggestMe } from '@slyng/app-core/stores/relations.svelte';
 	import { resolveProfile, displayName, federatedHandle } from '@slyng/app-core/stores/profiles.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
 	import PaginatedTable from '../paginated-table.svelte';
@@ -12,13 +12,26 @@
 
 	let savingDms = $state(false);
 	let savingReq = $state(false);
+	let savingSuggest = $state(false);
+
+	async function saveSuggestMe(input: HTMLInputElement) {
+		savingSuggest = true;
+		try {
+			await setSuggestMe(input.checked);
+			toast.success('Saved');
+		} catch (err) {
+			input.checked = relations.suggestMe;
+			toast.error(err instanceof Error ? err.message : 'Something went wrong');
+		}
+		savingSuggest = false;
+	}
 
 	async function saveDmPolicy(next: 'open' | 'friends_only' | 'closed') {
 		if (savingDms || next === relations.allowDms) return;
 		savingDms = true;
 		try {
 			await api.users.updateMe({ allow_dms: next });
-			toast.success('DM policy saved');
+			toast.success('Saved');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed');
 		}
@@ -30,7 +43,7 @@
 		savingReq = true;
 		try {
 			await api.users.updateMe({ allow_friend_requests: next });
-			toast.success('Friend request policy saved');
+			toast.success('Saved');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed');
 		}
@@ -107,9 +120,9 @@
 	<!-- Policies -->
 	<section class="space-y-3">
 		<div>
-			<h2 class="text-sm font-semibold">Who can DM me</h2>
+			<h2 class="text-sm font-semibold">Who can message you</h2>
 			<p class="text-xs text-muted-foreground">
-				Controls whether others can send you a direct message.
+				Anyone who isn't a friend waits under Message requests until you accept.
 			</p>
 		</div>
 		<select
@@ -118,17 +131,17 @@
 			disabled={savingDms}
 			class="flex h-9 w-full max-w-sm rounded-md border border-input bg-background px-2 text-sm"
 		>
-			<option value="open">Anyone</option>
+			<option value="open">Friends, and others as a request</option>
 			<option value="friends_only">Friends only</option>
-			<option value="closed">No one</option>
+			<option value="closed">Nobody</option>
 		</select>
 	</section>
 
 	<section class="space-y-3">
 		<div>
-			<h2 class="text-sm font-semibold">Who can send friend requests</h2>
+			<h2 class="text-sm font-semibold">Who can send you friend requests</h2>
 			<p class="text-xs text-muted-foreground">
-				"Mutual" requires the sender to be in at least one server with you.
+				You still decide about each one.
 			</p>
 		</div>
 		<select
@@ -137,10 +150,29 @@
 			disabled={savingReq}
 			class="flex h-9 w-full max-w-sm rounded-md border border-input bg-background px-2 text-sm"
 		>
-			<option value="open">Anyone</option>
-			<option value="mutual">Mutual (shared server)</option>
-			<option value="closed">No one</option>
+			<option value="open">Everyone</option>
+			<option value="mutual">People who share a server with you</option>
+			<option value="closed">Nobody</option>
 		</select>
+	</section>
+
+	<section>
+		<label class="flex cursor-pointer items-start gap-3">
+			<input
+				type="checkbox"
+				role="switch"
+				checked={relations.suggestMe}
+				disabled={savingSuggest}
+				onchange={(e) => saveSuggestMe(e.currentTarget)}
+				class="mt-0.5 h-4 w-4 accent-primary"
+			/>
+			<span>
+				<span class="block text-sm font-semibold">Suggest me to new people</span>
+				<span class="block text-xs text-muted-foreground">
+					If you post publicly, others may see you as someone to follow.
+				</span>
+			</span>
+		</label>
 	</section>
 
 	<!-- Blocklist -->
@@ -151,7 +183,8 @@
 				Blocklist
 			</h2>
 			<p class="text-xs text-muted-foreground">
-				Blocked users can't DM you. Their messages in shared servers show as placeholders.
+				You and they can't write to each other or see each other's posts and stories. They can see
+				that you blocked them.
 			</p>
 		</div>
 		<PaginatedTable

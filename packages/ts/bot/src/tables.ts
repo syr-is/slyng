@@ -76,6 +76,7 @@ export const PermissionFlags = {
 	MUTE_MEMBERS: 1n << 12n,
 	DEAFEN_MEMBERS: 1n << 13n,
 	TIMEOUT_MEMBERS: 1n << 14n,
+	REVIEW_APPLICATIONS: 1n << 15n,
 	MANAGE_CHANNELS: 1n << 20n,
 	MANAGE_ROLES: 1n << 21n,
 	MANAGE_SERVER: 1n << 22n,

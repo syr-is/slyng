@@ -35,4 +35,15 @@ export class AuditLogRepository extends BaseRepository<AuditLogRow> {
 	constructor(db: DbService) {
 		super(db);
 	}
+
+	/** `without` takes a list of actions to leave out. */
+	protected buildWhere(
+		{ without, ...filters }: Record<string, unknown> = {},
+		search?: { fields: string[]; query: string }
+	) {
+		const { where, bindings } = super.buildWhere(filters, search);
+		if (!without) return { where, bindings };
+		const left = 'action NOT IN $without';
+		return { where: where ? `${where} AND ${left}` : `WHERE ${left}`, bindings: { ...bindings, without } };
+	}
 }

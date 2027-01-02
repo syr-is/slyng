@@ -16,6 +16,7 @@ function setup() {
 	const servers: Record<string, string[]> = {};
 	const sent: { to: string; op: number; state?: DmState }[] = [];
 	const blocked = { now: false };
+	const hungUp: string[] = [];
 	const strangers = new Set<string>();
 	const pair = (a: string, b: string) => [a, b].sort().join(' ');
 
@@ -56,6 +57,7 @@ function setup() {
 		{
 			areFriends: async (a: string, b: string) => friends.has(pair(a, b)),
 			mayMeet,
+			isBlockedByEither: async () => blocked.now,
 			canDM: async (from: string, to: string) => {
 				if (blocked.now) return { allowed: false, reason: 'blocked' };
 				return (await mayMeet(from, to)) ? { allowed: true } : { allowed: false, reason: 'sandbox' };
@@ -72,7 +74,8 @@ function setup() {
 		} as never,
 		{
 			emitToUser: (to: string, { op, d }: { op: number; d: { state?: DmState } }) =>
-				sent.push({ to, op, state: d.state })
+				sent.push({ to, op, state: d.state }),
+			hangUp: async (did: string) => void hungUp.push(did)
 		} as never
 	);
 
@@ -93,6 +96,7 @@ function setup() {
 		servers,
 		sent,
 		blocked,
+		hungUp,
 		strangers,
 		pair,
 		say,
@@ -174,8 +178,11 @@ describe('message requests', () => {
 		await t.say(dm, TEO);
 		await t.service.blocked(MAREN, TEO);
 		expect(t.stateOf(dm, MAREN)).toBe('declined');
+		expect(t.hungUp).toEqual([MAREN, TEO]);
 		t.blocked.now = true;
 		await expect(t.service.admit(dm, TEO)).rejects.toThrow('cannot message');
+		await expect(t.service.admitEdit(dm, TEO)).rejects.toThrow('cannot message');
+		await expect(t.service.admitEdit(dm, MAREN)).rejects.toThrow('cannot message');
 	});
 
 	it('limits new requests, even in a burst, but not writing again', async () => {

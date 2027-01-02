@@ -1,7 +1,7 @@
 {
 	"name": "Slyng",
 	"short_name": "Slyng",
-	"start_url": "/channels/@me",
+	"start_url": "/home",
 	"display": "standalone",
 	"background_color": "#ffffff",
 	"theme_color": "#0f172b",

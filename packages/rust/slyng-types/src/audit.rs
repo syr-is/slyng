@@ -94,6 +94,10 @@ pub enum AuditAction {
 	GifCreate,
 	#[serde(rename = "gif_delete")]
 	GifDelete,
+	#[serde(rename = "application_accept")]
+	ApplicationAccept,
+	#[serde(rename = "application_decline")]
+	ApplicationDecline,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, ZodSchema)]

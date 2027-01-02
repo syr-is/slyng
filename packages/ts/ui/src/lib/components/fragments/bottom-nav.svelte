@@ -3,8 +3,8 @@
 	// Gives first-time users a visible, always-reachable navigation surface
 	// (recognition over recall) — the swipe gesture stays as the power-user
 	// shortcut and this bar mirrors its state: opening the left drawer via
-	// swipe lights up the Home tab, and vice versa.
-	import { Menu, MessagesSquare, Users, CircleUser } from '@lucide/svelte';
+	// swipe lights up the Menu tab, and vice versa.
+	import { House, Menu, MessagesSquare, Users, CircleUser } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { getPaneState, setPane } from './swipe-layout/swipe-pane.svelte.js';
 
@@ -16,8 +16,9 @@
 	// channels count as "DMs", the named @me sub-sections don't.
 	const onDms = $derived(
 		path === '/channels/@me' ||
-			/^\/channels\/@me\/(?!friends|requests|ignored|posts|library)/.test(path)
+			/^\/channels\/@me\/(?!friends|requests|ignored|blocked|posts|library)/.test(path)
 	);
+	const atHome = $derived(/^\/(home|explore|tags)(\/|$)/.test(path));
 	const onFriends = $derived(path.startsWith('/channels/@me/friends'));
 	const onYou = $derived(path.startsWith('/settings'));
 
@@ -79,8 +80,18 @@
 	>
 		{@render indicator(drawerOpen)}
 		<Menu class="h-5 w-5" />
-		<span>Home</span>
+		<span>Menu</span>
 	</button>
+	<a
+		href="/home"
+		aria-current={atHome && !drawerOpen ? 'page' : undefined}
+		class="{tabClass} {atHome && !drawerOpen ? 'text-primary' : 'text-muted-foreground'}"
+		onclick={closeDrawer}
+	>
+		{@render indicator(atHome && !drawerOpen)}
+		<House class="h-5 w-5" />
+		<span>Home</span>
+	</a>
 	<a
 		href="/channels/@me"
 		aria-current={onDms && !drawerOpen ? 'page' : undefined}

@@ -8,6 +8,7 @@
  */
 import { SecondFactorField } from './second-factor.js';
 import { z } from 'zod';
+import { StoryAudienceSchema } from './relations.js';
 import { RecordId } from 'surrealdb';
 
 // ── Registration modes (syr: user.ts RegistrationModeSchema) ─────────
@@ -357,6 +358,12 @@ export const UploadCreateSchema = z.object({
 });
 export type UploadCreate = z.infer<typeof UploadCreateSchema>;
 
+/** A new story. Without an audience it is public. */
+export const StoryCreateSchema = UploadCreateSchema.extend({
+	audience: StoryAudienceSchema.optional()
+});
+export type StoryCreate = z.infer<typeof StoryCreateSchema>;
+
 /**
  * Result of a story/library presign — the client PUTs to `signed_url`.
  * Distinct from the chat `UploadPresignResponse` (generated): owned content
@@ -416,6 +423,8 @@ export const OwnedStorySchema = z.object({
 	status: z.enum(['pending', 'finalizing', 'completed', 'failed']),
 	is_public: z.boolean(),
 	is_story: z.boolean(),
+	/** Absent for the public ones from before 1.4.3. */
+	audience: StoryAudienceSchema.optional(),
 	published_at: z.string().nullable().optional(),
 	created_at: z.string(),
 	updated_at: z.string(),

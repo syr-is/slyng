@@ -1,4 +1,4 @@
-import type { NotificationLevel, PushMessage } from '@slyng/types';
+import type { FeedPost, NotificationLevel, PushMessage } from '@slyng/types';
 
 export type Reason = 'mention' | 'direct' | 'group' | 'message';
 
@@ -38,6 +38,27 @@ export function describe(notice: Notice, preview: boolean): PushMessage {
 		body: preview ? summary(notice) : place || 'New message',
 		tag: notice.channelId,
 		url: `/channels/${notice.serverId ? encodeURIComponent(notice.serverId) : '@me'}/${encodeURIComponent(notice.channelId)}`
+	};
+}
+
+/** Someone was mentioned in a post. What it says only with `preview`. */
+export function describePost(
+	author: string,
+	post: Pick<FeedPost, 'did' | 'local_id' | 'title' | 'description' | 'content'>,
+	preview: boolean
+): PushMessage {
+	const text = (post.title || post.description || post.content || '')
+		.slice(0, 2000)
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return {
+		title: `${author} mentioned you in a post`,
+		body:
+			(preview && (text.length > 180 ? `${text.slice(0, 179)}…` : text)) || 'Open it to read more',
+		tag: `post:${post.did}/${post.local_id}`,
+		url: `/p/${encodeURIComponent(post.did)}/${encodeURIComponent(post.local_id)}`
 	};
 }
 

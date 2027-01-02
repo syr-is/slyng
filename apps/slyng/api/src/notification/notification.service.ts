@@ -1,5 +1,5 @@
 import { WebhookRepository } from '../integration/integration.repository';
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { RecordId } from 'surrealdb';
 import {
 	DEFAULT_DM_LEVEL,
@@ -22,12 +22,13 @@ import {
 	type ChannelRow
 } from '../channel/channel.repository';
 import { ChatGateway } from '../gateway/chat.gateway';
+import { FeedService, type NewMention } from '../idp/feed.service';
 import { IdpProfileRepository, LocalAccountRepository } from '../idp/idp.repository';
 import type { MessageRow } from '../message/message.repository';
 import { RelationService } from '../relation/relation.service';
 import { RoleService } from '../role/role.service';
 import { ServerMemberRepository, ServerRepository } from '../server/server.repository';
-import { describe, effectiveLevel, type Reason } from './notification-text';
+import { describe, describePost, effectiveLevel, type Reason } from './notification-text';
 import {
 	NotificationLevelRepository,
 	PushSubscriptionRepository,
@@ -37,7 +38,7 @@ import { PushSenderService } from './push-sender.service';
 
 /** Decides who hears about a message while the app is closed. */
 @Injectable()
-export class NotificationService {
+export class NotificationService implements OnModuleInit {
 	private readonly logger = new Logger(NotificationService.name);
 
 	constructor(
@@ -54,8 +55,13 @@ export class NotificationService {
 		private readonly profiles: IdpProfileRepository,
 		private readonly roles: RoleService,
 		private readonly relations: RelationService,
-		private readonly gateway: ChatGateway
+		private readonly gateway: ChatGateway,
+		private readonly feed: FeedService
 	) {}
+
+	onModuleInit(): void {
+		this.feed.mentioned.subscribe((news) => void this.mentionedInPost(news));
+	}
 
 	// ── Settings ──
 
@@ -168,6 +174,18 @@ export class NotificationService {
 		}
 	}
 
+	/** Whether they want to hear of this person was checked already. */
+	private async mentionedInPost({ did, post }: NewMention): Promise<void> {
+		const user = await this.users.findOne({ did }).catch(() => null);
+		if (!user || user.preferred_status === 'dnd') return;
+		const push = describePost(
+			await this.nameOf(post.did).catch(() => 'Someone'),
+			post,
+			user.notification_previews === true
+		);
+		await this.tell(did, push);
+	}
+
 	private async authorOf({ sender_id, via_bot }: MessageRow): Promise<string> {
 		const [person, bot] = await Promise.all([sender_id, via_bot].map((d) => d && this.nameOf(d)));
 		return bot ? `${person}, through ${bot}` : (person ?? '');
@@ -243,7 +261,7 @@ export class NotificationService {
 		serverId: string | null,
 		channelId: string
 	): Promise<boolean> {
-		if (await this.relations.isBlocked(did, sender)) return false;
+		if (await this.relations.isBlockedByEither(did, sender)) return false;
 		if (await this.relations.isIgnored(did, sender)) return false;
 		if (reason !== 'message' || !serverId) return true;
 		const server_id = stringToRecordId.decode(serverId);

@@ -52,6 +52,15 @@ it('looks a name up again after it failed, less and less often', async () => {
 	const done = asked;
 	await vi.advanceTimersByTimeAsync(20 * 60_000);
 	expect(asked).toBe(done);
+
+	// The next trouble starts with a short wait again.
+	online = false;
+	did = `did:syr:person${++people}`;
+	name();
+	await settle();
+	online = true;
+	await vi.advanceTimersByTimeAsync(5_000);
+	expect(name()).toBe('Maren');
 });
 
 it('looks it up right away once the connection is back', async () => {
@@ -78,4 +87,26 @@ it('gets the members again, with those who came while that was on its way', asyn
 	});
 	expect(store.getMembers().list.map((m) => m.user_id)).toEqual(['a', 'b', 'c']);
 	expect(loads).toBe(2);
+});
+
+it('leaves out a list that a later one replaced, and tries again later when it is busy', async () => {
+	const member = (user_id: string) => ({ user_id, server_id: SERVER }) as never;
+	const ids = () => store.getMembers().list.map((m) => m.user_id);
+	store.setMembers(SERVER, []);
+	let answer = (_: never[]) => {};
+	const slow = store.refreshMembers(() => new Promise((done) => (answer = done)));
+	await store.refreshMembers(async () => [member('a'), member('new')]);
+	answer([member('a')]);
+	await slow;
+	expect(ids()).toEqual(['a', 'new']);
+
+	let busy = true;
+	await store.refreshMembers(async () => {
+		if (busy) emit(WsOp.MEMBER_UPDATE, member('a'));
+		return [member('a'), member('new'), member('late')];
+	});
+	expect(ids()).toEqual(['a', 'new']);
+	busy = false;
+	await vi.advanceTimersByTimeAsync(5_000);
+	expect(ids()).toEqual(['a', 'new', 'late']);
 });

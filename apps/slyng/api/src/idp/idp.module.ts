@@ -18,6 +18,8 @@ import { PlatformService } from './platform.service';
 import { PlatformTokenGuard } from './platform-token.guard';
 import { PostController } from './post.controller';
 import { PostService } from './post.service';
+import { FeedController } from './feed.controller';
+import { FeedService } from './feed.service';
 import { EmojiController } from './emoji.controller';
 import { EmojiService } from './emoji.service';
 import { GifController } from './gif.controller';
@@ -35,11 +37,7 @@ import { SecondFactorController } from './second-factor.controller';
 import { SecondFactorService } from './second-factor.service';
 import { StoryController } from './story.controller';
 import { StoryService } from './story.service';
-import {
-	CommentController,
-	ReactionController,
-	FollowController
-} from './interaction.controller';
+import { CommentController, ReactionController, FollowController } from './interaction.controller';
 import { CommentService } from './comment.service';
 import { ReactionService } from './reaction.service';
 import { FollowService } from './follow.service';
@@ -70,8 +68,7 @@ import { WellKnownController } from './well-known.controller';
 			throttlers: [{ name: 'default', ttl: 60_000, limit: 30 }],
 			// The end-to-end tests sign up dozens of people from one address.
 			// Ignored in production, whatever the variable says.
-			skipIf: () =>
-				process.env.NODE_ENV !== 'production' && process.env.SLYNG_RATE_LIMIT === 'off'
+			skipIf: () => process.env.NODE_ENV !== 'production' && process.env.SLYNG_RATE_LIMIT === 'off'
 		})
 	],
 	controllers: [
@@ -82,6 +79,8 @@ import { WellKnownController } from './well-known.controller';
 		IdpPublicController,
 		PlatformController,
 		StoryController,
+		// Before the posts, whose routes take any two segments.
+		FeedController,
 		PostController,
 		EmojiController,
 		GifController,
@@ -111,6 +110,7 @@ import { WellKnownController } from './well-known.controller';
 		ProfileService,
 		StoryService,
 		PostService,
+		FeedService,
 		EmojiService,
 		GifService,
 		LibraryService,
@@ -144,6 +144,7 @@ import { WellKnownController } from './well-known.controller';
 		ProfileService,
 		StoryService,
 		PostService,
+		FeedService,
 		InstanceConfigService,
 		InstanceAdminService,
 		DelegationStoreService,

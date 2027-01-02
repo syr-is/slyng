@@ -1,13 +1,17 @@
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { forwardRef, HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { isValidSyrDid } from '@slyng/idp-crypto';
 import {
 	extractLocalId,
+	WsOp,
 	type FollowCreate,
+	type FollowUpdate,
 	type FollowVisibility,
 	type OwnedFollow,
 	type PublicFollow,
 	type PublicFollowingResponse
 } from '@slyng/types';
+import { ChatGateway } from '../gateway/chat.gateway';
+import { UserBlockRepository } from '../relation/relation.repository';
 import { IdpAuditService } from './idp-audit.service';
 import { IdpPublicService } from './idp-public.service';
 import { FollowRepository, type FollowRow } from './idp-interaction.repository';
@@ -29,12 +33,22 @@ export class FollowService {
 	constructor(
 		private readonly follows: FollowRepository,
 		private readonly publicService: IdpPublicService,
-		private readonly audit: IdpAuditService
+		private readonly audit: IdpAuditService,
+		private readonly blocks: UserBlockRepository,
+		@Optional() @Inject(forwardRef(() => ChatGateway)) private readonly gateway?: ChatGateway
 	) {}
+
+	/** To every tab of the person who follows. */
+	private tell(did: string, d: FollowUpdate): void {
+		this.gateway?.emitToUser(did, { op: WsOp.FOLLOW_UPDATE, d });
+	}
 
 	async follow(did: string, body: FollowCreate): Promise<OwnedFollow> {
 		if (!isValidSyrDid(body.followed_did)) {
 			throw new HttpException('Invalid followed DID', 400);
+		}
+		if (await this.blocks.anyBetween(did, [body.followed_did])) {
+			throw new HttpException('You cannot follow this person', 403);
 		}
 		// Resolve the followed identity's home instance: explicit provider wins;
 		// a local DID defaults to this instance; otherwise the client must supply
@@ -64,6 +78,7 @@ export class FollowService {
 			targetId: extractLocalId(row.id),
 			metadata: { followed_did: body.followed_did }
 		});
+		this.tell(did, { target: body.followed_did, following: true, provider_url: provider });
 		this.logger.log(`${did.slice(0, 16)}… now follows ${body.followed_did.slice(0, 16)}…`);
 		return this.toOwned(row);
 	}
@@ -84,6 +99,8 @@ export class FollowService {
 			targetId: localId,
 			metadata: { followed_did: params.followed_did }
 		});
+		const still = await this.follows.findByFollowerAndFollowed(did, params.followed_did);
+		if (!still) this.tell(did, { target: params.followed_did, following: false });
 	}
 
 	async setVisibility(did: string, body: FollowVisibility): Promise<OwnedFollow> {

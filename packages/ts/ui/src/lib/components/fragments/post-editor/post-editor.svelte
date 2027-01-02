@@ -34,6 +34,9 @@
 	import { EmojiNode } from './emoji-node.js';
 	import { EmojiSuggestion } from './emoji-suggestion.svelte.js';
 	import EmojiSuggestionPopup from './emoji-suggestion-popup.svelte';
+	import { PostSuggestions } from './post-suggestion.svelte.js';
+	import PostSuggestionPopup from './post-suggestion-popup.svelte';
+	import { prepareSuggestions } from '../posts/people';
 	import { MediaNode, type MediaReplacement } from './media-node.js';
 	import MediaPicker from '../media-picker.svelte';
 	import type { ClipItem } from '@slyng/types';
@@ -250,6 +253,7 @@
 	}
 
 	onMount(() => {
+		prepareSuggestions();
 		const ed = new Editor({
 			element: host!,
 			extensions: [
@@ -257,6 +261,7 @@
 				Markdown,
 				EmojiNode,
 				EmojiSuggestion(),
+				...PostSuggestions,
 				MediaNode.configure({ requestReplace: handleReplaceRequest })
 			],
 			content: mdToHtml(content),
@@ -384,6 +389,7 @@
 		{/if}
 		{#if ready}
 			<EmojiSuggestionPopup />
+			<PostSuggestionPopup />
 		{/if}
 	</div>
 

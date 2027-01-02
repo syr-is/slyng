@@ -119,6 +119,7 @@ onWsEvent(WsOp.READY, () => {
 onWsEvent(WsOp.DM_CHANNEL_CREATE, refresh);
 onWsEvent(WsOp.DM_REQUEST_UPDATE, (data) => applyState(data as DmRequestUpdate));
 onWsEvent(WsOp.BLOCK_UPDATE, refresh);
+onWsEvent(WsOp.BLOCKED_BY_UPDATE, refresh);
 onWsEvent(WsOp.IGNORE_UPDATE, refresh);
 onWsEvent(WsOp.ENCRYPTION_UPDATE, (data) => {
 	const { channel_id } = data as { channel_id?: string };

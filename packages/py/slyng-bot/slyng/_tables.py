@@ -83,6 +83,7 @@ class Permissions(IntFlag):
     MUTE_MEMBERS = 1 << 12
     DEAFEN_MEMBERS = 1 << 13
     TIMEOUT_MEMBERS = 1 << 14
+    REVIEW_APPLICATIONS = 1 << 15
     MANAGE_CHANNELS = 1 << 20
     MANAGE_ROLES = 1 << 21
     MANAGE_SERVER = 1 << 22

@@ -98,7 +98,7 @@ import {
 	StartImportSchema,
 	StartMoveSchema,
 	RotationRequestSchema,
-	UploadCreateSchema,
+	StoryCreateSchema,
 	UploadCompleteSchema,
 	PlatformChallengeRequestSchema,
 	PlatformConsentApproveSchema,
@@ -138,8 +138,12 @@ import {
 	MessageSearchQuerySchema,
 	PollCreateSchema,
 	PollVoteSchema,
+	ApplicationCreateSchema,
+	ApplicationDecisionSchema,
+	ServerListingSchema,
 	ReportCloseSchema,
 	ReportCreateSchema,
+	SiteReportCreateSchema,
 	TimeoutMemberSchema,
 	EndBotKeySchema,
 	PermissionAnswerSchema,
@@ -175,7 +179,7 @@ export class PushEndpointDto extends dto(PushEndpointSchema) {}
 
 export class FullProfilePatchDto extends dto(FullProfilePatchSchema) {}
 export class ProfileAssetPresignDto extends dto(ProfileAssetPresignSchema) {}
-export class StoryPresignDto extends dto(UploadCreateSchema) {}
+export class StoryPresignDto extends dto(StoryCreateSchema) {}
 export class StoryCompleteDto extends dto(UploadCompleteSchema) {}
 
 // ── Posts (IdP) ─────────────────────────────────────────────────────
@@ -241,6 +245,9 @@ export class IdentityMovePatchDto extends dto(IdentityMovePatchSchema) {}
 
 export class CreateServerDto extends dto(CreateServerInputSchema) {}
 export class UpdateServerDto extends dto(UpdateServerInputSchema) {}
+export class ServerListingDto extends dto(ServerListingSchema) {}
+export class ApplicationCreateDto extends dto(ApplicationCreateSchema) {}
+export class ApplicationDecisionDto extends dto(ApplicationDecisionSchema) {}
 export class TransferOwnershipDto extends dto(TransferOwnershipInputSchema) {}
 export class CreateInviteDto extends dto(CreateInviteInputSchema) {}
 export class UpdateInviteDto extends dto(UpdateInviteInputSchema) {}
@@ -297,6 +304,7 @@ export class BanMemberDto extends dto(BanMemberInputSchema) {}
 export class PurgeMessagesDto extends dto(PurgeMessagesInputSchema) {}
 export class TimeoutMemberDto extends dto(TimeoutMemberSchema) {}
 export class ReportCreateDto extends dto(ReportCreateSchema) {}
+export class SiteReportCreateDto extends dto(SiteReportCreateSchema) {}
 export class ReportCloseDto extends dto(ReportCloseSchema) {}
 export class MarkChannelReadDto extends dto(MarkChannelReadInputSchema) {}
 

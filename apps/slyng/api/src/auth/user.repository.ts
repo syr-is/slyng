@@ -16,6 +16,8 @@ export interface UserRow extends Record<string, unknown> {
 	/** DM privacy preference; absent means the instance default applies. */
 	allow_dms?: string;
 	allow_friend_requests?: string;
+	/** Shown to new people as someone to follow. Absent means yes. */
+	suggest_me?: boolean;
 	trusted_domains?: string[];
 	/** Message text in notifications: off unless they asked for it. */
 	notification_previews?: boolean;
@@ -38,6 +40,18 @@ export interface PlatformSessionRow extends Record<string, unknown> {
 export class UserRepository extends BaseRepository<UserRow> {
 	protected tableName = 'user';
 	constructor(db: DbService) { super(db); }
+
+	/** Where the accounts of these people are, for those known here. */
+	async instancesOf(dids: string[]): Promise<Record<string, string>> {
+		if (!dids.length) return {};
+		const [rows] = await this.db.query<[{ did: string; syr_instance_url?: string }[]]>(
+			`SELECT did, syr_instance_url FROM user WHERE did IN $dids`,
+			{ dids }
+		);
+		return Object.fromEntries(
+			(rows ?? []).flatMap((r) => (r.syr_instance_url ? [[r.did, r.syr_instance_url]] : []))
+		);
+	}
 }
 
 @Injectable()

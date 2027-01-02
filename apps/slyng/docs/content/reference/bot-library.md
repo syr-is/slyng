@@ -244,6 +244,7 @@ Each permission is one bit. The number is what the HTTP API and the bot API use.
 | `SPEAK`            | 11  | `VIEW_TRASH`            | 29  |
 | `MUTE_MEMBERS`     | 12  | `ADMINISTRATOR`         | 30  |
 | `DEAFEN_MEMBERS`   | 13  | `HARD_DELETE`           | 31  |
+|                    |     | `REVIEW_APPLICATIONS`   | 15  |
 
 ## SlyngError
 

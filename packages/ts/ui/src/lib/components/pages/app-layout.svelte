@@ -46,6 +46,8 @@
 		loadNotifications,
 		onNotificationClick
 	} from '@slyng/app-core/stores/notifications.svelte';
+	import { onApplicationAnswered } from '@slyng/app-core/stores/applications.svelte';
+	import { reloadServers } from '@slyng/app-core/stores/public-servers.svelte';
 	import { onInvited } from '@slyng/app-core/stores/bot-teams';
 	import { onNewBotKey } from '@slyng/app-core/stores/integrations.svelte';
 	import { followTransfers, onTransferSettled } from '@slyng/app-core/stores/transfers.svelte';
@@ -225,6 +227,23 @@
 				action: { label: 'Open', onClick: () => void goto('/developers') }
 			})
 		)
+	);
+	onMount(() =>
+		onApplicationAnswered(({ application, server_name }) => {
+			if (application.status === 'declined') {
+				toast.info(`${server_name} declined your application`, {
+					description: application.reason ?? undefined,
+					duration: 20_000
+				});
+				return;
+			}
+			reloadServers().catch(() => toast.error('Failed to load servers'));
+			const path = `/channels/${encodeURIComponent(application.server_id)}`;
+			toast.success(`You're in! ${server_name} accepted your application`, {
+				duration: 30_000,
+				action: { label: 'Open', onClick: () => void goto(path) }
+			});
+		})
 	);
 	onMount(() => onNotificationClick((path) => void goto(path)));
 	onMount(() => {

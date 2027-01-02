@@ -20,6 +20,7 @@ import type { Subscription } from 'rxjs';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AccountService, type NewLocalSession } from './account.service';
 import { CredentialsService } from './credentials.service';
+import { FeedService } from './feed.service';
 import { IdentityUpgradeService } from './identity-upgrade.service';
 import { IdpAuditService, type IdpAuditAction } from './idp-audit.service';
 import { IdpCryptoService } from './idp-crypto.service';
@@ -86,7 +87,8 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 		private readonly rootKey: RootKeyService,
 		private readonly audit: IdpAuditService,
 		private readonly gateway: ChatGateway,
-		private readonly upgrades: IdentityUpgradeService
+		private readonly upgrades: IdentityUpgradeService,
+		private readonly feed: FeedService
 	) {
 		this.maxBytes = Number(config.get('ACCOUNT_FILE_MAX_BYTES') || 2 * 1024 ** 3);
 	}
@@ -442,6 +444,12 @@ export class TransferService implements OnModuleInit, OnModuleDestroy {
 		} else {
 			this.started.delete(report.transferId);
 			if (row) await this.tell(row);
+			// The worker doesn't know of hashtags.
+			if (row?.kind === 'import') {
+				void this.feed
+					.fillTags()
+					.catch((err: Error) => this.logger.error(`Hashtags failed: ${err.message}`));
+			}
 		}
 		await this.tellQueue();
 	}

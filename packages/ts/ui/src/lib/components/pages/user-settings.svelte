@@ -85,6 +85,7 @@
 	import GifManager from '@slyng/ui/fragments/settings/gif-manager.svelte';
 	import InstanceIdentities from '@slyng/ui/fragments/settings/instance-identities.svelte';
 	import InstanceManager from '@slyng/ui/fragments/settings/instance-manager.svelte';
+	import SiteReports from '@slyng/ui/fragments/settings/site-reports.svelte';
 	import InstanceUsers from '@slyng/ui/fragments/settings/instance-users.svelte';
 	import DiscoveryPanel from '@slyng/ui/fragments/settings/discovery-panel.svelte';
 	import DevicesPanel from '@slyng/ui/fragments/settings/devices-panel.svelte';
@@ -370,7 +371,7 @@
 			: []),
 		{ id: 'identity', label: 'Export and import', icon: Fingerprint },
 		{ id: 'security', label: 'Security', icon: LockKeyhole },
-		{ id: 'relations', label: 'Relations', icon: Handshake },
+		{ id: 'relations', label: 'Privacy', icon: Handshake },
 		{ id: 'audio', label: 'Audio', icon: Mic },
 		{ id: 'video', label: 'Video', icon: Video },
 		{ id: 'notifications', label: 'Notifications', icon: Bell },
@@ -396,7 +397,7 @@
 	{tabs}
 	active={activeTab}
 	onSelect={switchTab}
-	onBack={() => goto('/channels/@me')}
+	onBack={() => goto('/home')}
 >
 	{#if mediaError && activeTab !== 'profile' && activeTab !== 'trusted'}
 		<div class="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -651,13 +652,15 @@
 		<h1 class="mb-4 text-xl font-semibold">Instance</h1>
 		<InstanceManager />
 		<Separator class="my-6" />
+		<SiteReports />
+		<Separator class="my-6" />
 		<InstanceIdentities />
 		<Separator class="my-6" />
 		<InstanceUsers />
 	{/if}
 
 	{#if activeTab === 'relations'}
-		<h1 class="mb-4 text-xl font-semibold">Relations</h1>
+		<h1 class="mb-4 text-xl font-semibold">Privacy</h1>
 		<RelationsPanel />
 	{/if}
 

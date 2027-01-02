@@ -140,5 +140,29 @@ export const WsOp = {
 	GRANT_UPDATE: 84,
 
 	/** Which bots read along in a direct message or group changed: `{ channel_id }`, to its people. */
-	CONVERSATION_BOTS: 88
+	CONVERSATION_BOTS: 88,
+
+	/** Someone blocked you, or ended that: a `BlockedByUpdate`. Your own blocks are BLOCK_UPDATE. */
+	BLOCKED_BY_UPDATE: 89,
+
+	/** Your list of close friends changed: a `CloseFriendUpdate`. */
+	CLOSE_FRIEND_UPDATE: 90,
+
+	/** You followed someone, or stopped: a `FollowUpdate`. */
+	FOLLOW_UPDATE: 91,
+
+	/** A public post is new, changed or gone: a `FeedUpdate`. Goes to everyone who is connected. */
+	FEED_UPDATE: 92,
+
+	/** Someone mentioned you in a post: a `PostMention`. */
+	POST_MENTION: 93,
+
+	/** The public list of servers changed: fetch it again. Goes to everyone who is connected. */
+	SERVER_LIST_UPDATE: 94,
+
+	/** News of an application to join a server: an `ApplicationUpdate`. */
+	APPLICATION_UPDATE: 95,
+
+	/** Reports to the admins of the site changed: fetch them again. Only to them. */
+	SITE_REPORT_UPDATE: 96
 } as const;

@@ -45,17 +45,22 @@ export function setMembers(serverId: string | null, list: ServerMember[]) {
 
 /** How many changes we have heard of. A list asked for before the latest may be older. */
 let events = 0;
+let refreshes = 0;
+const TRY_AGAIN_MS = 5_000;
 
 /** For what happened while the connection was down. */
 export async function refreshMembers(load: (serverId: string) => Promise<ServerMember[]>) {
 	const serverId = activeServerId;
-	// Not without end in a server where people come and go all the time.
+	const mine = ++refreshes;
+	const replaced = () => mine !== refreshes || serverId !== activeServerId;
 	for (let tries = 0; serverId && tries < 3; tries++) {
 		const before = events;
 		const list = await load(serverId);
-		if (serverId !== activeServerId) return;
+		if (replaced()) return;
 		if (before === events) return setMembers(serverId, list);
 	}
+	// People come and go all the time here. Not without a pause, then.
+	if (serverId) setTimeout(() => !replaced() && void refreshMembers(load).catch(() => {}), TRY_AGAIN_MS);
 }
 
 export function clearMembers() {

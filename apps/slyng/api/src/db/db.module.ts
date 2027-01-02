@@ -15,6 +15,7 @@ import { Global, Module } from '@nestjs/common';
 import { DbService } from './db.service';
 import {
 	ServerRepository,
+	ServerApplicationRepository,
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerInviteRepository,
@@ -49,7 +50,8 @@ import { AuditLogRepository } from '../audit-log/audit-log.repository';
 import {
 	FriendshipRepository,
 	UserBlockRepository,
-	UserIgnoreRepository
+	UserIgnoreRepository,
+	CloseFriendRepository
 } from '../relation/relation.repository';
 import { PermissionOverrideRepository } from '../permission-override/override.repository';
 import {
@@ -59,7 +61,8 @@ import {
 	IdpProfileRepository
 } from '../idp/idp.repository';
 import { LibraryUploadRepository, FolderRepository } from '../idp/idp-content.repository';
-import { PostRepository } from '../idp/idp-post.repository';
+import { PostMentionRepository, PostRepository } from '../idp/idp-post.repository';
+import { SiteReportRepository } from '../site-report/site-report.repository';
 import { EmojiRepository, GifRepository } from '../idp/idp-media.repository';
 import {
 	ServerEmojiRepository,
@@ -96,6 +99,7 @@ const repositories = [
 	SignedActionRepository,
 	ConnectionRepository,
 	ServerRepository,
+	ServerApplicationRepository,
 	ServerMemberRepository,
 	ServerRoleRepository,
 	ServerInviteRepository,
@@ -129,6 +133,7 @@ const repositories = [
 	FriendshipRepository,
 	UserBlockRepository,
 	UserIgnoreRepository,
+	CloseFriendRepository,
 	PermissionOverrideRepository,
 	LocalAccountRepository,
 	IdentityRepository,
@@ -137,6 +142,8 @@ const repositories = [
 	LibraryUploadRepository,
 	FolderRepository,
 	PostRepository,
+	PostMentionRepository,
+	SiteReportRepository,
 	EmojiRepository,
 	GifRepository,
 	ServerEmojiRepository,

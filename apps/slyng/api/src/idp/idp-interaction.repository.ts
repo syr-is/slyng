@@ -284,6 +284,22 @@ export class FollowRepository extends CompositeIdRepository<FollowRow> {
 		return result[0]?.[0] ?? null;
 	}
 
+	/** End what there is in both directions. Says who followed. */
+	async endBetween(a: string, b: string): Promise<string[]> {
+		const ended: string[] = [];
+		for (const [follower, followed] of [
+			[a, b],
+			[b, a]
+		]) {
+			const [rows] = await this.db.query<[FollowRow[]]>(
+				`DELETE user_follow WHERE id.created_by = $follower AND followed_did = $followed RETURN BEFORE`,
+				{ follower, followed }
+			);
+			if (rows?.length) ended.push(follower);
+		}
+		return ended;
+	}
+
 	/** Public follows for a DID — the federation read (is_public only). */
 	async findPublicByFollower(did: string): Promise<FollowRow[]> {
 		const result = await this.db.query<[FollowRow[]]>(

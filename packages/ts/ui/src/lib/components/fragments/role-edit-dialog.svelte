@@ -44,6 +44,7 @@
 		{ key: 'KICK_MEMBERS', label: 'Kick Members', group: 'Membership' },
 		{ key: 'BAN_MEMBERS', label: 'Ban Members', group: 'Membership' },
 		{ key: 'TIMEOUT_MEMBERS', label: 'Time Out Members', group: 'Membership' },
+		{ key: 'REVIEW_APPLICATIONS', label: 'Review Applications', group: 'Membership' },
 		{ key: 'CREATE_INVITES', label: 'Create Invites', group: 'Invites' },
 		{ key: 'MANAGE_INVITES', label: 'Manage Invites (list + revoke any)', group: 'Invites' },
 		{ key: 'VIEW_AUDIT_LOG', label: 'View Audit Log', group: 'Moderation' },

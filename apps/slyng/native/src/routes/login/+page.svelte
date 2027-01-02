@@ -96,7 +96,7 @@
 		else await enterApp();
 	}
 
-	const enterApp = () => goto('/channels/@me', { replaceState: true });
+	const enterApp = () => goto('/home', { replaceState: true });
 
 	let localSignIn = false;
 	/** Set right after sign-up, import or recovery, and shown once before the app opens. */
@@ -198,7 +198,7 @@
 			// a visible "form flash" on slow mobile devices where polling
 			// (rather than the auth-changed event) ends up resolving the
 			// flow.
-			goto('/channels/@me', { replaceState: true });
+			goto('/home', { replaceState: true });
 		} catch {
 			// Still unauthenticated — stay on /login.
 		}
@@ -515,7 +515,7 @@
 				stopPolling();
 				clearPendingOAuth();
 				if (displayInstanceUrl) void rememberAuth('syr', displayInstanceUrl);
-				goto('/channels/@me', { replaceState: true });
+				goto('/home', { replaceState: true });
 			});
 			unlistenError = await listen<string>('auth-error', (event) => {
 				if (import.meta.env.DEV) console.log('[login] auth-error', event.payload);

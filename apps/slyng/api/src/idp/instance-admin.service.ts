@@ -46,6 +46,19 @@ export class InstanceAdminService {
 		return envAdmins.includes(acct.username);
 	}
 
+	/** Everyone who is an admin, for news that is only for them. */
+	async adminDids(): Promise<string[]> {
+		const names = (this.config.get<string>('SLYNG_ADMIN_USERNAMES', '') || '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const found = await Promise.all([
+			this.accounts.findMany({ role: 'ADMIN' }),
+			...names.map((username) => this.accounts.findMany({ username }))
+		]);
+		return [...new Set(found.flat().flatMap((account) => account.did ?? []))];
+	}
+
 	async listUsers(opts: {
 		q?: string;
 		role?: 'USER' | 'ADMIN';
@@ -58,15 +71,12 @@ export class InstanceAdminService {
 			? { field: opts.sort as string, order: opts.order ?? 'asc' }
 			: { field: 'created_at', order: 'desc' as const };
 
-		const { items, total } = await this.accounts.findPage(
-			opts.role ? { role: opts.role } : {},
-			{
-				search: opts.q ? { fields: ['username'], query: opts.q } : undefined,
-				sort,
-				limit: opts.limit,
-				offset: opts.offset
-			}
-		);
+		const { items, total } = await this.accounts.findPage(opts.role ? { role: opts.role } : {}, {
+			search: opts.q ? { fields: ['username'], query: opts.q } : undefined,
+			sort,
+			limit: opts.limit,
+			offset: opts.offset
+		});
 
 		const rows = await Promise.all(
 			items.map(async (a) => {

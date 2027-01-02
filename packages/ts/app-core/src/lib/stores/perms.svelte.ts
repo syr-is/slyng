@@ -167,6 +167,9 @@ export function getPerms() {
 		get canManageInvites() {
 			return effectiveCan(Permissions.MANAGE_INVITES);
 		},
+		get canReviewApplications() {
+			return effectiveCan(Permissions.REVIEW_APPLICATIONS);
+		},
 		get canKick() {
 			return effectiveCan(Permissions.KICK_MEMBERS);
 		},

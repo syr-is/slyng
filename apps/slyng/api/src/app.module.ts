@@ -40,6 +40,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { BotGrantsModule } from './bot-grants/bot-grants.module';
 import { GrantsModule } from './grants/grants.module';
 import { SignInModule } from './sign-in/sign-in.module';
+import { SiteReportModule } from './site-report/site-report.module';
 import { ReportModule } from './report/report.module';
 import { join } from 'node:path';
 
@@ -80,6 +81,7 @@ import { join } from 'node:path';
 		ServerMediaModule,
 		ClipsModule,
 		ReportModule,
+		SiteReportModule,
 		NotificationModule,
 		GroupModule,
 		EncryptionModule,

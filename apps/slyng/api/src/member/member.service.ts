@@ -8,7 +8,8 @@ import {
 	ServerRoleRepository,
 	ServerBanRepository,
 	ServerTimeoutRepository,
-	ServerVoiceLimitRepository
+	ServerVoiceLimitRepository,
+	ServerApplicationRepository
 } from '../server/server.repository';
 import { ChannelRepository, ChannelReadStateRepository } from '../channel/channel.repository';
 import { MessageRepository } from '../message/message.repository';
@@ -18,6 +19,7 @@ import { GrantsService, type Accepted, type Doing } from '../grants/grants.servi
 import type { Sign } from '../grants/signing.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { ApplicationNewsService } from '../server/application-news.service';
 import { randomUUID } from 'node:crypto';
 
 const ALL_PERMISSION_COUNT = Object.keys(Permissions).length;
@@ -56,6 +58,8 @@ export class MemberService {
 		private readonly roleService: RoleService,
 		private readonly audit: AuditLogService,
 		private readonly grants: GrantsService,
+		private readonly applications: ServerApplicationRepository,
+		private readonly news: ApplicationNewsService,
 		@Optional() private readonly gateway?: ChatGateway
 	) {}
 
@@ -176,15 +180,6 @@ export class MemberService {
 		);
 		const now = new Date();
 
-		// Remove existing membership if any (silent if already out of server)
-		const member = await this.members.findOne({ server_id: ref, user_id: targetUserId });
-		if (member) {
-			await this.members.delete(member.id);
-			await this.servers.merge(serverId, {
-				member_count: Math.max(0, (server.member_count ?? 1) - 1)
-			});
-		}
-
 		// Each ban is its own audit-log row. Deactivate any older active row
 		// (from a previous, uncleared session), then insert a fresh one — the
 		// history is then visible via the moderation view.
@@ -214,6 +209,27 @@ export class MemberService {
 			},
 			await this.grants.alongside(signed)
 		);
+
+		// Remove existing membership if any (silent if already out of server). After
+		// the ban is stored, so that nobody can let them in meanwhile.
+		const member = await this.members.findOne({ server_id: ref, user_id: targetUserId });
+		if (member) {
+			await this.members.delete(member.id);
+			await this.servers.merge(serverId, {
+				member_count: Math.max(0, (server.member_count ?? 1) - 1)
+			});
+		}
+
+		const open = await this.applications.findOpen(ref, targetUserId);
+		const closed =
+			open &&
+			(await this.applications.close(open.id, {
+				status: 'declined',
+				decided_by: actorUserId,
+				decided_at: now,
+				updated_at: now
+			}));
+		if (closed) await this.news.changed(closed);
 
 		if (opts.deleteMessageSeconds !== undefined) {
 			await this.purgeMessages(

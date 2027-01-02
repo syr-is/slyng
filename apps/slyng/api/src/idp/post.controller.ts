@@ -138,7 +138,7 @@ export class PostController {
 			limit: limit ? parseInt(limit, 10) : undefined,
 			offset: offset ? parseInt(offset, 10) : undefined
 		});
-		return { status: 'success', data };
+		return { status: 'success', ...data };
 	}
 
 	@Public()

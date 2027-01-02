@@ -22,6 +22,7 @@
 	} from '@slyng/app-core/stores/servers.svelte';
 	import { setServerPerms, clearServerPerms, scheduleRefetch } from '@slyng/app-core/stores/perms.svelte';
 	import { getReports, refreshWaitingReports } from '@slyng/app-core/stores/reports.svelte';
+	import { refreshWaitingApplications } from '@slyng/app-core/stores/applications.svelte';
 	import ReportDialog from '@slyng/ui/fragments/report-dialog.svelte';
 	import { setRoles, clearRoles } from '@slyng/app-core/stores/roles.svelte';
 	import { loadFollowedThreads } from '@slyng/app-core/stores/threads.svelte';
@@ -135,6 +136,7 @@
 			}
 			setRoles(id, roles);
 			void refreshWaitingReports(id);
+			void refreshWaitingApplications(id);
 			loadFollowedThreads(id).catch((err) => console.warn('[threads]', err));
 			setMembers(id, members);
 
@@ -276,7 +278,7 @@
 				const { id } = data as { id?: string };
 				if (id && String(id) === serverId) {
 					toast.info('This server was deleted');
-					goto('/channels/@me');
+					goto('/home');
 				}
 			}),
 			// If the local user is removed (kicked / banned) from the server
@@ -288,7 +290,7 @@
 				if (String(server_id) !== serverId) return;
 				if (user_id !== auth.identity?.did) return;
 				toast.info('You were removed from this server');
-				goto('/channels/@me');
+				goto('/home');
 			})
 		);
 	});

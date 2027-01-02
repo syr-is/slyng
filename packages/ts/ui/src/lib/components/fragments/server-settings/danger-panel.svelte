@@ -49,7 +49,7 @@
 			setServers(servers as any[]);
 			toast.success('Server deleted');
 			showDeleteDialog = false;
-			goto('/channels/@me');
+			goto('/home');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to delete');
 		}

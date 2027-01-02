@@ -7,11 +7,27 @@
 	import { resolveStories, hasStories, type StoryBundle } from '@slyng/app-core/stores/stories.svelte';
 	import { resolvePosts, type Post, type PostBundle } from '@slyng/app-core/stores/posts.svelte';
 	import { proxied } from '@slyng/app-core/utils/proxy';
+	import CloseFriendButton from '@slyng/ui/fragments/close-friend-button.svelte';
+	import ProfileHoverCard from '@slyng/ui/fragments/profile-hover-card.svelte';
+	import StoryRing from '@slyng/ui/fragments/story-ring.svelte';
 	import StoryViewer from '@slyng/ui/fragments/story-viewer.svelte';
 	import PostFeed from '@slyng/ui/fragments/post-feed.svelte';
 
 	const relations = getRelations();
 	const friendsList = $derived([...relations.friends]);
+	/** Close friends first. */
+	const sortedFriends = $derived(
+		friendsList
+			.map((did) => {
+				const profile = resolveProfile(did, relations.instanceFor(did));
+				return { did, profile, name: displayName(profile, did) };
+			})
+			.sort(
+				(a, b) =>
+					Number(relations.isCloseFriend(b.did)) - Number(relations.isCloseFriend(a.did)) ||
+					a.name.localeCompare(b.name)
+			)
+	);
 
 	// Build { did, instance_url } pairs for friends with known instances.
 	const friendPairs = $derived(
@@ -124,24 +140,7 @@
 					{#if friendsWithStories.length > 0}
 						<div class="flex gap-3 overflow-x-auto pb-2">
 							{#each friendsWithStories as did (did)}
-								{@const profile = resolveProfile(did, relations.instanceFor(did))}
-								{@const name = displayName(profile, did)}
-								<button
-									type="button"
-									onclick={() => openStory(did)}
-									class="flex shrink-0 flex-col items-center gap-1"
-									title="{name}'s stories"
-								>
-									<div class="rounded-full p-[3px] bg-gradient-to-tr from-pink-500 via-orange-400 to-yellow-400 transition-transform hover:scale-105">
-										<Avatar.Root class="h-14 w-14 border-2 border-background">
-											{#if profile.avatar_url}
-												<Avatar.Image src={proxied(profile.avatar_url)} alt={name} />
-											{/if}
-											<Avatar.Fallback class="text-sm">{name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
-										</Avatar.Root>
-									</div>
-									<span class="max-w-[4.5rem] truncate text-[11px] text-muted-foreground">{name}</span>
-								</button>
+								<StoryRing {did} instanceUrl={relations.instanceFor(did)} onOpen={() => openStory(did)} />
 							{/each}
 						</div>
 					{:else}
@@ -150,10 +149,44 @@
 				</section>
 			{/if}
 
+			<section aria-labelledby="your-friends">
+				<h2
+					id="your-friends"
+					class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+				>
+					Your friends
+				</h2>
+				<p class="mt-1 mb-2 text-xs text-muted-foreground">
+					The star marks close friends, who see your stories for close friends. They aren't told.
+				</p>
+				<ul class="max-h-80 space-y-1 overflow-y-auto">
+					{#each sortedFriends as { did, name, profile } (did)}
+						<li class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
+							<div class="min-w-0 flex-1">
+								<ProfileHoverCard
+									{did}
+									instanceUrl={relations.instanceFor(did)}
+									triggerClass="flex max-w-full cursor-pointer items-center gap-2 text-left"
+								>
+									<Avatar.Root class="h-8 w-8 shrink-0">
+										{#if profile.avatar_url}
+											<Avatar.Image src={proxied(profile.avatar_url)} alt="" />
+										{/if}
+										<Avatar.Fallback class="text-xs">{name.slice(0, 2).toUpperCase()}</Avatar.Fallback>
+									</Avatar.Root>
+									<span class="truncate text-sm font-medium">{name}</span>
+								</ProfileHoverCard>
+							</div>
+							<CloseFriendButton {did} {name} />
+						</li>
+					{/each}
+				</ul>
+			</section>
+
 			<!-- Posts timeline -->
 			<section>
 				<h2 class="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-					Feed
+					Their posts
 					{#if postsLoading}
 						<Loader2 class="ml-1 inline h-3 w-3 animate-spin" />
 					{/if}

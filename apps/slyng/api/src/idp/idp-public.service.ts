@@ -31,7 +31,7 @@ import {
 	type ProfileRow
 } from './idp.repository';
 import { LibraryUploadRepository, type LibraryUploadRow } from './idp-content.repository';
-import { PostRepository, type PostRow } from './idp-post.repository';
+import { isVisible, PostRepository, type PostRow } from './idp-post.repository';
 import { EmojiRepository, GifRepository, type EmojiRow, type GifRow } from './idp-media.repository';
 
 const STORY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -300,7 +300,7 @@ export class IdpPublicService {
 		return { did, slides };
 	}
 
-	private uploadToSlide(u: LibraryUploadRow): PublicStorySlide {
+	uploadToSlide(u: LibraryUploadRow): PublicStorySlide {
 		const meta = (u.metadata ?? {}) as Record<string, unknown>;
 		const posInt = (v: unknown) =>
 			typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;
@@ -333,8 +333,7 @@ export class IdpPublicService {
 		const offset = Math.max(0, Math.floor(opts.offset ?? 0));
 		const { data, total } = await this.posts.findPublicByDid(did, { limit, offset });
 		return {
-			did,
-			posts: data.map((r) => this.postToPublic(r, !full)),
+			data: data.map((r) => this.postToPublic(r, !full)),
 			pagination: { limit, offset, total, has_more: offset + data.length < total }
 		};
 	}
@@ -343,7 +342,7 @@ export class IdpPublicService {
 	async getPublicPost(did: string, localId: string): Promise<OwnedPost> {
 		this.assertDid(did);
 		const row = await this.posts.findByComposite(did, localId);
-		if (!row || row.visibility !== 'public' || row.status !== 'completed') {
+		if (!row || !isVisible(row)) {
 			throw new HttpException('Post not found', 404);
 		}
 		return this.postToPublic(row, false) as OwnedPost;

@@ -3,7 +3,7 @@ title: Exports
 description: Download your account as a file, bring it to another Slyng site or update it, and know what the file leaves out.
 status: available
 since: '1.0'
-order: 7
+order: 9
 ---
 
 An account file is a zip file with your account in it. Use it as a backup, or to move to another site.

@@ -1,11 +1,4 @@
-import {
-	forwardRef,
-	HttpException,
-	Inject,
-	Injectable,
-	Logger,
-	Optional
-} from '@nestjs/common';
+import { forwardRef, HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
 	extractDid,
@@ -18,6 +11,7 @@ import {
 	type PostType,
 	type PostUpdate
 } from '@slyng/types';
+import { FeedService, tagsOf } from './feed.service';
 import { ChatGateway } from '../gateway/chat.gateway';
 import { IdpStorageService } from './idp-storage.service';
 import { IdpAuditService } from './idp-audit.service';
@@ -54,6 +48,7 @@ export class PostService {
 		private readonly platform: PlatformService,
 		private readonly audit: IdpAuditService,
 		private readonly instanceConfig: InstanceConfigService,
+		private readonly feed: FeedService,
 		@Optional() @Inject(forwardRef(() => ChatGateway)) private readonly gateway?: ChatGateway
 	) {}
 
@@ -76,6 +71,7 @@ export class PostService {
 		data.type = body.type;
 		data.visibility = body.visibility;
 		data.status = body.status;
+		data.tags = tagsOf(data);
 		data.created_at = now;
 		data.updated_at = now;
 
@@ -88,6 +84,7 @@ export class PostService {
 		if (signed) row = await this.posts.mergeByComposite(did, localId, { ...signed });
 
 		this.gateway?.broadcastProfileUpdate(did);
+		this.feed.changed(null, row);
 		void this.audit.record({
 			actorDid: did,
 			action: 'post_create',
@@ -125,9 +122,10 @@ export class PostService {
 		let row = await this.posts.mergeWithUnset(did, localId, merge, onlyUnsetForNewType);
 
 		const signed = await this.signPost(did, localId, row);
-		if (signed) row = await this.posts.mergeByComposite(did, localId, { ...signed });
+		row = await this.posts.mergeByComposite(did, localId, { ...signed, tags: tagsOf(row) });
 
 		this.gateway?.broadcastProfileUpdate(did);
+		this.feed.changed(existing, row);
 		void this.audit.record({
 			actorDid: did,
 			action: 'post_update',
@@ -139,12 +137,13 @@ export class PostService {
 	}
 
 	async remove(did: string, localId: string): Promise<void> {
-		await this.requireOwn(did, localId);
+		const existing = await this.requireOwn(did, localId);
 		// Only the post record is removed; its uploaded assets are preserved
 		// (they live in the library) — mirrors syr's deletePost.
 		await this.posts.deleteByComposite(did, localId);
 
 		this.gateway?.broadcastProfileUpdate(did);
+		this.feed.changed(existing, null);
 		void this.audit.record({
 			actorDid: did,
 			action: 'post_delete',
@@ -223,9 +222,7 @@ export class PostService {
 			};
 		}
 		return {
-			media_urls: (fields.media_urls ?? [])
-				.map((u) => u.trim())
-				.filter((u) => u.length > 0),
+			media_urls: (fields.media_urls ?? []).map((u) => u.trim()).filter((u) => u.length > 0),
 			display_mode: fields.display_mode ?? DEFAULT_DISPLAY_MODE
 		};
 	}
@@ -293,6 +290,7 @@ export class PostService {
 			created_at: new Date(row.created_at).toISOString(),
 			updated_at: new Date(row.updated_at).toISOString()
 		};
+		if (row.hidden) base.hidden = true;
 		if (row.title) base.title = row.title;
 		if (row.description) base.description = row.description;
 		if (row.type === 'blog') {
