@@ -138,22 +138,26 @@ export class PostRepository extends CompositeIdRepository<PostRow> {
 			authors && 'id.created_by IN $authors',
 			tag && 'tags CONTAINSANY [$tag]',
 			options.without?.length && 'id.created_by NOT IN $without',
-			after && '(created_at < $at OR (created_at = $at AND id.id < $id))',
 			after && 'created_at <= $at'
 		].filter(Boolean);
 		const limit = Math.max(1, Math.floor(options.limit));
+		// Sorted in a query around it: next to a range of `created_at`, the database takes the
+		// first ones of the index, which are the oldest, and only sorts those. An OR next to the
+		// rest would keep it from using an index.
 		const find = async (since?: Date) => {
 			const all = since ? [...where, 'created_at > $since'] : where;
 			const [rows] = await this.db.query<[PostRow[]]>(
-				`SELECT *, id.id AS local FROM post ${authors || tag || since ? `WITH INDEX ${index}` : ''}
-					WHERE ${all.join(' AND ')} ORDER BY created_at DESC, local DESC LIMIT ${limit}`,
+				`SELECT * FROM (
+					SELECT *, id.id AS local FROM post WITH INDEX ${index} WHERE ${all.join(' AND ')}
+				) ${after ? 'WHERE created_at < $at OR local < $id' : ''}
+				ORDER BY created_at DESC, local DESC LIMIT ${limit}`,
 				{ authors, tag, without: options.without, at: after?.at, id: after?.id, since }
 			);
 			return rows ?? [];
 		};
 		let rows: PostRow[] = [];
 		if (!authors && !tag) {
-			// It can't stop early at the newest ones, so look no further back than needed.
+			// Look no further back than needed.
 			const from = after?.at.getTime() ?? Date.now();
 			for (const days of [7, 60, 500]) {
 				rows = await find(new Date(from - days * 24 * 60 * 60 * 1000));
@@ -320,8 +324,7 @@ export class PostMentionRepository extends BaseRepository<PostMentionRow> {
 			`SELECT * FROM (
 				SELECT *, (SELECT * FROM ONLY type::thing('post', { created_by: $parent.post_did, id: $parent.post_id })) AS post
 				FROM post_mention WHERE did = $did AND gone != true AND post_did NOT IN $without
-				${after ? 'AND (created_at < $at OR (created_at = $at AND post_id < $id))' : ''}
-			) WHERE post.visibility = 'public' AND post.status = 'completed' AND post.hidden != true
+			) WHERE ${after ? '(created_at < $at OR (created_at = $at AND post_id < $id)) AND ' : ''}post.visibility = 'public' AND post.status = 'completed' AND post.hidden != true
 			ORDER BY created_at DESC, post_id DESC LIMIT ${Math.max(1, Math.floor(options.limit))}`,
 			{ did, without, at: after?.at, id: after?.id }
 		);

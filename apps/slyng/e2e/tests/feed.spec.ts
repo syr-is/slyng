@@ -171,3 +171,28 @@ test('someone reports a post and an admin hides it', async ({ browser }) => {
 	await row.getByRole('button', { name: 'Show post again' }).click();
 	await expect(his.getByText(text)).toBeVisible();
 });
+
+test('every list is newest first, and goes on where the last page ended', async () => {
+	const [ann, teo] = await Promise.all([signUp('Ann'), signUp('Teo')]);
+	const tag = `order${mark()}`;
+	const made: string[] = [];
+	for (let i = 0; i < 9; i++) made.unshift((await write(ann, `Number ${i} #${tag}`)).local_id);
+	await teo.ok('POST', '/follows', { followed_did: ann.did });
+	for (const path of ['/feed', '/feed/explore', `/tags/${tag}`]) {
+		const seen: string[] = [];
+		let next: string | null = '';
+		// Others write here too meanwhile, so Explore has more than these.
+		while (next !== null && !made.every((id) => seen.includes(id))) {
+			const page: { items: Made[]; next: string | null } = await teo.ok(
+				'GET',
+				`${path}?limit=4${next && `&cursor=${enc(next)}`}`
+			);
+			seen.push(...page.items.map((post) => post.local_id));
+			next = page.next;
+		}
+		expect(
+			seen.filter((id) => made.includes(id)),
+			path
+		).toEqual(made);
+	}
+});
