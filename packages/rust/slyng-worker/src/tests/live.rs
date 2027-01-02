@@ -318,7 +318,8 @@ async fn an_account_leaves_and_comes_back() {
     assert_eq!(get(&worker, &video).await.unwrap(), big);
     // A story for friends comes along, and stays one.
     assert_eq!(get(&worker, &story).await.unwrap(), b"for friends");
-    let kept = "SELECT VALUE [key, is_public, audience, url IS NONE] FROM library_upload WHERE is_story";
+    let kept =
+        "SELECT VALUE [key, is_public, audience, url IS NONE] FROM library_upload WHERE is_story";
     assert_eq!(
         run_sql(&worker, kept, json!({})).await,
         json!([[story, false, "friends", true]])
