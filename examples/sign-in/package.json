@@ -9,7 +9,7 @@
     "start": "node --env-file=.env server.js"
   },
   "dependencies": {
-    "@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.3/slyng-bot.tgz",
+    "@slyng/bot": "https://github.com/syr-is/slyng/releases/download/v1.4.4/slyng-bot.tgz",
     "openid-client": "^6.9.1"
   },
   "engines": {
