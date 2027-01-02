@@ -100,6 +100,7 @@ test('each permission is needed for what it is for, by people and bots, and name
 		MANAGE_ROLES: ['POST', `${server}/roles`, { name: 'Helpers', permissions: '0' }],
 		CREATE_INVITES: ['POST', `${server}/invites`, {}],
 		MANAGE_INVITES: ['PATCH', `${server}/invites/${invite.code}`, { label: 'Friends' }],
+		REVIEW_APPLICATIONS: ['GET', `${server}/applications`],
 		VIEW_AUDIT_LOG: ['GET', `${server}/audit-log`],
 		VIEW_TRASH: ['GET', `${server}/trash/messages`],
 		MANAGE_SERVER: ['PATCH', server, { name: 'Tuesday Repair Club' }]
